@@ -1648,18 +1648,7 @@ bool buildAdminFolderTabFragments(uint16_t folder_id, String& button_html, Strin
     String lower = v;
     lower.toLowerCase();
     if (lower == "unavailable") return String("--");
-    if (decimals == 0xFF) {
-      return i18n::localize_numeric_text(
-          configManager.getConfig().language, v);
-    }
-    String normalized = v;
-    normalized.replace(",", ".");
-    char* end = nullptr;
-    float f = strtof(normalized.c_str(), &end);
-    if (!end || end == normalized.c_str()) return v;
-    if (isnan(f) || isinf(f)) return v;
-    return i18n::format_number(
-        configManager.getConfig().language, f, decimals);
+    return i18n::format_decimals(configManager.getConfig().language, v, decimals);
   };
 
   String navigateOptionsHtml;
@@ -2490,18 +2479,7 @@ String WebAdminServer::getAdminPage() {
     String lower = v;
     lower.toLowerCase();
     if (lower == "unavailable") return String("--");
-    if (decimals == 0xFF) {
-      return i18n::localize_numeric_text(
-          configManager.getConfig().language, v);
-    }
-    String normalized = v;
-    normalized.replace(",", ".");
-    char* end = nullptr;
-    float f = strtof(normalized.c_str(), &end);
-    if (!end || end == normalized.c_str()) return v;  // Non-numeric value.
-    if (isnan(f) || isinf(f)) return v;
-    return i18n::format_number(
-        configManager.getConfig().language, f, decimals);
+    return i18n::format_decimals(configManager.getConfig().language, v, decimals);
   };
 
   const auto& folders = tileConfig.getFolders();

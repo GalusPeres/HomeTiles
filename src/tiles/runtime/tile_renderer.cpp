@@ -616,23 +616,9 @@ static const lv_font_t* get_sensor_value_font(const Tile& tile) {
   }
 }
 
-static bool apply_decimals(String& value, uint8_t decimals) {
-  const char* language = configManager.getConfig().language;
-  if (decimals == 0xFF) {
-    String localized = i18n::localize_numeric_text(language, value);
-    const bool changed = localized != value;
-    value = localized;
-    return changed;
-  }
-  String normalized = value;
-  normalized.replace(",", ".");
-  char* end = nullptr;
-  float f = strtof(normalized.c_str(), &end);
-  if (!end || end == normalized.c_str()) return false;  // Not a number.
-  if (isnan(f) || isinf(f)) return false;
-  uint8_t d = decimals > 6 ? 6 : decimals;
-  value = i18n::format_number(language, f, d);
-  return true;
+// A text such as "35:15" stays as it is (#165).
+static void apply_decimals(String& value, uint8_t decimals) {
+  value = i18n::format_decimals(configManager.getConfig().language, value, decimals);
 }
 
 static bool parse_sensor_number(const String& value, float& out) {

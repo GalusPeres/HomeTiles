@@ -6845,19 +6845,26 @@ String format_short_date(
   return out;
 }
 
+// The whole trimmed text as one finite number, "," or "." as the separator.
+// A text that only starts with a number ("35:15", "4, 7, 9m") is no number.
+static bool parse_plain_number(const String& text, float& value) {
+  String normalized = text;
+  normalized.trim();
+  if (!normalized.length()) return false;
+  normalized.replace(",", ".");
+  char* end = nullptr;
+  value = strtof(normalized.c_str(), &end);
+  if (end == normalized.c_str() || !isfinite(value)) return false;
+  while (*end && isspace(static_cast<unsigned char>(*end))) ++end;
+  return *end == '\0';
+}
+
 String localize_numeric_text(
     const char* language_code, const String& numeric_text) {
   String text = numeric_text;
   text.trim();
-  if (!text.length()) return numeric_text;
-
-  String normalized = text;
-  normalized.replace(",", ".");
-  char* end = nullptr;
-  const float value = strtof(normalized.c_str(), &end);
-  if (end == normalized.c_str() || !isfinite(value)) return numeric_text;
-  while (*end && isspace(static_cast<unsigned char>(*end))) ++end;
-  if (*end) return numeric_text;
+  float value = 0.0f;
+  if (!parse_plain_number(text, value)) return numeric_text;
 
   if (locale(language_code).decimal_separator[0] == ',') {
     text.replace(".", ",");
@@ -6880,6 +6887,14 @@ String format_number(
     if (text.endsWith(".")) text.remove(text.length() - 1);
   }
   return localize_numeric_text(language_code, text);
+}
+
+String format_decimals(
+    const char* language_code, const String& value, uint8_t decimals) {
+  if (decimals == 0xFF) return localize_numeric_text(language_code, value);
+  float number = 0.0f;
+  if (!parse_plain_number(value, number)) return value;
+  return format_number(language_code, number, decimals);
 }
 
 static bool parse_iso_date_internal(const String& iso, int& y, int& m, int& d) {

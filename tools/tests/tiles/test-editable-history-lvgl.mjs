@@ -88,6 +88,7 @@ namespace i18n {
  struct Strings{const char* loading="Loading";};const Strings& strings(const char*){static Strings s;return s;}
  String format_number(const char*,float value,int decimals){char text[64];snprintf(text,sizeof(text),"%.*f",decimals,value);return text;}
  String localize_numeric_text(const char*,const String& value){return value;}
+ String format_decimals(const char*,const String& value,uint8_t decimals){if(decimals==0xFF)return value;char* end=nullptr;const float number=strtof(value.c_str(),&end);if(end==value.c_str()||*end)return value;return format_number(nullptr,number,decimals>6?6:decimals);}
 }
 // Formatting and transport are outside this test. Layout, LVGL objects,
 // history parsing, visibility, timeline drawing and row reuse are real code.

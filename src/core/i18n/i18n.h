@@ -1207,6 +1207,10 @@ String format_number(const char* language_code,
                      float value,
                      uint8_t decimals,
                      bool trim_trailing_zeros = false);
+// A state with a tile's decimal places: a plain number rounded to `decimals`
+// (0xFF = as it comes, localized); any other text, a time such as "35:15"
+// included, stays as it is (#165).
+String format_decimals(const char* language_code, const String& value, uint8_t decimals);
 String weather_condition_label(const char* language_code, const String& condition);
 String weather_weekday_short(const char* language_code, const String& iso);
 const char* weather_month_short(const char* language_code, int month);

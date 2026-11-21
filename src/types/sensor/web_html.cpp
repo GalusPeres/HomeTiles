@@ -43,7 +43,7 @@ void append_sensor_fields_html(String& html, const String& tab_id) {
   html += R"html(</label>
                 <input type="number" id=")html";
   html += tab_id;
-  html += R"html(_sensor_decimals" min="0" max="6" step="1" placeholder="1">
+  html += R"html(_sensor_decimals" min="0" max="6" step="1">
 )html";
   // The stored display mode; the choices below set it.
   html += R"html(                <select class="hidden" id=")html";

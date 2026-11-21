@@ -16520,8 +16520,10 @@ function maybeFillTitleFromSensor(tab) {
     if (decimals === undefined || decimals === null || decimals === '' || Number(decimals) === -1) {
       return localizeNumericText(text);
     }
-    const num = parseFloat(text.replace(',', '.'));
-    if (isNaN(num) || !isFinite(num)) return text;
+    // Only a whole number: a text such as "35:15" stays as it is, like
+    // the panel's i18n::format_decimals (#165).
+    const num = Number(text.replace(/,/g, '.'));
+    if (!Number.isFinite(num)) return text;
     const d = Math.max(0, Math.min(6, parseInt(decimals, 10) || 0));
     return formatLocalizedNumber(num, d, false);
   }

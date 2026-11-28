@@ -43,6 +43,7 @@ nav:
       - On your Windows PC: windows.md
       - Bridge: bridge.md
       - Advanced setup: advanced-setup.md
+      - Voice access per display: voice-access.md
   - Dashboard:
       - Web Admin: web-admin.md
       - Tiles: tiles.md

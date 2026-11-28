@@ -205,6 +205,8 @@ ESP32-P4 panels with a speaker and a microphone work as a voice satellite for As
 
 Where sounds and answers play, you set in the Web Admin under [Audio](web-admin.md#audio). While the panel itself plays something, it does not listen for its wake word.
 
+To limit which devices each panel's voice may control or read, see [Voice access per display](voice-access.md).
+
 ??? info "Which panels have voice"
     All with an ESP32-P4, except the Guition JC1060P470C V1. Panels with only a speaker connector need a speaker fitted. The maintainer tests it on the Guition JC8012P4A1 V2, Waveshare LCD-4B and LCD-8, and the M5Stack Tab5; owners confirmed the Waveshare LCD-7B. ESP32-S3 panels have no voice; their timers and messages can sound on a media player.
 

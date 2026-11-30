@@ -38,7 +38,7 @@ Open **Settings → Devices & services → HomeTiles Bridge**, select **Configur
 - **Locks and alarm panels are only read**, never controlled by voice, even in a control list.
 - A control list can hold lights, switches, input booleans, fans, covers, valves, thermostats, media players, humidifiers, sirens, remotes, automations (turned on or off), timer helpers (started, paused, cancelled or finished), scenes, scripts and buttons. Other entities in a control list (sensors, for example) are read.
 - A **script** runs all of its actions when the voice starts it. Add only scripts that are fine for that room.
-- Keep the lists short. A small model works better with a dozen devices than with a whole area of 200 entities. The display's own area comes first in what the model sees; above 120 devices the rest is left out, and the model finds those with a search tool by words such as "outdoor humidity".
+- Keep the lists short. A small model works better with a dozen devices than with a whole area of 200 entities. The Bridge shows the model at most about 40 devices: single entities first, then the display's own area, then devices it may control. The model looks up the rest by words such as "outdoor humidity", which is slower and less reliable. For a sensor in a busy area, such as an outdoor thermometer, pick the sensor as a single entity instead of the whole area.
 
 A label is the easiest way to give several rooms' displays the same extra devices: put a label such as *Kids voice* on the hallway light and the porch light, and pick that label on each display.
 
@@ -98,6 +98,7 @@ Timer helpers (`timer.*` entities) are separate from these voice timers. Put one
 | --- | --- |
 | "I cannot control any devices" for everything | The display's lists are empty, or the display's **Assistant** select is not on the limited assistant. |
 | It answers but never acts | The model does not call tools. Use a model with tool support; for Ollama, raise the context window (`num_ctx`) if the lists are long. |
+| It says it cannot read a device that is on a list | The list is long and the device is not among the ones shown to the model. Pick it as a single entity, or remove busy areas. |
 | A simple command acts on a device outside the lists | **Prefer handling commands locally** is on, or **Assist** is ticked under **Control Home Assistant**. |
 | Commands are slow | Every command goes through the LLM. A smaller or faster model, or a shorter list, helps. |
 | It refuses a device that is on the list | Name it as it is called in Home Assistant, or add an alias to the entity. |

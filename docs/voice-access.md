@@ -38,7 +38,7 @@ Open **Settings → Devices & services → HomeTiles Bridge**, select **Configur
 - **Locks and alarm panels are only read**, never controlled by voice, even in a control list.
 - A control list can hold lights, switches, input booleans, fans, covers, valves, thermostats, media players, humidifiers, sirens, remotes, automations (turned on or off), timer helpers (started, paused, cancelled or finished), scenes, scripts and buttons. Other entities in a control list (sensors, for example) are read.
 - A **script** runs all of its actions when the voice starts it. Add only scripts that are fine for that room.
-- Keep the lists short. A small model works better with a dozen devices than with a whole area of 200 entities.
+- Keep the lists short. A small model works better with a dozen devices than with a whole area of 200 entities. The display's own area comes first in what the model sees; above 120 devices the rest is left out, and the model finds those with a search tool by words such as "outdoor humidity".
 
 A label is the easiest way to give several rooms' displays the same extra devices: put a label such as *Kids voice* on the hallway light and the porch light, and pick that label on each display.
 

@@ -285,6 +285,14 @@ jobs:
             silicon_variant: post_v3
             rx_variant: repo-a8204
             publish: true
+          - label: Guition JC4880P443 (ESP32-P4 v3.1 or newer, experimental)
+            profile: guition_jc4880p443_portrait_rev3
+            key: guition_jc4880p443_portrait_rev3
+            metadata_key: guition_jc4880p443_portrait
+            define: DEVICE_GUITION_JC4880P443_PORTRAIT
+            silicon_variant: post_v3
+            rx_variant: repo-a8204
+            publish: true
         # END GENERATED DEVICE MATRIX
 
     steps:

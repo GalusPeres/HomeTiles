@@ -268,15 +268,29 @@ export const DEVICE_PROFILES = Object.freeze([
   Object.freeze({
     "key": "guition_jc4880p443_portrait",
     "buildProfile": "guition_jc4880p443_portrait",
-    "label": "Guition JC4880P443C_I_W",
+    "label": "Guition JC4880P443C_I_W (ESP32-P4 before v3.0)",
     "chipFamily": "ESP32-P4",
     "flashSize": 16777216,
     "status": "validation-pending",
-    "hardwareCheck": "The board is the 4.3-inch Guition JC4880P443 (JC-ESP32P4-M3 module) with a 480x800 ST7701S panel.",
+    "hardwareCheck": "The board is the 4.3-inch Guition JC4880P443 (JC-ESP32P4-M3 module) with a 480x800 ST7701S panel and an ESP32-P4 revision before v3.0.",
     "siliconVariant": "pre_v3",
     "minimumRevision": 1,
     "maximumRevision": 199,
     "acceptsLegacyDescriptor": true
+  }),
+  Object.freeze({
+    "key": "guition_jc4880p443_portrait_rev3",
+    "buildProfile": "guition_jc4880p443_portrait_rev3",
+    "label": "Guition JC4880P443C_I_W (ESP32-P4 v3.1 or newer, experimental)",
+    "chipFamily": "ESP32-P4",
+    "flashSize": 16777216,
+    "status": "validation-pending",
+    "hardwareCheck": "The board is the 4.3-inch Guition JC4880P443 (JC-ESP32P4-M3 module) with a 480x800 ST7701S panel, and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+    "metadataDeviceKey": "guition_jc4880p443_portrait",
+    "siliconVariant": "post_v3",
+    "minimumRevision": 301,
+    "maximumRevision": 399,
+    "acceptsLegacyDescriptor": false
   }),
   Object.freeze({
     "key": "waveshare_s3_touch_lcd_4",

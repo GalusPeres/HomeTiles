@@ -414,7 +414,8 @@ Arduino IDE:
 
 Used for:
 - `src/devices/guition_jc4880p443_portrait`
-- build profile `guition_jc4880p443_portrait`
+- build profile `guition_jc4880p443_portrait` for ESP32-P4 before v3.0 (revisions 1–199)
+- build profile `guition_jc4880p443_portrait_rev3` for ESP32-P4 v3.1 or newer (301–399)
 
 Important:
 - This target is only for the exact `JC4880P443C_I_W` variant
@@ -434,11 +435,17 @@ Important:
   GT911 addresses are probed at 400 kHz first with a 100 kHz fallback.
 - SDMMC slot 0 uses GPIO39-44 with TF_VCC from on-chip LDO channel 4.
 - Use the repository's `partitions.csv`; HomeTiles needs two 6.5MB OTA slots.
+- Newer units ship with ESP32-P4 v3.2 (#168): use
+  `guition_jc4880p443_portrait_rev3` with `Chip Variant: v3.00 or newer`; the
+  board then selects the default MIPI DSI PHY clock that v3 silicon accepts.
+  Check the revision with `esptool chip-id` first. The v3 build is
+  experimental and not yet hardware-tested.
 
 Arduino IDE:
 - Board: `ESP32P4 Dev Module`
 - USB CDC On Boot: `Enabled`
-- Chip Variant: `Before v3.00`
+- Chip Variant: `Before v3.00` for `guition_jc4880p443_portrait`, or
+  `v3.00 or newer` for `guition_jc4880p443_portrait_rev3`
 - Core Debug Level: `None`
 - USB DFU On Boot: `Disabled`
 - Erase All Flash Before Sketch Upload: `Disabled`

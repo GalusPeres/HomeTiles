@@ -370,7 +370,7 @@ Shows cover art, title, and playback controls for a `media_player` entity. Media
 </figure>
 </div>
 
-**Popup:** cover art with title, artist and album, the time bar, playback controls and volume. **Popup** in the Web Admin chooses **Cover left** or **Cover centered**. The popup shows only the controls the player offers in Home Assistant; shuffle and repeat take the icon's color and a dot when they are on. The time follows the position Home Assistant reports.
+**Popup:** cover art with title, artist and album, the time bar, playback controls and volume. **Popup** in the Web Admin chooses **Cover left** or **Cover centered**. The popup shows only the controls the player offers in Home Assistant; shuffle and repeat take the icon's color and a dot when they are on. A player that supports stop gets a **Stop** button right of play. The time follows the position Home Assistant reports.
 
 The **⋯** button in the bottom right corner opens a menu with up to three lists, each where the player offers it:
 

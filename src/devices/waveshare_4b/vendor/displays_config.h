@@ -4,6 +4,7 @@
 #define DISPLAYS_CONFIG_H
 #include <Arduino_GFX_Library.h>
 #include "i2c.h"
+#include "jd9365_720_720_init.h"
 
 struct DisplayConfig
 {
@@ -105,5 +106,37 @@ const DisplayConfig SCREEN_DEFAULT = {
     .lcd_rst = 27,
 };
 
+// Newer LCD-4B / 86-Panel-ETH-2RO units carry a JD9365DA ("8904ANT") panel
+// instead of the ST7703 above (#172, #173). Geometry, pins and lane rate are
+// the same; timings follow Waveshare's factory BSP
+// (set_jd9365_720_square_timing). The BSP asks for exactly 240/7 MHz;
+// Arduino_GFX passes whole MHz, and 34 MHz selects the same divider (7, real
+// 34.29 MHz) with a +7 pixel bridge front-porch compensation. 36 MHz would
+// select the same divider with a -38 compensation, an invalid front porch.
+const DisplayConfig SCREEN_JD9365 = {
+    .name = "4B-JD9365-8904ANT",
+    .hsync_pulse_width = 24,
+    .hsync_back_porch = 30,
+    .hsync_front_porch = 30,
+    .vsync_pulse_width = 2,
+    .vsync_back_porch = 16,
+    .vsync_front_porch = 12,
+    .prefer_speed = 34000000,
+    .lane_bit_rate = 480,
+    .width = 720,
+    .height = 720,
+    .rotation = 0,
+    .auto_flush = true,
+    .rst_pin = -1,
+    .init_cmds = waveshare_4b_jd9365_init_cmds,
+    .init_cmds_size = sizeof(waveshare_4b_jd9365_init_cmds) / sizeof(lcd_init_cmd_t),
+    .i2c_sda_pin = 7,
+    .i2c_scl_pin = 8,
+    .i2c_clock_speed = 100000,
+    .lcd_rst = 27,
+};
+
+// Board-wide values (geometry, I2C, reset pin) used by touch and I2C code.
+// The panel's timings and init table are chosen at runtime by the panel probe.
 inline const DisplayConfig& display_cfg = SCREEN_DEFAULT;
 #endif

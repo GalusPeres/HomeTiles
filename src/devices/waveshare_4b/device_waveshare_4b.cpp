@@ -14,6 +14,7 @@
 #include <esp_ldo_regulator.h>
 #include <string.h>
 
+#include "src/devices/waveshare_4b/panel_probe.h"
 #include "src/devices/waveshare_4b/waveshare_sdmmc.h"
 #include "src/devices/waveshare_4b/vendor/displays_config.h"
 #include "src/devices/waveshare_4b/vendor/gt911.h"
@@ -32,6 +33,8 @@ constexpr int kPanelPowerLdoChannel = 4;
 constexpr int kPanelPowerLdoVoltageMv = 3300;
 
 Arduino_ESP32DSIPanel* g_dsi_panel = nullptr;
+// Timings and init table of the fitted panel (ST7703 or JD9365DA).
+const DisplayConfig* g_panel_cfg = &SCREEN_DEFAULT;
 Arduino_DSI_Display* g_gfx = nullptr;
 esp_lcd_touch_handle_t g_touch = nullptr;
 i2c_master_bus_handle_t g_i2c_bus = nullptr;
@@ -217,6 +220,26 @@ bool init_backlight() {
   return true;
 }
 
+// Chooses the panel configuration from the controller ID. A unit whose ID
+// cannot be read keeps the ST7703 path every earlier release used.
+void select_panel_config() {
+  const DeviceWaveshare4B::PanelProbeResult probe =
+      DeviceWaveshare4B::probePanel(SCREEN_DEFAULT.lane_bit_rate);
+  if (probe.kind == DeviceWaveshare4B::PanelKind::Jd9365) {
+    g_panel_cfg = &SCREEN_JD9365;
+  } else {
+    g_panel_cfg = &SCREEN_DEFAULT;
+  }
+  Serial.printf("[Device/Waveshare4B] Panel %s%s: %s, %u init commands, %u MHz\n",
+                DeviceWaveshare4B::panelKindName(probe.kind),
+                probe.kind == DeviceWaveshare4B::PanelKind::Unknown
+                    ? " (ST7703 fallback)"
+                    : "",
+                g_panel_cfg->name,
+                static_cast<unsigned>(g_panel_cfg->init_cmds_size),
+                static_cast<unsigned>(g_panel_cfg->prefer_speed / 1000000U));
+}
+
 bool init_display() {
   if (g_gfx) {
     return true;
@@ -226,16 +249,17 @@ bool init_display() {
     return false;
   }
   pulse_panel_reset();
+  select_panel_config();
 
   g_dsi_panel = new Arduino_ESP32DSIPanel(
-      display_cfg.hsync_pulse_width,
-      display_cfg.hsync_back_porch,
-      display_cfg.hsync_front_porch,
-      display_cfg.vsync_pulse_width,
-      display_cfg.vsync_back_porch,
-      display_cfg.vsync_front_porch,
-      display_cfg.prefer_speed,
-      display_cfg.lane_bit_rate);
+      g_panel_cfg->hsync_pulse_width,
+      g_panel_cfg->hsync_back_porch,
+      g_panel_cfg->hsync_front_porch,
+      g_panel_cfg->vsync_pulse_width,
+      g_panel_cfg->vsync_back_porch,
+      g_panel_cfg->vsync_front_porch,
+      g_panel_cfg->prefer_speed,
+      g_panel_cfg->lane_bit_rate);
   if (!g_dsi_panel) {
     Serial.println("[Device/Waveshare4B] DSI panel allocation failed");
     return false;
@@ -248,8 +272,8 @@ bool init_display() {
       display_cfg.rotation,
       display_cfg.auto_flush,
       display_cfg.lcd_rst,
-      display_cfg.init_cmds,
-      display_cfg.init_cmds_size);
+      g_panel_cfg->init_cmds,
+      g_panel_cfg->init_cmds_size);
   if (!g_gfx) {
     Serial.println("[Device/Waveshare4B] Display allocation failed");
     return false;

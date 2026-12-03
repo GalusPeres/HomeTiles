@@ -27,9 +27,12 @@ void apply_sensor_fields_from_request(WebServer& server, Tile& tile) {
   tile.sensor_value_font = value_font;
   uint8_t popup_mode = TILE_POPUP_OPEN_SHORT_PRESS;
   if (server.hasArg("popup_open_mode")) {
-    popup_mode = (server.arg("popup_open_mode").toInt() == TILE_POPUP_OPEN_SHORT_PRESS)
-                     ? TILE_POPUP_OPEN_SHORT_PRESS
-                     : TILE_POPUP_OPEN_LONG_PRESS;
+    const long requested = server.arg("popup_open_mode").toInt();
+    // Never (#158): the tile opens no popup (setTilePopupOpenMode keeps it only
+    // for the types that allow it).
+    popup_mode = requested == TILE_POPUP_OPEN_SHORT_PRESS ? TILE_POPUP_OPEN_SHORT_PRESS
+                 : requested == TILE_POPUP_OPEN_NEVER     ? TILE_POPUP_OPEN_NEVER
+                                                          : TILE_POPUP_OPEN_LONG_PRESS;
   }
   setTilePopupOpenMode(tile, popup_mode);
   tile.sensor_display_mode = 0;

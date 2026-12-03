@@ -69,7 +69,7 @@ Shows a numeric or text-valued `sensor.*` entity. Configure the unit, decimals, 
 </figure>
 </div>
 
-**Popup:** the current value in the header and its history: a graph for numbers with **30D**, **7D**, **24H**, **6H**, and **1H**, or a timeline and Activity list for text states with **7D** or **24H**. The **30D** and **1H** ranges need HomeTiles Bridge v0.9.6 or newer. Touch the graph and move your finger to read an earlier value; the time and value appear above the graph, and the marker stays where you let go.
+**Popup:** the current value in the header and its history: a graph for numbers with **30D**, **7D**, **24H**, **6H**, and **1H**, or a timeline and Activity list for text states with **7D** or **24H**. The **30D** and **1H** ranges need HomeTiles Bridge v0.9.6 or newer. Touch the graph and move your finger to read an earlier value; the time and value appear above the graph, and the marker stays where you let go. Set **Open popup** to **Never** for a value whose history helps nobody, such as departure times: the tile then does nothing when tapped.
 
 A local [DS18B20 input](hardware-io.md) can also supply the value without Home Assistant; local inputs have no Home Assistant history popup.
 

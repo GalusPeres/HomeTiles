@@ -76,7 +76,7 @@ void* lv_event_get_user_data(lv_event_t* event){return event->data;}
 using lv_event_code_t = int;
 constexpr int LV_EVENT_SHORT_CLICKED=1, LV_EVENT_LONG_PRESSED=2, LV_EVENT_PRESSED=3;
 constexpr int LV_EVENT_DELETE=4, LV_OBJ_FLAG_HIDDEN=1;
-constexpr int TILE_POPUP_OPEN_SHORT_PRESS=1;
+constexpr int TILE_POPUP_OPEN_SHORT_PRESS=1, TILE_POPUP_OPEN_NEVER=2;
 int getTilePopupOpenMode(const Tile& tile) { return tile.popup; }
 bool pin_visible=false, sleeping=false, screensaver=false, connected=true, switch_pending=false;
 uint16_t requested_folder=0;
@@ -222,6 +222,11 @@ int main(){
   assert(!popupSupported(picture));
   picture.sensor_entity="camera.door";
   assert(popupSupported(picture));
+  // A Sensor tile set to open no popup (#158) is no popup target.
+  Tile quiet; quiet.type=TILE_SENSOR; quiet.sensor_entity="sensor.departures";
+  assert(popupSupported(quiet));
+  quiet.popup=TILE_POPUP_OPEN_NEVER;
+  assert(!popupSupported(quiet));
   const String visual_title = "Waveshare Touch\nLcd 8 Ansicht";
   assert(boundedLabel(visual_title, 80) == "Waveshare Touch Lcd 8 Ansicht");
   assert(visual_title == "Waveshare Touch\nLcd 8 Ansicht");

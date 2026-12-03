@@ -109,8 +109,14 @@ static inline bool tilePlaceSupported(int type, float col, float row, float span
 
 enum TilePopupOpenMode : uint8_t {
   TILE_POPUP_OPEN_LONG_PRESS = 0,
-  TILE_POPUP_OPEN_SHORT_PRESS = 1
+  TILE_POPUP_OPEN_SHORT_PRESS = 1,
+  // No popup at all (#158, Sensor tiles): the tile does nothing when tapped.
+  // Older firmware reads it as a long press.
+  TILE_POPUP_OPEN_NEVER = 2
 };
+
+// The types whose tile can open no popup at all (#158).
+static inline bool tileTypeAllowsNoPopup(int type) { return type == TILE_SENSOR; }
 
 enum SwitchPopupOpenModeStorage : uint8_t {
   TILE_SWITCH_POPUP_MODE_LEGACY = 0,
@@ -799,6 +805,9 @@ static inline uint8_t getTilePopupOpenMode(const Tile& tile) {
   if (!tileTypeStoresPopupModeDirectly(tile.type)) {
     return TILE_POPUP_OPEN_LONG_PRESS;
   }
+  if (tile.popup_open_mode == TILE_POPUP_OPEN_NEVER && tileTypeAllowsNoPopup(tile.type)) {
+    return TILE_POPUP_OPEN_NEVER;
+  }
   return (tile.popup_open_mode == TILE_POPUP_OPEN_SHORT_PRESS)
              ? TILE_POPUP_OPEN_SHORT_PRESS
              : TILE_POPUP_OPEN_LONG_PRESS;
@@ -821,6 +830,10 @@ static inline void setTilePopupOpenMode(Tile& tile, uint8_t mode) {
     return;
   }
   if (!tileTypeStoresPopupModeDirectly(tile.type)) return;
+  if (mode == TILE_POPUP_OPEN_NEVER && tileTypeAllowsNoPopup(tile.type)) {
+    tile.popup_open_mode = TILE_POPUP_OPEN_NEVER;
+    return;
+  }
   tile.popup_open_mode = (mode == TILE_POPUP_OPEN_SHORT_PRESS)
                              ? TILE_POPUP_OPEN_SHORT_PRESS
                              : TILE_POPUP_OPEN_LONG_PRESS;

@@ -43,6 +43,7 @@ function requiredMatch(source, pattern, label) {
 const popupEnums = [
   requiredMatch(header, /enum TilePopupOpenMode[^}]*};/, 'Popup mode enum'),
   requiredMatch(header, /enum SwitchPopupOpenModeStorage[^}]*};/, 'Switch popup storage enum'),
+  requiredMatch(header, /static inline bool tileTypeAllowsNoPopup\(int type\) \{[^}]*\}/, 'Types without a popup'),
 ].join('\n');
 const popupStart = header.indexOf('static inline uint8_t getTilePopupOpenMode(');
 const popupEnd = header.indexOf('\nstruct TileGridConfig', popupStart);
@@ -58,7 +59,7 @@ const packedStringSizes = ['TITLE', 'ICON', 'ENTITY', 'UNIT', 'SCENE', 'MACRO']
     new RegExp(`static constexpr size_t ${name}_MAX\\s*=\\s*\\d+;`),
     `${name}_MAX`)).join('\n');
 const packPopup = requiredMatch(config,
-  /out\.popup_open_mode = \(tileTypeStoresPopupMode\(in\.type\)[\s\S]*?;/,
+  /out\.popup_open_mode = tileTypeStoresPopupMode\(in\.type\)[\s\S]*?;/,
   'Packed popup assignment');
 
 for (const [file, markers] of [
@@ -117,11 +118,13 @@ int main() {
     for (uint8_t mode : {uint8_t{0}, uint8_t{1}, uint8_t{2}, uint8_t{255}}) {
       for (uint8_t key : {uint8_t{0}, uint8_t{1}, uint8_t{2}, uint8_t{3}, uint8_t{255}}) {
         Tile tile{type, mode, key, 99};
-        const uint8_t expected = raw == 5 ? (key == 2 ? 0 : 1) : (direct && mode == 1 ? 1 : 0);
+        // Sensor (1) also keeps Never (2, #158).
+        const bool never = raw == 1 && mode == 2;
+        const uint8_t expected = raw == 5 ? (key == 2 ? 0 : 1) : (direct && mode == 1 ? 1 : (never ? 2 : 0));
         assert(getTilePopupOpenMode(tile) == expected);
         assert(packedPopup(tile) == (stored ? expected : 0));
         setTilePopupOpenMode(tile, mode);
-        assert(tile.popup_open_mode == ((direct || raw == 5) ? (mode == 1 ? 1 : 0) : mode));
+        assert(tile.popup_open_mode == ((direct || raw == 5) ? (mode == 1 ? 1 : (never ? 2 : 0)) : mode));
         assert(tile.key_code == (raw == 5 ? (mode == 1 ? 1 : 2) : key));
         assert(tile.key_modifier == (raw == 5 ? 0 : 99));
       }

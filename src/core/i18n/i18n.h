@@ -125,6 +125,8 @@ struct Strings {
   const char* popup_open;
   const char* short_press;
   const char* long_press;
+  // Popup trigger choice for a Sensor tile that opens no popup (#158).
+  const char* popup_never;
   const char* sensor_value_y_offset;
   const char* weather_entity;
   const char* energy_entity;

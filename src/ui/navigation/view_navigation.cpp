@@ -75,6 +75,8 @@ String topic(const char* suffix) {
 
 bool popupSupported(const Tile& tile) {
   if (!tile.sensor_entity.length()) return false;
+  // A tile set to open no popup (#158) is no popup target either.
+  if (getTilePopupOpenMode(tile) == TILE_POPUP_OPEN_NEVER) return false;
   switch (tile.type) {
     case TILE_NUMBER: case TILE_SELECT: case TILE_DATETIME:
     case TILE_SENSOR: case TILE_BINARY_SENSOR: case TILE_SWITCH:

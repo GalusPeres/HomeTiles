@@ -662,12 +662,15 @@ lv_obj_set_style_bg_grad_dir(card, LV_GRAD_DIR_NONE, LV_PART_MAIN | LV_STATE_PRE
       tile.icon_colors
     };
 
-    const lv_event_code_t popup_event =
-        (getTilePopupOpenMode(tile) == TILE_POPUP_OPEN_SHORT_PRESS)
-            ? LV_EVENT_SHORT_CLICKED
-            : LV_EVENT_LONG_PRESSED;
-
-    lv_obj_add_event_cb(card, sensor_popup_click_cb, popup_event, data);
+    // Never (#158): no popup on a tap or a long press; the data stays for the
+    // delete callback below.
+    const uint8_t popup_mode = getTilePopupOpenMode(tile);
+    if (popup_mode != TILE_POPUP_OPEN_NEVER) {
+      const lv_event_code_t popup_event = (popup_mode == TILE_POPUP_OPEN_SHORT_PRESS)
+                                              ? LV_EVENT_SHORT_CLICKED
+                                              : LV_EVENT_LONG_PRESSED;
+      lv_obj_add_event_cb(card, sensor_popup_click_cb, popup_event, data);
+    }
 
     lv_obj_add_event_cb(
         card,

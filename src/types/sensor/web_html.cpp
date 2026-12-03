@@ -139,8 +139,9 @@ void append_sensor_fields_html(String& html, const String& tab_id) {
   html += tab_id;
   html += R"html(_sensor_value_y_offset" min="-100" max="200" step="1" placeholder="0">
 )html";
-  const SwitchChoice presses[] = {{"0", tr.long_press}, {"1", tr.short_press}};
-  append_switch_choice(html, tab_id, "sensor_popup_open_mode", tr.popup_open, presses, 2);
+  // Never (#158): a tile that does nothing when tapped.
+  const SwitchChoice presses[] = {{"0", tr.long_press}, {"1", tr.short_press}, {"2", tr.popup_never}};
+  append_switch_choice(html, tab_id, "sensor_popup_open_mode", tr.popup_open, presses, 3);
   html += R"html(            </div>
 )html";
 }

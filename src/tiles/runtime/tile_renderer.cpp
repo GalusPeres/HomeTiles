@@ -3151,6 +3151,9 @@ static void update_media_popup_from_widgets(GridType grid_type,
   // it let the next "From cover" retint recolor whatever popup was open, such
   // as Settings after a language save (V2, 2026-10-03).
   if (!media_popup_showing(tile.sensor_entity)) return;
+  // Another tile of the same player keeps out: only the opener's title,
+  // layout and color (media_popup_opened_from).
+  if (!media_popup_opened_from(grid_type, grid_index)) return;
 
   MediaPopupInit init;
   init.entity_id = tile.sensor_entity;

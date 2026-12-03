@@ -148,6 +148,10 @@ static bool media_widget_is_playing(const MediaTileWidgets& widgets) {
   return current && pause_icon.length() && strcmp(current, pause_icon.c_str()) == 0;
 }
 
+// The tile that opened the popup last (media_popup_opened_from).
+static GridType g_popup_grid = GridType::TAB0;
+static uint8_t g_popup_index = 0xFF;
+
 static void show_media_popup_event_cb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_SHORT_CLICKED) return;
   MediaPopupEventData* data = static_cast<MediaPopupEventData*>(lv_event_get_user_data(e));
@@ -194,6 +198,8 @@ static void show_media_popup_event_cb(lv_event_t* e) {
     init.cover_hash = widgets.cover_ref->url_hash;
   }
   finish_press_before_popup(e);
+  g_popup_grid = data->grid_type;
+  g_popup_index = data->grid_index;
   show_media_popup(init);
 }
 
@@ -347,6 +353,12 @@ lv_obj_t* create_media_bars(lv_obj_t* card, lv_obj_t* icon_label) {
 }
 
 }  // namespace
+
+// Outside the anonymous namespace like media_tile_icon_name: renderer.h
+// declares it for tile_renderer.cpp.
+bool media_popup_opened_from(GridType grid_type, uint8_t grid_index) {
+  return grid_index == g_popup_index && grid_type == g_popup_grid;
+}
 
 String media_tile_icon_name(const Tile& tile) {
   String icon_name = normalizeMdiIconName(tile.icon_name);

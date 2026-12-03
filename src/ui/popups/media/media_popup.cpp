@@ -30,6 +30,7 @@
 #include "src/tiles/runtime/tile_renderer.h"
 #include "src/tiles/runtime/tile_renderer_shared.h"
 #include "src/types/media/artwork_scale.h"
+#include "src/types/media/controls.h"
 #include "src/types/media/playing_bars.h"
 #include "src/types/media/state_icon.h"
 #include "src/ui/navigation/view_navigation.h"
@@ -64,20 +65,15 @@ namespace {
 
 namespace ml = media_popup_layout;
 
-// Home Assistant's MediaPlayerEntityFeature bits the popup reads.
-constexpr uint32_t kFeaturePause = 1;
+// Home Assistant's MediaPlayerEntityFeature bits the popup reads; the
+// transport row's (play, pause, previous, next, stop, shuffle, repeat) are in
+// media_controls (controls.h).
 constexpr uint32_t kFeatureSeek = 2;
 constexpr uint32_t kFeatureVolumeSet = 4;
 constexpr uint32_t kFeatureVolumeMute = 8;
-constexpr uint32_t kFeaturePrevious = 16;
-constexpr uint32_t kFeatureNext = 32;
 constexpr uint32_t kFeatureSelectSource = 2048;
-constexpr uint32_t kFeatureStop = 4096;
-constexpr uint32_t kFeaturePlay = 16384;
-constexpr uint32_t kFeatureShuffle = 32768;
 constexpr uint32_t kFeatureSoundMode = 65536;
 constexpr uint32_t kFeatureBrowse = 131072;
-constexpr uint32_t kFeatureRepeat = 262144;
 constexpr uint32_t kFeatureGrouping = 524288;
 
 // Bounds: players with extra fields, list lengths (the Bridge sends at most
@@ -1040,33 +1036,34 @@ int transport_x(int k, bool with_stop) {
   return middle + (twice + (twice > 0 ? 1 : 0)) / 2;
 }
 
-// The controls the player offers (its feature bits; an older Bridge sends
-// none: previous, play and next as before, nothing more).
+// The controls the player offers in its state, like Home Assistant's own
+// media card (media_controls::shown, also the tile's; user 2026-12-03: an
+// idle player showed every button). An older Bridge sends no features:
+// previous, play and next as before, nothing more.
 static void apply_extras(MediaPopupContext* ctx) {
   const MediaExtras& x = extras_of(ctx->entity_id);
   const bool known = x.has_features;
   const uint32_t f = x.features;
   auto button = [](lv_obj_t* label) { return label ? lv_obj_get_parent(label) : nullptr; };
-  // Stop only with the player's stop bit, then right of Play and the row
-  // closer together.
-  const bool stop = known && (f & kFeatureStop);
-  set_shown(button(ctx->stop_label), stop);
+  const media_controls::Shown shown = media_controls::shown(x.state.c_str(), known, f);
+  // Stop right of Play, the row then closer together.
+  set_shown(button(ctx->stop_label), shown.stop);
   lv_obj_t* const row[] = {ctx->shuffle_label, ctx->previous_label, ctx->play_pause_label, ctx->stop_label,
                            ctx->next_label, ctx->repeat_label};
   for (int i = 0, k = 0; i < 6; ++i) {
-    if (i == 3 && !stop) continue;
-    if (lv_obj_t* btn = button(row[i])) lv_obj_set_x(btn, transport_x(k, stop));
+    if (i == 3 && !shown.stop) continue;
+    if (lv_obj_t* btn = button(row[i])) lv_obj_set_x(btn, transport_x(k, shown.stop));
     ++k;
   }
-  set_shown(button(ctx->shuffle_label), known && (f & kFeatureShuffle) && x.has_shuffle);
+  set_shown(button(ctx->shuffle_label), shown.shuffle && x.has_shuffle);
   style_toggle(ctx->shuffle_label, ctx->colors, x.shuffle);
   const bool repeat_on = x.repeat.length() && !x.repeat.equalsIgnoreCase("off");
-  set_shown(button(ctx->repeat_label), known && (f & kFeatureRepeat) && x.repeat.length());
+  set_shown(button(ctx->repeat_label), shown.repeat && x.repeat.length());
   style_toggle(ctx->repeat_label, ctx->colors, repeat_on);
   set_icon(ctx->repeat_label, x.repeat.equalsIgnoreCase("one") ? "repeat-once" : "repeat");
-  set_shown(button(ctx->previous_label), !known || (f & kFeaturePrevious));
-  set_shown(button(ctx->next_label), !known || (f & kFeatureNext));
-  set_shown(button(ctx->play_pause_label), !known || (f & (kFeaturePlay | kFeaturePause)));
+  set_shown(button(ctx->previous_label), shown.previous);
+  set_shown(button(ctx->next_label), shown.next);
+  set_shown(button(ctx->play_pause_label), shown.play_pause);
   set_shown(button(ctx->volume_icon_label), !known || (f & (kFeatureVolumeMute | kFeatureVolumeSet)));
   slider_set_shown(ctx->volume_slider, !known || (f & kFeatureVolumeSet));
   set_shown(ctx->volume_value_label, !known || (f & kFeatureVolumeSet));

@@ -20275,11 +20275,35 @@ function maybeFillTitleFromMedia(tab) {
     try { data = JSON.parse(text); } catch (_) { return null; }
     if (!data || typeof data !== 'object') return null;
     const field = key => mediaPreviewText(data[key]);
+    const features = Number(data.supported_features);
     return {
       state: field('state'), title: field('media_title'), artist: field('media_artist'),
       album: field('media_album_name'), app: field('app_name'), source: field('source'),
       channel: field('media_channel'),
-      cover: field('entity_picture') || field('media_image_url')
+      cover: field('entity_picture') || field('media_image_url'),
+      features: data.supported_features !== undefined && data.supported_features !== null &&
+        Number.isFinite(features) && features >= 0 ? Math.round(features) : null
+    };
+  }
+
+  // media/controls.h media_controls::shown: the tile's previous, play/pause
+  // and next like Home Assistant's media card (computeMediaControls). Without
+  // features (an older Bridge) all three; without a state or unavailable
+  // (dimmed) what the features offer.
+  function mediaPreviewControls(state) {
+    const features = state?.features;
+    if (features === null || features === undefined) return {previous: true, playPause: true, next: true};
+    const name = String(state?.state || '').trim().toLowerCase();
+    const anyState = !name || name === 'unavailable';
+    const playing = anyState || name === 'playing';
+    const paused = anyState || name === 'paused';
+    const transport = playing || paused;
+    const has = bit => (features & bit) !== 0;
+    return {
+      previous: transport && has(16),
+      next: transport && has(32),
+      playPause: anyState ? has(16384 | 1)
+        : (playing && has(1)) || ((paused || name === 'idle') && has(16384)) || (name === 'on' && has(16384 | 1)),
     };
   }
 
@@ -20476,15 +20500,18 @@ function maybeFillTitleFromMedia(tab) {
           'px;border-radius:' + (L.barWidth / 2 * scale).toFixed(2) + 'px"></i>').join('') + '</div>';
     }
 
-    // Previous, play/pause and next at the bottom middle; an unavailable
-    // player dims them. Play is a white circle with the icon in the tile color.
+    // Previous, play/pause and next at the bottom middle, those the player
+    // offers in its state (mediaPreviewControls); an unavailable player dims
+    // them. Play is a white circle with the icon in the tile color.
     if (entity) {
       const unavailable = String(state?.state || '').trim().toLowerCase() === 'unavailable';
       const playing = String(state?.state || '').trim().toLowerCase() === 'playing';
+      const shown = mediaPreviewControls(state);
       const buttonY = height - L.button + L.buttonBottom;
       const iconTop = (Math.trunc((L.button - L.iconLine) / 2) + L.iconEmDy) * scale;
-      for (const [offset, icon, primary] of [[-L.buttonSide, 'skip-previous', false],
-        [0, playing ? 'pause' : 'play', true], [L.buttonSide, 'skip-next', false]]) {
+      for (const [offset, icon, primary, visible] of [[-L.buttonSide, 'skip-previous', false, shown.previous],
+        [0, playing ? 'pause' : 'play', true, shown.playPause], [L.buttonSide, 'skip-next', false, shown.next]]) {
+        if (!visible) continue;
         const x = Math.trunc((width - L.button) / 2) + offset;
         html += '<div class="media-preview-control' + (primary ? ' media-preview-play' : '') +
           (unavailable ? ' media-preview-disabled' : '') + '" style="' + at(x, buttonY) +

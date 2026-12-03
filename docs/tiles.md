@@ -355,7 +355,7 @@ Shows current conditions and the next days from a `weather` entity. The number o
 
 ### Media
 
-Shows cover art, title, and playback controls for a `media_player` entity. Media tiles need at least 2×2 cells. With **From cover**, the icon and the tile take the color of the cover art. The icon shows whether the player plays, pauses or is off (for example `speaker-play`), and while a song plays or pauses, bars stand over its title and move while it plays.
+Shows cover art, title, and playback controls for a `media_player` entity. Media tiles need at least 2×2 cells. With **From cover**, the icon and the tile take the color of the cover art. The icon shows whether the player plays, pauses or is off (for example `speaker-play`), and while a song plays or pauses, bars stand over its title and move while it plays. Previous, play and next follow Home Assistant's media card: previous and next only while the player plays or is paused, play while it is paused or idle, pause while it plays, nothing while it is off.
 
 <div class="ht-type-shots ht-type-pair" markdown>
 <div class="ht-type-stack" markdown>
@@ -370,7 +370,7 @@ Shows cover art, title, and playback controls for a `media_player` entity. Media
 </figure>
 </div>
 
-**Popup:** cover art with title, artist and album, the time bar, playback controls and volume. **Popup** in the Web Admin chooses **Cover left** or **Cover centered**. The popup shows only the controls the player offers in Home Assistant; shuffle and repeat take the icon's color and a dot when they are on. A player that supports stop gets a **Stop** button right of play. The time follows the position Home Assistant reports.
+**Popup:** cover art with title, artist and album, the time bar, playback controls and volume. **Popup** in the Web Admin chooses **Cover left** or **Cover centered**. The popup shows only the controls the player offers in Home Assistant, by the same rule as the tile: shuffle, previous, **Stop** (right of play), next and repeat only while the player plays or is paused. Shuffle and repeat take the icon's color and a dot when they are on. The time follows the position Home Assistant reports.
 
 The **⋯** button in the bottom right corner opens a menu with up to three lists, each where the player offers it:
 

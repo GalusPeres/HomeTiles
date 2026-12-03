@@ -32,6 +32,7 @@ const cpp = String.raw`
 #include "src/types/media/update_schedule.h"
 #include "src/types/media/cover_geometry.h"
 #include "src/types/media/cover_color.h"
+#include "src/types/media/controls.h"
 extern "C" { LV_FONT_DECLARE(ui_font_12);LV_FONT_DECLARE(ui_font_14);LV_FONT_DECLARE(ui_font_16);LV_FONT_DECLARE(ui_font_20);LV_FONT_DECLARE(ui_font_24);LV_FONT_DECLARE(ui_font_28);LV_FONT_DECLARE(ui_font_32);LV_FONT_DECLARE(ui_font_40); }
 ${read('src/tiles/runtime/tile_renderer_fonts.h').replace(/^#include.*$/gm,'').replace('#pragma once','')}
 class String : public std::string {public:

@@ -71,13 +71,118 @@ if (output !== null) {
   }
 }
 
-// Shown only with the player's stop bit; then the row moves (stop third from
-// the left, right of play), without it the five of today.
-assert.match(popup, /constexpr uint32_t kFeatureStop = 4096;/);
-const extras = fn('apply_extras');
-assert.match(extras, /const bool stop = known && \(f & kFeatureStop\);\s*set_shown\(button\(ctx->stop_label\), stop\);/);
-assert.match(extras, /lv_obj_t\* const row\[\] = \{ctx->shuffle_label, ctx->previous_label, ctx->play_pause_label, ctx->stop_label,\s*ctx->next_label, ctx->repeat_label\};/);
-assert.match(extras, /if \(i == 3 && !stop\) continue;\s*if \(lv_obj_t\* btn = button\(row\[i\]\)\) lv_obj_set_x\(btn, transport_x\(k, stop\)\);/);
+// Which buttons show, like Home Assistant's own media card (frontend
+// computeMediaControls, user 2026-12-03: "alles zusammenpassen zu HA"):
+// shuffle, previous, stop, next and repeat only while playing or paused, each
+// with its feature bit; play while paused or idle, pause while playing,
+// nothing while off or buffering (media_controls::shown, controls.h, shared
+// with the tile). Stop moves the row (right of play), without it the five of
+// today. The real apply_extras() runs against stand-ins for LVGL.
+const controls = readRepoFile('src/types/media/controls.h');
+assert.match(controls, /constexpr uint32_t kStop = 4096;/);
+assert.match(popup, /#include "src\/types\/media\/controls\.h"/);
+const features = popup.match(/^constexpr uint32_t kFeature\w+ = \d+;$/gm);
+const menuViews = popup.match(/^constexpr MediaView kMenuViews\[\] = [^\n]+;$/m);
+assert.ok(features && menuViews, 'feature bits and menu views');
+const v2 = devices[0];
+const extrasHarness = String.raw`
+#include <cstdint>
+#include <cstdio>
+#include <string>
+struct String {
+  std::string s;
+  String(const char* c = "") : s(c) {}
+  unsigned length() const { return s.size(); }
+  const char* c_str() const { return s.c_str(); }
+  bool equalsIgnoreCase(const char* o) const {
+    std::string a = s, b = o;
+    for (auto& c : a) c = (c >= 'A' && c <= 'Z') ? c + 32 : c;
+    for (auto& c : b) c = (c >= 'A' && c <= 'Z') ? c + 32 : c;
+    return a == b;
+  }
+};
+struct lv_obj_t { lv_obj_t* parent = nullptr; bool hidden = false; int x = -1; };
+lv_obj_t* lv_obj_get_parent(lv_obj_t* o) { return o->parent; }
+void lv_obj_set_x(lv_obj_t* o, int x) { o->x = x; }
+void set_shown(lv_obj_t* o, bool shown) { if (o) o->hidden = !shown; }
+struct MediaColors {};
+void style_toggle(lv_obj_t*, const MediaColors&, bool) {}
+void set_icon(lv_obj_t*, const char*) {}
+struct MediaSlider { bool shown = true; };
+void slider_set_shown(MediaSlider& s, bool shown) { s.shown = shown; }
+enum class MediaView { Player, Group, Source, Library };
+${features.map(line => '[[maybe_unused]] ' + line).join('\n')}
+${menuViews[0]}
+${controls.replace('#pragma once', '')}
+struct MediaExtras { bool has_features = false; uint32_t features = 0; String state; bool has_shuffle = false; bool shuffle = false; String repeat; };
+MediaExtras g_x;
+const MediaExtras& extras_of(const String&) { return g_x; }
+struct MediaPopupContext {
+  String entity_id;
+  lv_obj_t *shuffle_label, *previous_label, *play_pause_label, *stop_label, *next_label, *repeat_label, *volume_icon_label;
+  MediaColors colors;
+  MediaSlider volume_slider;
+  lv_obj_t* volume_value_label;
+  lv_obj_t* menu_button;
+  MediaView view = MediaView::Player;
+};
+bool menu_view_offered(const MediaPopupContext*, MediaView) { return false; }
+namespace popup_layout { constexpr int kCardWidth = ${v2.W}; }
+namespace ml {
+constexpr int kButton = ${v2.button};
+constexpr int kStep = ${v2.step};
+${stopStep[0]}
+}
+${fn('transport_x')}
+${fn('apply_extras')}
+int main() {
+  static lv_obj_t buttons[7], labels[7], value, menu;
+  for (int i = 0; i < 7; ++i) labels[i].parent = &buttons[i];
+  MediaPopupContext ctx{};
+  ctx.shuffle_label = &labels[0]; ctx.previous_label = &labels[1]; ctx.play_pause_label = &labels[2];
+  ctx.stop_label = &labels[3]; ctx.next_label = &labels[4]; ctx.repeat_label = &labels[5];
+  ctx.volume_icon_label = &labels[6]; ctx.volume_value_label = &value; ctx.menu_button = &menu;
+  auto row = [&](const char* name) {
+    std::printf("%s:", name);
+    for (int i = 0; i < 6; ++i) std::printf(" %d", buttons[i].hidden ? 0 : 1);
+    std::printf(" play_x=%d\n", buttons[2].x);
+  };
+  g_x.has_features = true;
+  using namespace media_controls;
+  g_x.features = kShuffle | kPrevious | kPlay | kPause | kStop | kNext | kRepeat | kFeatureVolumeSet;
+  g_x.has_shuffle = true;
+  g_x.repeat = "off";
+  for (const char* state : {"playing", "paused", "idle", "off", "on", "buffering", "unavailable"}) {
+    g_x.state = state;
+    apply_extras(&ctx);
+    row(state);
+  }
+  g_x.state = "playing";
+  g_x.features &= ~kStop;
+  apply_extras(&ctx);
+  row("playing-nostop");
+  g_x = MediaExtras();
+  apply_extras(&ctx);
+  row("old-bridge");
+}
+`;
+const extrasOutput = compileAndRun({label: 'Media popup buttons by state', harness: extrasHarness});
+if (extrasOutput !== null) {
+  const six = mockup(v2, 2, true), five = mockup(v2, 2, false);
+  const expect = {
+    'playing': `1 1 1 1 1 1 play_x=${six}`, 'paused': `1 1 1 1 1 1 play_x=${six}`,
+    'idle': `0 0 1 0 0 0 play_x=${five}`, 'off': `0 0 0 0 0 0 play_x=${five}`,
+    'on': `0 0 1 0 0 0 play_x=${five}`, 'buffering': `0 0 0 0 0 0 play_x=${five}`,
+    // Unavailable: what the features offer, dimmed (apply_availability).
+    'unavailable': `1 1 1 1 1 1 play_x=${six}`,
+    'playing-nostop': `1 1 1 0 1 1 play_x=${five}`,
+    // An older Bridge (no features, no state): previous, play and next.
+    'old-bridge': `0 1 1 0 1 0 play_x=${five}`,
+  };
+  for (const [name, row] of Object.entries(expect)) {
+    assert.match(extrasOutput, new RegExp(`^${name}: ${row}$`, 'm'), `${name}: ${extrasOutput}`);
+  }
+}
 
 // Built hidden beside play, a normal control button.
 const player = fn('build_player');

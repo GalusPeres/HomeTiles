@@ -4,6 +4,7 @@
 #include "src/ui/tabs/settings/settings_screen.h"
 #include "src/ui/tabs/settings/tab_settings.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
+#include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/popups/camera/camera_popup.h"
 #include "src/ui/popups/light/light_popup.h"
 #include "src/ui/popups/sensor/sensor_popup.h"
@@ -44,9 +45,9 @@ bool catalog_complete = false;
 uint32_t last_catalog_ms = 0;
 uint32_t last_state_ms = 0;
 String last_state_key;
-// The catalog's language: its names are in it ("Home", the folder paths, "Full
-// screen"), and the Bridge keeps a catalog until its revision changes (#72).
-String catalog_language;
+// The catalog's Home name (catalogHomeName): the Bridge keeps a catalog until
+// its revision changes (#72), so a new Home title publishes it again.
+String catalog_home;
 String popup_entity;
 String command_topic;
 String refresh_topic;
@@ -123,14 +124,20 @@ String boundedLabel(const String& title, size_t bytes, bool suffix = false) {
   return value.substring(start, end);
 }
 
+// The catalog's labels name views for Home Assistant automations, so they never
+// follow the display language (Bridge #20: a script selecting "Home" failed once
+// the display was set to Polish): the English of the central tables, and Home
+// under its own title when it has one (the head bar's, home_bar::home_title).
+const char* catalogHomeName() {
+  return home_bar::home_title(i18n::strings("en").home);
+}
+
 String folderLabel(uint16_t folder) {
   String label;
   for (size_t depth = 0; depth < kMaxFolders; ++depth) {
     const FolderEntry* entry = tileConfig.getFolder(folder);
     if (!entry) return String();
-    const String name = folder == 0
-        ? String(i18n::strings(configManager.getConfig().language).home)
-        : String(entry->name);
+    const String name = folder == 0 ? String(catalogHomeName()) : String(entry->name);
     label = label.length() ? name + " / " + label : name;
     // Keep MQTT pages bounded, retaining the closest ancestors and unique ID.
     label = boundedLabel(label, 150, true);
@@ -160,13 +167,14 @@ void cancelPending() {
   pending.path.clear();
 }
 
-// A new display language counts as a view change: the catalog goes out again
-// in it under a new revision, and commands for the old revision are refused.
-void serviceLanguage() {
-  const char* language = configManager.getConfig().language;
-  if (catalog_language == language) return;
-  if (catalog_language.length()) tileConfig.noteViewLabelsChanged();
-  catalog_language = language;
+// A new Home title counts as a view change (#72): the catalog goes out again
+// with it under a new revision, and commands for the old revision are refused.
+// The display language changes no label (catalogHomeName).
+void serviceHomeTitle() {
+  const char* home = catalogHomeName();
+  if (catalog_home == home) return;
+  if (catalog_home.length()) tileConfig.noteViewLabelsChanged();
+  catalog_home = home;
 }
 
 void startCatalog() {
@@ -212,8 +220,8 @@ void serviceCatalog(uint32_t now) {
   // automations). A key of its own: Bridges before v0.9.0b27 ignore it, while
   // an unknown id in "targets" would make them drop the whole page.
   JsonArray full_options = doc.createNestedArray("full_targets");
-  const char* full_text =
-      i18n::strings(configManager.getConfig().language).camera_view_full_screen;
+  // English like Home's name: no label follows the display language.
+  const char* full_text = i18n::strings("en").camera_view_full_screen;
   for (const Tile& tile : grid->tiles) {
     if (!tile.view_id || !popupSupported(tile)) continue;
     String name = tile.title;
@@ -548,7 +556,7 @@ void viewNavigationService() {
     }
     if (!still_configured) viewNavigationClosePopups();
   }
-  serviceLanguage();
+  serviceHomeTitle();
   servicePending(now);
   serviceCatalog(now);
   publishState(now);

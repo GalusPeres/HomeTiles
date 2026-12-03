@@ -102,8 +102,10 @@ struct {
 } uiManager;
 namespace tile_icon_source { void open_popup_without_tile() {} }
 struct {struct Config{const char* language="en";} cfg; const Config& getConfig(){return cfg;}} configManager;
-namespace i18n {struct Text{const char* home="Home";}; Text strings(const char*){return {};}}
-String catalog_language;
+// The tables by language: a label in the display's language would show here.
+namespace i18n {struct Text{const char* home="Home";}; Text strings(const char* language){Text text; if(std::string(language)=="pl") text.home="Strona g\xc5\x82\xc3\xb3wna"; return text;}}
+namespace home_bar {const char* own_title=""; const char* home_title(const char* fallback){return own_title[0]?own_title:fallback;}}
+String catalog_home;
 constexpr size_t kMaxFolders=128;
 String popup_entity;
 lv_obj_t* popup_card=nullptr;
@@ -162,10 +164,11 @@ struct Preferences {
 ` + definition(navigation, 'struct Pending') + ' pending;\n' + definition(navigation, 'bool popupSupported(')
   + definition(navigation, 'String folderTarget(')
   + definition(navigation, 'String boundedLabel(')
+  + definition(navigation, 'const char* catalogHomeName(')
   + definition(navigation, 'String folderLabel(')
   + definition(navigation, 'bool popupShown(')
   + definition(navigation, 'void cancelPending(')
-  + definition(navigation, 'void serviceLanguage(')
+  + definition(navigation, 'void serviceHomeTitle(')
   + definition(tiles, 'bool tiles_open_view_popup(')
   + definition(navigation, 'size_t firstRequiredFolderStep(')
   + definition(navigation, 'void servicePending(')
@@ -344,14 +347,18 @@ int main(){
   prepare(2,id,{0,1,2});pending.step=firstRequiredFolderStep(pending.path);
   servicePending(100);assert(!last_open_full);
   prepare(2,id,{0,1,2});pending.full=true;cancelPending();assert(!pending.full);
-  // A new display language publishes the catalog again (#72): the Bridge keeps
-  // a catalog's names until its revision changes. The first look only notes
-  // the language; the same language changes nothing.
+  // Bridge #20: the labels never follow the display language (automations
+  // select them by text), so a new language publishes nothing; Home's own
+  // title (the head bar's) names it and publishes the catalog again (#72).
   const uint32_t revision=tileConfig.revision;
-  serviceLanguage();assert(tileConfig.revision==revision);
-  configManager.cfg.language="pl";serviceLanguage();assert(tileConfig.revision==revision+1);
-  serviceLanguage();assert(tileConfig.revision==revision+1);
-  configManager.cfg.language="en";serviceLanguage();assert(tileConfig.revision==revision+2);
+  serviceHomeTitle();assert(tileConfig.revision==revision);
+  configManager.cfg.language="pl";serviceHomeTitle();assert(tileConfig.revision==revision);
+  assert(folderLabel(2)=="Home / Room / Room");
+  home_bar::own_title="Wohnung";serviceHomeTitle();assert(tileConfig.revision==revision+1);
+  assert(folderLabel(2)=="Wohnung / Room / Room");
+  serviceHomeTitle();assert(tileConfig.revision==revision+1);
+  home_bar::own_title="";serviceHomeTitle();assert(tileConfig.revision==revision+2);
+  configManager.cfg.language="en";assert(folderLabel(2)=="Home / Room / Room");
 }
 `;
 
@@ -360,11 +367,13 @@ int main(){
 const catalogSource = definition(navigation, 'void serviceCatalog(');
 assert.match(catalogSource, /JsonArray full_options = doc\.createNestedArray\("full_targets"\);/);
 assert.match(catalogSource, /if \(fullScreenSupported\(tile\)\) \{\s*JsonObject full = full_options\.createNestedObject\(\);\s*full\["id"\] = "full:" \+ String\(tile\.view_id\);/);
-assert.match(catalogSource, /camera_view_full_screen/);
+assert.match(catalogSource, /const char\* full_text = i18n::strings\("en"\)\.camera_view_full_screen;/);
+assert.doesNotMatch(navigation, /i18n::strings\(configManager\.getConfig\(\)\.language\)/,
+  'no catalog label in the display language (Bridge #20)');
 assert.doesNotMatch(catalogSource, /option\["id"\] = "full:/);
 assert.match(definition(navigation, 'bool fullScreenSupported('), /tile\.type == TILE_CAMERA && popupSupported\(tile\)/);
 const handler = definition(navigation, 'bool viewNavigationHandleMessage(');
-assert.match(definition(navigation, 'void viewNavigationService('), /serviceLanguage\(\);\s*servicePending\(now\);\s*serviceCatalog\(now\);/);
+assert.match(definition(navigation, 'void viewNavigationService('), /serviceHomeTitle\(\);\s*servicePending\(now\);\s*serviceCatalog\(now\);/);
 assert.match(handler, /if \(target\.camera && requested == "full:" \+ String\(target\.id\)\) \{\s*folder = target\.folder; tile_id = target\.id; full = true; found = true; break;/);
 assert.match(handler, /pending\.full = full;/);
 assert.match(definition(navigation, 'void publishState('), /if \(displayed\.full\) doc\["full"\] = true;/);

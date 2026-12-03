@@ -70,7 +70,7 @@ Each compatible display exposes a **View** Select entity (**Ansicht** in German)
 
 Choosing an option opens that target using the existing display navigation and popup. Manual navigation and closing a popup report the actual view back to HA. Opening another popup closes the previous one and releases its resources, including a camera stream. Folder PIN protection remains in effect.
 
-Options contain the folder path and a stable target suffix, so identical names remain distinguishable. Renaming or moving a tile updates its label; deleting it removes the option. Titles with line breaks remain two lines on the display but become one line in this list. Update an automation's option text if you rename or move its target.
+Options contain the folder path and a stable target suffix, so identical names remain distinguishable. They stay the same in every display language: Home is **Home**, or the Home title set in the Web Admin's [Head bar](web-admin.md#head-bar) tab, and a camera's full-screen option ends in **(Full screen)**. Renaming or moving a tile, or a new Home title, updates the labels; deleting a tile removes its option. Titles with line breaks remain two lines on the display but become one line in this list. Update an automation's option text if you rename or move its target.
 
 For example, use these actions after your doorbell trigger. Replace the Select entity and camera option with the exact values shown by your own display:
 

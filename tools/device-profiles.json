@@ -41,10 +41,34 @@
       "ciLabel": "Waveshare 4B",
       "legacySlug": "waveshare-b4",
       "installer": {
-        "label": "Waveshare 4B / 86 Panel",
+        "label": "Waveshare 4B / 86 Panel (ESP32-P4 before v3.0)",
         "status": "supported",
-        "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO.",
+        "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO with an ESP32-P4 revision before v3.0.",
         "acceptsLegacyDescriptor": true
+      }
+    },
+    {
+      "buildProfile": "waveshare_b4_rev3",
+      "key": "waveshare_4b_rev3",
+      "metadataDeviceKey": "waveshare_4b",
+      "define": "DEVICE_WAVESHARE_4B",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "rxVariant": "repo-a8204",
+      "elfFlags": "",
+      "publish": true,
+      "ciOrder": 23,
+      "ciLabel": "Waveshare 4B (ESP32-P4 v3.1 or newer, experimental)",
+      "legacySlug": "waveshare-b4-rev3",
+      "installer": {
+        "label": "Waveshare 4B / 86 Panel (ESP32-P4 v3.1 or newer, experimental)",
+        "status": "validation-pending",
+        "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+        "acceptsLegacyDescriptor": false,
+        "explicitMetadataKey": true
       }
     },
     {

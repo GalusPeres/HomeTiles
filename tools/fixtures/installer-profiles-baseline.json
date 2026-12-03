@@ -18,7 +18,7 @@
     {
       "key": "waveshare_4b",
       "buildProfile": "waveshare_b4",
-      "label": "Waveshare 4B / 86 Panel",
+      "label": "Waveshare 4B / 86 Panel (ESP32-P4 before v3.0)",
       "chipFamily": "ESP32-P4",
       "siliconVariant": "pre_v3",
       "minimumRevision": 1,
@@ -26,7 +26,7 @@
       "acceptsLegacyDescriptor": true,
       "flashSize": 33554432,
       "status": "supported",
-      "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO."
+      "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO with an ESP32-P4 revision before v3.0."
     },
     {
       "key": "waveshare_touch_lcd_4_3",

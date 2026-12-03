@@ -14,6 +14,7 @@
 #include <esp_ldo_regulator.h>
 #include <string.h>
 
+#include "src/devices/waveshare_4b/dsi_display.h"
 #include "src/devices/waveshare_4b/panel_probe.h"
 #include "src/devices/waveshare_4b/waveshare_sdmmc.h"
 #include "src/devices/waveshare_4b/vendor/displays_config.h"
@@ -32,7 +33,6 @@ constexpr int kMipiPhyLdoVoltageMv = 2500;
 constexpr int kPanelPowerLdoChannel = 4;
 constexpr int kPanelPowerLdoVoltageMv = 3300;
 
-Arduino_ESP32DSIPanel* g_dsi_panel = nullptr;
 // Timings and init table of the fitted panel (ST7703 or JD9365DA).
 const DisplayConfig* g_panel_cfg = &SCREEN_DEFAULT;
 Arduino_DSI_Display* g_gfx = nullptr;
@@ -251,7 +251,7 @@ bool init_display() {
   pulse_panel_reset();
   select_panel_config();
 
-  g_dsi_panel = new Arduino_ESP32DSIPanel(
+  const DeviceWaveshare4B::DsiTimings timings = {
       g_panel_cfg->hsync_pulse_width,
       g_panel_cfg->hsync_back_porch,
       g_panel_cfg->hsync_front_porch,
@@ -259,16 +259,12 @@ bool init_display() {
       g_panel_cfg->vsync_back_porch,
       g_panel_cfg->vsync_front_porch,
       g_panel_cfg->prefer_speed,
-      g_panel_cfg->lane_bit_rate);
-  if (!g_dsi_panel) {
-    Serial.println("[Device/Waveshare4B] DSI panel allocation failed");
-    return false;
-  }
-
-  g_gfx = new Arduino_DSI_Display(
+      g_panel_cfg->lane_bit_rate,
+  };
+  g_gfx = new DeviceWaveshare4B::DsiDisplay(
       display_cfg.width,
       display_cfg.height,
-      g_dsi_panel,
+      timings,
       display_cfg.rotation,
       display_cfg.auto_flush,
       display_cfg.lcd_rst,

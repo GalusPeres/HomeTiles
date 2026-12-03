@@ -16,15 +16,29 @@ export const DEVICE_PROFILES = Object.freeze([
   Object.freeze({
     "key": "waveshare_4b",
     "buildProfile": "waveshare_b4",
-    "label": "Waveshare 4B / 86 Panel",
+    "label": "Waveshare 4B / 86 Panel (ESP32-P4 before v3.0)",
     "chipFamily": "ESP32-P4",
     "flashSize": 33554432,
     "status": "supported",
-    "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO.",
+    "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO with an ESP32-P4 revision before v3.0.",
     "siliconVariant": "pre_v3",
     "minimumRevision": 1,
     "maximumRevision": 199,
     "acceptsLegacyDescriptor": true
+  }),
+  Object.freeze({
+    "key": "waveshare_4b_rev3",
+    "buildProfile": "waveshare_b4_rev3",
+    "label": "Waveshare 4B / 86 Panel (ESP32-P4 v3.1 or newer, experimental)",
+    "chipFamily": "ESP32-P4",
+    "flashSize": 33554432,
+    "status": "validation-pending",
+    "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+    "metadataDeviceKey": "waveshare_4b",
+    "siliconVariant": "post_v3",
+    "minimumRevision": 301,
+    "maximumRevision": 399,
+    "acceptsLegacyDescriptor": false
   }),
   Object.freeze({
     "key": "waveshare_touch_lcd_4_3",

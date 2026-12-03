@@ -40,7 +40,7 @@ assert.ok(probe.includes('#if defined(DEVICE_WAVESHARE_4B)'), 'probe is guarded 
 const init = driver.slice(driver.indexOf('bool init_display() {'));
 const probeAt = init.indexOf('select_panel_config();');
 const resetAt = init.indexOf('pulse_panel_reset();');
-const panelAt = init.indexOf('new Arduino_ESP32DSIPanel(');
+const panelAt = init.indexOf('new DeviceWaveshare4B::DsiDisplay(');
 assert.ok(resetAt >= 0 && probeAt > resetAt && panelAt > probeAt,
           'panel probe runs after the reset pulse and before the DSI panel');
 requireMarker(driver, 'g_panel_cfg = &SCREEN_JD9365;', 'JD9365 selection');

@@ -11,6 +11,8 @@
 
 #if defined(DEVICE_WAVESHARE_4B)
 
+#include "src/devices/waveshare_4b/dsi_display.h"
+
 #include <Arduino.h>
 #include <esp_err.h>
 #include <esp_lcd_mipi_dsi.h>
@@ -148,7 +150,7 @@ PanelProbeResult probePanel(uint32_t lane_bit_rate_mbps) {
   esp_lcd_dsi_bus_config_t bus_cfg = {};
   bus_cfg.bus_id = 0;
   bus_cfg.num_data_lanes = 2;
-  bus_cfg.phy_clk_src = MIPI_DSI_PHY_CLK_SRC_DEFAULT;
+  bus_cfg.phy_clk_src = dsiPhyClockSource();
   bus_cfg.lane_bit_rate_mbps = lane_bit_rate_mbps;
   esp_lcd_dsi_bus_handle_t bus = nullptr;
   err = esp_lcd_new_dsi_bus(&bus_cfg, &bus);

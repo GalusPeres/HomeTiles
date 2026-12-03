@@ -44,8 +44,17 @@ Arduino IDE:
 
 Used for:
 - `src/devices/waveshare_4b`
+- build profile `waveshare_b4` for ESP32-P4 before v3.0 (revisions 1–199)
+- build profile `waveshare_b4_rev3` for ESP32-P4 v3.1 or newer (301–399)
 
 Important:
+- Newer units ship with ESP32-P4 v3.2 (#174): use `waveshare_b4_rev3` with
+  `Chip Variant: v3.00 or newer`; the board's own DSI bring-up
+  (`dsi_display.cpp`) then selects the default MIPI DSI PHY clock that v3
+  silicon accepts. Check the revision with `esptool chip-id` first. The v3
+  build is experimental and not yet hardware-tested.
+- Both builds read the panel ID at start and drive either the ST7703 or the
+  JD9365DA panel of newer units (#172, #173).
 - The ESP32-P4-86-Panel-ETH-2RO uses this same firmware profile. Its native
   Ethernet connection is supported; its two onboard relays are not exposed by
   HomeTiles yet.
@@ -70,6 +79,8 @@ Arduino IDE:
 - Upload Mode: `UART0 / Hardware CDC`
 - Upload Speed: `921600`
 - USB Mode: `USB-OTG (TinyUSB)`
+- Chip Variant: `Before v3.00` for `waveshare_b4`, or `v3.00 or newer` for
+  `waveshare_b4_rev3`.
 
 ## Waveshare Touch LCD 4.3
 

@@ -169,7 +169,7 @@ assert.match(read('src/devices/waveshare_touch_lcd_5/board.h'),
   assert.ok(init.indexOf('init_display()') !== -1 && init.indexOf('init_display()') < init.indexOf('init_touch()'),
     'The display (with its power cycle) starts before the touch bus');
   const display = body(driver, 'init_display');
-  assert.ok(display.indexOf('init_display_power()') < display.indexOf('new Arduino_ESP32DSIPanel('),
+  assert.ok(display.indexOf('init_display_power()') < display.indexOf('new DeviceWaveshare4B::DsiDisplay('),
     'The power cycle precedes the panel that keeps LDO 3');
   assert.match(body(driver, 'init_display_power'), /^\{\s*power_cycle_mipi_phy\(\);/);
 }

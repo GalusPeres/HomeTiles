@@ -18,11 +18,6 @@ constexpr int kDisc = popup_layout::kHeaderIconDiscSize;
 constexpr int kHeadTop = popup_layout::kHeaderCenterY - kDisc / 2;
 constexpr int kButton = popup_layout::scale(78);
 constexpr int kStep = popup_layout::scale(116);
-// A player that reports stop support gets six transport buttons, Stop right
-// of Play (#160, mockup media-stop): they share today's width, so shuffle and
-// repeat stay clear of the times under the time bar. Only the 800 card has
-// room beside the times for a little more (0.85 of the step).
-constexpr int kStopStep = (kStep * (popup_layout::kCardWidth >= 800 ? 85 : 80) + 50) / 100;
 // The dot under an active shuffle or repeat icon, its centre below the
 // button's centre (mockup media-popup-simple/toggles.html).
 constexpr int kToggleDot = popup_layout::scale(6);

@@ -1,9 +1,13 @@
-// Issue #160: Stop right of Play when the player reports Home Assistant's stop
-// feature (4096), mockup build/design-mockups/media-stop. The six buttons sit
-// kStopStep apart around the card's middle (0.85 of the step on the 800 card,
-// 0.8 elsewhere, so shuffle and repeat stay clear of the times under the time
-// bar); without stop the five of today. The real transport_x() and kStopStep
-// run for every card size against the mockup's own formula.
+// Issue #160: Stop like Home Assistant's player window (frontend #54794, user
+// 2026-12-03: "alles zusammenpassen zu HA", mockup
+// build/design-mockups/media-stop): not in the main row, which keeps today's
+// five buttons, but an extra button in the bottom left corner on the edge L,
+// mirrored to the menu button, while the player reports stop and plays or is
+// paused. Which buttons show follows Home Assistant's computeMediaControls
+// (media_controls::shown, controls.h, shared with the tile): shuffle,
+// previous, stop, next and repeat only while playing or paused; play while
+// paused or idle, pause while playing, nothing while off or buffering. The
+// real apply_extras() runs against stand-ins for LVGL.
 import assert from 'node:assert/strict';
 
 import {readRepoFile} from '../../lib/admin-source.mjs';
@@ -11,81 +15,19 @@ import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
 
 const popup = readRepoFile('src/ui/popups/media/media_popup.cpp');
-const layout = readRepoFile('src/ui/popups/media/media_popup_layout.h');
 const fn = name => {
   const found = cppFunctionDefinitions(popup).filter(f => f.name === name);
   assert.equal(found.length, 1, name);
   return found[0].source;
 };
-const stopStep = layout.match(/^constexpr int kStopStep = [^\n]+;$/m);
-assert.ok(stopStep, 'media_popup_layout.h must define kStopStep');
 
-// The cards of the mockup: V2/8"/10.1" (800), Tab5 (720), 1024x600, 480x480.
-const cdiv = (a, b) => Math.trunc(a / b);
-const scale1024 = v => cdiv(v * 5 + 3, 6);
-const scale480 = v => cdiv(v * 2 + 1, 3);
-const devices = [
-  {name: 'v2', W: 800, button: 78, step: 116},
-  {name: 'tab5', W: 720, button: 78, step: 116},
-  {name: 'w1024', W: 600, button: scale1024(78), step: scale1024(116)},
-  {name: 's3', W: 480, button: scale480(78), step: scale480(116)},
-];
-// The mockup's placement (media-stop/index.html).
-const mockup = ({W, button, step}, k, stop) => {
-  if (!stop) return cdiv(W, 2) + (k - 2) * step - cdiv(button, 2);
-  const spacing = Math.round(step * (W >= 800 ? 0.85 : 0.8));
-  return cdiv(W, 2) - cdiv(button, 2) + Math.round((k - 2.5) * spacing);
-};
-
-const harness = String.raw`
-#include <cstdio>
-${devices.map(d => `namespace ${d.name} {
-namespace popup_layout { constexpr int kCardWidth = ${d.W}; }
-namespace ml {
-constexpr int kButton = ${d.button};
-constexpr int kStep = ${d.step};
-${stopStep[0]}
-}
-${fn('transport_x')}
-}`).join('\n')}
-int main() {
-${devices.map(d => `  for (int k = 0; k < 6; ++k) std::printf("${d.name} stop %d %d\\n", k, ${d.name}::transport_x(k, true));
-  for (int k = 0; k < 5; ++k) std::printf("${d.name} five %d %d\\n", k, ${d.name}::transport_x(k, false));`).join('\n')}
-}
-`;
-const output = compileAndRun({label: 'Media popup Stop placement', harness});
-if (output !== null) {
-  for (const d of devices) {
-    for (let k = 0; k < 6; ++k) {
-      assert.match(output, new RegExp(`^${d.name} stop ${k} ${mockup(d, k, true)}$`, 'm'), `${d.name}: Stop row button ${k}`);
-    }
-    for (let k = 0; k < 5; ++k) {
-      assert.match(output, new RegExp(`^${d.name} five ${k} ${mockup(d, k, false)}$`, 'm'), `${d.name}: today's button ${k}`);
-    }
-    // Shuffle and repeat in today's places on the smaller cards (1 px of
-    // rounding at most), clear of the times.
-    if (d.W < 800) {
-      assert.ok(mockup(d, 0, true) >= mockup(d, 0, false) - 1, `${d.name}: shuffle stays clear of the time`);
-      assert.ok(mockup(d, 5, true) <= mockup(d, 4, false) + 1, `${d.name}: repeat stays clear of the time`);
-    }
-  }
-}
-
-// Which buttons show, like Home Assistant's own media card (frontend
-// computeMediaControls, user 2026-12-03: "alles zusammenpassen zu HA"):
-// shuffle, previous, stop, next and repeat only while playing or paused, each
-// with its feature bit; play while paused or idle, pause while playing,
-// nothing while off or buffering (media_controls::shown, controls.h, shared
-// with the tile). Stop moves the row (right of play), without it the five of
-// today. The real apply_extras() runs against stand-ins for LVGL.
 const controls = readRepoFile('src/types/media/controls.h');
 assert.match(controls, /constexpr uint32_t kStop = 4096;/);
 assert.match(popup, /#include "src\/types\/media\/controls\.h"/);
 const features = popup.match(/^constexpr uint32_t kFeature\w+ = \d+;$/gm);
 const menuViews = popup.match(/^constexpr MediaView kMenuViews\[\] = [^\n]+;$/m);
 assert.ok(features && menuViews, 'feature bits and menu views');
-const v2 = devices[0];
-const extrasHarness = String.raw`
+const harness = String.raw`
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -101,9 +43,8 @@ struct String {
     return a == b;
   }
 };
-struct lv_obj_t { lv_obj_t* parent = nullptr; bool hidden = false; int x = -1; };
+struct lv_obj_t { lv_obj_t* parent = nullptr; bool hidden = false; };
 lv_obj_t* lv_obj_get_parent(lv_obj_t* o) { return o->parent; }
-void lv_obj_set_x(lv_obj_t* o, int x) { o->x = x; }
 void set_shown(lv_obj_t* o, bool shown) { if (o) o->hidden = !shown; }
 struct MediaColors {};
 void style_toggle(lv_obj_t*, const MediaColors&, bool) {}
@@ -127,13 +68,6 @@ struct MediaPopupContext {
   MediaView view = MediaView::Player;
 };
 bool menu_view_offered(const MediaPopupContext*, MediaView) { return false; }
-namespace popup_layout { constexpr int kCardWidth = ${v2.W}; }
-namespace ml {
-constexpr int kButton = ${v2.button};
-constexpr int kStep = ${v2.step};
-${stopStep[0]}
-}
-${fn('transport_x')}
 ${fn('apply_extras')}
 int main() {
   static lv_obj_t buttons[7], labels[7], value, menu;
@@ -145,7 +79,7 @@ int main() {
   auto row = [&](const char* name) {
     std::printf("%s:", name);
     for (int i = 0; i < 6; ++i) std::printf(" %d", buttons[i].hidden ? 0 : 1);
-    std::printf(" play_x=%d\n", buttons[2].x);
+    std::printf("\n");
   };
   g_x.has_features = true;
   using namespace media_controls;
@@ -166,30 +100,36 @@ int main() {
   row("old-bridge");
 }
 `;
-const extrasOutput = compileAndRun({label: 'Media popup buttons by state', harness: extrasHarness});
-if (extrasOutput !== null) {
-  const six = mockup(v2, 2, true), five = mockup(v2, 2, false);
+const output = compileAndRun({label: 'Media popup buttons by state', harness});
+if (output !== null) {
+  // Shuffle, previous, play/pause, stop, next, repeat.
   const expect = {
-    'playing': `1 1 1 1 1 1 play_x=${six}`, 'paused': `1 1 1 1 1 1 play_x=${six}`,
-    'idle': `0 0 1 0 0 0 play_x=${five}`, 'off': `0 0 0 0 0 0 play_x=${five}`,
-    'on': `0 0 1 0 0 0 play_x=${five}`, 'buffering': `0 0 0 0 0 0 play_x=${five}`,
+    'playing': '1 1 1 1 1 1', 'paused': '1 1 1 1 1 1', 'idle': '0 0 1 0 0 0', 'off': '0 0 0 0 0 0',
+    'on': '0 0 1 0 0 0', 'buffering': '0 0 0 0 0 0',
     // Unavailable: what the features offer, dimmed (apply_availability).
-    'unavailable': `1 1 1 1 1 1 play_x=${six}`,
-    'playing-nostop': `1 1 1 0 1 1 play_x=${five}`,
+    'unavailable': '1 1 1 1 1 1',
+    'playing-nostop': '1 1 1 0 1 1',
     // An older Bridge (no features, no state): previous, play and next.
-    'old-bridge': `0 1 1 0 1 0 play_x=${five}`,
+    'old-bridge': '0 1 1 0 1 0',
   };
   for (const [name, row] of Object.entries(expect)) {
-    assert.match(extrasOutput, new RegExp(`^${name}: ${row}$`, 'm'), `${name}: ${extrasOutput}`);
+    assert.match(output, new RegExp(`^${name}: ${row}$`, 'm'), `${name}: ${output}`);
   }
 }
 
-// Built hidden beside play, a normal control button.
+// The main row is today's five; Stop is built hidden in the bottom left
+// corner on the edge L, the menu button's row, mirrored to it.
 const player = fn('build_player');
-assert.match(player, /lv_obj_add_flag\(control_button\(ctx, cx\(2\), ml::kTransportTop, "stop", MediaAction::Stop, &ctx->stop_label\),\s*LV_OBJ_FLAG_HIDDEN\);/);
-// The volume row keeps today's columns.
+assert.match(player, /auto cx = \[&\]\(int k\) \{ return W \/ 2 \+ \(k - 2\) \* ml::kStep - ml::kButton \/ 2; \};/);
+for (const [k, icon] of [[0, 'shuffle-variant'], [1, 'skip-previous'], [2, 'play'], [3, 'skip-next'], [4, 'repeat']]) {
+  assert.match(player, new RegExp(`control_button\\(ctx, cx\\(${k}\\), ml::kTransportTop, "${icon}"`), `main row ${icon}`);
+}
+assert.doesNotMatch(player, /ml::kTransportTop, "stop"/, 'Stop not in the main row');
+assert.match(player, /lv_obj_add_flag\(control_button\(ctx, L, ml::kVolumeTop, "stop", MediaAction::Stop, &ctx->stop_label\),\s*LV_OBJ_FLAG_HIDDEN\);/);
+assert.match(player, /lv_obj_set_pos\(ctx->menu_button, W - L - ml::kButton, ml::kVolumeTop\);/, 'the menu button mirrors it');
+// The volume row keeps its columns between the two corners.
 assert.match(player, /const int mute_x = cx\(0\) \+ ml::kVolumeInward;/);
-assert.match(player, /auto cx = \[&\]\(int k\) \{ return transport_x\(k, false\); \};/);
+assert.doesNotMatch(readRepoFile('src/ui/popups/media/media_popup_layout.h'), /kStopStep/);
 
 // The press sends "stop" (the Bridge maps it to media_player.media_stop) and
 // shows play at once.
@@ -202,4 +142,4 @@ for (const name of ['apply_availability', 'reset_player_parts']) {
 }
 assert.match(popup, /for \(lv_obj_t\* label : \{ctx->shuffle_label, ctx->previous_label, ctx->play_pause_label, ctx->stop_label,\s*ctx->next_label, ctx->repeat_label, ctx->volume_icon_label\}\) \{\s*recolor_button/);
 
-console.log('Media popup Stop (#160): right of play with the stop feature, mockup spacing: PASS');
+console.log('Media popup Stop (#160): bottom left like Home Assistant, buttons by state: PASS');

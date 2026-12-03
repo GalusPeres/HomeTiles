@@ -3,7 +3,7 @@
 // playing bars, title, artist and album beside it; "Cover Mitte": the cover
 // centred, title and "artist · album" under it), the times always under the
 // time bar. Every distance around the controls is the card's left edge
-// (media_popup_layout.h). Shuffle, repeat, stop (right of play, #160), the
+// (media_popup_layout.h). Shuffle, repeat, stop (bottom left, #160), the
 // source, the speakers and the library show only with their Home Assistant
 // feature; the source, the
 // speakers and the library are sub-views of the card (back arrow in the head
@@ -1025,17 +1025,6 @@ bool menu_view_offered(const MediaPopupContext* ctx, MediaView view) {
 // The switch's order (user 2026-10-22 mockup): speakers, source, library.
 constexpr MediaView kMenuViews[] = {MediaView::Group, MediaView::Source, MediaView::Library};
 
-// The transport row's x of button k: today's five (shuffle, previous, play,
-// next, repeat) a step apart, or with Stop right of Play six kStopStep apart
-// around the card's middle (#160, mockup media-stop; halves rounded like the
-// mockup's Math.round).
-int transport_x(int k, bool with_stop) {
-  const int middle = popup_layout::kCardWidth / 2 - ml::kButton / 2;
-  if (!with_stop) return middle + (k - 2) * ml::kStep;
-  const int twice = (2 * k - 5) * ml::kStopStep;
-  return middle + (twice + (twice > 0 ? 1 : 0)) / 2;
-}
-
 // The controls the player offers in its state, like Home Assistant's own
 // media card (media_controls::shown, also the tile's; user 2026-12-03: an
 // idle player showed every button). An older Bridge sends no features:
@@ -1046,15 +1035,9 @@ static void apply_extras(MediaPopupContext* ctx) {
   const uint32_t f = x.features;
   auto button = [](lv_obj_t* label) { return label ? lv_obj_get_parent(label) : nullptr; };
   const media_controls::Shown shown = media_controls::shown(x.state.c_str(), known, f);
-  // Stop right of Play, the row then closer together.
+  // Stop in the bottom left corner (build_player), like Home Assistant's
+  // extra stop button under its player window's controls.
   set_shown(button(ctx->stop_label), shown.stop);
-  lv_obj_t* const row[] = {ctx->shuffle_label, ctx->previous_label, ctx->play_pause_label, ctx->stop_label,
-                           ctx->next_label, ctx->repeat_label};
-  for (int i = 0, k = 0; i < 6; ++i) {
-    if (i == 3 && !shown.stop) continue;
-    if (lv_obj_t* btn = button(row[i])) lv_obj_set_x(btn, transport_x(k, shown.stop));
-    ++k;
-  }
   set_shown(button(ctx->shuffle_label), shown.shuffle && x.has_shuffle);
   style_toggle(ctx->shuffle_label, ctx->colors, x.shuffle);
   const bool repeat_on = x.repeat.length() && !x.repeat.equalsIgnoreCase("off");
@@ -1216,16 +1199,12 @@ static void build_player(MediaPopupContext* ctx, bool centered) {
   ctx->seek_duration_label = add_text(ctx->player, popup_layout::font20(), c.secondary, "--:--");
   lv_obj_align(ctx->seek_duration_label, LV_ALIGN_TOP_RIGHT, -L, time_top);
 
-  // Transport at today's spacing; shuffle and repeat outside. Stop starts
-  // hidden: apply_extras shows it right of Play with the player's stop bit
-  // and moves the row (transport_x).
-  auto cx = [&](int k) { return transport_x(k, false); };
+  // Transport at today's spacing; shuffle and repeat outside.
+  auto cx = [&](int k) { return W / 2 + (k - 2) * ml::kStep - ml::kButton / 2; };
   add_toggle_dot(control_button(ctx, cx(0), ml::kTransportTop, "shuffle-variant", MediaAction::Shuffle,
                                 &ctx->shuffle_label), c);
   control_button(ctx, cx(1), ml::kTransportTop, "skip-previous", MediaAction::Previous, &ctx->previous_label);
   lv_obj_t* play = control_button(ctx, cx(2), ml::kTransportTop, "play", MediaAction::PlayPause, &ctx->play_pause_label);
-  lv_obj_add_flag(control_button(ctx, cx(2), ml::kTransportTop, "stop", MediaAction::Stop, &ctx->stop_label),
-                  LV_OBJ_FLAG_HIDDEN);
   control_button(ctx, cx(3), ml::kTransportTop, "skip-next", MediaAction::Next, &ctx->next_label);
   add_toggle_dot(control_button(ctx, cx(4), ml::kTransportTop, "repeat", MediaAction::Repeat, &ctx->repeat_label), c);
   // Play stays the round button in the icon role with the card's color.
@@ -1252,6 +1231,13 @@ static void build_player(MediaPopupContext* ctx, bool centered) {
   lv_obj_set_style_text_align(ctx->volume_value_label, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(ctx->volume_value_label, value_x,
                  ml::kVolumeTop + ml::kButton / 2 - line_height(popup_layout::font20()) / 2);
+  // Stop (#160, mockup media-stop): like Home Assistant's player window
+  // (frontend #54794) not in the main row but an extra button, here in the
+  // bottom left corner on the edge L, mirrored to the menu button. Hidden
+  // until apply_extras finds the stop bit while the player plays or pauses;
+  // the open menu covers it like the volume row.
+  lv_obj_add_flag(control_button(ctx, L, ml::kVolumeTop, "stop", MediaAction::Stop, &ctx->stop_label),
+                  LV_OBJ_FLAG_HIDDEN);
   build_menu(ctx);
   // The menu button in the bottom right corner on the edge L: three dots, a
   // full button, the circle only while pressed. On the card's root, so it

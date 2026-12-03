@@ -1,6 +1,7 @@
 #include "src/ui/navigation/view_navigation.h"
 #include "src/ui/navigation/view_protocol.h"
 #include "src/ui/ui_manager.h"
+#include "src/ui/tabs/settings/settings_screen.h"
 #include "src/ui/tabs/settings/tab_settings.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/ui/popups/camera/camera_popup.h"
@@ -369,6 +370,44 @@ void viewNavigationClosePopups() {
   hide_calendar_popup();
   hide_device_popup();
   hide_vacuum_popup();
+}
+
+// Back to Home after the time without a touch (#163), once per quiet spell:
+// popups, the PIN popup and Settings close and the first page shows, like the
+// View select's Home. While the display sleeps the return waits for the wake,
+// so the panel wakes on Home. An open dialog, text entry or the first-start
+// setup in Settings stays, as for the edge swipes; a streaming camera popup
+// counts as activity (HomeTiles.ino) and stays too.
+void viewNavigationServiceHomeReturn(uint32_t last_activity_ms) {
+  static bool handled = false;  // a quiet spell was handled (activity at any ms, 0 too)
+  static uint32_t handled_activity_ms = 0;
+  static bool due = false;
+  const DeviceConfig& cfg = configManager.getConfig();
+  if (!cfg.home_return_enabled || cfg.home_return_seconds == 0) {
+    due = false;
+    return;
+  }
+  const uint32_t quiet_ms = static_cast<uint32_t>(cfg.home_return_seconds) * 1000U;
+  if (static_cast<uint32_t>(millis() - last_activity_ms) >= quiet_ms &&
+      !(handled && handled_activity_ms == last_activity_ms)) {
+    handled = true;
+    handled_activity_ms = last_activity_ms;
+    due = true;
+  }
+  if (!due || powerManager.isInSleep()) return;
+  due = false;
+  const bool in_settings = uiManager.activeTab() != 0;
+  if (in_settings && settings_screen::overlay_open()) return;
+  if (!in_settings && !popupShown() && !is_pin_popup_visible() && !tiles_folder_switch_pending() &&
+      tileConfig.getActiveFolderId() == TileConfig::rootFolderId()) {
+    return;
+  }
+  cancelPending();
+  viewNavigationClosePopups();
+  hide_pin_popup();
+  uiManager.switchToFolder(TileConfig::rootFolderId());
+  Serial.printf("[HomeReturn] Back to Home after %u s without a touch\n",
+                static_cast<unsigned>(cfg.home_return_seconds));
 }
 
 void viewNavigationSource(lv_obj_t* source) {

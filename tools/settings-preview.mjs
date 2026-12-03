@@ -273,7 +273,7 @@ const i18n::Strings& text_of(uint8_t language) {
   return *kTables[language < ${codes.length} ? language : 0];
 }
 uint32_t card_color() { return 0x1A1A1A; }
-DisplayValues display_values() { return {80, 1, 100, 4, 3, 20, 1, 100}; }
+DisplayValues display_values() { return {80, 1, 100, 4, 8, 3, 20, 1, 100}; }
 int saved_brightness() { return 80; }
 int saved_sleep_index() { return 4; }
 int sleep_steps() { return 8; }
@@ -285,6 +285,7 @@ bool quarter_turns() { return ${p.quarter ? 'true' : 'false'}; }
 uint8_t rotation_index() { return 0; }
 void brightness_changed(int, bool) {}
 void sleep_changed(int, bool) {}
+void home_return_changed(int, bool) {}
 void saver_changed(int, bool) {}
 void saver_brightness_changed(int, bool) {}
 void rotation_selected(uint8_t) {}

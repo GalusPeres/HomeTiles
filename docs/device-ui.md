@@ -115,7 +115,7 @@ Settings has four pages; the **X** closes it.
 
 ### Display
 
-Brightness, sleep timeout, rotation, and the theme; for the screensaver its start time and brightness. **Never** switches the corresponding timeout off. Rotation offers 0°, 90°, 180° and 270° on displays that turn in quarter turns, 0° and 180° on the others. Tap a **Clock** tile to open the [screensaver](screensaver.md) at once.
+Brightness, sleep timeout, **Back to Home**, rotation, and the theme; for the screensaver its start time and brightness. **Never** switches the corresponding timeout off. **Back to Home** returns to the first page after that time without a touch: open popups and Settings close, a streaming camera popup stays. Rotation offers 0°, 90°, 180° and 270° on displays that turn in quarter turns, 0° and 180° on the others. Tap a **Clock** tile to open the [screensaver](screensaver.md) at once.
 
 On displays with a speaker the page is called **Display & Sound** and adds a **Sound** group: the speaker volume and, where there is a microphone, its switch. Home Assistant sets the same values.
 

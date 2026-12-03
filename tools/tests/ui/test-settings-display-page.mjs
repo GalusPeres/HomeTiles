@@ -17,28 +17,28 @@ const style = readRepoFile('src/ui/tabs/settings/settings_style.h');
 const model = maskCpp(readRepoFile('src/ui/tabs/settings/tab_settings.cpp'));
 
 // --- Translations ---------------------------------------------------------------------
-const keys = ['settings_screen', 'settings_brightness', 'settings_sleep', 'settings_rotation',
+const keys = ['settings_screen', 'settings_brightness', 'settings_sleep', 'settings_home_return', 'settings_rotation',
   'settings_screensaver', 'settings_starts_after', 'settings_sound', 'settings_volume', 'settings_microphone',
   'settings_display_sound',
   'settings_sleep_summary_fmt',
   'settings_not_connected', 'settings_access_point_on', 'settings_update_available'];
 const expected = {
-  kStringsIt: ['Schermo', 'Luminosità', 'Standby', 'Rotazione', 'Salvaschermo', 'Si avvia dopo', 'Audio', 'Volume', 'Microfono', 'Schermo e audio', 'Standby %s', 'Non connesso', 'Hotspot attivo', 'Aggiornamento disponibile'],
-  kStringsEn: ['Screen', 'Brightness', 'Sleep', 'Rotation', 'Screensaver', 'Starts after', 'Sound', 'Volume', 'Microphone', 'Display & Sound', 'Sleep %s',
+  kStringsIt: ['Schermo', 'Luminosità', 'Standby', 'Torna alla Home', 'Rotazione', 'Salvaschermo', 'Si avvia dopo', 'Audio', 'Volume', 'Microfono', 'Schermo e audio', 'Standby %s', 'Non connesso', 'Hotspot attivo', 'Aggiornamento disponibile'],
+  kStringsEn: ['Screen', 'Brightness', 'Sleep', 'Back to Home', 'Rotation', 'Screensaver', 'Starts after', 'Sound', 'Volume', 'Microphone', 'Display & Sound', 'Sleep %s',
     'Not connected', 'Access point on', 'Update available'],
-  kStringsDe: ['Bildschirm', 'Helligkeit', 'Standby', 'Drehung', 'Screensaver', 'Startet nach', 'Ton', 'Lautstärke', 'Mikrofon', 'Anzeige & Ton', 'Standby %s',
+  kStringsDe: ['Bildschirm', 'Helligkeit', 'Standby', 'Zurück zu Home', 'Drehung', 'Screensaver', 'Startet nach', 'Ton', 'Lautstärke', 'Mikrofon', 'Anzeige & Ton', 'Standby %s',
     'Nicht verbunden', 'Hotspot an', 'Update verfügbar'],
-  kStringsFr: ['Écran', 'Luminosité', 'Veille', 'Rotation', 'Écran de veille', 'Démarre après', 'Son', 'Volume', 'Microphone', 'Écran et son', 'Veille %s',
+  kStringsFr: ['Écran', 'Luminosité', 'Veille', "Retour à l'accueil", 'Rotation', 'Écran de veille', 'Démarre après', 'Son', 'Volume', 'Microphone', 'Écran et son', 'Veille %s',
     'Non connecté', "Point d'accès actif", 'Mise à jour disponible'],
-  kStringsPl: ['Ekran', 'Jasność', 'Uśpienie', 'Obrót', 'Wygaszacz ekranu', 'Start po', 'Dźwięk', 'Głośność', 'Mikrofon', 'Ekran i dźwięk', 'Uśpienie %s',
+  kStringsPl: ['Ekran', 'Jasność', 'Uśpienie', 'Powrót do startu', 'Obrót', 'Wygaszacz ekranu', 'Start po', 'Dźwięk', 'Głośność', 'Mikrofon', 'Ekran i dźwięk', 'Uśpienie %s',
     'Brak połączenia', 'Punkt dostępu włączony', 'Dostępna aktualizacja'],
-  kStringsCs: ['Obrazovka', 'Jas', 'Uspání', 'Otočení', 'Spořič obrazovky', 'Spustit po', 'Zvuk', 'Hlasitost', 'Mikrofon', 'Displej a zvuk', 'Uspání %s',
+  kStringsCs: ['Obrazovka', 'Jas', 'Uspání', 'Zpět domů', 'Otočení', 'Spořič obrazovky', 'Spustit po', 'Zvuk', 'Hlasitost', 'Mikrofon', 'Displej a zvuk', 'Uspání %s',
     'Nepřipojeno', 'Přístupový bod zapnut', 'Je dostupná aktualizace'],
-  kStringsEs: ['Pantalla', 'Brillo', 'Reposo', 'Rotación', 'Salvapantallas', 'Empieza tras', 'Sonido', 'Volumen', 'Micrófono', 'Pantalla y sonido', 'Reposo %s',
+  kStringsEs: ['Pantalla', 'Brillo', 'Reposo', 'Volver a inicio', 'Rotación', 'Salvapantallas', 'Empieza tras', 'Sonido', 'Volumen', 'Micrófono', 'Pantalla y sonido', 'Reposo %s',
     'No conectado', 'Punto de acceso activo', 'Actualización disponible'],
-  kStringsSk: ['Obrazovka', 'Jas', 'Spánok', 'Otočenie', 'Šetrič obrazovky', 'Spustí sa po', 'Zvuk', 'Hlasitosť', 'Mikrofón', 'Displej a zvuk', 'Spánok %s',
+  kStringsSk: ['Obrazovka', 'Jas', 'Spánok', 'Späť domov', 'Otočenie', 'Šetrič obrazovky', 'Spustí sa po', 'Zvuk', 'Hlasitosť', 'Mikrofón', 'Displej a zvuk', 'Spánok %s',
     'Nie je pripojené', 'Prístupový bod zapnutý', 'Dostupná aktualizácia'],
-  kStringsRu: ['Экран', 'Яркость', 'Сон', 'Поворот', 'Заставка', 'Запуск через', 'Звук', 'Громкость', 'Микрофон', 'Экран и звук', 'Сон %s',
+  kStringsRu: ['Экран', 'Яркость', 'Сон', 'Возврат домой', 'Поворот', 'Заставка', 'Запуск через', 'Звук', 'Громкость', 'Микрофон', 'Экран и звук', 'Сон %s',
     'Не подключено', 'Точка доступа вкл.', 'Доступно обновление'],
 };
 const struct = header.slice(header.indexOf('struct Strings {'), header.indexOf('\n};', header.indexOf('struct Strings {')));
@@ -123,8 +123,8 @@ assert.match(style, /const uint32_t circle_card = hue \? from_icon_card\(card, c
 assert.match(style, /tone_color::g_from_icon_card\(color & 0xFFFFFF, pressed, 0\)/);
 // The slider rows share one length: the longest name x 1.3 (mockup applyProfile).
 const width = between(screen, 'int display_slider_width(int page_width) {', 'lv_obj_t* display_slider_row(');
-assert.match(width, /\{s\.settings_brightness, s\.settings_volume, s\.settings_sleep, s\.settings_starts_after\}/,
-  'the volume slider starts at the same x');
+assert.match(width, /\{s\.settings_brightness, s\.settings_volume, s\.settings_sleep, s\.settings_home_return,\s*s\.settings_starts_after\}/,
+  'the volume and Back to Home sliders start at the same x');
 assert.match(width, /name = name \* 13 \/ 10;/);
 assert.match(width, /3 \* settings_style::kRowGap -\s*settings_style::kValueWidth - name/);
 // Steps read like the mockup: "30 s", "5 min", "1 h", Never.

@@ -665,6 +665,8 @@ struct Strings {
   // Settings row labels (no colon).
   const char* settings_brightness;
   const char* settings_sleep;
+  // Back to Home after the time without a touch (#163).
+  const char* settings_home_return;
   const char* settings_rotation;
   const char* settings_screensaver;
   const char* settings_starts_after;

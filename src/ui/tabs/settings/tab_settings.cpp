@@ -260,6 +260,7 @@ DisplayValues display_values() {
   values.brightness_min = kSettingsBrightnessPctMin;
   values.brightness_max = kSettingsBrightnessPctMax;
   values.sleep_index = sleep_index_of(cfg.auto_sleep_enabled, cfg.auto_sleep_seconds);
+  values.home_return_index = sleep_index_of(cfg.home_return_enabled, cfg.home_return_seconds);
   values.saver_index = sleep_index_of(cfg.auto_screensaver_enabled, cfg.auto_screensaver_seconds);
   values.saver_brightness = cfg.screensaver_brightness_pct;
   // The screensaver brightness starts at the device floor too.
@@ -297,6 +298,14 @@ void sleep_changed(int index, bool final) {
   const bool enabled = !sleep_index_is_never(index);
   save_display_settings(cfg.display_brightness, enabled,
                         enabled ? sleep_seconds_from_index(index) : cfg.auto_sleep_seconds);
+}
+
+// Back to Home (#163): the same steps as sleep, the last one "never".
+void home_return_changed(int index, bool final) {
+  if (!final) return;
+  const DeviceConfig& cfg = configManager.getConfig();
+  const bool enabled = !sleep_index_is_never(index);
+  configManager.saveHomeReturn(enabled, enabled ? sleep_seconds_from_index(index) : cfg.home_return_seconds);
 }
 
 void saver_changed(int index, bool final) {

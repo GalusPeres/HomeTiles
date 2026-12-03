@@ -77,6 +77,7 @@ lv_timer_t* g_lines_timer = nullptr;
 lv_obj_t* g_brightness_value = nullptr;
 lv_obj_t* g_volume_value = nullptr;
 lv_obj_t* g_sleep_value = nullptr;
+lv_obj_t* g_home_return_value = nullptr;
 lv_obj_t* g_saver_value = nullptr;
 lv_obj_t* g_saver_brightness_value = nullptr;
 lv_obj_t* g_rotation_segment = nullptr;
@@ -351,6 +352,7 @@ void clear_display_refs() {
   g_volume_value = nullptr;
   g_brightness_value = nullptr;
   g_sleep_value = nullptr;
+  g_home_return_value = nullptr;
   g_saver_value = nullptr;
   g_saver_brightness_value = nullptr;
   g_rotation_segment = nullptr;
@@ -380,6 +382,11 @@ void on_sleep(lv_obj_t*, int32_t value, bool final) {
   set_step_text(g_sleep_value, value);
   settings_model::sleep_changed(value, final);
   if (final) refresh_lines();
+}
+
+void on_home_return(lv_obj_t*, int32_t value, bool final) {
+  set_step_text(g_home_return_value, value);
+  settings_model::home_return_changed(value, final);
 }
 
 void on_saver(lv_obj_t*, int32_t value, bool final) {
@@ -436,7 +443,8 @@ namespace {
 int display_slider_width(int page_width) {
   const i18n::Strings& s = settings_model::text();
   int name = 0;
-  for (const char* text : {s.settings_brightness, s.settings_volume, s.settings_sleep, s.settings_starts_after}) {
+  for (const char* text : {s.settings_brightness, s.settings_volume, s.settings_sleep, s.settings_home_return,
+                           s.settings_starts_after}) {
     const int width = settings_parts::text_width(settings_style::row_font(), text);
     if (width > name) name = width;
   }
@@ -478,6 +486,10 @@ void build_display_page(lv_obj_t* page) {
   display_slider_row(screen, "power-sleep", s.settings_sleep, width, 0, never, values.sleep_index, on_sleep,
                      &g_sleep_value);
   set_step_text(g_sleep_value, values.sleep_index);
+  // Back to Home after the time without a touch (#163), the sleep steps.
+  display_slider_row(screen, "home-import-outline", s.settings_home_return, width, 0, never,
+                     values.home_return_index, on_home_return, &g_home_return_value);
+  set_step_text(g_home_return_value, values.home_return_index);
   settings_parts::Row rotation = settings_parts::row(screen, "screen-rotation", s.settings_rotation);
   // Controls sit one step above the group (the tile color).
   g_rotation_segment = rotation_segment(rotation.row, palette.group);

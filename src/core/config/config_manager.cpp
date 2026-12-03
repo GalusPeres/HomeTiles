@@ -76,6 +76,8 @@ static bool persisted_config_equal(const DeviceConfig& a,
          a.auto_sleep_seconds == b.auto_sleep_seconds &&
          a.auto_screensaver_enabled == b.auto_screensaver_enabled &&
          a.auto_screensaver_seconds == b.auto_screensaver_seconds &&
+         a.home_return_enabled == b.home_return_enabled &&
+         a.home_return_seconds == b.home_return_seconds &&
          a.auto_sleep_battery_enabled == b.auto_sleep_battery_enabled &&
          a.auto_sleep_battery_seconds == b.auto_sleep_battery_seconds &&
          a.status_time_font_size == b.status_time_font_size &&
@@ -260,6 +262,9 @@ ConfigManager::ConfigManager() {
   config.auto_sleep_seconds = 60;
   config.auto_screensaver_enabled = false;
   config.auto_screensaver_seconds = 60;
+  // Off by default (#163): an existing panel keeps its page.
+  config.home_return_enabled = false;
+  config.home_return_seconds = 60;
   config.auto_sleep_battery_enabled = config.auto_sleep_enabled;
   config.auto_sleep_battery_seconds = config.auto_sleep_seconds;
   config.status_time_font_size = 48;
@@ -442,6 +447,8 @@ bool ConfigManager::load() {
   config.auto_screensaver_enabled = prefs.getBool("ss_auto_en", false);
   config.auto_screensaver_seconds = normalize_sleep_seconds(
       prefs.getUShort("ss_auto_sec", 60));
+  config.home_return_enabled = prefs.getBool("home_ret_en", false);
+  config.home_return_seconds = normalize_sleep_seconds(prefs.getUShort("home_ret_sec", 60));
   config.auto_sleep_battery_enabled = prefs.isKey("sleep_bat_en")
                                       ? prefs.getBool("sleep_bat_en", config.auto_sleep_enabled)
                                       : config.auto_sleep_enabled;
@@ -745,6 +752,8 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
   prefs.putBool("ss_auto_en", normalized.auto_screensaver_enabled);
   prefs.putUShort("ss_auto_sec",
                   normalize_sleep_seconds(normalized.auto_screensaver_seconds));
+  prefs.putBool("home_ret_en", normalized.home_return_enabled);
+  prefs.putUShort("home_ret_sec", normalize_sleep_seconds(normalized.home_return_seconds));
   prefs.putBool("sleep_bat_en", normalized.auto_sleep_battery_enabled);
   prefs.putUShort("sleep_bat_sec", normalized.auto_sleep_battery_seconds);
   prefs.putUChar(STATUS_TIME_FONT_KEY,
@@ -928,6 +937,28 @@ bool ConfigManager::saveScreensaverTimeout(bool enabled, uint16_t seconds) {
 
   config.auto_screensaver_enabled = enabled;
   config.auto_screensaver_seconds = normalized_seconds;
+  return true;
+}
+
+// Back to Home after the time without a touch (#163), stored like the
+// screensaver timeout.
+bool ConfigManager::saveHomeReturn(bool enabled, uint16_t seconds) {
+  const uint16_t normalized_seconds = normalize_sleep_seconds(seconds);
+  if (config.home_return_enabled == enabled && config.home_return_seconds == normalized_seconds) {
+    return true;
+  }
+  Device::ScopedStorageWrite storage_write(BatchedNvsWrite::kNeedsDisplayGuard);
+  BatchedNvsWrite::Preferences prefs;
+  if (!prefs.begin(PREF_NAMESPACE, false)) {
+    Serial.println("ConfigManager: Failed to open Home return preferences");
+    return false;
+  }
+  prefs.putBool("home_ret_en", enabled);
+  prefs.putUShort("home_ret_sec", normalized_seconds);
+  if (!BatchedNvsWrite::finish(prefs)) return false;
+
+  config.home_return_enabled = enabled;
+  config.home_return_seconds = normalized_seconds;
   return true;
 }
 

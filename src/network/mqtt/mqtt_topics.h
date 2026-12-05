@@ -23,7 +23,6 @@ enum class TopicKey : uint8_t {
   STAT_CONN,
   STAT_IP,
   TELE_UP,
-  HA_WOHN_TEMP,
   DISPLAY_BRIGHTNESS_CMND,
   DISPLAY_BRIGHTNESS_STAT,
   SCREENSAVER_BRIGHTNESS_CMND,
@@ -69,12 +68,13 @@ public:
   const String& haPrefix() const { return ha_prefix_; }
 
 private:
+  // No domain under the Home Assistant state prefix: the fixed routes run
+  // before the tile routes and would swallow a tile's entity states.
   enum class TopicDomain : uint8_t {
     Sensor,
     Command,
     State,
-    Telemetry,
-    HaStatestream
+    Telemetry
   };
 
   struct TopicDescriptor {

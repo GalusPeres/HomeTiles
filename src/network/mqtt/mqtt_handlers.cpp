@@ -1013,11 +1013,6 @@ static void handleSceneCommand(const char* payload, size_t) {
   Serial.printf("Scene command received: %s\n", payload);
 }
 
-static void handleHaWohnTemp(const char*, size_t) {
-  // Legacy fixed topic: nothing reads this value any more. It only printed
-  // every state into the log.
-}
-
 static bool parseBoolPayload(const char* payload, bool* out) {
   if (!payload || !out) return false;
   String s(payload);
@@ -1426,7 +1421,6 @@ static const TopicRoute kRoutes[] = {
   {TopicKey::SENSOR_IN, handleInside, false},
   {TopicKey::SENSOR_SOC, handleSoc, false},
   {TopicKey::SCENE_CMND, handleSceneCommand, false},
-  {TopicKey::HA_WOHN_TEMP, handleHaWohnTemp, false},
   {TopicKey::DISPLAY_BRIGHTNESS_CMND, handleDisplayBrightnessCommand, false},
   {TopicKey::SCREENSAVER_BRIGHTNESS_CMND, handleScreensaverBrightnessCommand, false},
   {TopicKey::DISPLAY_ROTATE_CMND, handleDisplayRotateCommand, false},

@@ -3810,8 +3810,10 @@ static lv_image_dsc_t* download_media_cover_jpeg(const String& url, bool* deferr
 
   NetworkClient* stream = http.getStreamPtr();
   size_t total = 0;
+  // The end moves with every chunk read. Compared by signed difference, so
+  // the loop also waits when millis() wraps before the end.
   uint32_t deadline = millis() + 2200;
-  while (http.connected() && millis() < deadline) {
+  while (http.connected() && static_cast<int32_t>(millis() - deadline) < 0) {
     if (webAdminRecentlyActive(1000)) {
       if (deferred) *deferred = true;
       free(data);

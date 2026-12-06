@@ -1,5 +1,7 @@
 #include "src/types/media/artwork_scale.h"
 
+#include "src/types/media/artwork_box_average.h"
+
 #include <algorithm>
 #include <cstring>
 #include <cstdlib>
@@ -119,21 +121,9 @@ lv_image_dsc_t* make_media_popup_cover_dsc(const lv_image_dsc_t* source, uint16_
   if (crop == side) {
     for (uint32_t y = 0; y < side; ++y) memcpy(pixels + y * side * 2U, origin + y * stride, side * 2U);
   } else if (crop > side) {
-    // Smaller: every target pixel averages its box of source pixels.
-    for (uint32_t y = 0; y < side; ++y) {
-      const uint32_t y0 = y * crop / side;
-      const uint32_t y1 = std::max(y0 + 1, (y + 1) * crop / side);
-      for (uint32_t x = 0; x < side; ++x) {
-        const uint32_t x0 = x * crop / side;
-        const uint32_t x1 = std::max(x0 + 1, (x + 1) * crop / side);
-        Rgb sum;
-        for (uint32_t sy = y0; sy < y1; ++sy) {
-          const uint8_t* row = origin + sy * stride;
-          for (uint32_t sx = x0; sx < x1; ++sx) add(sum, read_pixel(row + sx * 2U, swapped), 1);
-        }
-        write_pixel(pixels + (y * side + x) * 2U, pack(sum, (y1 - y0) * (x1 - x0)), swapped);
-      }
-    }
+    // Smaller: every target pixel averages its box of source pixels, without
+    // a division per pixel (artwork_box_average.h).
+    artwork_box_average::shrink(origin, stride, pixels, crop, side, swapped);
   } else {
     // Larger (a cover that came smaller): bilinear, in 1/256 steps.
     for (uint32_t y = 0; y < side; ++y) {

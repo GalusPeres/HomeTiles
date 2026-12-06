@@ -33,6 +33,7 @@ const cpp = String.raw`
 #include "src/types/media/cover_geometry.h"
 #include "src/types/media/cover_color.h"
 #include "src/types/media/controls.h"
+#include "src/types/media/artwork_box_average.h"
 extern "C" { LV_FONT_DECLARE(ui_font_12);LV_FONT_DECLARE(ui_font_14);LV_FONT_DECLARE(ui_font_16);LV_FONT_DECLARE(ui_font_20);LV_FONT_DECLARE(ui_font_24);LV_FONT_DECLARE(ui_font_28);LV_FONT_DECLARE(ui_font_32);LV_FONT_DECLARE(ui_font_40); }
 ${read('src/tiles/runtime/tile_renderer_fonts.h').replace(/^#include.*$/gm,'').replace('#pragma once','')}
 class String : public std::string {public:
@@ -150,6 +151,12 @@ int main(){
  source->data_size=1;assert(!make_media_tile_cover_dsc(source,2));source->data_size=80;
  assert(std::equal(original.begin(),original.end(),source->data));free_media_cover_dsc(source);
  auto*portrait=source_image(120,240);thumb=make_media_tile_cover_dsc(portrait,80);assert(thumb&&thumb->header.w==40&&thumb->header.h==80);free_media_cover_dsc(thumb);free_media_cover_dsc(portrait);
+ // The popup's cover from a larger picture: its centred square, every pixel the rounded mean of its box.
+ {auto*wide=source_image(12,7,30);auto*cover=make_media_popup_cover_dsc(wide,3);assert(cover&&cover->header.w==3&&cover->header.h==3&&cover->header.stride==6&&cover->header.cf==LV_COLOR_FORMAT_RGB565_SWAPPED);
+  for(int y=0;y<3;++y)for(int x=0;x<3;++x){const int y0=y*7/3,y1=(y+1)*7/3,x0=x*7/3,x1=(x+1)*7/3;uint32_t r=0,g=0,b=0;
+   for(int sy=y0;sy<y1;++sy)for(int sx=x0;sx<x1;++sx){const uint8_t*at=wide->data+sy*30+(sx+2)*2;const uint32_t v=(at[0]<<8)|at[1];r+=v>>11;g+=(v>>5)&63;b+=v&31;}
+   const uint32_t n=(y1-y0)*(x1-x0);const uint32_t want=(((r+n/2)/n)<<11)|(((g+n/2)/n)<<5)|((b+n/2)/n);const uint8_t*got=cover->data+y*6+x*2;assert(uint32_t((got[0]<<8)|got[1])==want);}
+  free_media_cover_dsc(cover);free_media_cover_dsc(wide);}
  assert(update_media_cover_from_base64(g_tab0_media[0],"art-a"));assert(decode_count==1&&refs[0].dsc->header.w==80&&refs[0].popup_dsc->header.w==240);
  lv_obj_set_size(g_tab0_media[1].cover_clip,155,155);
  assert(update_media_cover_from_base64(g_tab0_media[1],"art-a"));assert(decode_count==1&&refs[1].dsc->header.w==155&&refs[1].popup_dsc->header.w==240&&"Thumbnail size must use pending geometry before LVGL's next layout pass");

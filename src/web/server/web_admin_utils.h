@@ -51,13 +51,23 @@ String normalizeSceneSelection(const String& selection,
 // Lookup key-value pair in text (key=value format, one per line)
 String lookupKeyValue(const String& text, const String& key);
 
-// Send larger WebUI payloads in small TCP chunks. This is gentler on ESP32-P4
-// SDIO/esp-hosted WiFi than one large server.send() call.
+// Bytes of a large Web Admin response written to the socket at a time, with
+// a 2 ms pause after each write. Until b688 this was 512 bytes, which capped
+// every response at 256 KB/s whatever the network could take: the page (about
+// 600 KB) held the loop for 2.3 s and a folder (about 240 KB) for 0.9 s on a
+// V2 whose link had to wait 32 ms in all. The same link carries the built-in
+// camera's upload in 8 KB writes. WebSendPacer below slows a response down
+// when the network cannot keep up.
+constexpr size_t kWebSendPieceBytes = 4096;
+
+// Send larger WebUI payloads in pieces instead of one large server.send()
+// call. The length goes into the header, so every piece is one socket write
+// straight from the body.
 void sendChunkedResponse(WebServer& server,
                          int code,
                          const char* content_type,
                          const String& body,
-                         size_t chunk_size = 512);
+                         size_t chunk_size = kWebSendPieceBytes);
 
 // lwIP keeps a socket's unsent and unacknowledged data in internal RAM, up to
 // 64 KB per socket (CONFIG_LWIP_TCP_SND_BUF_DEFAULT; the Arduino libraries do
@@ -70,9 +80,14 @@ void sendChunkedResponse(WebServer& server,
 class WebSendPacer {
  public:
   static constexpr uint32_t kInFlightBytes = 24U * 1024U;
+  // The slowest a response is paced: the 512 bytes every 2 ms every response
+  // was held to until b688. A network slower than that got 2 s on top to
+  // drain, and still gets exactly that.
+  static constexpr uint32_t kSlowestBytesPerMs = 256;
   WebSendPacer();
   ~WebSendPacer();
-  void wait();
+  // sent_bytes: how much of the response is written so far.
+  void wait(size_t sent_bytes);
   // Milliseconds paced responses took to send since the last call: the slow
   // request log splits a request into building its answer and sending it.
   static uint32_t takeSendMs();

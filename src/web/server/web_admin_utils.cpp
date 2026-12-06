@@ -187,23 +187,23 @@ void sendChunkedResponse(WebServer& server,
     return;
   }
 
+  // With the length in the header the WebServer writes a piece as it is.
+  // Without it (chunked transfer) every piece went out as three packets: its
+  // length, a copy of the piece and a line end.
+  const size_t len = body.length();
   server.sendHeader("Connection", "close");
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.setContentLength(len);
   server.send(code, content_type, "");
 
   WebSendPacer pacer;
-  const size_t len = body.length();
+  const char* data = body.c_str();
   for (size_t offset = 0; offset < len; offset += chunk_size) {
-    const size_t end = std::min(offset + chunk_size, len);
-    server.sendContent(body.substring(offset, end));
+    const size_t length = std::min(chunk_size, len - offset);
+    server.sendContent(data + offset, length);
     delay(2);
     yield();
-    pacer.wait();
+    pacer.wait(offset + length);
   }
-
-  server.sendContent("");
-  delay(2);
-  yield();
 }
 
 namespace {
@@ -228,18 +228,21 @@ uint32_t WebSendPacer::takeStorageMs() {
   return ms;
 }
 
-void WebSendPacer::wait() {
-  // At most 200 ms per chunk and 2 s per response: a stalled link still
-  // finishes the response as before.
+void WebSendPacer::wait(size_t sent_bytes) {
+  // At most 200 ms per chunk. Per response: until it has taken 2 s longer
+  // than the slowest pace needs for the bytes written so far. A slow link
+  // gets the time it had with the fixed 512-byte pauses, and a stalled one
+  // still finishes the response.
   constexpr uint32_t kChunkWaitMs = 200;
   constexpr uint32_t kResponseWaitMs = 2000;
+  const uint32_t allowed_ms = kResponseWaitMs + static_cast<uint32_t>(sent_bytes / kSlowestBytesPerMs);
   const uint32_t started = millis();
   for (;;) {
     const uint32_t free_now = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     if (free_now < lowest_free_) lowest_free_ = free_now;
     if (free_now + kInFlightBytes >= start_free_) break;
-    const uint32_t waited = millis() - started;
-    if (waited >= kChunkWaitMs || waited_ms_ + waited >= kResponseWaitMs) break;
+    const uint32_t now = millis();
+    if (now - started >= kChunkWaitMs || now - started_ms_ >= allowed_ms) break;
     delay(2);
   }
   waited_ms_ += millis() - started;

@@ -30,7 +30,7 @@ has(utils, /uint32_t WebSendPacer::takeSendMs\(\) \{\s*const uint32_t ms = g_pac
 
 // Both paced senders keep their pacer for the whole send loop.
 for (const file of ['src/web/server/web_admin_utils.cpp', 'src/web/server/assets/web_admin_assets.cpp']) {
-  has(read(file), /WebSendPacer pacer;\s*(const size_t len = body\.length\(\);\s*)?for \(size_t offset = 0;/, `${file}: the pacer spans the send loop`);
+  has(read(file), /WebSendPacer pacer;\s*(const char\* data = body\.c_str\(\);\s*)?for \(size_t offset = 0;/, `${file}: the pacer spans the send loop`);
 }
 
 console.log('web admin slow request log: ok');

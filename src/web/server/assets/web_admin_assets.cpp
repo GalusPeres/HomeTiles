@@ -39,7 +39,7 @@ struct GzipWebAsset {
 
 void sendGzipProgmemAsset(WebServer& server,
                           const GzipWebAsset& asset,
-                          size_t chunk_size = 512) {
+                          size_t chunk_size = kWebSendPieceBytes) {
   if (chunk_size < 256) chunk_size = 256;
 
   server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
@@ -64,11 +64,11 @@ void sendGzipProgmemAsset(WebServer& server,
     const size_t length = std::min(chunk_size, asset.size - offset);
     server.sendContent_P(
         reinterpret_cast<PGM_P>(asset.data + offset), length);
-    // Keep the proven ESP-Hosted pacing. Compression makes the total pause
-    // much shorter without increasing SDIO pressure per write.
+    // One write, then the same pause as every large Web Admin response
+    // (kWebSendPieceBytes).
     delay(2);
     yield();
-    pacer.wait();
+    pacer.wait(offset + length);
   }
 }
 

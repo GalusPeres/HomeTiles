@@ -76,6 +76,9 @@ class WebSendPacer {
   // Milliseconds paced responses took to send since the last call: the slow
   // request log splits a request into building its answer and sending it.
   static uint32_t takeSendMs();
+  // The same for reading a folder's tiles from storage.
+  static void addStorageMs(uint32_t ms);
+  static uint32_t takeStorageMs();
 
  private:
   uint32_t start_free_;

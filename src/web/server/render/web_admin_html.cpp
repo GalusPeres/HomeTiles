@@ -1671,7 +1671,9 @@ bool buildAdminFolderTabFragments(uint16_t folder_id, String& button_html, Strin
   TileGridScratch scratch = makeTileGridScratch();
   if (!scratch) return false;
   TileGridConfig& grid = *scratch;
+  const uint32_t load_started_ms = millis();
   tileConfig.loadFolderGrid(folder_id, grid);
+  WebSendPacer::addStorageMs(millis() - load_started_ms);
   tab_id = "folder" + String(folder_id);
   button_html = buildFolderTabButtonHtml(*folder);
   tab_html = "";

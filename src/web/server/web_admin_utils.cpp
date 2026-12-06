@@ -208,6 +208,7 @@ void sendChunkedResponse(WebServer& server,
 
 namespace {
 uint32_t g_paced_send_ms = 0;
+uint32_t g_storage_ms = 0;
 }  // namespace
 
 WebSendPacer::WebSendPacer()
@@ -216,6 +217,14 @@ WebSendPacer::WebSendPacer()
 uint32_t WebSendPacer::takeSendMs() {
   const uint32_t ms = g_paced_send_ms;
   g_paced_send_ms = 0;
+  return ms;
+}
+
+void WebSendPacer::addStorageMs(uint32_t ms) { g_storage_ms += ms; }
+
+uint32_t WebSendPacer::takeStorageMs() {
+  const uint32_t ms = g_storage_ms;
+  g_storage_ms = 0;
   return ms;
 }
 

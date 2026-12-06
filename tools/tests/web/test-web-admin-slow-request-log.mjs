@@ -13,10 +13,14 @@ const has = (source, pattern, message) => assert.ok(pattern.test(source), messag
 
 const server = read('src/web/server/web_admin.cpp');
 has(server, /static constexpr uint32_t kSlowRequestMs = 300;/, 'the threshold matches the loop stall log');
-has(server, /const uint32_t started_ms = millis\(\);\s*WebSendPacer::takeSendMs\(\);\s*const bool handled = next\(\);/,
-  'the send time is cleared before the handler runs');
-has(server, /const uint32_t took_ms = millis\(\) - started_ms;\s*const uint32_t send_ms = WebSendPacer::takeSendMs\(\);\s*if \(took_ms >= kSlowRequestMs\) \{\s*Serial\.printf\("\[WebAdmin\] Slow request %s: %lu ms, of that %lu ms sending\\n", path\.c_str\(\),/,
-  'a slow request is named with its time and its send time');
+has(server, /const uint32_t started_ms = millis\(\);\s*WebSendPacer::takeSendMs\(\);\s*WebSendPacer::takeStorageMs\(\);\s*const bool handled = next\(\);/,
+  'send and storage time are cleared before the handler runs');
+has(server, /const uint32_t took_ms = millis\(\) - started_ms;\s*const uint32_t send_ms = WebSendPacer::takeSendMs\(\);\s*const uint32_t storage_ms = WebSendPacer::takeStorageMs\(\);\s*if \(took_ms >= kSlowRequestMs\) \{\s*Serial\.printf\("\[WebAdmin\] Slow request %s: %lu ms, of that %lu ms storage, %lu ms sending\\n", path\.c_str\(\),/,
+  'a slow request is named with its time, its storage time and its send time');
+
+const html = read('src/web/server/render/web_admin_html.cpp');
+has(html, /const uint32_t load_started_ms = millis\(\);\s*tileConfig\.loadFolderGrid\(folder_id, grid\);\s*WebSendPacer::addStorageMs\(millis\(\) - load_started_ms\);/,
+  'a folder tab notes the time its tiles took to load');
 
 const utils = read('src/web/server/web_admin_utils.cpp');
 has(utils, /started_ms_\(millis\(\)\) \{\}/, 'a paced response notes when it starts');

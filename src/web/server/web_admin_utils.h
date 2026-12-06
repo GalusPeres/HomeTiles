@@ -73,11 +73,15 @@ class WebSendPacer {
   WebSendPacer();
   ~WebSendPacer();
   void wait();
+  // Milliseconds paced responses took to send since the last call: the slow
+  // request log splits a request into building its answer and sending it.
+  static uint32_t takeSendMs();
 
  private:
   uint32_t start_free_;
   uint32_t lowest_free_;
   uint32_t waited_ms_ = 0;
+  uint32_t started_ms_;
 };
 
 #endif // WEB_ADMIN_UTILS_H

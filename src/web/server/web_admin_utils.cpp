@@ -206,8 +206,18 @@ void sendChunkedResponse(WebServer& server,
   yield();
 }
 
+namespace {
+uint32_t g_paced_send_ms = 0;
+}  // namespace
+
 WebSendPacer::WebSendPacer()
-    : start_free_(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), lowest_free_(start_free_) {}
+    : start_free_(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), lowest_free_(start_free_), started_ms_(millis()) {}
+
+uint32_t WebSendPacer::takeSendMs() {
+  const uint32_t ms = g_paced_send_ms;
+  g_paced_send_ms = 0;
+  return ms;
+}
 
 void WebSendPacer::wait() {
   // At most 200 ms per chunk and 2 s per response: a stalled link still
@@ -227,6 +237,7 @@ void WebSendPacer::wait() {
 }
 
 WebSendPacer::~WebSendPacer() {
+  g_paced_send_ms += millis() - started_ms_;
   if (waited_ms_ < 10) return;
   Serial.printf("[WebAdmin] Response paced for the network: waited %lu ms, internal free %u -> %u KB\n",
                 static_cast<unsigned long>(waited_ms_), static_cast<unsigned>(start_free_ / 1024),

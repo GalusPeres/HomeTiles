@@ -98,9 +98,9 @@ inline void shrink_as(const uint8_t* origin, size_t stride, uint8_t* out, uint32
   }
 }
 
-// The `crop` x `crop` picture at `origin` (rows `stride` bytes apart, the
-// high byte first when `swapped`) averaged down to `side` x `side` pixels at
-// `out` in the same byte order. For crop > side > 0.
+// The square picture of crop x crop pixels at origin (rows stride bytes
+// apart, the high byte first when swapped) averaged down to side x side
+// pixels at out, in the same byte order. For crop > side > 0.
 inline void shrink(const uint8_t* origin, size_t stride, uint8_t* out, uint32_t crop, uint32_t side, bool swapped) {
   if (swapped) {
     shrink_as<true>(origin, stride, out, crop, side);

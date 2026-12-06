@@ -9,9 +9,7 @@ struct TopicSettings {
 };
 
 enum class TopicKey : uint8_t {
-  SENSOR_OUT = 0,
-  SENSOR_IN,
-  SENSOR_SOC,
+  SENSOR_SOC = 0,
   SCENE_CMND,
   LIGHT_CMND,
   SWITCH_CMND,

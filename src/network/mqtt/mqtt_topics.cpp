@@ -3,8 +3,6 @@
 MqttTopicRegistry mqttTopics;
 
 const MqttTopicRegistry::TopicDescriptor MqttTopicRegistry::kDescriptors[] = {
-  {TopicKey::SENSOR_OUT, TopicDomain::Sensor, "outside_c"},
-  {TopicKey::SENSOR_IN, TopicDomain::Sensor, "inside_c"},
   {TopicKey::SENSOR_SOC, TopicDomain::Sensor, "soc_pct"},
   {TopicKey::SCENE_CMND, TopicDomain::Command, "scene"},
   {TopicKey::LIGHT_CMND, TopicDomain::Command, "light"},

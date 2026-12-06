@@ -1,4 +1,5 @@
 #include "src/ui/shared/ui_surface_style.h"
+#include "src/ui/shared/time_window.h"
 #include "src/types/device/device_tile.h"
 
 #include <algorithm>
@@ -316,7 +317,7 @@ void show_drag_level(View* view, uint8_t value);
 
 bool held_value(const View* view, uint8_t& value) {
   if (!g_hold.view || g_hold.view != view) return false;
-  if (!g_hold.dragging && static_cast<int32_t>(g_hold.until - millis()) <= 0) return false;
+  if (!g_hold.dragging && !time_window::active(g_hold.until, millis(), kRemoteBlockMs)) return false;
   value = g_hold.value;
   return true;
 }

@@ -1,4 +1,5 @@
 #include "src/ui/shared/ui_surface_style.h"
+#include "src/ui/shared/time_window.h"
 #include "src/types/cover/renderer.h"
 
 #include <ArduinoJson.h>
@@ -338,7 +339,7 @@ void show_view(GridType grid_type, uint8_t index);
 // moments ago.
 bool held_value(GridType grid_type, uint8_t index, uint8_t& value) {
   if (!g_drag.data || g_drag.data->grid_type != grid_type || g_drag.data->index != index) return false;
-  if (!g_drag.dragging && static_cast<int32_t>(g_drag.block_until - millis()) <= 0) return false;
+  if (!g_drag.dragging && !time_window::active(g_drag.block_until, millis(), kRemoteBlockMs)) return false;
   value = g_drag.value;
   return true;
 }

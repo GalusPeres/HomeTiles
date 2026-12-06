@@ -1,4 +1,5 @@
 #include "src/ui/shared/ui_surface_style.h"
+#include "src/ui/shared/time_window.h"
 #include "src/types/switch/renderer.h"
 #include "src/types/switch/layout.h"
 #include "src/types/climate/layout.h"
@@ -94,7 +95,7 @@ void start_hold() {
 // only).
 bool held_value(const SwitchBarView* view, uint8_t& value, bool& level) {
   if (!view || !g_drag.data || g_drag.data->view != view) return false;
-  if (!g_drag.dragging && static_cast<int32_t>(g_drag.block_until - millis()) <= 0) return false;
+  if (!g_drag.dragging && !time_window::active(g_drag.block_until, millis(), kRemoteBlockMs)) return false;
   value = g_drag.value;
   level = g_drag.hold_level;
   return true;

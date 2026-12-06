@@ -14,7 +14,7 @@
 #include "src/ui/popups/light/light_popup.h"
 #include "src/ui/popups/media/media_popup.h"
 #include "src/ui/popups/popup_layout.h"
-#include "src/ui/popups/popup_remote_block.h"
+#include "src/ui/shared/time_window.h"
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/popups/sensor/sensor_popup.h"
 #include "src/ui/popups/weather/weather_popup.h"
@@ -1317,7 +1317,7 @@ void remote_apply_timer_cb(lv_timer_t* timer) {
     return;
   }
   const uint32_t now = millis();
-  const uint32_t left = popup_remote_block::remaining_ms(
+  const uint32_t left = time_window::remaining_ms(
       ctx->block_remote_until_ms, now, kRemoteBlockMs);
   if (ctx->dragging || left) {
     const uint32_t remaining = left ? left + 20 : 50;
@@ -1343,7 +1343,7 @@ void defer_remote_apply(
   if (!ctx) return;
   ctx->pending_remote_init = init;
   ctx->has_pending_remote = true;
-  const uint32_t left = popup_remote_block::remaining_ms(
+  const uint32_t left = time_window::remaining_ms(
       ctx->block_remote_until_ms, millis(), kRemoteBlockMs);
   const uint32_t delay_ms = left ? left + 20 : 50;
   if (ctx->remote_apply_timer) {
@@ -2924,8 +2924,8 @@ void update_climate_popup(const ClimatePopupInit& init) {
     return;
   }
   if (ctx->dragging ||
-      popup_remote_block::active(ctx->block_remote_until_ms, millis(),
-                                 kRemoteBlockMs)) {
+      time_window::active(ctx->block_remote_until_ms, millis(),
+                          kRemoteBlockMs)) {
     defer_remote_apply(ctx, init);
     return;
   }

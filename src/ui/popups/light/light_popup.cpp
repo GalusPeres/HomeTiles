@@ -15,7 +15,7 @@
 #include "src/ui/popups/pin/pin_popup.h"
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/popups/popup_nav_style.h"
-#include "src/ui/popups/popup_remote_block.h"
+#include "src/ui/shared/time_window.h"
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/shared/tone_color.h"
 #include "src/core/config/config_manager.h"
@@ -2650,8 +2650,8 @@ void update_light_popup(const LightPopupInit& init) {
     return;
   }
   if (should_block_remote_update(g_light_popup_ctx)) return;
-  if (popup_remote_block::active(g_light_popup_ctx->block_remote_until_ms,
-                                 millis(), kRemoteBlockMs)) {
+  if (time_window::active(g_light_popup_ctx->block_remote_until_ms, millis(),
+                          kRemoteBlockMs)) {
     return;
   }
   if ((millis() - g_light_popup_ctx->last_user_action_ms) < 4000 &&

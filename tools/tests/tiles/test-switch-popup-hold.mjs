@@ -26,6 +26,7 @@ const harness = String.raw`
 #include <cstdint>
 #include <cstdio>
 #include <vector>
+#include "src/ui/shared/time_window.h"
 uint32_t g_now = 1000;
 uint32_t millis() { return g_now; }
 enum class GridType : uint8_t { TAB0 = 0 };
@@ -102,6 +103,13 @@ int main() {
   switch_tile_hold_from_popup(GridType::TAB0, 2, 65, true, false);
   tick(500);
   assert(shown(&view, 12) == 65 && g_reported_shown == 1);
+  // Left alone for 25 and for 40 days: the reported state, not the level
+  // held back then. The end of the hold stays stored, and a signed
+  // difference read it as lying ahead again after 24.8 days.
+  g_now += 25u * 86400000u;
+  assert(shown(&view, 12) == 12);
+  g_now += 15u * 86400000u;
+  assert(shown(&view, 12) == 12);
   // An icon button (no bar) and an index beyond the grid are left alone.
   g_widgets[1].view = nullptr;
   switch_tile_hold_from_popup(GridType::TAB0, 1, 10, true, true);

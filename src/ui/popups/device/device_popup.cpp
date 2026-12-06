@@ -34,6 +34,7 @@
 #include "src/ui/popups/sensor/sensor_popup.h"
 #include "src/ui/popups/weather/weather_popup.h"
 #include "src/ui/shared/command_pacer.h"
+#include "src/ui/shared/time_window.h"
 #include "src/ui/shared/title_label.h"
 #include "src/ui/shared/tone_color.h"
 #include "src/ui/shared/ui_pulse.h"
@@ -130,6 +131,7 @@ struct CodeEntry {
   // The Bridge's block after too many wrong codes, for this entity.
   String lockout_entity;
   uint32_t lockout_until = 0;
+  uint32_t lockout_ms = 0;
   lv_timer_t* lockout_timer = nullptr;
 } g_code;
 
@@ -141,7 +143,9 @@ struct LastCommand {
   bool from_tile = false;
 } g_last;
 
-bool time_before(uint32_t until) { return until && static_cast<int32_t>(until - millis()) > 0; }
+// Whether a window of this length that ends at `until` still runs
+// (time_window.h: an end that passed long ago never counts again).
+bool time_before(uint32_t until, uint32_t length_ms) { return time_window::active(until, millis(), length_ms); }
 
 int content_width() { return popup_layout::kCardWidth - 2 * lv_obj_get_style_pad_top(pop.card, LV_PART_MAIN); }
 int content_height() { return popup_layout::kCardHeight - 2 * lv_obj_get_style_pad_top(pop.card, LV_PART_MAIN); }
@@ -278,7 +282,7 @@ lv_obj_t* value_label(const char* value) {
 }
 
 const char* hint_text(const Detail& d) {
-  if (time_before(pop.notice_until)) return pop.notice.c_str();
+  if (time_before(pop.notice_until, kNoticeMs)) return pop.notice.c_str();
   // An unavailable entity says so in its value; the Bridge reports no
   // unlock/disarm permission for it, so "unlock is off" would be wrong.
   if (d.valid && !d.available) return nullptr;
@@ -311,7 +315,7 @@ void set_notice(const char* value) {
 
 void lock_open_tapped(lv_event_t*) {
   const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
-  if (time_before(pop.open_confirm_until)) {
+  if (time_before(pop.open_confirm_until, kOpenConfirmMs)) {
     pop.open_confirm_until = 0;
     device_request(pop.target, "open", false);
     return;
@@ -409,8 +413,8 @@ void build_lock(const Detail& d, const Visual& v) {
     }
   }
   if (!can_open) return;
-  const bool done = time_before(pop.open_done_until);
-  const bool confirm = !done && time_before(pop.open_confirm_until);
+  const bool done = time_before(pop.open_done_until, kOpenDoneMs);
+  const bool confirm = !done && time_before(pop.open_confirm_until, kOpenConfirmMs);
   const bool at_open = device_detail::is(d, "open") || device_detail::is(d, "opening");
   const char* label = done ? text(DeviceLabel::DoorOpen)
                     : confirm ? text(DeviceLabel::ReallyOpen)
@@ -571,7 +575,7 @@ bool fan_held(uint8_t& value) {
     value = pop.fan_drag;
     return true;
   }
-  if (!time_before(pop.fan_hold_until)) return false;
+  if (!time_before(pop.fan_hold_until, kRemoteBlockMs)) return false;
   value = pop.fan_hold;
   return true;
 }
@@ -875,7 +879,7 @@ void build_fan(const Detail& d) {
   // fixed speeds, or the Light popup's simple switch for a fan without speeds.
   int h = track_h();
   int track_y = popup_layout::kBodyY + (popup_layout::kBodyHeight - h) / 2;
-  if (time_before(pop.notice_until)) {
+  if (time_before(pop.notice_until, kNoticeMs)) {
     lv_obj_t* label = hint(popup_layout::kValueY + popup_layout::kValueHeight, pop.notice.c_str());
     lv_obj_update_layout(label);
     const int below = lv_obj_get_y(label) + lv_obj_get_height(label) + popup_layout::scale(16);
@@ -1145,7 +1149,7 @@ void open_for(const DevicePopupTarget& target) {
 void clear_code() { pin_access::secureClear(g_code.code, sizeof(g_code.code)); }
 
 bool locked_out() {
-  return g_code.lockout_entity == g_code.target.entity && time_before(g_code.lockout_until);
+  return g_code.lockout_entity == g_code.target.entity && time_before(g_code.lockout_until, g_code.lockout_ms);
 }
 
 void show_lockout() {
@@ -1177,7 +1181,8 @@ void lockout_timer_cb(lv_timer_t*) {
 
 void start_lockout(int seconds) {
   g_code.lockout_entity = g_code.target.entity;
-  g_code.lockout_until = millis() + static_cast<uint32_t>(std::max(1, seconds)) * 1000;
+  g_code.lockout_ms = static_cast<uint32_t>(std::max(1, seconds)) * 1000;
+  g_code.lockout_until = millis() + g_code.lockout_ms;
   if (!g_code.lockout_timer) g_code.lockout_timer = lv_timer_create(lockout_timer_cb, 1000, nullptr);
   show_lockout();
 }

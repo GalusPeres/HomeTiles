@@ -19,7 +19,7 @@
 #include "src/ui/popups/media/media_popup.h"
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/popups/popup_nav_style.h"
-#include "src/ui/popups/popup_remote_block.h"
+#include "src/ui/shared/time_window.h"
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/popups/sensor/sensor_popup.h"
 #include "src/ui/popups/weather/weather_popup.h"
@@ -647,8 +647,8 @@ void apply_init(CoverPopupContext* ctx, const CoverPopupInit& init) {
 bool remote_update_blocked(const CoverPopupContext* ctx) {
   if (!ctx) return false;
   if (ctx->user_dragging) return true;
-  return popup_remote_block::active(ctx->block_remote_until_ms, millis(),
-                                    kRemoteBlockMs);
+  return time_window::active(ctx->block_remote_until_ms, millis(),
+                             kRemoteBlockMs);
 }
 
 void cancel_deferred_remote_apply(CoverPopupContext* ctx) {

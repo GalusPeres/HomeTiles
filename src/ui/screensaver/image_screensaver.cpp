@@ -502,8 +502,10 @@ uint8_t* read_wallpaper_file(const String& file_name, size_t& out_len) {
 // big-endian RGB565 = LV_COLOR_FORMAT_RGB565_SWAPPED. Any image size: the
 // decoder writes whole MCUs and the padding is cut off afterwards
 // (jpeg_padded_output.h); a 1280x854 wallpaper took 727 ms in TJpgDec when
-// only multiples of 16 used the hardware (V2 b300). An output that does not
-// match the expected MCU layout falls back to TJpgDec.
+// only multiples of 16 used the hardware (V2 b300). A size the driver turns
+// away by its header (width times height not divisible by 8) is declared with
+// its padding first. An output that does not match the expected MCU layout
+// falls back to TJpgDec.
 // A picture of exactly native_w x native_h (the screen, without zoom) comes
 // out in native byte order instead (BGR order = little-endian RGB565), so the
 // screensaver need not turn every pixel (finish_native_in_place); `native`
@@ -537,6 +539,27 @@ uint16_t* hw_decode_jpeg(const uint8_t* data, size_t len,
   const uint32_t rows = jpeg_padded_output::align_up(info.height, mcu_h);
   const uint32_t pixels = stride * rows;
   if (pixels > kMaxDecodePixels) return nullptr;
+
+  // The driver turns such a size away by its header alone
+  // (jpeg_padded_output::driver_refuses): the hardware gets a copy whose
+  // header names the padded size, the same whole MCUs it would have written.
+  struct PaddedCopy {
+    uint8_t* bytes = nullptr;
+    ~PaddedCopy() { free(bytes); }
+  } padded;
+  if (jpeg_padded_output::driver_refuses(info.width, info.height)) {
+    // The driver's own input buffer: aligned as its 2D-DMA wants it.
+    jpeg_decode_memory_alloc_cfg_t input_cfg{};
+    input_cfg.buffer_direction = JPEG_DEC_ALLOC_INPUT_BUFFER;
+    size_t input_bytes = 0;
+    padded.bytes = static_cast<uint8_t*>(jpeg_alloc_decoder_mem(len, &input_cfg, &input_bytes));
+    if (!padded.bytes || input_bytes < len) return nullptr;
+    memcpy(padded.bytes, data, len);
+    if (!jpeg_padded_output::declare_padded_size(padded.bytes, len, info.width, info.height, stride, rows)) {
+      return nullptr;
+    }
+    data = padded.bytes;
+  }
 
   const size_t requested_bytes = static_cast<size_t>(pixels) * sizeof(uint16_t);
   const bool own = !into || requested_bytes > into_bytes;

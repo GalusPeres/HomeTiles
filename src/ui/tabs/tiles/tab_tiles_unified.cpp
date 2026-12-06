@@ -59,15 +59,20 @@ static bool g_tiles_icon_refresh_requested = false;
 static uint32_t g_tiles_icon_generation = 1;
 
 static constexpr uint16_t kInvalidFolderId = 0xFFFF;
-// ESP32-P4 devices keep the visible folder plus up to five direct navigation
-// targets. Non-P4 devices retain the previous root + three recent working set.
+// ESP32-P4 devices keep the visible folder, its up to five direct navigation
+// targets and the up to four further targets of the folder gone to next: two
+// neighbouring working sets. With room for one set only, every step between
+// Home and its pages threw two grids out and built them again while the
+// panel rested (V2 b684: eight folders wanted on six slots, 13-15 ms per
+// eviction and 52-186 ms per build with the loop standing). Non-P4 devices
+// retain the previous root + three recent working set.
 // FolderCacheEntry storage itself lives in PSRAM; slots beyond the guaranteed
 // first three are admitted only while the measured post-build reserves below
 // remain healthy.
 static constexpr size_t kMinResidentFolderUiCaches = 3;
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
-static constexpr size_t kMaxResidentFolderUiCaches = 6;
 static constexpr size_t kMaxNavigationPreloadTargets = 5;
+static constexpr size_t kMaxResidentFolderUiCaches = 2 * kMaxNavigationPreloadTargets;
 static constexpr uint32_t kNavigationPreloadIdleMs = 750;
 static constexpr uint32_t kNavigationPreloadInitialDelayMs = 3000;
 static constexpr uint32_t kNavigationPreloadStepGapMs = 250;

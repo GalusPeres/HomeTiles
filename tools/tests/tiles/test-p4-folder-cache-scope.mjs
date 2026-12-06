@@ -52,8 +52,35 @@ if (/static EntityCacheEntry g_entity_cache\[/.test(folders) ||
   throw new Error('the entity cache must use PSRAM on every chip');
 }
 
-if (!/#if defined\(CONFIG_IDF_TARGET_ESP32P4\)[\s\S]*?kMaxResidentFolderUiCaches = 6;[\s\S]*?#else[\s\S]*?kMaxResidentFolderUiCaches = 4;/.test(folders)) {
-  throw new Error('P4 must use six folder-cache slots and non-P4 must retain four');
+// Two neighbouring working sets stay built on the P4: the visible folder with
+// its navigation targets and the further targets of the folder gone to next
+// (the one left is among them). Six slots for the eight folders a walk over
+// Home and two pages wanted threw two grids out and built them again at every
+// step (V2 b684: 52-186 ms per build with the loop standing).
+const slotBlock = /static constexpr size_t kMinResidentFolderUiCaches = 3;\n#if defined\(CONFIG_IDF_TARGET_ESP32P4\)\n([\s\S]*?)\n#else\n([\s\S]*?)\n#endif/.exec(folders);
+if (!slotBlock) throw new Error('the folder-cache slot block is missing');
+const constant = (block, name) => {
+  const match = new RegExp(`static constexpr size_t ${name} = ([^;]+);`).exec(block);
+  if (!match) throw new Error(`${name} is missing`);
+  return match[1].trim();
+};
+const p4Targets = Number(constant(slotBlock[1], 'kMaxNavigationPreloadTargets'));
+const p4SlotsText = constant(slotBlock[1], 'kMaxResidentFolderUiCaches');
+const p4Factor = /^(\d+) \* kMaxNavigationPreloadTargets$/.exec(p4SlotsText);
+const p4Slots = p4Factor ? Number(p4Factor[1]) * p4Targets : Number(p4SlotsText);
+if (!(p4Targets >= 5) || !(p4Slots >= 1 + p4Targets + (p4Targets - 1))) {
+  throw new Error(`P4 folder-cache slots (${p4Slots}) must hold two neighbouring working sets of ${p4Targets} targets`);
+}
+if (constant(slotBlock[2], 'kMaxResidentFolderUiCaches') !== '4') {
+  throw new Error('non-P4 must retain four folder-cache slots');
+}
+// The slots are admitted by measured reserves, never by the number alone.
+for (const marker of [
+  'if (resident < kMinResidentFolderUiCaches) return false;',
+  'if (folder_cache_has_growth_headroom()) return false;',
+  'snapshot.psram_free >= kFolderPreloadMinPsramBytes;',
+]) {
+  requireMarker(folders, marker, 'folder-cache growth guard');
 }
 
 // S3 (b85/b88 logs): a folder grid costs 1-2 KB internal RAM, 40-48 KB stay

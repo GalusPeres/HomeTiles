@@ -10,6 +10,7 @@
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/network/network_manager.h"
+#include "src/ui/shared/time_window.h"
 #include "src/video/local_camera/local_camera_contract.h"
 #include "src/video/local_camera/local_camera_request.h"
 #include "src/video/local_camera/local_camera_stream_contract.h"
@@ -192,11 +193,17 @@ std::atomic<bool> g_paused{false};
 // The hold lingers after the last storage work (millis(), 0 = none): the
 // layout reload and folder preloads that follow a save read the flash too.
 [[maybe_unused]] std::atomic<uint32_t> g_storage_linger_until_ms{0};
+// How long the hold lingers after the last storage work (b23 crashed during
+// the layout reload about one second after a save, once the stream ran again).
+[[maybe_unused]] constexpr uint32_t kStorageLingerMs = 5000;
 
 inline bool storageHoldActive() {
   if (g_storage_holds.load() != 0) return true;
-  const uint32_t until = g_storage_linger_until_ms.load();
-  return until != 0 && static_cast<int32_t>(until - millis()) > 0;
+  // The end of the last linger stays stored. It only counts while it lies
+  // ahead by no more than the linger itself (time_window.h); by signed
+  // difference it lay ahead again 24.8 days after the last save and held
+  // the camera off until the next save or restart.
+  return time_window::active(g_storage_linger_until_ms.load(), millis(), kStorageLingerMs);
 }
 // Stored on-display indicator style (Web Admin, experimental).
 std::atomic<uint8_t> g_indicator_style{static_cast<uint8_t>(IndicatorStyle::Pill)};
@@ -2964,9 +2971,6 @@ constexpr uint32_t kStreamShutdownBlockMs = 300000;
 // Flash operations stall both cores; with the camera running, one of them
 // tripped the interrupt watchdog during Web Admin tile saves.
 constexpr uint32_t kStorageHoldWaitMs = 2000;
-// How long the hold lingers after the last storage work (b23 crashed during
-// the layout reload about one second after a save, once the stream ran again).
-constexpr uint32_t kStorageLingerMs = 5000;
 
 local_camera_stream::GateInputs currentGate() {
   local_camera_stream::GateInputs in;

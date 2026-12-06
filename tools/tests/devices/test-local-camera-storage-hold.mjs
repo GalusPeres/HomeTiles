@@ -64,7 +64,10 @@ assert.match(end, /const uint32_t until = millis\(\) \+ kStorageLingerMs;\s*g_st
   'The hold lingers after the last storage work');
 assert.doesNotMatch(end, /tryStartStream/, 'No immediate restart: the reload after a save reads the flash too');
 assert.match(service, /constexpr uint32_t kStorageLingerMs = 5000;/);
-assert.match(body('storageHoldActive'), /if \(g_storage_holds\.load\(\) != 0\) return true;[\s\S]*static_cast<int32_t>\(until - millis\(\)\) > 0/);
+// The linger's end stays stored: it counts by the shared rule, never by a
+// signed difference (which read it as ahead again 24.8 days after a save).
+assert.match(body('storageHoldActive'), /if \(g_storage_holds\.load\(\) != 0\) return true;[\s\S]*return time_window::active\(g_storage_linger_until_ms\.load\(\), millis\(\), kStorageLingerMs\);/);
+assert.doesNotMatch(body('storageHoldActive'), /static_cast<int32_t>/);
 // A snapshot in progress aborts, new snapshot requests are busy, keepalives
 // defer through the gate.
 assert.match(body('abortRequested'), /storageHoldActive\(\)/);

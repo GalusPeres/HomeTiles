@@ -59,6 +59,16 @@ has(device, /g_code\.lockout_ms = static_cast<uint32_t>\(std::max\(1, seconds\)\
   'device popup: a lockout keeps its length beside its end');
 hasNot(device, signedEnd, 'device popup: no end time compared by signed difference');
 
+// The built-in camera's storage hold lingers 5 s after a Web Admin save;
+// its end stays stored too (24.8 days after the last save the camera paused
+// until the next save or restart).
+const camera = code('src/video/local_camera/local_camera.cpp');
+const hold = camera.slice(camera.indexOf('inline bool storageHoldActive() {'), camera.indexOf('}', camera.indexOf('inline bool storageHoldActive() {')));
+has(camera, include, 'local camera: uses the shared rule');
+has(hold, /return time_window::active\(g_storage_linger_until_ms\.load\(\), millis\(\), kStorageLingerMs\);/,
+  'local camera: the storage linger ends by the shared rule');
+hasNot(hold, signedEnd, 'local camera: no end time compared by signed difference');
+
 // The cover download's idle timeout moves with every chunk; it is compared
 // the same way.
 const renderer = code('src/tiles/runtime/tile_renderer.cpp');

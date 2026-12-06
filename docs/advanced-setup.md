@@ -93,7 +93,9 @@ A display set up over MQTT with an older version keeps working after the update.
 <figcaption>Connect the panel</figcaption>
 </figure>
 
-The device keeps its entry, area, names and entities. The MQTT settings stay saved on the display but are no longer used. Encryption that was set up over MQTT is replaced by the pairing of the direct link.
+The device keeps its entry, area, names and entities. The display removes the broker address and login by itself and no longer uses MQTT. Encryption that was set up over MQTT keeps working until Home Assistant has connected the panel, then the pairing of the direct link replaces it; cancelling changes nothing.
+
+A display that was paired over MQTT with v0.8.0 shows **Pair** from HomeTiles v0.9.9 on. With an older version it shows **Paired**: tap that row, unpair, then tap **Pair**.
 
 ## Using An MQTT Broker { #using-mqtt-instead data-toc-label="Using MQTT" }
 

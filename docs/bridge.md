@@ -105,7 +105,7 @@ Pairing connects a display to the Bridge over the direct link. Every message bet
 
 The [Installation](installer.md#set-up-the-display) shows each step. To switch encryption off, unpair on the display or use **Security** in the Bridge options; the other side follows, and the display then counts as a new display.
 
-Displays paired over MQTT with firmware v0.8.0 keep their encrypted commands until they are paired again; pairing moves them to the direct link. Protocol details: [bridge-link.md](https://github.com/GalusPeres/HomeTiles/blob/main/docs-dev/bridge-link.md) and [command-encryption.md](https://github.com/GalusPeres/HomeTiles/blob/main/docs-dev/command-encryption.md).
+Displays paired over MQTT with firmware v0.8.0 keep their encrypted commands until they are paired again. They show **Pair** like a new display (HomeTiles v0.9.9), and pairing moves them to the direct link. Protocol details: [bridge-link.md](https://github.com/GalusPeres/HomeTiles/blob/main/docs-dev/bridge-link.md) and [command-encryption.md](https://github.com/GalusPeres/HomeTiles/blob/main/docs-dev/command-encryption.md).
 
 ## Local Hardware Entities { data-toc-label="Local I/O" }
 

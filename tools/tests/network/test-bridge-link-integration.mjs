@@ -77,7 +77,7 @@ assert.match(channel, /void endAttempt\([^)]*\) \{[\s\S]*?linkPairingEnded\(\);[
 assert.match(channel, /if \(networkManager\.linkConfigured\(\)\) networkManager\.requestLinkPairing\(true\);/,
   'Pair on a linked display connects the link in pair mode');
 const start = channel.slice(channel.indexOf('bool startPairing() {'), channel.indexOf('PairingPhase pairingPhase() {'));
-assert.match(start, /if \(!networkManager\.linkConfigured\(\)\) \{[\s\S]*?g_link_window_until = [\s\S]*?networkManager\.setPairingAdvertised\(true\);[\s\S]*?return true;\s*\}/,
+assert.match(start, /if \(start == PairStart::Discoverable\) \{[\s\S]*?g_link_window_until = [\s\S]*?networkManager\.setPairingAdvertised\(true\);[\s\S]*?return true;\s*\}/,
   'Pair on a panel without a link opens the two-minute window');
 assert.match(channel, /constexpr uint32_t kLinkWindowMs = 120000;/);
 assert.match(channel, /void endPairing\(\) \{\s*if \(g_link_window_until\) \{[\s\S]*?closeLinkWindow\(\);/,
@@ -136,7 +136,7 @@ assert.match(announce, /const String topic = bridgeConfigTopic\(\);/, 'announcin
 
 // Pair right after a finished pairing shows the window, not the overview.
 const pairStart = channel.slice(channel.indexOf('bool startPairing() {'), channel.indexOf('PairingPhase pairingPhase() {'));
-assert.match(pairStart, /if \(!networkManager\.linkConfigured\(\)\) \{[\s\S]*?releaseAttempt\(\);\s*const uint32_t until = millis\(\) \+ kLinkWindowMs;/,
+assert.match(pairStart, /if \(start == PairStart::Discoverable\) \{[\s\S]*?releaseAttempt\(\);\s*const uint32_t until = millis\(\) \+ kLinkWindowMs;/,
   'a kept, finished attempt no longer hides the pair window');
 
 // Pair changes one TXT entry of the running advertisement. A restart per change

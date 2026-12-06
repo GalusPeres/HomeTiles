@@ -68,6 +68,14 @@ without it the dialog asks to press Pair first, and an answer without
 panel. Otherwise the setup goes on at step 2 ("Panel found", or the switch
 of an existing entry). The dialog advises a fixed IP address for the panel.
 
+Pairing belongs to the link. "Paired" on the panel and in the Web Admin means
+a key and the direct link (`shownAsPaired()`). A panel on MQTT that still
+holds a key from a v0.8.0 MQTT pairing shows **Pair** like a new panel
+(`pairStart()`); the key keeps sealing commands until `POST /api/link`
+arrives, and is then dropped without an unpair message, because the link
+pairing replaces it on the Bridge as well (`replaceByLink()`). A cancelled
+or expired Pair changes nothing.
+
 Removing the pairing (on the display, or in Home Assistant, which sends an
 unpair) also forgets the Bridge address: without its key the link cannot
 connect. The panel leaves the link without a restart and is a new panel

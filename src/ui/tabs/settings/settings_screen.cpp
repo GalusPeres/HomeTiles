@@ -1122,8 +1122,7 @@ void build_system_page(lv_obj_t* page) {
   switch (v.pairing) {
     case PairState::Paired: {
       settings_parts::Row r =
-          settings_parts::row(security, "link-variant", s.settings_pairing,
-                              settings_model::link_active() ? s.settings_states_encrypted : s.settings_commands_encrypted);
+          settings_parts::row(security, "link-variant", s.settings_pairing, s.settings_states_encrypted);
       // Too long beside the paired state on the small panels: it scrolls back and
       // forth like the media title instead of ending in dots.
       ui_text_scroll::apply(r.sub);

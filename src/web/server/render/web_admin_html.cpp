@@ -1705,9 +1705,12 @@ static void appendSettingsNavItem(String& html, const char* page, const char* co
 // A status row: icon, title, an optional line under it, and a value on the
 // right ("Connected", "Paired"), as on the panel's System page.
 static void appendSettingsStateRow(String& html, const char* icon, const String& title,
-                                   const String& sub, const String& value, const char* value_icon) {
+                                   const String& sub, const String& value, const char* value_icon,
+                                   const String& attributes = String()) {
   html += R"html(
-<div class="settings-state-row"><i class="mdi mdi-)html";
+<div class="settings-state-row")html";
+  html += attributes;
+  html += R"html(><i class="mdi mdi-)html";
   html += icon;
   html += R"html( settings-state-icon"></i><div class="settings-state-text"><div class="settings-state-title">)html";
   appendHtmlEscaped(html, title);
@@ -1732,6 +1735,23 @@ static void appendSettingsStateRow(String& html, const char* icon, const String&
   html += "</div>";
 }
 
+// What the System page shows about the way to Home Assistant apart from
+// "connected": the route text, the direct link and the pairing. The page
+// carries the key it was built with (#ha_state_row), the poll (/api/language)
+// the current one; when they differ the open page reloads.
+String adminLinkStateKey() {
+  char route[96] = "";
+  settings_model::bridge_route(route, sizeof(route));
+  uint32_t hash = 2166136261u;
+  const auto mix = [&hash](uint32_t value) { hash = (hash ^ value) * 16777619u; };
+  for (const char* c = route; *c; ++c) mix(static_cast<uint8_t>(*c));
+  mix(networkManager.linkConfigured() ? 1u : 0u);
+  mix(command_channel::shownAsPaired() ? 1u : 0u);
+  char key[12];
+  snprintf(key, sizeof(key), "%08lx", static_cast<unsigned long>(hash));
+  return key;
+}
+
 // The Settings tab, ordered like the panel's Settings (WLAN, Lokalisierung,
 // System), then the pages only the Web Admin has: I/O, the built-in camera,
 // files and diagnostics. The list on the left picks one page; the footer
@@ -1745,7 +1765,7 @@ static void appendSettingsTabHtml(String& html, const DeviceConfig& cfg,
   const bool on_wifi = networkTransport.activeKind() == NetworkTransportKind::Wifi;
   const bool camera = local_camera::supported() && Device::kCapabilities.has_builtin_camera;
   const bool link = networkManager.linkConfigured();
-  const bool paired = command_channel::state() == command_channel::PairingState::Active;
+  const bool paired = command_channel::shownAsPaired();
   const String network_title = supports_ethernet ? tr.settings_network : tr.wifi_label;
   String network_name;
   if (connected) network_name = on_wifi ? WiFi.SSID() : String(networkTransport.activeName());
@@ -2103,9 +2123,19 @@ data-dhcp-note=")html";
   char route[96];
   const bool has_route = settings_model::bridge_route(route, sizeof(route));
   const bool ha_connected = networkManager.isMqttConnected();
+  // The open page follows the panel (core/localization.js): the poll brings
+  // "connected" for this row, a changed route or pairing reloads the page.
+  // Both words are the panel's own (its System page).
+  String ha_attributes = R"html( id="ha_state_row" data-link-state=")html";
+  ha_attributes += adminLinkStateKey();
+  ha_attributes += R"html(" data-on=")html";
+  appendHtmlEscaped(ha_attributes, tr.security_value_connected);
+  ha_attributes += R"html(" data-off=")html";
+  appendHtmlEscaped(ha_attributes, tr.security_value_offline);
+  ha_attributes += "\"";
   appendSettingsStateRow(html, "lan-connect", "Home Assistant", has_route ? String(route) : String(),
-                         ha_connected ? tr.security_value_connected : tr.settings_not_connected,
-                         ha_connected ? "check" : nullptr);
+                         ha_connected ? tr.security_value_connected : tr.security_value_offline,
+                         ha_connected ? "check" : nullptr, ha_attributes);
   // MQTT stays reachable, folded into one row; on the direct link its fields
   // are kept but not used.
   String mqtt_line;
@@ -2216,9 +2246,7 @@ autocomplete="new-password" value=")html";
   html += tr.security_btn;
   html += R"html(</div>)html";
   appendSettingsStateRow(html, paired ? "link-variant" : "link-variant-off", tr.settings_pairing,
-                         !paired ? tr.settings_not_paired
-                         : link  ? tr.settings_states_encrypted
-                                 : tr.settings_commands_encrypted,
+                         paired ? tr.settings_states_encrypted : tr.settings_not_paired,
                          paired ? tr.settings_paired : "", paired ? "shield-check" : nullptr);
   // The Web Admin password row folds out its fields (web_admin_security_html.cpp).
   appendWebAdminPasswordSettingsHtml(html, tr);

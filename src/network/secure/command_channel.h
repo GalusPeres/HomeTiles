@@ -17,6 +17,9 @@ namespace command_channel {
 // Loads the stored pairing. Call once from setup().
 void begin();
 PairingState state();
+// Paired as the panel and the Web Admin show it: a key and the direct link
+// (shownAsPaired() in command_channel_core.h).
+bool shownAsPaired();
 // True while a session with the Bridge is established.
 bool sessionReady();
 
@@ -37,7 +40,8 @@ enum class PairingPhase : uint8_t {
   Rejected,       // Rejected in Home Assistant.
   Failed,         // Timeout, cancel on the other side or an error.
 };
-// False while the panel is paired (unpair first) or on an internal error.
+// False while the direct link is paired (unpair first) or on an internal
+// error. A panel on MQTT becomes discoverable, also with an older key.
 bool startPairing();
 PairingPhase pairingPhase();
 // The number as "123 456" while it is shown; false otherwise.
@@ -51,6 +55,9 @@ void endPairing();
 // the pairing as well. bridge_notified is false without a session; the
 // pairing must then also be removed in Home Assistant.
 bool disable(bool* bridge_notified = nullptr);
+// The Bridge sent its address for the direct link: drops a key from an MQTT
+// pairing without telling the Bridge, whose link pairing replaces it.
+bool replaceByLink();
 
 // Called when the panel starts pairing by itself after the Bridge sent its
 // address for the direct link (docs-dev/bridge-link.md); shows the number.

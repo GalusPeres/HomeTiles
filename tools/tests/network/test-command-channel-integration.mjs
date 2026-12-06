@@ -114,7 +114,8 @@ assert.match(off, /releaseState\(\);[\s\S]*networkManager\.publishBridgeConfig\(
 
 // Number-comparison pairing (contract v2).
 const start = channel.slice(channel.indexOf('bool startPairing() {'), channel.indexOf('PairingPhase pairingPhase() {'));
-assert.match(start, /if \(g_state\) return false;/, 'a paired panel unpairs first');
+assert.match(start, /const PairStart start = pairStart\(g_state != nullptr, networkManager\.linkConfigured\(\)\);\s*if \(start == PairStart::Refused\) return false;/,
+  'a panel paired over the direct link unpairs first');
 assert.ok(start.indexOf('x25519::selfTest()') < start.indexOf('allocPreferPsram(sizeof(Attempt))'),
   'the RFC 7748 self-test runs before every attempt');
 for (const field of ['secret', 'n_p']) {

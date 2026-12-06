@@ -15,6 +15,10 @@ function t(key) {
   // change made on the display shows only after a reload. A small poll
   // notices it and reloads once nothing is being edited here.
   const DEVICE_LANGUAGE_POLL_MS = 15000;
+  // The System page shows the connection and the pairing; while it is on
+  // screen the same poll runs faster, so it follows the panel.
+  const DEVICE_LINK_POLL_MS = 3000;
+  let deviceLanguageCheckBusy = false;
 
   function adminEditsPending() {
     if (typeof layoutWindowOpen === 'function' && layoutWindowOpen()) return true;
@@ -31,8 +35,35 @@ function t(key) {
     return badge ? badge.classList.contains('is-on') : null;
   }
 
+  // Settings > System, Home Assistant row: "connected" follows the poll in
+  // place (user 2026-12-06: the page said "Connected" while the panel did
+  // not). True when the route or the pairing changed, which the page shows
+  // in several rows and fields: the caller reloads it then. A key the page
+  // already reloaded for is left alone, so a mismatch cannot loop.
+  function applyHomeAssistantState(data) {
+    const row = document.getElementById('ha_state_row');
+    if (!row || data?.ha === undefined) return false;
+    const on = Number(data.ha) === 1;
+    const value = row.querySelector('.settings-state-value');
+    if (value && value.classList.contains('is-good') !== on) {
+      value.classList.toggle('is-good', on);
+      value.textContent = on ? row.dataset.on : row.dataset.off;
+      if (on) {
+        const icon = document.createElement('i');
+        icon.className = 'mdi mdi-check';
+        value.appendChild(icon);
+      }
+    }
+    const key = data.link_state === undefined ? '' : String(data.link_state);
+    if (!key || key === row.dataset.linkState) return false;
+    let reloaded = '';
+    try { reloaded = sessionStorage.getItem('linkStateReload') || ''; } catch (e) {}
+    return reloaded !== key;
+  }
+
   async function checkDeviceLanguage() {
-    if (document.hidden) return;
+    if (document.hidden || deviceLanguageCheckBusy) return;
+    deviceLanguageCheckBusy = true;
     try {
       const response = await fetch('/api/language', {cache: 'no-store'});
       // A password set on the panel: this page now needs the login.
@@ -47,9 +78,17 @@ function t(key) {
       // a password removed there showed only after a reload).
       const auth = data?.web_auth === undefined ? null : Number(data.web_auth) === 1;
       const authChanged = auth !== null && pageWebAuth() !== null && auth !== pageWebAuth();
-      if (((device && device !== page) || authChanged) && !adminEditsPending()) location.reload();
+      const linkChanged = applyHomeAssistantState(data);
+      if (((device && device !== page) || authChanged || linkChanged) && !adminEditsPending()) {
+        if (linkChanged) {
+          try { sessionStorage.setItem('linkStateReload', String(data.link_state)); } catch (e) {}
+        }
+        location.reload();
+      }
     } catch (error) {
       // Offline or signed out: the next poll tries again.
+    } finally {
+      deviceLanguageCheckBusy = false;
     }
   }
 
@@ -76,6 +115,9 @@ function t(key) {
 
   function watchDeviceLanguage() {
     window.setInterval(checkDeviceLanguage, DEVICE_LANGUAGE_POLL_MS);
+    window.setInterval(() => {
+      if (settingsTabActive() && activeSettingsPage === 'system') checkDeviceLanguage();
+    }, DEVICE_LINK_POLL_MS);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) checkDeviceLanguage();
     });

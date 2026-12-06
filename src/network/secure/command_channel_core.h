@@ -599,6 +599,22 @@ inline bool acceptSequence(ReplayWindow& window, uint32_t seq) {
 // is discarded and the panel runs unencrypted until it is paired again.
 enum class PairingState : uint8_t { Off = 0, Active = 2 };
 
+// Pairing belongs to the direct link. A key made over MQTT (v0.8.0) keeps
+// sealing commands, but the panel shows "not paired" and offers Pair, which
+// leads to the link; the Bridge address then replaces the old key.
+inline bool shownAsPaired(PairingState state, bool link_configured) {
+  return state == PairingState::Active && link_configured;
+}
+
+// What Pair does: open the two-minute window for Home Assistant (no direct
+// link yet, with or without an old key), start an attempt over the link, or
+// nothing while the link is paired (unpair first).
+enum class PairStart : uint8_t { Refused, Discoverable, Attempt };
+inline PairStart pairStart(bool has_key, bool link_configured) {
+  if (!link_configured) return PairStart::Discoverable;
+  return has_key ? PairStart::Refused : PairStart::Attempt;
+}
+
 struct __attribute__((packed)) PairingRecord {
   uint32_t magic;
   uint8_t version;

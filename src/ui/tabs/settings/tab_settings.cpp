@@ -632,8 +632,8 @@ SystemValues system_values() {
       v.pairing = PairState::Failed;
       break;
     default:
-      v.pairing = command_channel::state() == command_channel::PairingState::Active ? PairState::Paired
-                                                                                    : PairState::NotPaired;
+      // Paired means the direct link; an MQTT panel offers Pair.
+      v.pairing = command_channel::shownAsPaired() ? PairState::Paired : PairState::NotPaired;
       break;
   }
   v.password_on = web_admin_auth::enabled();
@@ -657,8 +657,6 @@ bool panel_address(char* buf, size_t len) {
   snprintf(buf, len, "%s", networkTransport.localIP().toString().c_str());
   return true;
 }
-
-bool link_active() { return networkManager.linkConfigured(); }
 
 bool bridge_route(char* buf, size_t len) {
   if (networkManager.linkConfigured()) {

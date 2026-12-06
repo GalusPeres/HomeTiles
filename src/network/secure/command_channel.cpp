@@ -388,7 +388,7 @@ void forgetLink(const char* why) {
   Serial.printf("[SecureCmd] Direct link removed (%s); the panel is new again\n", why);
 }
 
-bool turnOff(bool tell_bridge, bool* bridge_notified) {
+bool turnOff(bool tell_bridge, bool* bridge_notified, const char* why = nullptr) {
   if (bridge_notified) *bridge_notified = false;
   if (!writeRecord(nullptr)) {
     Serial.println("[SecureCmd] Could not remove the pairing");
@@ -403,7 +403,9 @@ bool turnOff(bool tell_bridge, bool* bridge_notified) {
   publishStatus();
   // Replace the signed retained announcement with an unsigned one.
   if (networkManager.isMqttConnected()) networkManager.publishBridgeConfig();
-  if (!tell_bridge) {
+  if (why) {
+    Serial.printf("[SecureCmd] Pairing removed (%s)\n", why);
+  } else if (!tell_bridge) {
     Serial.println("[SecureCmd] Pairing removed by the Bridge; commands are unencrypted again");
   } else if (notified) {
     Serial.println("[SecureCmd] Pairing removed; the Bridge removes it too");
@@ -723,14 +725,21 @@ bool sessionReady() {
   return g_state && g_state->has_session;
 }
 
+bool shownAsPaired() {
+  return shownAsPaired(state(), networkManager.linkConfigured());
+}
+
 bool startPairing() {
   begin();
-  if (g_state) return false;  // Unpair first.
+  const PairStart start = pairStart(g_state != nullptr, networkManager.linkConfigured());
+  if (start == PairStart::Refused) return false;  // Unpair first.
   if (attemptRunning()) return true;
-  if (!networkManager.linkConfigured()) {
+  if (start == PairStart::Discoverable) {
     // No Bridge address yet: be discoverable for Home Assistant, which sends
     // its address when the panel is added (POST /api/link). The panel then
     // connects and pairs over the link (docs-dev/bridge-link.md, Setup).
+    // A key from an MQTT pairing stays in use until that address arrives
+    // (handleLinkSetup drops it), so a cancelled Pair changes nothing.
     // A finished attempt (kept for two minutes) would hide the window from
     // pairingPhase(), and the view would fall back to the overview.
     releaseAttempt();
@@ -853,6 +862,14 @@ void endPairing() {
 bool disable(bool* bridge_notified) {
   begin();
   return turnOff(true, bridge_notified);
+}
+
+bool replaceByLink() {
+  begin();
+  // The Bridge is not told: its link pairing replaces the key on its side
+  // too, and an unpair now would make it report that encryption was turned
+  // off on the display, in the middle of connecting the panel.
+  return !g_state || turnOff(false, nullptr, "the direct link pairs anew");
 }
 
 char* signAnnouncement(const char* topic, const char* payload, size_t length) {

@@ -47,7 +47,8 @@ assert.match(tab, /settings_model::bridge_route\(route, sizeof\(route\)\)/);
 assert.match(tab, /<details class="settings-fold" id="mqtt_settings">/);
 assert.match(tab, /if \(link\) \{\n    mqtt_line = tr\.settings_mqtt_unused;/);
 assert.match(tab, /appendHtmlEscaped\(html, tr\.settings_mqtt_unused_note\);/);
-assert.match(tab, /: link  \? tr\.settings_states_encrypted\n\s*: tr\.settings_commands_encrypted/);
+assert.match(tab, /const bool paired = command_channel::shownAsPaired\(\);/);
+assert.match(tab, /paired \? tr\.settings_states_encrypted : tr\.settings_not_paired,/);
 assert.doesNotMatch(html, /data-tab-target="tab-hardware"/, 'I/O has no tab of its own any more');
 
 // --- Issue #73 server side ---------------------------------------------------------------------
@@ -63,7 +64,8 @@ assert.match(handlers, /json \+= web_admin_auth::enabled\(\) \? ",\\"web_auth\\"
 
 // --- Browser behavior --------------------------------------------------------------------------
 const functions = ['settingsTabActive', 'updateSettingsScrollbarWidth', 'runSettingsPageWork',
-  'showSettingsPage', 'openSettingsPage', 'adminEditsPending', 'applyPanelClockFormats', 'pageWebAuth', 'checkDeviceLanguage']
+  'showSettingsPage', 'openSettingsPage', 'adminEditsPending', 'applyPanelClockFormats', 'pageWebAuth',
+  'applyHomeAssistantState', 'checkDeviceLanguage']
   .map(name => extractDeliveredFunction(name))
   // location.reload() cannot be replaced in the browser; count it instead.
   .map(source => source.replaceAll('location.reload()', 'window.reloads++'))
@@ -92,6 +94,7 @@ const harness = `<!doctype html><html lang="de"><body>
 <script>
 window.reloads = 0;
 let activeSettingsPage = '';
+let deviceLanguageCheckBusy = false;
 let dragSource = null, resizeState = null, fileManagerUploadBusy = false, hardwareIoDirty = false;
 let autoSaveTimers = {}, saveInFlightByTile = {}, queuedSaveByTile = {};
 let fileManagerLoaded = false, fileLoads = 0, ioInits = 0, tabs = [];

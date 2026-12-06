@@ -342,7 +342,9 @@ SystemValues system_values() {
   // the number, ok: paired).
   const PairState pairing = ${setup ? (state === 'code' ? 'PairState::Compare' : state === 'ok' ? 'PairState::Paired'
     : state === 'wait' ? 'PairState::Discoverable' : 'PairState::NotPaired')
-    : dialog === 'pairing' ? 'PairState::Compare' : 'off ? PairState::NotPaired : PairState::Paired'};
+    : dialog === 'pairing' ? 'PairState::Compare'
+    // Paired means the direct link: a panel on MQTT offers Pair.
+    : state === 'mqtt' ? 'PairState::NotPaired' : 'off ? PairState::NotPaired : PairState::Paired'};
   return {UpdateState::Idle, 0, !off, pairing, 119, !off, ${state === 'off' ? 'true' : 'false'}, 119};
 }
 const char* latest_version() { return ""; }
@@ -353,7 +355,6 @@ bool bridge_route(char* buf, size_t len) {
   snprintf(buf, len, text().${state === 'mqtt' ? 'settings_link_mqtt_fmt' : 'settings_link_direct_fmt'}, "192.168.1.10");
   return true;
 }
-bool link_active() { return ${state === 'mqtt' ? 'false' : 'true'}; }
 bool pairing_number(char* buf, size_t len) { snprintf(buf, len, "465 848"); return true; }
 const char* pairing_note() { return nullptr; }
 const char* repo_url() { return "https://github.com/GalusPeres/HomeTiles"; }

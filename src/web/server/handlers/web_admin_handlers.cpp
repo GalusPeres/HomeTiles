@@ -24,6 +24,7 @@
 #include "src/types/calendar/calendar_model.h"
 #include "src/types/clock/clock_format.h"
 #include "src/web/server/web_admin_utils.h"
+#include "src/web/server/render/web_admin_html.h"
 #include <stdlib.h>
 #include <string.h>
 #include "src/web/server/handlers/web_admin_handler_utils.h"
@@ -624,6 +625,12 @@ void WebAdminServer::handleLanguage() {
   json += ",\"theme\":";
   json += String(cfg.theme);
   json += ui_theme::theme_light() ? ",\"theme_shown\":1" : ",\"theme_shown\":0";
+  // Home Assistant connected, and the route and pairing as the page's key
+  // (user 2026-12-06: the page said "Connected" while the panel did not).
+  json += networkManager.isMqttConnected() ? ",\"ha\":1" : ",\"ha\":0";
+  json += ",\"link_state\":\"";
+  json += adminLinkStateKey();
+  json += "\"";
   // The Web Admin password, also when removed on the panel: the open page
   // reloads into the new state (its header badge and hidden secrets).
   json += web_admin_auth::enabled() ? ",\"web_auth\":1}" : ",\"web_auth\":0}";
@@ -691,9 +698,7 @@ void WebAdminServer::handleLinkSetup() {
     return;
   }
   // The Bridge that sent its address pairs anew; an older key is useless.
-  if (command_channel::state() == command_channel::PairingState::Active) {
-    command_channel::disable(nullptr);
-  }
+  command_channel::replaceByLink();
   server.send(200, "application/json", "{\"ok\":true}");
   if (topics_changed) {
     Serial.printf("[Link] Bridge address %s:%ld received; new base topic, restarting to pair\n",

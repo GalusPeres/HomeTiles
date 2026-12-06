@@ -21,6 +21,10 @@ void appendWebAdminCsrfMeta(String& html, WebServer& server);
 void appendStoredSecretValue(String& html, const char* secret,
                              const i18n::Strings& tr);
 
+// The route, direct link and pairing the Settings System page was built
+// with, as a short key; /api/language answers with the current one.
+String adminLinkStateKey();
+
 // Forward declaration to avoid circular dependency
 class WebAdminServer;
 

@@ -17,7 +17,7 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-v099-dark.png">
-  <img src="docs/images/readme-hero-v099-light.png" alt="HomeTiles Home page with sensor graphs, the power flow and the media player on a 10.1 inch display, in the dark and in the light theme. Every tile opens a popup with its controls and history." width="100%">
+  <img src="docs/images/readme-hero-v099-light.png" alt="HomeTiles Home page with sensor graphs, the power flow and the media player on a 10.1 inch display, and in the light theme with the rain radar on a display mounted upright. Every tile opens a popup with its controls and history." width="100%">
 </picture>
 
 </div>

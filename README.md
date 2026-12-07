@@ -16,8 +16,8 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 <a href="LICENSE"><img src="docs/images/readme-nav-license.png" alt="MIT License" height="42"></a>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-v090-dark.png">
-  <img src="docs/images/readme-hero-v090-light.png" alt="HomeTiles Home page on a 10.1 inch display, and in the light theme on a display mounted upright. Every tile opens a popup with its controls and history." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-v099-dark.png">
+  <img src="docs/images/readme-hero-v099-light.png" alt="HomeTiles Home page with sensor graphs, the power flow and the media player on a 10.1 inch display, and in the light theme with the rain radar on a display mounted upright. Every tile opens a popup with its controls and history." width="100%">
 </picture>
 
 </div>
@@ -37,11 +37,11 @@ You need a compatible display and Home Assistant. Setup takes three steps:
 
 ### Popups
 
-<img src="docs/images/readme-popups-v090.png" alt="Popups for a light, climate and weather in the dark theme, and for sensor history, a lock and media in the light theme" width="100%">
+<img src="docs/images/readme-popups-v099.png" alt="Popups for a light, climate, weather, the media player and its speakers, sensor history in the light theme, the rain radar, a webcam and a robot vacuum" width="100%">
 
 ### Tiles
 
-<img src="docs/images/v09-tiles.png" alt="Tiles for weather, lights, a fan, sensors, a vacuum, a lock, a coffee machine and status chips" width="100%">
+<img src="docs/images/v099-tiles.png" alt="Tiles for weather, lights, a fan, sensors, a vacuum, a lock, a coffee machine and status chips, and below them the power flow, sensor graphs and looks, energy bars, the rain radar and a webcam" width="100%">
 
 ### Web Admin
 

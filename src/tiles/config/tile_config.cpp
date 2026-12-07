@@ -4185,7 +4185,15 @@ static void resolveLayoutPlaces(uint16_t folder_id, TileGridConfig& grid, bool c
       if (tile.layout_hidden && source[i] >= 0) classic[i] = stored[source[i]].place;
       continue;
     }
-    if (!tile.layout_hidden && tile.type != TILE_BACK) {
+    // A page's folder tile has no place on a bar layout's Home
+    // (applyLayoutPlaces). A grid loaded with its classic places shows it:
+    // its classic place must not become a bar place under another tile, and
+    // a stale one goes.
+    const bool page_tile = folder_id == TileConfig::rootFolderId() && tile.type == TILE_FOLDER &&
+                           tile_layouts::page_number(getNavigateTargetId(tile)) > 0;
+    if (page_tile) {
+      tile_layouts::remove(active, folder_id, tile.view_id);
+    } else if (!tile.layout_hidden && tile.type != TILE_BACK) {
       tile_layouts::set(active, folder_id, tile.view_id, {tile.col, tile.row, tile.span_w, tile.span_h});
     }
     if (source[i] < 0) continue;

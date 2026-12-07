@@ -1782,6 +1782,14 @@ const char* readFolderPlaces(JsonObjectConst places, const TileGridConfig& grid,
       if (candidate.type != TILE_EMPTY && candidate.view_id == view) tile = &candidate;
     }
     if (!tile) continue;  // deleted meanwhile
+    // A page's folder tile is not on a bar layout's Home (applyLayoutPlaces):
+    // its place is neither checked nor kept, and the save removes it. A stale
+    // one (an export from v0.9.9 carried a page tile's old place under another
+    // tile) stopped every import with "Tile overlaps".
+    if (pages && tile->type == TILE_FOLDER &&
+        std::find(pages->begin(), pages->end(), getNavigateTargetId(*tile)) != pages->end()) {
+      continue;
+    }
     const bool inside = grid_layout::inside(screen, place.col, place.row, place.span_w, place.span_h);
     // The sizes the type allows (tile_geometry::supported without the
     // classic grid's bounds: the upright screen has more rows).

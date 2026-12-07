@@ -17,7 +17,7 @@ You need Home Assistant 2025.11 or newer and HomeTiles Bridge v0.9.4 for all doc
 <a id="manual"></a>
 <a id="adding-a-panel"></a>
 
-HACS provides Bridge updates. After an update, restart Home Assistant. For additional displays, follow [Multiple displays](advanced-setup.md#multiple-displays).
+The Home Assistant Marketplace (HACS before Home Assistant 2026.11) provides Bridge updates. After an update, restart Home Assistant. For additional displays, follow [Multiple displays](advanced-setup.md#multiple-displays).
 
 ## Configuration
 

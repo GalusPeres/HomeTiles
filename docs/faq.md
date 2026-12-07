@@ -51,7 +51,7 @@ New values still appear, but lights do not react, the Web Admin does not load, o
 
 Camera tiles are experimental and require ESP32-P4, firmware v0.6.3 or newer, and Bridge v0.6.28 or newer.
 
-1. Update the Bridge through HACS and restart Home Assistant.
+1. Update the Bridge through the Marketplace and restart Home Assistant.
 2. Select the camera in the Bridge's **Entity Configuration** and verify it works in Home Assistant.
 3. Allow the display to reach the Home Assistant host on TCP ports `8124`–`8131`.
 4. Check the Home Assistant log for FFmpeg or camera-source errors.

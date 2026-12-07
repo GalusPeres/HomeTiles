@@ -109,7 +109,7 @@ Connect the display by USB to a computer with Chrome or Edge and choose your [ex
 
 Add the [HomeTiles Bridge](https://github.com/GalusPeres/HomeTiles-Bridge) to Home Assistant with the button, select **Download** and restart Home Assistant.
 
-<div class="ht-install-action"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&amp;repository=HomeTiles-Bridge&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open the HomeTiles Bridge repository in HACS"></a></div>
+<div class="ht-install-action"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&amp;repository=HomeTiles-Bridge&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open the HomeTiles Bridge repository in the Marketplace"></a></div>
 
 </section>
 
@@ -143,4 +143,4 @@ Open the address the display shows in your computer's browser and build your das
 
 </div>
 
-<p class="ht-install-more">Manual flashing, no HACS, an MQTT broker or an older display: <a href="../advanced-setup/">Advanced setup</a>. Problems: <a href="../faq/">Troubleshooting</a>.</p>
+<p class="ht-install-more">Manual flashing, no Marketplace, an MQTT broker or an older display: <a href="../advanced-setup/">Advanced setup</a>. Problems: <a href="../faq/">Troubleshooting</a>.</p>

@@ -27,9 +27,9 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 You need a compatible display and Home Assistant. Setup takes three steps:
 
 1. [Flash the display](https://galusperes.github.io/installer/) in the browser. Pick your exact model from the [device list](https://galusperes.github.io/#device-support).
-2. Install [HomeTiles Bridge](https://github.com/GalusPeres/HomeTiles-Bridge) in Home Assistant through HACS:
+2. Install [HomeTiles Bridge](https://github.com/GalusPeres/HomeTiles-Bridge) in Home Assistant through the Marketplace (HACS before Home Assistant 2026.11):
 
-   [![Open your Home Assistant instance and open the HomeTiles Bridge repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&repository=HomeTiles-Bridge&category=integration)
+   [![Open your Home Assistant instance and open the HomeTiles Bridge repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&repository=HomeTiles-Bridge&category=integration)
 
 3. Pair the display on its screen and add your tiles in the Web Admin.
 

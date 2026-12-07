@@ -1,6 +1,6 @@
 # Advanced Setup
 
-Details for the [Installation](installer.md): manual flashing, what the display asks, setups without HACS or with an MQTT broker, and older displays.
+Details for the [Installation](installer.md): manual flashing, what the display asks, setups without the Marketplace or with an MQTT broker, and older displays.
 
 ## Manual Flashing { #manual-flashing }
 
@@ -72,13 +72,13 @@ Without a password, the picker offers only the entities selected under **HomeTil
 
 Pair each display the same way. Every display becomes its own device of the HomeTiles Bridge and gets its own topic name automatically. Entity selections in the Bridge options are shared by all displays.
 
-## Without The Button { #without-the-button data-toc-label="Without the HACS button" }
+## Without The Button { #without-the-button data-toc-label="Without the button" }
 
 <a id="manual"></a>
 
-**Add it to HACS by hand:** in **HACS**, open **Custom repositories** from the menu, add `https://github.com/GalusPeres/HomeTiles-Bridge` as an **Integration**, download **HomeTiles Bridge**, and restart Home Assistant.
+**Add it by hand:** in **Settings → Marketplace**, select **Add from link**, enter `https://github.com/GalusPeres/HomeTiles-Bridge` and select **Add**, download **HomeTiles Bridge** and restart Home Assistant. Before Home Assistant 2026.11 the Marketplace was HACS: there, open **Custom repositories** from its menu and add the address as an **Integration**.
 
-**Without HACS:** copy `custom_components/tab5_lvgl` from the [Bridge repository](https://github.com/GalusPeres/HomeTiles-Bridge) into Home Assistant's `custom_components` directory and restart.
+**Without the Marketplace:** copy `custom_components/tab5_lvgl` from the [Bridge repository](https://github.com/GalusPeres/HomeTiles-Bridge) into Home Assistant's `custom_components` directory and restart.
 
 ## Moving From MQTT To The Direct Link { #moving-from-mqtt-to-the-direct-link data-toc-label="From MQTT to direct" }
 

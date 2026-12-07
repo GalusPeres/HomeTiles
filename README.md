@@ -11,7 +11,7 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 <a href="https://galusperes.github.io/"><img src="docs/images/readme-nav-docs.png" alt="Documentation" height="42"></a>
 <a href="https://galusperes.github.io/installer/"><img src="docs/images/readme-nav-flasher.png" alt="Online flasher" height="42"></a>
 <a href="https://github.com/GalusPeres/HomeTiles/releases/latest"><img src="docs/images/readme-nav-firmware-v099.png" alt="Firmware v0.9.9" height="42"></a>
-<a href="https://github.com/GalusPeres/HomeTiles-Bridge/releases/latest"><img src="docs/images/readme-nav-bridge-v099.png" alt="HomeTiles Bridge v0.9.9" height="42"></a>
+<a href="https://github.com/GalusPeres/HomeTiles-Bridge"><img src="docs/images/readme-nav-bridge-v099.png" alt="HomeTiles Bridge v0.9.9" height="42"></a>
 <a href="https://buymeacoffee.com/galusperes"><img src="docs/images/readme-nav-coffee.png" alt="Buy Me a Coffee" height="42"></a>
 <a href="LICENSE"><img src="docs/images/readme-nav-license.png" alt="MIT License" height="42"></a>
 

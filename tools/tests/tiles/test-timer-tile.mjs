@@ -128,7 +128,7 @@ if (compiler) {
     ['Ru', 'Паста', 'pot-steam'], ['Ru', 'яйца', 'egg'], ['Ru', 'ЯИЧНИЦА', 'egg'], ['Ru', 'Чай', 'tea'],
     ['Ru', 'Ёлка', ''], ['Ru', 'бегемот', ''], ['Ru', 'бег', 'run'], ['Ru', 'Рис', 'pot-steam'], ['Ru', 'рисование', ''],
     ['It', 'Pasta', 'pot-steam'], ['It', 'uova', 'egg'], ['It', 'tè', 'tea'], ['It', 'tetto', ''],
-    ['It', 'Lavatrice', 'washing-machine'], ['It', 'biscotti', 'cookie'], ['It', 'autobus', ''], ['It', 'pillole', 'pill'],
+    ['It', 'Lavatrice', 'washing-machine'], ['It', 'biscotti', 'cookie'], ['It', 'autobus', ''], ['It', 'pillola', 'pill'],
   ];
   const lines = cases.map(([lang, name, icon]) =>
     `  check(${words(lang)}, ${JSON.stringify(name)}, ${JSON.stringify(icon)});`).join('\n');

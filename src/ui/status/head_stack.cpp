@@ -87,7 +87,10 @@ bool g_dragging = false;
 int32_t g_drag_y = 0;
 uint32_t g_drag_ms = 0;
 float g_drag_speed = 0;
+// The furthest the finger got from where it came down: within kTapSlop it
+// is a tap (user 2026-12-08: a third of it turned the pile under every tap).
 int32_t g_drag_moved = 0;
+int32_t g_drag_from_y = 0;
 uint32_t g_touched_ms = 0;
 struct Glide {
   float from;
@@ -399,6 +402,7 @@ void box_event(lv_event_t* event) {
     if (g_live && g_live != pile) come_to_rest();
     g_dragging = true;
     g_drag_y = now.y;
+    g_drag_from_y = now.y;
     g_drag_ms = lv_tick_get();
     g_drag_speed = 0;
     g_drag_moved = 0;
@@ -412,10 +416,11 @@ void box_event(lv_event_t* event) {
     const float rows = static_cast<float>(dy) / kRowHeight;
     const uint32_t elapsed = tick - g_drag_ms;
     g_drag_speed = rows / static_cast<float>(elapsed ? elapsed : 1) * 0.6f + g_drag_speed * 0.4f;
-    g_drag_moved += dy < 0 ? -dy : dy;
+    const int32_t away = now.y > g_drag_from_y ? now.y - g_drag_from_y : g_drag_from_y - now.y;
+    if (away > g_drag_moved) g_drag_moved = away;
     g_drag_y = now.y;
     g_drag_ms = tick;
-    if (g_count < 2 || g_drag_moved < touch_rules::kTapSlop / 3) return;
+    if (g_count < 2 || g_drag_moved < touch_rules::kTapSlop) return;
     if (g_live != pile) {
       g_live = pile;
       g_front = 0;
@@ -427,7 +432,7 @@ void box_event(lv_event_t* event) {
   }
   if (code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
   g_dragging = false;
-  if (code == LV_EVENT_RELEASED && g_drag_moved < touch_rules::kTapSlop / 3) {
+  if (code == LV_EVENT_RELEASED && g_drag_moved < touch_rules::kTapSlop) {
     if (g_live == pile) {
       g_front = roundf(g_front);
       lay_out(pile, g_front);

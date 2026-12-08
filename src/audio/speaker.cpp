@@ -2371,7 +2371,15 @@ uint32_t cameraSyncDelayMs() {
 bool micCapability() { return kSupported && g_mic_ready.load(); }
 
 bool micListening() {
-  return kSupported && g_assist_state.load() == static_cast<uint8_t>(assist::PublicState::Listening);
+  if (!kSupported) return false;
+  if (g_assist_state.load() == static_cast<uint8_t>(assist::PublicState::Listening)) return true;
+  // The wake word keeps the microphone open too (user 2026-12-08: switched
+  // on, the head showed nothing).
+#if defined(HOMETILES_SPEAKER)
+  return g_mic_enabled.load() && g_mic_ready.load() && activeWakeWords() != 0;
+#else
+  return false;
+#endif
 }
 
 void shutdown(const char* reason) {

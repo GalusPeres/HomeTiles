@@ -106,8 +106,9 @@ bool bridgeCapability();
 uint32_t cameraSyncDelayMs();
 // "audio_input" flag in the Bridge capabilities: microphone ADC answered.
 bool micCapability();
-// True while an Assist session records the microphone (not while only the
-// wake word listens): the head's orange dot (home_bar.cpp). Any task.
+// True while the microphone is open: an Assist session records, or the wake
+// word listens. The head's orange dot (home_bar.cpp) and the status card's
+// row. Loop task.
 bool micListening();
 
 // OTA or restart: stops playback and capture, switches the amplifier off and

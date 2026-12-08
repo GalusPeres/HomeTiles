@@ -52,13 +52,20 @@ bool logDue() {
 }
 
 bool publish(const char* payload, size_t length) {
-  if (!length) return false;
+  // A finger's request, never a stream: each one is logged (user 2026-12-08:
+  // pause, +1 min and cancel did nothing on the device).
+  if (!length) {
+    Serial.printf("%s Request not built: invalid timer id or value\n", kLogPrefix);
+    return false;
+  }
   const char* topic = mqttTopics.topic(TopicKey::ASSIST_TIMER_STAT);
   if (!topic || !*topic || !networkManager.isMqttConnected()) {
     Serial.printf("%s Request not sent: no Bridge connection\n", kLogPrefix);
     return false;
   }
-  return networkManager.mqttEnqueuePublish(topic, payload, false);
+  const bool queued = networkManager.mqttEnqueuePublish(topic, payload, false);
+  Serial.printf("%s Request %s: %s\n", kLogPrefix, queued ? "sent" : "not queued", payload);
+  return queued;
 }
 
 bool rangBefore(const State* s, const char* id) {

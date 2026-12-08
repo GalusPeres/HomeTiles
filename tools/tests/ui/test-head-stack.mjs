@@ -40,7 +40,11 @@ assert.match(stack, /if \(g_count > 1\) \{[\s\S]*?lv_obj_set_style_bg_color\(bad
 assert.match(stack, /lv_obj_remove_flag\(pile->box, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_GESTURE_BUBBLE \| LV_OBJ_FLAG_SCROLL_CHAIN\)\);/);
 assert.match(read('src/ui/ui_manager.cpp'), /if \(!lv_obj_has_flag\(object, LV_OBJ_FLAG_GESTURE_BUBBLE\)\) drags_itself = true;/);
 // A tap opens the status card.
-assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < touch_rules::kTapSlop \/ 3\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
+// A tap is a finger that stayed within kTapSlop of where it came down; the
+// way it trembled in between does not add up.
+assert.match(stack, /const int32_t away = now\.y > g_drag_from_y \? now\.y - g_drag_from_y : g_drag_from_y - now\.y;\n\s+if \(away > g_drag_moved\) g_drag_moved = away;/);
+assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < touch_rules::kTapSlop\) return;/);
+assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < touch_rules::kTapSlop\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
 // A pile deleted under a turn takes the turn with it.
 assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \{\s*stop_glide\(\);\s*g_live = nullptr;/);
 // The heads are never built again under a finger.
@@ -55,7 +59,8 @@ assert.match(stack, /constexpr uint32_t kReturnAfterMs = 5000;/);
 // --- The head ---------------------------------------------------------------
 assert.match(bar, /const int pile_right = dots \? dots_left - popup_layout::scale\(24\)\s*: config\.head_clock \? time_left - popup_layout::scale\(16\) : time_end;/);
 assert.match(bar, /const int size = popup_layout::scale\(12\);\s*const int gap = popup_layout::scale\(10\);/);
-assert.match(read('src/audio/speaker.cpp'), /bool micListening\(\) \{\s*return kSupported && g_assist_state\.load\(\) == static_cast<uint8_t>\(assist::PublicState::Listening\);/);
+// The microphone is open while a session records and while the wake word listens.
+assert.match(read('src/audio/speaker.cpp'), /bool micListening\(\) \{[\s\S]*?PublicState::Listening\)\) return true;[\s\S]*?return g_mic_enabled\.load\(\) && g_mic_ready\.load\(\) && activeWakeWords\(\) != 0;\n#else\n  return false;\n#endif\n\}/);
 
 // --- Web Admin: the head bar tab ---------------------------------------------
 const html = read('src/web/server/render/web_admin_html.cpp');

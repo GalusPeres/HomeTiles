@@ -21,9 +21,9 @@
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/shared/tabular_digits.h"
 #include "src/ui/shared/touch_rules.h"
-#include "src/ui/status/message_ui.h"
+#include "src/audio/speaker.h"
+#include "src/ui/status/head_stack.h"
 #include "src/ui/status/status_menu.h"
-#include "src/ui/timers/timer_ui.h"
 #include "src/video/local_camera/local_camera.h"
 
 // grid_layout.h sizes the bar's grid with the head's frame; it must be the
@@ -41,8 +41,6 @@ int g_marker = 0;
 int g_dots_marker = 0;
 int g_nav_marker = 0;
 int g_status_marker = 0;
-// Where the last built head's right side starts (status_left()).
-int g_status_left = 0;
 
 // The time labels of every built bar (one per cached grid); the timer keeps
 // them current, a deleted bar takes its label out.
@@ -402,7 +400,7 @@ bool in_head(int y) { return grid_layout::head_bar() && y >= 0 && y < GRID_PAD_T
 
 bool is_bar(const lv_obj_t* obj) { return obj && lv_obj_get_user_data(const_cast<lv_obj_t*>(obj)) == &g_marker; }
 
-static void add_camera_circle(lv_obj_t* bar, const Geometry& g, int right);
+static int add_live_dots(lv_obj_t* bar, int right, int center_y);
 
 void build(lv_obj_t* grid, uint16_t folder_id) {
   if (!grid || !grid_layout::head_bar()) return;
@@ -427,33 +425,30 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
   // "Kopfleiste", user 2026-10-13) its place stays empty.
   const int time_left = time_x();
   if (config.head_clock) create_time(bar, time_left, g.center_y);
-  // A voice timer's pill right before the time (timer_ui.h), in the time's
-  // place without it; the camera circle and the title make room.
-  // Before both, with messages from Home Assistant, the bell with their
-  // count (message_ui.h).
-  const int bell_right = config.head_clock ? time_left - g.disc / 5 : time_left + g.time_w;
-  const int bell_left = message_ui::add_head_bell(bar, bell_right, g.center_y, g.disc);
-  const bool bell = bell_left != bell_right;
-  const int pill_right = bell ? bell_left - g.disc / 18 : bell_right;
-  const int pill_left = timer_ui::add_head_pill(bar, pill_right, g.center_y, g.disc, head_base());
-  const bool pill = pill_left != pill_right;
-  const int status_left =
-      pill ? pill_left : bell ? bell_left : config.head_clock ? time_left : time_left + g.time_w;
-  g_status_left = status_left;
-  add_camera_circle(bar, g, status_left - g.disc / 5);
+  // Before the time, while the built-in camera streams or the microphone
+  // records, their dots (add_live_dots); left of them what goes on, as a
+  // pile of pills (head_stack.h), placed once the name's end is known.
+  const int time_end = config.head_clock ? time_left : time_left + g.time_w;
+  const int dots_left = add_live_dots(bar, config.head_clock ? time_left - popup_layout::scale(20) : time_end, g.center_y);
+  const bool dots = dots_left != (config.head_clock ? time_left - popup_layout::scale(20) : time_end);
+  const int pile_right = dots ? dots_left - popup_layout::scale(24)
+                              : config.head_clock ? time_left - popup_layout::scale(16) : time_end;
+  // The narrowest pile ends the name's room.
+  const int pile_min = head_stack::width(0);
+  const int status_left = dots ? dots_left : time_end;
 
   // The right side (user 2026-12-07, mockup
-  // build/design-mockups/notifications/interactive.html): the time and what
-  // goes on before it are one touch area as high as the X's box, the frame
+  // build/design-mockups/notifications/interactive.html): the time and the
+  // dots before it are one touch area as high as the X's box, the frame
   // around the circle on its left; a tap opens the status card
   // (status_menu.h). Without anything to show it keeps the X's box.
   {
     const NavPlaces places = nav_places();
     const int right = grid_layout::screen_w() - GRID_GAP;
-    // The time alone stands in the field's middle; a bell or a timer's
-    // pill before it keeps the circle's frame.
+    // The time alone stands in the field's middle; dots before it keep the
+    // circle's frame.
     const int time_side = right - (time_left + g.time_w);
-    const bool time_alone = config.head_clock && !pill && !bell;
+    const bool time_alone = config.head_clock && !dots;
     int left = status_left - (time_alone && time_side > places.frame ? time_side : places.frame);
     if (right - left < g.close) left = right - g.close;
     lv_obj_t* status = plain(bar);
@@ -468,7 +463,7 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
   }
 
   int title_end = g.title_x + g.title_w_alone;
-  if ((pill || bell) && status_left - g.disc / 5 < title_end) title_end = status_left - g.disc / 5;
+  if (pile_min && pile_right - pile_min - g.disc / 5 < title_end) title_end = pile_right - pile_min - g.disc / 5;
 
   // The left side: the circle, Home's or the folder's name and, with pages,
   // the dots under it (create_nav). On Home and its pages a press there
@@ -512,9 +507,9 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
     lv_obj_set_pos(press, left, g.center_y - g.close / 2);
     lv_obj_set_size(press, nav.right + g.close / 3 - left, g.close);
   }
+  // The pile last: in the screen's middle when that is free.
+  head_stack::build(bar, pile_right, nav.right + g.close / 3, g.center_y, head_base());
 }
-
-int status_left() { return g_status_left; }
 
 void set_nav_base(const Nav& nav, uint32_t base) {
   if (!nav.icon) return;
@@ -697,32 +692,40 @@ void glide(lv_obj_t* dots, int from, int to, uint32_t duration) {
 
 bool is_dots(const lv_obj_t* obj) { return obj && lv_obj_get_user_data(const_cast<lv_obj_t*>(obj)) == &g_nav_marker; }
 
-// The built-in camera's circle while it streams (camera_indicator.h): part
-// of the head like the time, so a popup lies over it like over the rest of
-// the head. The page circle's size on the head's centre line, in the middle
-// of the screen; with pages it sits before the time (user 2026-10-12). The page circle's grey with the webcam icon in the
-// camera's red (user 2026-10-11: "Grauer Kreis"). A tap ends the stream.
-static void camera_circle_event(lv_event_t*) { local_camera::endStream(); }
-static void add_camera_circle(lv_obj_t* bar, const Geometry& g, int right) {
-  if (local_camera::indicatorStyle() != local_camera::IndicatorStyle::Pill ||
-      !local_camera::indicatorActive())
-    return;
-  uint16_t pages[tile_layouts::kMaxPages];
-  const int x = tile_layouts::pages(pages) ? right - g.disc : (grid_layout::screen_w() - g.disc) / 2;
-  lv_obj_t* circle = lv_button_create(bar);
-  lv_obj_remove_style_all(circle);
-  lv_obj_remove_flag(circle, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_pos(circle, x, g.center_y - g.disc / 2);
-  lv_obj_set_size(circle, g.disc, g.disc);
-  lv_obj_set_style_radius(circle, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_opa(circle, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(circle, lv_color_hex(page_circle_tone().disc), 0);
-  lv_obj_t* icon = lv_label_create(circle);
-  lv_label_set_text(icon, getMdiChar("webcam").c_str());
-  if (FONT_MDI_ICONS) lv_obj_set_style_text_font(icon, FONT_MDI_ICONS, 0);
-  lv_obj_set_style_text_color(icon, lv_color_hex(settings_style::tone(head_base(), kCameraRed).icon), 0);
-  lv_obj_center(icon);
-  lv_obj_add_event_cb(circle, camera_circle_event, LV_EVENT_CLICKED, nullptr);
+// What records, as small dots right before the time (user 2026-12-08, like
+// a phone's: nothing to tap, the status card has their rows): green while
+// the built-in camera streams (camera_indicator.h; the Web Admin's camera
+// page switches it), orange while the microphone records for Assist. Both:
+// one above the other. The 480 panels have neither. Returns the dots' left
+// edge, or `right` without one.
+static int add_live_dots(lv_obj_t* bar, int right, int center_y) {
+#if defined(DEVICE_LAYOUT_480X480)
+  (void)bar;
+  (void)center_y;
+  return right;
+#else
+  const bool camera = local_camera::indicatorStyle() == local_camera::IndicatorStyle::Pill &&
+                      local_camera::indicatorActive();
+  const bool mic = configManager.getConfig().head_mic_dot && speaker::micListening();
+  if (!camera && !mic) return right;
+  const int size = popup_layout::scale(12);
+  const int gap = popup_layout::scale(10);
+  const int count = (camera ? 1 : 0) + (mic ? 1 : 0);
+  int y = center_y - (count * size + (count - 1) * gap) / 2;
+  const uint32_t colors[] = {kCameraDot, kMicDot};
+  const bool shown[] = {camera, mic};
+  for (int i = 0; i < 2; ++i) {
+    if (!shown[i]) continue;
+    lv_obj_t* dot = plain(bar);
+    lv_obj_set_pos(dot, right - size, y);
+    lv_obj_set_size(dot, size, size);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(colors[i]), 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    y += size + gap;
+  }
+  return right - size;
+#endif
 }
 
 }  // namespace home_bar

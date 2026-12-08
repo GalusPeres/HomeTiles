@@ -2370,6 +2370,10 @@ uint32_t cameraSyncDelayMs() {
 
 bool micCapability() { return kSupported && g_mic_ready.load(); }
 
+bool micListening() {
+  return kSupported && g_assist_state.load() == static_cast<uint8_t>(assist::PublicState::Listening);
+}
+
 void shutdown(const char* reason) {
 #if defined(HOMETILES_SPEAKER)
   if (!g_worker || g_shutdown.exchange(true)) return;

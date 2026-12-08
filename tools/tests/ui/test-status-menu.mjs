@@ -18,10 +18,10 @@ const timers = read('src/ui/timers/timer_ui.cpp');
 // the X's box that opens the card, up to the screen's right on every level.
 assert.doesNotMatch(bar, /on_gear|"cog"/);
 assert.match(bar, /void on_status\(lv_event_t\*\) \{ status_menu::open\(status_menu::Tab::Status\); \}/);
-assert.match(bar, /const int right = grid_layout::screen_w\(\) - GRID_GAP;[\s\S]*?const int time_side = right - \(time_left \+ g\.time_w\);\s*const bool time_alone = config\.head_clock && !pill && !bell;\s*int left = status_left - \(time_alone && time_side > places\.frame \? time_side : places\.frame\);\s*if \(right - left < g\.close\) left = right - g\.close;/);
+assert.match(bar, /const int right = grid_layout::screen_w\(\) - GRID_GAP;[\s\S]*?const int time_side = right - \(time_left \+ g\.time_w\);\s*const bool time_alone = config\.head_clock && !dots;\s*int left = status_left - \(time_alone && time_side > places\.frame \? time_side : places\.frame\);\s*if \(right - left < g\.close\) left = right - g\.close;/);
 assert.match(bar, /lv_obj_set_size\(status, right - left, g\.close\);[\s\S]*?lv_obj_add_event_cb\(status, on_status, LV_EVENT_CLICKED, nullptr\);/);
-// The timer pill takes no touch of its own under it.
-assert.match(timers, /lv_obj_remove_flag\(pill, LV_OBJ_FLAG_CLICKABLE\);/);
+// The pile of what goes on has its own touch beside it (head_stack.h).
+assert.doesNotMatch(timers, /add_head_pill/);
 
 // The card mirrors the pages' overview: one grid gap from the right and the
 // top, the head's frame and corner, the head's time in the head's place.
@@ -39,10 +39,9 @@ assert.match(card, /lv_obj_set_size\(area, area_right - area_left, head\.close\)
 // Sleep draws the screen without the card before the drawing stops (b698
 // HW: the wake showed the card's last picture, as if it had stayed open).
 assert.match(card, /void on_sleep\(lv_event_t\*\) \{[\s\S]*?close\(\);\s*if \(display\) lv_refr_now\(display\);\s*powerManager\.enterDisplaySleep\(\);/);
-// The card's copy of the timer pill never counts as the heads' pill (b694
-// HW: a timer started in the card got no pill in the head).
-assert.match(card, /timer_ui::add_head_pill\(card, right, mid, head\.disc, c\.card, false\);/);
-assert.match(timers, /int add_head_pill\(lv_obj_t\* bar, int right, int center_y, int height, uint32_t base, bool head\) \{\n  const PillShape shape = current_shape\(\);\n  if \(head\) g_built_shape = shape;/);
+// The card's head shows the time only: the pile stays where it is under the
+// card (user 2026-12-08).
+assert.doesNotMatch(card, /add_head_pill|add_head_bell/);
 // Untouched it closes after the same time as the pages card on the left.
 assert.match(card, /constexpr uint32_t kIdleCloseMs = 10000;/);
 assert.match(card, /void on_tick\(lv_timer_t\*\) \{\s*if \(lv_display_get_inactive_time\(nullptr\) >= kIdleCloseMs\) \{\s*close\(\);/);
@@ -90,20 +89,28 @@ assert.doesNotMatch(card, /text_label\([^;]*, "[A-Za-z][^"]*"\)/, 'no literal wo
 const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
-assert.deepEqual(fields.slice(16, 21), ['status_title', 'status_empty', 'timer_field_hours', 'timer_field_minutes',
-                                    'timer_field_seconds']);
-const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){21})/g)];
+assert.deepEqual(fields.slice(16, 25), ['status_title', 'status_empty', 'status_mic_title', 'status_mic_listening',
+                                    'status_camera_title', 'status_camera_running', 'timer_field_hours',
+                                    'timer_field_minutes', 'timer_field_seconds']);
+const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){25})/g)];
 assert.equal(tables.length, 9, 'all nine languages');
 for (const [, lang, block] of tables) {
   const values = [...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1]).slice(16);
-  assert.equal(values.length, 5, lang);
+  assert.equal(values.length, 9, lang);
   for (const value of values) assert.ok(value.length > 0, `${lang} has every status text`);
   // The three fields are two letters each, so the box keeps its width.
-  for (const value of values.slice(2)) assert.equal([...value].length, 2, `${lang} field "${value}"`);
+  for (const value of values.slice(6)) assert.equal([...value].length, 2, `${lang} field "${value}"`);
 }
 const byLang = new Map(tables.map(([, lang, block]) => [lang, [...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1])]));
 assert.equal(byLang.get('De')[16], 'Status');
 assert.equal(byLang.get('De')[17], 'Nichts Neues');
 assert.equal(byLang.get('En')[17], 'Nothing new');
+// What records has its row: the microphone and the built-in camera, in the
+// head dots' colors; a tap leads to Settings, the camera's X ends its stream.
+assert.deepEqual(byLang.get('De').slice(18, 22), ['Mikrofon', 'Hört zu', 'Kamera', 'Kamera läuft']);
+assert.match(card, /return \(speaker::micListening\(\) \? 1 : 0\) \| \(local_camera::indicatorActive\(\) \? 2 : 0\);/);
+assert.match(card, /live_row\(list, list_w, home_bar::kMicDot, "microphone", tr\(\)\.status_mic_title, tr\(\)\.status_mic_listening, nullptr\);/);
+assert.match(card, /live_row\(list, list_w, home_bar::kCameraDot, "webcam", tr\(\)\.status_camera_title, tr\(\)\.status_camera_running,\s*on_camera_end\);/);
+assert.match(card, /lv_obj_add_event_cb\(box, on_settings, LV_EVENT_CLICKED, nullptr\);/);
 
 console.log('Status card: opened from the head, gear and timers inside, texts central');

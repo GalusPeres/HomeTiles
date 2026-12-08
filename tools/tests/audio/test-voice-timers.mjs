@@ -62,7 +62,9 @@ assert.match(read('src/ui/navigation/view_navigation.cpp'),
   assert.match(spk, /closeOutput\(\);\n  if \(g_volume_override >= 0\.0f\) \{\n    g_volume_override = -1\.0f;\n    applyVolumeIfChanged\(\);/);
 }
 const homeBar = read('src/ui/tabs/tiles/home_bar.cpp');
-assert.match(homeBar, /timer_ui::add_head_pill\(bar, pill_right, g\.center_y, g\.disc, head_base\(\)\)/);
+// A running timer is a pill of the head's pile (head_stack.h).
+assert.match(homeBar, /head_stack::build\(bar, pile_right, nav\.right \+ g\.close \/ 3, g\.center_y, head_base\(\)\);/);
+assert.match(read('src/ui/status/head_stack.cpp'), /if \(!config\.head_timers \|\| !voice_timers::supported\(\)\) return;/);
 
 // Every visible text of the timer UI comes from the central Strings: the
 // pill and the alert card (timer_ui.cpp) and the status card's Timer tab,

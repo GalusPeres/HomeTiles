@@ -45,9 +45,6 @@ const lv_font_t* time_font();
 void format_time(char* out, size_t size);
 // Where the head's time starts: at the screen's right, on every level.
 int time_x();
-// Where the last built head's right side starts: its time, or the bell or
-// timer pill before it (the message banner ends left of it).
-int status_left();
 // A time label like the head's at x in `parent`, on the line `center_y`,
 // kept current with the heads' (the status card draws the head's again).
 lv_obj_t* create_time(lv_obj_t* parent, int x, int center_y);
@@ -126,9 +123,13 @@ void glide(lv_obj_t* dots, int from, int to, uint32_t duration);
 // own, home_bar.cpp).
 bool is_dots(const lv_obj_t* obj);
 
-// The built-in camera's red (camera_indicator.h): its stripe and the icon of
-// the head's camera circle.
+// The built-in camera's red (camera_indicator.h): its stripe.
 constexpr uint32_t kCameraRed = 0xC62828;
+// The head's dots before the time and their rows on the status card: green
+// while the built-in camera streams, orange while the microphone records
+// (the Web Admin's standard green and amber).
+constexpr uint32_t kCameraDot = 0x22C55E;
+constexpr uint32_t kMicDot = 0xF59E0B;
 
 // A screen row inside the head (the head bar layouts only): a swipe down
 // from there pulls the pages' overview or the status card open

@@ -19,7 +19,7 @@ const read = file => readRepoFile(file).replace(/\r\n?/g, '\n');
 // ---- Stored in the config (NVS head_title / head_icon) ----
 const configH = read('src/core/config/config_manager.h');
 const config = read('src/core/config/config_manager.cpp');
-assert.match(configH, /bool head_overview = true;\n[\s\S]{0,200}char head_title\[32\];\n  char head_icon\[32\];/);
+assert.match(configH, /bool head_overview = true;\n[\s\S]{0,500}char head_title\[32\];\n  char head_icon\[32\];/);
 assert.match(configH, /bool saveHomeHead\(const String& title, const String& icon\);/);
 assert.match(config, /strcmp\(a\.head_title, b\.head_title\) == 0 &&\s*strcmp\(a\.head_icon, b\.head_icon\) == 0 &&/);
 assert.match(config, /config\.head_title\[0\] = '\\0';\s*config\.head_icon\[0\] = '\\0';\s*if \(prefs\.isKey\("head_title"\)\) prefs\.getString\("head_title", config\.head_title, sizeof\(config\.head_title\)\);\s*if \(prefs\.isKey\("head_icon"\)\) prefs\.getString\("head_icon", config\.head_icon, sizeof\(config\.head_icon\)\);/,

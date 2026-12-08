@@ -46,10 +46,10 @@ assert.match(bar, /g\.title_w_alone = g\.title_w \+ g\.time_x_alone - g\.time_x;
 // 2026-12-08).
 assert.match(bar, /int time_x\(\) \{ return geometry\(\)\.time_x_alone; \}/);
 assert.match(bar, /const int time_left = time_x\(\);\s*if \(config\.head_clock\) create_time\(bar, time_left, g\.center_y\);/);
-// The title ends before the time, or before a voice timer's pill or the
-// messages' bell (the page dots sit under it since 2026-12-07).
+// The title ends before the time, or before the narrowest pile of what goes
+// on (head_stack.h; the page dots sit under it since 2026-12-07).
 assert.match(bar, /int title_end = g\.title_x \+ g\.title_w_alone;/);
-assert.match(bar, /if \(\(pill \|\| bell\) && status_left - g\.disc \/ 5 < title_end\) title_end = status_left - g\.disc \/ 5;/);
+assert.match(bar, /if \(pile_min && pile_right - pile_min - g\.disc \/ 5 < title_end\) title_end = pile_right - pile_min - g\.disc \/ 5;/);
 assert.doesNotMatch(bar, /row_x/);
 
 // The preview: the same font and place (the gear's is-off follows the

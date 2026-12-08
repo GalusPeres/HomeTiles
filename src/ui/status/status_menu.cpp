@@ -17,7 +17,9 @@
 #include "src/ui/shared/tabular_digits.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/ui_theme.h"
-#include "src/ui/status/message_ui.h"
+#include "src/audio/speaker.h"
+#include "src/ui/status/head_stack.h"
+#include "src/video/local_camera/local_camera.h"
 #include "src/ui/status/panel_messages.h"
 #include "src/ui/tabs/settings/settings_model.h"
 #include "src/ui/tabs/settings/settings_parts.h"
@@ -77,6 +79,8 @@ struct State {
   uint32_t generation = 0;
   uint32_t message_generation = 0;
   bool hours = false;
+  // The rows of what records (live_rows()).
+  uint8_t live = 0;
 };
 State g_state;
 // The length the Timer tab starts, kept between openings.
@@ -347,10 +351,6 @@ void build_head(lv_obj_t* card, const Places& p, Tab tab) {
     const int time_left = home_bar::time_x() - p.card_x;
     if (config.head_clock) home_bar::create_time(card, time_left, mid);
     right = config.head_clock ? time_left - head.disc / 5 : time_left + head.time_w;
-    // The head's bell stays in sight beside the open card.
-    const int bell_left = message_ui::add_head_bell(card, right, mid, head.disc, false);
-    if (bell_left != right) right = bell_left - head.disc / 18;
-    if (tab == Tab::Status) right = timer_ui::add_head_pill(card, right, mid, head.disc, c.card, false);
     // The head's right side under the card opened it; the same place closes
     // it again (user 2026-12-07): one touch area over the time and what
     // stands before it, as high as the X's box. It shows no press: the
@@ -474,6 +474,60 @@ void timer_row(lv_obj_t* list, int width, const Timer& timer, uint32_t left_s, b
   lv_obj_set_pos(row.left, text_x, height / 2);
 }
 
+// What records now: bit 0 the microphone, bit 1 the built-in camera.
+uint8_t live_rows() {
+  return (speaker::micListening() ? 1 : 0) | (local_camera::indicatorActive() ? 2 : 0);
+}
+
+void on_camera_end(lv_event_t*) { local_camera::endStream(); }
+
+// The microphone's or the camera's row while it records: its circle in the
+// head dot's color, its name over what it does. A tap leads to Settings;
+// the camera's X ends its stream.
+void live_row(lv_obj_t* list, int width, uint32_t color, const char* icon, const char* title, const char* state,
+              lv_event_cb_t on_end) {
+  const settings_style::Colors c = colors();
+  const settings_style::Tone tone = settings_style::tone(c.card, color);
+  const int height = s(68);
+  const int inset = s(4);
+  const int button = height - 2 * inset;
+  lv_obj_t* box = plain(list);
+  lv_obj_set_size(box, width, height);
+  lv_obj_set_style_radius(box, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(box, lv_color_hex(settings_style::from_icon_card(c.card, color)), 0);
+  lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+  lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(box, on_settings, LV_EVENT_CLICKED, nullptr);
+
+  lv_obj_t* disc = plain(box);
+  lv_obj_set_size(disc, button, button);
+  lv_obj_set_pos(disc, inset, inset);
+  lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(disc, lv_color_hex(tone.disc), 0);
+  lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
+  lv_obj_center(icon_label(disc, icon, tone.icon));
+
+  int right = width - inset;
+  if (on_end) {
+    lv_obj_t* end = press_area(box, button, button, tone.control, on_end, nullptr);
+    lv_obj_set_pos(end, right - button, inset);
+    lv_obj_center(icon_label(end, "close", ui_theme::text()));
+    right -= button;
+  }
+  const lv_font_t* font = popup_layout::font20();
+  const int line = lv_font_get_line_height(font);
+  const int text_x = inset + button + s(12);
+  const int text_w = right - s(8) - text_x;
+  lv_obj_t* name = text_label(box, font, ui_theme::text(), title);
+  lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+  lv_obj_set_size(name, text_w > 1 ? text_w : 1, line);
+  lv_obj_set_pos(name, text_x, height / 2 - line);
+  lv_obj_t* sub = text_label(box, font, ui_theme::text_soft(), state);
+  lv_label_set_long_mode(sub, LV_LABEL_LONG_CLIP);
+  lv_obj_set_size(sub, text_w > 1 ? text_w : 1, line);
+  lv_obj_set_pos(sub, text_x, height / 2);
+}
+
 void message_age(const panel_message::Message& message, char* out, size_t size) {
   panel_message::formatAge(message.age_s, tr().message_age_now, tr().message_age_minutes, tr().message_age_hours,
                            tr().message_age_days, out, size);
@@ -563,6 +617,14 @@ void build_status(lv_obj_t* card, const Places& p) {
   // fourth row on the list scrolls.
   const int list_w = p.card_w - 2 * p.pad;
   lv_obj_t* list = row_list(card, p.pad, y, list_w, s(264));
+  // First what records: the microphone, the built-in camera.
+  if (g_state.live & 1) {
+    live_row(list, list_w, home_bar::kMicDot, "microphone", tr().status_mic_title, tr().status_mic_listening, nullptr);
+  }
+  if (g_state.live & 2) {
+    live_row(list, list_w, home_bar::kCameraDot, "webcam", tr().status_camera_title, tr().status_camera_running,
+             on_camera_end);
+  }
   // Every timer with its pause, +1 min and cancel (user 2026-12-08: all of
   // them here, none on the Timer tab).
   for (uint8_t i = 0; p.timers && i < voice_timers::count(); ++i) {
@@ -574,7 +636,7 @@ void build_status(lv_obj_t* card, const Places& p) {
     panel_message::Message message;
     if (panel_messages::at(i, &message)) message_row(list, list_w, message);
   }
-  if (!g_state.row_count && !g_state.message_count) {
+  if (!g_state.row_count && !g_state.message_count && !g_state.live) {
     const lv_font_t* font = popup_layout::font20();
     lv_obj_t* empty = text_label(card, font, ui_theme::text(), tr().status_empty);
     lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
@@ -709,7 +771,7 @@ void build_bottom(lv_obj_t* card, const Places& p, Tab tab) {
 // The countdowns and the messages' ages every tick; a changed timer or
 // message list builds the card again once no finger is down.
 void refresh() {
-  if (panel_messages::generation() != g_state.message_generation) {
+  if (panel_messages::generation() != g_state.message_generation || live_rows() != g_state.live) {
     if (!finger_down()) build(g_state.tab);
     return;
   }
@@ -775,6 +837,7 @@ void build(Tab tab) {
   g_state.tab = tab;
   g_state.generation = voice_timers::generation();
   g_state.message_generation = panel_messages::generation();
+  g_state.live = live_rows();
   Timer next;
   uint32_t next_left = 0;
   g_state.hours = p.timers && voice_timers::nextTimer(&next, &next_left) && next_left >= 3600;
@@ -827,16 +890,17 @@ bool contains(lv_obj_t* obj) {
 }
 
 void close() {
+  const bool listed = is_open() && g_state.tab == Tab::Status;
   if (g_state.tick) lv_timer_delete(g_state.tick);
   g_state.tick = nullptr;
   teardown();
+  // Its messages were seen: they leave the head (head_stack.h).
+  if (listed) head_stack::card_closed();
 }
 
 void open(Tab tab) {
   if (is_open() && g_state.tab == tab) return;
   const bool was_open = is_open();
-  // The card lists the message itself.
-  message_ui::hide_banner();
   build(tab);
   if (!g_state.tick) g_state.tick = lv_timer_create(on_tick, kTickMs, nullptr);
   if (!was_open) Serial.printf("[Status] Card opened on tab %u\n", static_cast<unsigned>(g_state.tab));

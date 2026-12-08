@@ -37,6 +37,11 @@ struct Strings {
   // tab's length fields ("hh", "mm", "ss").
   const char* status_title;
   const char* status_empty;
+  // The status card's rows while the microphone records and the built-in camera streams: name and state.
+  const char* status_mic_title;
+  const char* status_mic_listening;
+  const char* status_camera_title;
+  const char* status_camera_running;
   const char* timer_field_hours;
   const char* timer_field_minutes;
   const char* timer_field_seconds;
@@ -552,6 +557,10 @@ struct Strings {
   const char* head_bar_gear;
   const char* head_bar_clock;
   const char* head_bar_overview;
+  // The head bar tab: what goes on shows in the head (head_stack.h), and the orange dot while the microphone records.
+  const char* head_bar_messages;
+  const char* head_bar_timers;
+  const char* head_bar_mic_dot;
   // Home's own title in its head and the hint of its Auto switch ("Home" in
   // the panel's language).
   const char* head_bar_home_title;

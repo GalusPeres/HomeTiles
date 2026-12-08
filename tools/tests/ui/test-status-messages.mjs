@@ -1,7 +1,7 @@
 // Home Assistant's messages on the status card (user 2026-12-07, mockup
 // build/design-mockups/notifications/interactive.html): the Bridge contract
 // (panel_message_contract.h, compiled on the host), the wiring of its topics,
-// the encrypted channel and the capability, the bell in the head, the rows
+// the encrypted channel and the capability, the pile in the head, the rows
 // in the card, and the ages in every language.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -28,7 +28,7 @@ assert.match(channel, /strcmp\(header\.name, panel_message::kSealedDataName\) ==
 assert.match(channel, /speaker::isAssistCommandTopic\(topic\) \|\|\n\s+panel_messages::isCommandTopic\(topic\);/);
 // Every panel announces the capability; the Bridge creates its notify entity.
 assert.match(read('src/network/bridge/ha_bridge_config.cpp'), /json \+= ",\\"messages\\":true";/);
-assert.match(read('HomeTiles.ino'), /timer_ui::service\(\);\n\s+message_ui::service\(\);/);
+assert.match(read('HomeTiles.ino'), /timer_ui::service\(\);\n\s+head_stack::service\(\);/);
 
 // The list: bounded, validated, replaced as a whole, ages counted on.
 const store = read('src/ui/status/panel_messages.cpp');
@@ -41,38 +41,28 @@ assert.match(store, /--g_state->count;\n\s+\+\+g_generation;/);
 assert.match(store, /networkManager\.mqttEnqueuePublish\(topic, request, false\);/);
 assert.match(store, /mqttTopics\.topic\(TopicKey::MESSAGES_STAT\)/);
 
-// The head: the bell with the red count before the time, the timer pill
-// before the bell, the title makes room; the status area starts there.
+// The head: every unseen message is a pill of the pile (head_stack.h) with
+// the red count at its corner; the Web Admin's head bar tab switches it.
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
-assert.match(bar, /const int bell_left = message_ui::add_head_bell\(bar, bell_right, g\.center_y, g\.disc\);/);
-assert.match(bar, /const int pill_right = bell \? bell_left - g\.disc \/ 18 : bell_right;/);
-assert.match(bar, /pill \? pill_left : bell \? bell_left : config\.head_clock \? time_left : time_left \+ g\.time_w;/);
-assert.match(bar, /if \(\(pill \|\| bell\) && status_left - g\.disc \/ 5 < title_end\) title_end = status_left - g\.disc \/ 5;/);
-const ui = read('src/ui/status/message_ui.cpp');
-assert.match(read('src/ui/status/message_ui.h'), /constexpr uint32_t kBadgeRed = 0xE53935;/);
-assert.match(ui, /if \(!parent \|\| count == 0\) return right;/, 'no bell without messages');
+assert.match(bar, /head_stack::build\(bar, pile_right, nav\.right \+ g\.close \/ 3, g\.center_y, head_base\(\)\);/);
+const ui = read('src/ui/status/head_stack.cpp');
+assert.match(read('src/ui/status/head_stack.h'), /constexpr uint32_t kBadgeRed = 0xE53935;/);
+assert.match(ui, /for \(uint8_t i = 0; config\.head_messages && i < panel_messages::count\(\) && g_count < kMaxItems; \+\+i\) \{\n\s+if \(!panel_messages::seen\(i\)\) g_items\[g_count\+\+\] = \{false, i\};/);
+assert.match(ui, /if \(!bar \|\| !g_count\) return right;/, 'no pile without anything to show');
 assert.match(ui, /lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
-// A changed count builds the heads again; a new message shows its banner
-// only over a tile grid, and a tap on it opens the card.
-assert.match(ui, /\} else if \(panel_messages::count\(\) != g_built_count\) \{\n\s+tiles_rebuild_heads\(false\);/);
-assert.match(ui, /if \(panel_messages::takeNew\(&fresh\)\) show_banner\(fresh\);/);
-assert.match(ui, /!popup_shell_active\(\) &&\n\s+!image_screensaver_covers_ui\(\) && !powerManager\.isInSleep\(\) && !status_menu::is_open\(\);/);
-assert.match(ui, /void on_banner\(lv_event_t\*\) \{\n  hide_banner\(\);\n  status_menu::open\(status_menu::Tab::Status\);\n\}/);
-assert.match(ui, /constexpr uint32_t kBannerMs = 5000;/);
-assert.doesNotMatch(ui, /lv_anim_/);
+// A message is seen once the card that listed it closes, and stays seen when
+// the Bridge sends the list again.
+assert.match(store, /if \(strcmp\(seen_ids\[k\], s->list\[s->count\]\.id\) == 0\) s->seen\[s->count\] = true;/);
+assert.match(store, /void markAllSeen\(\) \{\n  if \(!unseenCount\(\)\) return;\n  for \(uint8_t i = 0; i < g_state->count; \+\+i\) g_state->seen\[i\] = true;\n  \+\+g_generation;\n\}/);
 
-// The card: the bell stays in its head, the messages are rows under the
-// timer with an X, and a changed list builds it again with no finger down.
+// The card: the messages are rows under the timers with an X, and a changed
+// list builds it again with no finger down.
 const card = read('src/ui/status/status_menu.cpp');
-assert.match(card, /const int bell_left = message_ui::add_head_bell\(card, right, mid, head\.disc, false\);/);
-// Only a head's own bell says what the heads show: a count that changes
-// while the card is open still builds the heads again (b694: it did not).
-assert.match(ui, /int add_head_bell\(lv_obj_t\* parent, int right, int center_y, int disc, bool head\) \{\n  const uint8_t count = panel_messages::count\(\);\n  if \(head\) g_built_count = count;/);
+assert.match(card, /const bool listed = is_open\(\) && g_state\.tab == Tab::Status;[\s\S]*?teardown\(\);[\s\S]*?if \(listed\) head_stack::card_closed\(\);/);
 assert.match(card, /timer_row\(list, list_w, timer, left, true\);\n\s+\}\n\s+for \(uint8_t i = 0; i < panel_messages::count\(\); \+\+i\) \{\n\s+panel_message::Message message;\n\s+if \(panel_messages::at\(i, &message\)\) message_row\(list, list_w, message\);/);
-assert.match(card, /if \(!g_state\.row_count && !g_state\.message_count\) \{/, 'the empty text only without rows');
+assert.match(card, /if \(!g_state\.row_count && !g_state\.message_count && !g_state\.live\) \{/, 'the empty text only without rows');
 assert.match(card, /panel_messages::dismiss\(g_state\.messages\[index\]\.id\);/);
-assert.match(card, /if \(panel_messages::generation\(\) != g_state\.message_generation\) \{\n\s+if \(!finger_down\(\)\) build\(g_state\.tab\);/);
-assert.match(card, /message_ui::hide_banner\(\);\n\s+build\(tab\);/);
+assert.match(card, /if \(panel_messages::generation\(\) != g_state\.message_generation \|\| live_rows\(\) != g_state\.live\) \{\n\s+if \(!finger_down\(\)\) build\(g_state\.tab\);/);
 // An unknown icon falls back to the bell.
 assert.match(card, /getMdiChar\(message\.icon\)\.length\(\) \? message\.icon : "bell"/);
 
@@ -84,13 +74,13 @@ for (const field of ['message_age_now', 'message_age_minutes', 'message_age_hour
 const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
-assert.deepEqual(fields.slice(21), ['message_age_now', 'message_age_minutes', 'message_age_hours', 'message_age_days']);
-const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){25})/g)];
+assert.deepEqual(fields.slice(25), ['message_age_now', 'message_age_minutes', 'message_age_hours', 'message_age_days']);
+const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){29})/g)];
 assert.equal(tables.length, 9, 'all nine languages');
 const ages = {};
 for (const [, lang, block] of tables) {
   const values = [...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1]);
-  const [now, minutes, hours, days] = values.slice(21);
+  const [now, minutes, hours, days] = values.slice(25);
   assert.ok(now && !now.includes('%'), `${lang}: now`);
   for (const text of [minutes, hours, days]) {
     assert.equal((text.match(/%d/g) || []).length, 1, `${lang}: "${text}" has its number once`);
@@ -188,4 +178,4 @@ try {
 } finally {
   fs.rmSync(dir, {recursive: true, force: true});
 }
-console.log('status messages: contract, wiring, head bell, card rows and ages in nine languages');
+console.log('status messages: contract, wiring, head pile, card rows and ages in nine languages');

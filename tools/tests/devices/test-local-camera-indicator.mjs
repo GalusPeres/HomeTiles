@@ -184,29 +184,19 @@ assert.match(indicator, /if \(with_pill && !ui\.head\) \{/, 'No pill texts on th
 // The heads are built again when the circle comes or goes.
 assert.match(indicator, /const bool circle = ui\.head && visible && style == local_camera::IndicatorStyle::Pill;\s*if \(circle != ui\.head_circle\) \{\s*ui\.head_circle = circle;\s*tiles_rebuild_heads\(false\);/);
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
-const circle = bar.slice(bar.indexOf('static void add_camera_circle(lv_obj_t* bar, const Geometry& g, int right) {'));
-// Before the time, or before a voice timer's pill (timer_ui.h) or the
-// messages' bell (message_ui.h) when one shows.
-assert.match(bar, /const int status_left =\s*pill \? pill_left : bell \? bell_left : config\.head_clock \? time_left : time_left \+ g\.time_w;\s*g_status_left = status_left;\s*add_camera_circle\(bar, g, status_left - g\.disc \/ 5\);/,
+// The circle became a small green dot right before the time (user
+// 2026-12-08: the circle was too loud, a dot like a phone's is enough); the
+// status card's camera row ends the stream. The 480 panels have no dots.
+const dots = bar.slice(bar.indexOf('static int add_live_dots(lv_obj_t* bar, int right, int center_y) {'));
+assert.match(bar, /const int dots_left = add_live_dots\(bar, config\.head_clock \? time_left - popup_layout::scale\(20\) : time_end, g\.center_y\);/,
   'Every head builds it');
-assert.match(circle, /if \(local_camera::indicatorStyle\(\) != local_camera::IndicatorStyle::Pill \|\|\s*!local_camera::indicatorActive\(\)\)\s*return;/);
-assert.match(circle, /lv_obj_t\* circle = lv_button_create\(bar\);/, 'A child of the head');
-// In the middle of the screen; with pages the dots hold the middle and the
-// circle sits before the time (user 2026-10-12).
-assert.match(circle, /const int x = tile_layouts::pages\(pages\) \? right - g\.disc : \(grid_layout::screen_w\(\) - g\.disc\) \/ 2;/);
-assert.match(circle, /lv_obj_set_pos\(circle, x, g\.center_y - g\.disc \/ 2\);\s*lv_obj_set_size\(circle, g\.disc, g\.disc\);/,
-  'The page circle\'s size on the head\'s centre line');
-assert.match(circle, /lv_label_set_text\(icon, getMdiChar\("webcam"\)\.c_str\(\)\);/);
-// The page circle's grey with the red icon (user 2026-10-11: the full red
-// circle was too loud, "Grauer Kreis"): one tone for the Home circle and the
-// camera circle; the heads are built again when the theme changes.
-assert.match(circle, /lv_obj_set_style_bg_color\(circle, lv_color_hex\(page_circle_tone\(\)\.disc\), 0\);/);
-assert.match(circle, /lv_obj_set_style_text_color\(icon, lv_color_hex\(settings_style::tone\(head_base\(\), kCameraRed\)\.icon\), 0\);/);
-assert.ok(bar.includes('settings_style::Tone page_circle_tone() { return settings_style::tone(head_base(), settings_style::kGearColor); }') &&
-  bar.includes('const settings_style::Tone tone = page_circle_tone();'), 'Home and camera circle share one tone');
-assert.doesNotMatch(circle, /lv_color_white\(\)/, 'No white icon on a red circle any more');
-assert.match(circle, /lv_obj_add_event_cb\(circle, camera_circle_event, LV_EVENT_CLICKED, nullptr\);/);
-assert.match(bar, /static void camera_circle_event\(lv_event_t\*\) \{ local_camera::endStream\(\); \}/);
+assert.match(dots, /const bool camera = local_camera::indicatorStyle\(\) == local_camera::IndicatorStyle::Pill &&\s*local_camera::indicatorActive\(\);/);
+assert.match(dots, /const bool mic = configManager\.getConfig\(\)\.head_mic_dot && speaker::micListening\(\);/);
+assert.match(dots, /#if defined\(DEVICE_LAYOUT_480X480\)[\s\S]*?return right;\s*#else/);
+assert.match(dots, /const uint32_t colors\[\] = \{kCameraDot, kMicDot\};/);
+assert.doesNotMatch(bar, /add_camera_circle|camera_circle_event/);
+assert.match(read('src/ui/tabs/tiles/home_bar.h'), /constexpr uint32_t kCameraDot = 0x22C55E;\s*constexpr uint32_t kMicDot = 0xF59E0B;/);
+assert.match(read('src/ui/status/status_menu.cpp'), /void on_camera_end\(lv_event_t\*\) \{ local_camera::endStream\(\); \}/);
 assert.match(read('src/ui/tabs/tiles/home_bar.h'), /constexpr uint32_t kCameraRed = 0xC62828;/);
 assert.match(indicator, /constexpr uint32_t kRed = home_bar::kCameraRed;/);
 assert.match(indicator, /constexpr uint32_t kPollMs = 100;/);

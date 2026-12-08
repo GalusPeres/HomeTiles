@@ -24,7 +24,7 @@ const server = readRepoFile('src/web/server/web_admin.cpp');
 const handlers = readRepoFile('src/web/server/handlers/web_admin_handlers.cpp');
 assert.match(server, /server\.on\("\/api\/display\/head", HTTP_POST,\s*guarded\(withStorageHold\(\[this\]\(\) \{ this->handleSaveHeadSwitch\(\); \}\)\)\);/);
 const handler = handlers.slice(handlers.indexOf('void WebAdminServer::handleSaveHeadSwitch()'), handlers.indexOf('void WebAdminServer::handleSaveTheme()'));
-assert.match(handler, /if \(part == "clock"\) \{\s*saved = configManager\.saveHeadClock\(enabled\);\s*\} else if \(part == "overview"\) \{\s*saved = configManager\.saveHeadOverview\(enabled\);\s*\} else \{\s*sendJsonError\(server, 400/);
+assert.match(handler, /if \(part == "clock"\) \{\s*saved = configManager\.saveHeadClock\(enabled\);\s*\} else if \(part == "overview"\) \{\s*saved = configManager\.saveHeadOverview\(enabled\);\s*\} else if \(part == "messages"\) \{\s*saved = configManager\.saveHeadMessages\(enabled\);\s*\} else if \(part == "timers"\) \{\s*saved = configManager\.saveHeadTimers\(enabled\);\s*\} else if \(part == "mic-dot"\) \{\s*saved = configManager\.saveHeadMicDot\(enabled\);\s*\} else \{\s*sendJsonError\(server, 400/);
 assert.match(handler, /tiles_rebuild_heads\(!powerManager\.isInSleep\(\)\);/, 'Only the heads, at once');
 assert.doesNotMatch(handler, /tiles_request_reload_all|tiles_invalidate_folder/, 'No grid built again (user 2026-10-14: it took a while)');
 

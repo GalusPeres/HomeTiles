@@ -66,81 +66,11 @@ lv_obj_t* icon_label(lv_obj_t* parent, const char* icon, uint32_t color) {
   return label;
 }
 
-int text_width(const lv_font_t* font, const char* text) {
-  lv_point_t size{};
-  lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-  return size.x;
-}
-
-const lv_font_t* countdown_font() { return home_bar::time_font(); }
-
 // A name to show: the timer's own, else its length ("15 min timer").
 struct TimerName {
   char text[voice_timer::kMaxNameBytes + 32];
   explicit TimerName(const Timer& timer) { timer_label(timer, text, sizeof(text)); }
 };
-
-// ---------------------------------------------------------------------------
-// Head pill
-// ---------------------------------------------------------------------------
-
-// The countdown labels of every built head (one per cached grid).
-constexpr size_t kMaxPills = 12;
-lv_obj_t* g_pill_labels[kMaxPills] = {};
-// What the built pills show; another shape builds the heads again.
-struct PillShape {
-  uint8_t count = 0;
-  bool hours = false;
-  bool operator!=(const PillShape& other) const { return count != other.count || hours != other.hours; }
-};
-PillShape g_built_shape;
-char g_pill_text[12] = "";
-
-PillShape current_shape() {
-  PillShape shape;
-  Timer timer;
-  uint32_t left = 0;
-  shape.count = voice_timers::count();
-  if (voice_timers::nextTimer(&timer, &left)) shape.hours = left >= 3600;
-  return shape;
-}
-
-void pill_text(char* out, size_t size) {
-  Timer timer;
-  uint32_t left = 0;
-  if (!voice_timers::nextTimer(&timer, &left)) {
-    snprintf(out, size, "0:00");
-    return;
-  }
-  voice_timer::formatClock(left, out, size);
-}
-
-void forget_pill_label(lv_event_t* event) {
-  lv_obj_t* label = static_cast<lv_obj_t*>(lv_event_get_target(event));
-  for (lv_obj_t*& slot : g_pill_labels) {
-    if (slot == label) slot = nullptr;
-  }
-}
-
-void remember_pill_label(lv_obj_t* label) {
-  for (lv_obj_t*& slot : g_pill_labels) {
-    if (slot) continue;
-    slot = label;
-    lv_obj_add_event_cb(label, forget_pill_label, LV_EVENT_DELETE, nullptr);
-    return;
-  }
-  Serial.printf("%s No free pill label slot\n", kLogPrefix);
-}
-
-void refresh_pills() {
-  char text[sizeof(g_pill_text)];
-  pill_text(text, sizeof(text));
-  if (strcmp(text, g_pill_text) == 0) return;
-  memcpy(g_pill_text, text, sizeof(g_pill_text));
-  for (lv_obj_t* label : g_pill_labels) {
-    if (label) lv_label_set_text(label, g_pill_text);
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Alert card
@@ -530,65 +460,6 @@ void timer_label(const Timer& timer, char* out, size_t size) {
   snprintf(out, size, tr().timer_unnamed, length);
 }
 
-int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t base, bool head) {
-  const PillShape shape = current_shape();
-  if (head) g_built_shape = shape;
-  if (!bar || shape.count == 0 || !voice_timers::supported()) return right;
-  const settings_style::Tone tone = settings_style::tone(base, kAmber);
-  const lv_font_t* font = countdown_font();
-  char widest[12];
-  snprintf(widest, sizeof(widest), shape.hours ? "0:00:00" : "00:00");
-  const int pad = height / 4;
-  const int icon_w = height * 3 / 5;
-  const int gap = height / 8;
-  const int text_w = text_width(font, widest);
-  char badge_text[8] = "";
-  if (shape.count > 1) snprintf(badge_text, sizeof(badge_text), "+%u", static_cast<unsigned>(shape.count - 1));
-  const int badge_h = height * 2 / 3;
-  const lv_font_t* badge_font = settings_style::small_font();
-  const int badge_w = shape.count > 1 ? LV_MAX(badge_h, text_width(badge_font, badge_text) + badge_h / 2) : 0;
-  const int width = pad + icon_w + gap + text_w + (badge_w ? gap + badge_w : 0) + pad;
-  const int x = right - width;
-
-  lv_obj_t* pill = lv_obj_create(bar);
-  lv_obj_remove_style_all(pill);
-  lv_obj_remove_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_pos(pill, x, center_y - height / 2);
-  lv_obj_set_size(pill, width, height);
-  lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(pill, lv_color_hex(tone.disc), 0);
-  // No touch of its own: the head's right side around it opens the status
-  // card (home_bar.cpp).
-  lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_t* icon = icon_label(pill, "timer-outline", tone.icon);
-  lv_obj_align(icon, LV_ALIGN_LEFT_MID, pad, 0);
-  lv_obj_t* label = lv_label_create(pill);
-  lv_obj_set_style_text_font(label, font, 0);
-  lv_obj_set_style_text_color(label, lv_color_hex(ui_theme::text()), 0);
-  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_RIGHT, 0);
-  lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-  lv_obj_set_size(label, text_w, lv_font_get_line_height(font));
-  lv_obj_align(label, LV_ALIGN_LEFT_MID, pad + icon_w + gap, 0);
-  pill_text(g_pill_text, sizeof(g_pill_text));
-  lv_label_set_text(label, g_pill_text);
-  remember_pill_label(label);
-  if (badge_w) {
-    lv_obj_t* badge = plain(pill);
-    lv_obj_set_size(badge, badge_w, badge_h);
-    lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(badge, lv_color_hex(tone.control), 0);
-    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
-    lv_obj_align(badge, LV_ALIGN_RIGHT_MID, -pad, 0);
-    lv_obj_t* badge_label = lv_label_create(badge);
-    lv_obj_set_style_text_font(badge_label, badge_font, 0);
-    lv_obj_set_style_text_color(badge_label, lv_color_hex(ui_theme::text()), 0);
-    lv_label_set_text(badge_label, badge_text);
-    lv_obj_center(badge_label);
-  }
-  return x;
-}
-
 void open_popup() {
   if (!voice_timers::supported()) return;
   status_menu::open(status_menu::Tab::Timer);
@@ -618,15 +489,6 @@ void service() {
   const uint32_t now = millis();
   if (now - g_tick_ms < kTickMs) return;
   g_tick_ms = now;
-  // A pill came, went or changed its shape: every head again (only the head
-  // bar layout has heads).
-  if (!grid_layout::head_bar()) {
-    g_built_shape = current_shape();
-  } else if (current_shape() != g_built_shape) {
-    tiles_rebuild_heads(false);
-  } else if (g_built_shape.count) {
-    refresh_pills();
-  }
   timer_tile::refresh();
 }
 

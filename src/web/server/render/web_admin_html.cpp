@@ -37,6 +37,8 @@
 #include "src/core/config/swipe_gestures.h"
 #include "src/ui/tabs/settings/settings_model.h"
 #include "src/ui/tabs/tiles/home_bar.h"
+#include "src/audio/speaker.h"
+#include "src/ui/timers/voice_timers.h"
 #include "src/video/local_camera/local_camera.h"
 #include "src/video/local_camera/local_camera_stream_contract.h"
 #include <cstring>
@@ -1173,6 +1175,20 @@ static void appendTileTabHTML(
     head_toggle("head-bar-clock", "saveHeadSwitch('clock', this.checked)", display.head_clock, tr.head_bar_clock);
     head_toggle("head-bar-overview", "saveHeadSwitch('overview', this.checked)", display.head_overview,
                 tr.head_bar_overview);
+    // What goes on, in the head (head_stack.h); the camera's green dot is
+    // switched on the camera's own page.
+    head_toggle("head-bar-messages", "saveHeadSwitch('messages', this.checked)", display.head_messages,
+                tr.head_bar_messages);
+    if (voice_timers::supported()) {
+      head_toggle("head-bar-timers", "saveHeadSwitch('timers', this.checked)", display.head_timers,
+                  tr.head_bar_timers);
+    }
+#if !defined(DEVICE_LAYOUT_480X480)
+    if (speaker::micCapability()) {
+      head_toggle("head-bar-mic-dot", "saveHeadSwitch('mic-dot', this.checked)", display.head_mic_dot,
+                  tr.head_bar_mic_dot);
+    }
+#endif
     head_panel += "</div></section>\n";
   }
   html += R"html(</div>

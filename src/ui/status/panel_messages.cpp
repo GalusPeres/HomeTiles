@@ -18,6 +18,8 @@ constexpr const char* kLogPrefix = "[Messages]";
 // PSRAM: the list never needs internal RAM.
 struct State {
   Message list[panel_message::kMaxMessages];
+  // Seen on the status card: the head shows only the others (head_stack.h).
+  bool seen[panel_message::kMaxMessages];
   uint8_t count;
   // millis() when the list arrived: the ages count on from there.
   uint32_t received_ms;
@@ -106,10 +108,21 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
   }
   State* s = state();
   if (!s) return;
+  // A message that was seen stays seen in the new list.
+  char seen_ids[panel_message::kMaxMessages][panel_message::kMaxIdChars + 1];
+  uint8_t seen_count = 0;
+  for (uint8_t i = 0; i < s->count; ++i) {
+    if (s->seen[i]) memcpy(seen_ids[seen_count++], s->list[i].id, sizeof(seen_ids[0]));
+  }
   s->count = 0;
   for (JsonVariantConst entry : doc["messages"].as<JsonArrayConst>()) {
     if (s->count >= panel_message::kMaxMessages) break;
-    if (readMessage(entry, &s->list[s->count])) ++s->count;
+    if (!readMessage(entry, &s->list[s->count])) continue;
+    s->seen[s->count] = false;
+    for (uint8_t k = 0; k < seen_count; ++k) {
+      if (strcmp(seen_ids[k], s->list[s->count].id) == 0) s->seen[s->count] = true;
+    }
+    ++s->count;
   }
   s->received_ms = millis();
   ++g_generation;
@@ -129,6 +142,20 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
 uint32_t generation() { return g_generation; }
 
 uint8_t count() { return g_state ? g_state->count : 0; }
+
+bool seen(uint8_t index) { return !g_state || index >= g_state->count || g_state->seen[index]; }
+
+uint8_t unseenCount() {
+  uint8_t unseen = 0;
+  for (uint8_t i = 0; g_state && i < g_state->count; ++i) unseen += g_state->seen[i] ? 0 : 1;
+  return unseen;
+}
+
+void markAllSeen() {
+  if (!unseenCount()) return;
+  for (uint8_t i = 0; i < g_state->count; ++i) g_state->seen[i] = true;
+  ++g_generation;
+}
 
 bool at(uint8_t index, Message* out) {
   if (!g_state || index >= g_state->count || !out) return false;
@@ -151,6 +178,7 @@ void dismiss(const char* id) {
   for (uint8_t i = 0; i < g_state->count; ++i) {
     if (strcmp(g_state->list[i].id, id) != 0) continue;
     memmove(&g_state->list[i], &g_state->list[i + 1], sizeof(g_state->list[0]) * (g_state->count - i - 1));
+    memmove(&g_state->seen[i], &g_state->seen[i + 1], sizeof(g_state->seen[0]) * (g_state->count - i - 1));
     --g_state->count;
     ++g_generation;
     break;

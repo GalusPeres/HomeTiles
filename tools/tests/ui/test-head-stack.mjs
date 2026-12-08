@@ -1,0 +1,135 @@
+// The head's pile of what goes on (user 2026-12-08, mockup
+// build/design-mockups/notifications/interactive.html; head_stack.h): the
+// turn's numbers on the host (head_stack_math.h), what the pile is made of,
+// its touch, the dots before the time, and the Web Admin's switches.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
+
+const stack = read('src/ui/status/head_stack.cpp');
+const bar = read('src/ui/tabs/tiles/home_bar.cpp');
+
+// --- What the pile shows ----------------------------------------------------
+// Unseen messages first, then the running timers, the next to end in front.
+assert.match(stack, /if \(!panel_messages::seen\(i\)\) g_items\[g_count\+\+\] = \{false, i\};/);
+assert.match(stack, /while \(at > first && left\[at - 1\] > left_s\) \{/);
+// The status card's row: 68 high with the circle 4 inside, the rows behind 7
+// lower and 14 narrower on each side.
+assert.match(stack, /constexpr int kRowHeight = s\(68\);\s*constexpr int kInset = s\(4\);\s*constexpr int kStepY = s\(7\);\s*constexpr int kStepX = s\(14\);/);
+// At rest a pile is its front row and the pills of two behind (every cached
+// grid has a head); the other rows exist only while a finger turned it.
+assert.match(stack, /pile->built = live \? g_count : \(g_count < 3 \? g_count : 3\);\s*for \(uint8_t i = 0; i < pile->built; \+\+i\) build_row\(pile, i, live \|\| i == 0\);/);
+assert.match(stack, /if \(g_glide\.home\) come_to_rest\(\);/);
+// 360 wide on the large panels; as wide as the room on the 480 ones, where a
+// long text runs to and fro like a Media tile's title.
+assert.match(stack, /#if defined\(DEVICE_LAYOUT_480X480\)\s*const int fits = room - s\(12\);\s*return fits > s\(285\) \? s\(285\) : \(fits < s\(150\) \? s\(150\) : fits\);\s*#else\s*\(void\)room;\s*return s\(360\);/);
+assert.match(stack, /lv_label_set_long_mode\(name_label, slot == 0 \? LV_LABEL_LONG_SCROLL : LV_LABEL_LONG_DOT\);/);
+// In the screen's middle when that is free, else at the right.
+assert.match(stack, /const int x = mid >= nav_end \+ s\(16\) && mid \+ pile_w <= right \? mid : right - pile_w;/);
+// The count from two on, always red.
+assert.match(stack, /if \(g_count > 1\) \{[\s\S]*?lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
+
+// --- Touch --------------------------------------------------------------------
+// Its own: no gesture bubbling, so a drag turns the pile and never the page.
+assert.match(stack, /lv_obj_remove_flag\(pile->box, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_GESTURE_BUBBLE \| LV_OBJ_FLAG_SCROLL_CHAIN\)\);/);
+assert.match(read('src/ui/ui_manager.cpp'), /if \(!lv_obj_has_flag\(object, LV_OBJ_FLAG_GESTURE_BUBBLE\)\) drags_itself = true;/);
+// A tap opens the status card.
+assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < touch_rules::kTapSlop \/ 3\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
+// A pile deleted under a turn takes the turn with it.
+assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \{\s*stop_glide\(\);\s*g_live = nullptr;/);
+// The heads are never built again under a finger.
+assert.match(stack, /if \(!g_dragging\) \{\s*collect\(\);\s*if \(!g_signature_set \|\| signature\(\) != g_signature\) \{\s*tiles_rebuild_heads\(false\);/);
+// Back to the front 5 s after the last touch; the icon shakes every 6 s
+// while a message is unseen.
+assert.match(stack, /constexpr uint32_t kShakeEveryMs = 6000;/);
+assert.match(stack, /constexpr uint32_t kReturnAfterMs = 5000;/);
+assert.match(stack, /if \(panel_messages::unseenCount\(\) && configManager\.getConfig\(\)\.head_messages\) \{/);
+
+// --- The head ---------------------------------------------------------------
+assert.match(bar, /const int pile_right = dots \? dots_left - popup_layout::scale\(24\)\s*: config\.head_clock \? time_left - popup_layout::scale\(16\) : time_end;/);
+assert.match(bar, /const int size = popup_layout::scale\(12\);\s*const int gap = popup_layout::scale\(10\);/);
+assert.match(read('src/audio/speaker.cpp'), /bool micListening\(\) \{\s*return kSupported && g_assist_state\.load\(\) == static_cast<uint8_t>\(assist::PublicState::Listening\);/);
+
+// --- Web Admin: the head bar tab ---------------------------------------------
+const html = read('src/web/server/render/web_admin_html.cpp');
+assert.match(html, /head_toggle\("head-bar-messages", "saveHeadSwitch\('messages', this\.checked\)", display\.head_messages,\s*tr\.head_bar_messages\);/);
+assert.match(html, /if \(voice_timers::supported\(\)\) \{\s*head_toggle\("head-bar-timers", "saveHeadSwitch\('timers', this\.checked\)", display\.head_timers,/);
+assert.match(html, /if \(speaker::micCapability\(\)\) \{\s*head_toggle\("head-bar-mic-dot", "saveHeadSwitch\('mic-dot', this\.checked\)", display\.head_mic_dot,/);
+const config = read('src/core/config/config_manager.cpp');
+for (const key of ['head_messages', 'head_timers', 'head_mic_dot']) {
+  assert.match(config, new RegExp(`config\\.${key} = prefs\\.getBool\\("${key}", true\\);`), key);
+  assert.match(config, new RegExp(`prefs\\.putBool\\("${key}", normalized\\.${key}\\);`), key);
+  assert.match(config, new RegExp(`a\\.${key} == b\\.${key} &&`), key);
+  assert.ok(key.length <= 15, 'an NVS key has at most 15 characters');
+}
+// Texts in every language.
+const tables = read('src/core/i18n/i18n.cpp');
+for (const words of [['Meldungen', 'Timer', 'Mikrofon-Punkt'], ['Messages', 'Timers', 'Microphone dot'],
+                     ['Messaggi', 'Timer', 'Punto del microfono'], ['Сообщения', 'Таймеры', 'Точка микрофона']]) {
+  assert.ok(tables.includes(words.map((word) => `"${word}"`).join(',\n    ')), words.join(' / '));
+}
+
+// --- The turn on the host -----------------------------------------------------
+function findCompiler() {
+  for (const candidate of [process.env.CXX, 'clang++', 'g++', 'c++'].filter(Boolean)) {
+    const check = spawnSync(candidate, ['--version'], {encoding: 'utf8'});
+    if (check.status === 0) return candidate;
+  }
+  return null;
+}
+const compiler = findCompiler();
+if (!compiler) {
+  console.log('SKIP: the pile\'s turn needs a host C++ compiler');
+  process.exit(0);
+}
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hometiles-head-stack-'));
+const cpp = path.join(dir, 'turn.cpp');
+const exe = path.join(dir, process.platform === 'win32' ? 'turn.exe' : 'turn');
+fs.writeFileSync(cpp, `
+#include <cassert>
+#include <cmath>
+#include "src/ui/status/head_stack_math.h"
+using namespace head_stack_math;
+static bool near(float a, float b) { return fabsf(a - b) < 0.001f; }
+int main() {
+  // One row never turns.
+  assert(near(behind(0, 0.7f, 1), 0));
+  // At rest: the first in front, the next two behind, the fourth hidden.
+  assert(near(behind(0, 0, 4), 0) && near(behind(1, 0, 4), 1) && near(behind(2, 0, 4), 2) && near(behind(3, 0, 4), 3));
+  assert(!hidden(behind(2, 0, 4)) && hidden(behind(3, 0, 4)));
+  // Half a row on: the front leaves upwards, the others come nearer.
+  assert(near(behind(0, 0.5f, 3), -0.5f) && near(behind(1, 0.5f, 3), 0.5f) && near(behind(2, 0.5f, 3), 1.5f));
+  // A whole row on: the second is the front, the first is the last.
+  assert(near(behind(1, 1, 3), 0) && near(behind(2, 1, 3), 1) && near(behind(0, 1, 3), 2));
+  // Turned back past the front it wraps the same way.
+  assert(near(behind(2, -1, 3), 0) && near(behind(0, -1, 3), 1));
+  assert(near(behind(0, 3, 3), 0) && near(behind(0, -6, 3), 0));
+  // Steps and fading.
+  assert(near(step(-0.5f), 0) && near(step(1.5f), 1.5f) && near(step(2.6f), 2));
+  assert(near(content_shown(0), 1) && near(content_shown(-0.3f), 1) && near(content_shown(0.5f), 0.2f) &&
+         near(content_shown(1), 0));
+  // A release: on a whole row, at most three on.
+  assert(near(rest_after(0.4f, 0), 0) && near(rest_after(0.6f, 0), 1));
+  assert(near(rest_after(1.0f, 0.01f), 3) && near(rest_after(1.0f, 1.0f), 4) && near(rest_after(1.0f, -1.0f), -2));
+  // The front's index and the way home.
+  assert(front_index(0, 3) == 0 && front_index(4.2f, 3) == 1 && front_index(-1, 3) == 2 && front_index(2, 0) == 0);
+  assert(near(home(4, 3), 3) && near(home(-1, 3), 0) && near(home(5, 3), 6) && near(home(1, 2), 2));
+  return 0;
+}
+`);
+try {
+  const build = spawnSync(compiler, ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', root, cpp, '-o', exe],
+                          {encoding: 'utf8'});
+  assert.equal(build.status, 0, build.stderr);
+  const run = spawnSync(exe, [], {encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+} finally {
+  fs.rmSync(dir, {recursive: true, force: true});
+}
+console.log('head pile: items, rows at rest, touch, dots, switches and the turn on the host');

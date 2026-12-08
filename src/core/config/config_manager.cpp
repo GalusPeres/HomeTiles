@@ -62,6 +62,9 @@ static bool persisted_config_equal(const DeviceConfig& a,
          a.head_gear == b.head_gear &&
          a.head_clock == b.head_clock &&
          a.head_overview == b.head_overview &&
+         a.head_messages == b.head_messages &&
+         a.head_timers == b.head_timers &&
+         a.head_mic_dot == b.head_mic_dot &&
          strcmp(a.radar_source, b.radar_source) == 0 &&
          strcmp(a.head_title, b.head_title) == 0 &&
          strcmp(a.head_icon, b.head_icon) == 0 &&
@@ -249,6 +252,9 @@ ConfigManager::ConfigManager() {
   config.head_gear = false;
   config.head_clock = true;
   config.head_overview = true;
+  config.head_messages = true;
+  config.head_timers = true;
+  config.head_mic_dot = true;
   config.theme = 0;
   config.theme_auto_last = 0;
   config.display_rotated_180 = false;
@@ -400,6 +406,9 @@ bool ConfigManager::load() {
   config.head_gear = prefs.getBool("head_gear", false);
   config.head_clock = prefs.getBool("head_clock", true);
   config.head_overview = prefs.getBool("head_overview", true);
+  config.head_messages = prefs.getBool("head_messages", true);
+  config.head_timers = prefs.getBool("head_timers", true);
+  config.head_mic_dot = prefs.getBool("head_mic_dot", true);
   config.radar_source[0] = '\0';
   if (prefs.isKey("radar_source")) prefs.getString("radar_source", config.radar_source, sizeof(config.radar_source));
   config.head_title[0] = '\0';
@@ -736,6 +745,9 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
   prefs.putBool("head_gear", normalized.head_gear);
   prefs.putBool("head_clock", normalized.head_clock);
   prefs.putBool("head_overview", normalized.head_overview);
+  prefs.putBool("head_messages", normalized.head_messages);
+  prefs.putBool("head_timers", normalized.head_timers);
+  prefs.putBool("head_mic_dot", normalized.head_mic_dot);
   prefs.putString("radar_source", normalized.radar_source);
   prefs.putString("head_title", normalized.head_title);
   prefs.putString("head_icon", normalized.head_icon);
@@ -991,6 +1003,16 @@ bool ConfigManager::saveHeadClock(bool enabled) { return saveHeadSwitch(config.h
 
 bool ConfigManager::saveHeadOverview(bool enabled) {
   return saveHeadSwitch(config.head_overview, "head_overview", enabled);
+}
+
+bool ConfigManager::saveHeadMessages(bool enabled) {
+  return saveHeadSwitch(config.head_messages, "head_messages", enabled);
+}
+
+bool ConfigManager::saveHeadTimers(bool enabled) { return saveHeadSwitch(config.head_timers, "head_timers", enabled); }
+
+bool ConfigManager::saveHeadMicDot(bool enabled) {
+  return saveHeadSwitch(config.head_mic_dot, "head_mic_dot", enabled);
 }
 
 // At most size - 1 bytes, never cutting a UTF-8 character.
@@ -1257,6 +1279,9 @@ void ConfigManager::clear() {
   config.head_gear = false;
   config.head_clock = true;
   config.head_overview = true;
+  config.head_messages = true;
+  config.head_timers = true;
+  config.head_mic_dot = true;
   config.theme = 0;
   config.theme_auto_last = 0;
   config.display_rotated_180 = false;

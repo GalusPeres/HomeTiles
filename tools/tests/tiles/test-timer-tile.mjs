@@ -33,7 +33,7 @@ assert.ok(JSON.parse(read('src/web/admin/bundle.json')).sources.includes('src/ty
 
 // --- Loop wiring and lifecycle -----------------------------------------------
 const ui = read('src/ui/timers/timer_ui.cpp');
-assert.match(ui, /refresh_pills\(\);\n  \}\n\s+timer_tile::refresh\(\);/, 'the tiles count down on the timer tick');
+assert.match(ui, /g_tick_ms = now;\n\s+timer_tile::refresh\(\);/, 'the tiles count down on the timer tick');
 const renderer = read('src/types/timer/renderer.cpp');
 assert.match(renderer, /lv_obj_add_event_cb\(card, forget_view, LV_EVENT_DELETE, view\);/, 'a view goes with its card');
 assert.match(renderer, /delete view;/);

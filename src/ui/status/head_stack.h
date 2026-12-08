@@ -1,0 +1,40 @@
+#pragma once
+
+#include <lvgl.h>
+#include <stdint.h>
+
+// What goes on, in the head (user 2026-12-08, mockup
+// build/design-mockups/notifications/interactive.html): one pill that is the
+// status card's row without its buttons, for every unseen message and every
+// running voice timer. More than one lie as a pile, the next two peeking out
+// under the front one, with their count in a red badge at the corner. A tap
+// opens the status card (status_menu.h); a drag up or down turns the pile
+// like a carousel, and it goes back to its front a few seconds after the
+// last touch. While a message is unseen the front pill's icon shakes every
+// few seconds. A message is seen once the status card that listed it closes;
+// it then leaves the head and stays on the card.
+//
+// Every cached grid has its own head, so a pile at rest is only its front
+// row and two plain pills behind it; the rows of the others are built for
+// the one pile under a finger and taken down again when it is back at rest.
+// Nothing moves or is drawn while nothing changes. Loop task only.
+namespace head_stack {
+
+// The red count badge (the bell's before).
+constexpr uint32_t kBadgeRed = 0xE53935;
+
+// The pile in a head: it ends at `right` and, where it fits between
+// `nav_end` and `right`, stands in the middle of the screen. `center_y` is
+// the head's centre line, `base` the color the head lies on. Returns its
+// left edge, or `right` when nothing shows.
+int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base);
+// How wide a pile is on this panel with `room` between the name and the
+// head's right side; 0 when nothing shows.
+int width(int room);
+// From the loop: the heads again when what they show changed, the timers'
+// countdowns, the shake, the way back to the front.
+void service();
+// The status card closed: its messages are seen.
+void card_closed();
+
+}  // namespace head_stack

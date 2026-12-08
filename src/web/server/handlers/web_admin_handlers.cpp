@@ -828,6 +828,12 @@ void WebAdminServer::handleSaveHeadSwitch() {
     saved = configManager.saveHeadClock(enabled);
   } else if (part == "overview") {
     saved = configManager.saveHeadOverview(enabled);
+  } else if (part == "messages") {
+    saved = configManager.saveHeadMessages(enabled);
+  } else if (part == "timers") {
+    saved = configManager.saveHeadTimers(enabled);
+  } else if (part == "mic-dot") {
+    saved = configManager.saveHeadMicDot(enabled);
   } else {
     sendJsonError(server, 400, "Unknown head part");
     return;

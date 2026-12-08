@@ -19,8 +19,9 @@
 //
 // Home Assistant's messages (panel_messages.h) are rows of the Status tab's
 // list under the timer, each with its circle, its text over its age and an X
-// that dismisses it; the head's bell (message_ui.h) shows in the card's head
-// as well.
+// that dismisses it. Above them, while they record, the microphone's and the
+// built-in camera's rows; a tap on one leads to Settings. A message is seen
+// once the card closes: it then leaves the head's pile (head_stack.h).
 //
 // Like the overview it does not dim the screen and has no animation; a tap
 // beside it closes it, untouched for a while it closes by itself. Loop task

@@ -20,12 +20,12 @@ const tab = html.slice(html.indexOf('static void appendSettingsTabHtml('),
 
 // --- Server markup ------------------------------------------------------------------------------
 const order = [...tab.matchAll(/appendSettingsNavItem\(html, "(\w+)"/g)].map(match => match[1]);
-assert.deepEqual(order, ['network', 'locale', 'system', 'io', 'camera', 'files', 'diagnostics'],
+assert.deepEqual(order, ['network', 'locale', 'system', 'notifications', 'io', 'camera', 'files', 'diagnostics'],
   'the list follows the panel (WLAN, Lokalisierung, System), then the Web Admin pages');
 assert.ok(tab.indexOf('appendSettingsNavItem(html, "system"') < tab.indexOf('settings-nav-sep') &&
-  tab.indexOf('settings-nav-sep') < tab.indexOf('appendSettingsNavItem(html, "io"'),
+  tab.indexOf('settings-nav-sep') < tab.indexOf('appendSettingsNavItem(html, "notifications"'),
   'a line separates the panel\'s pages from the Web Admin\'s');
-for (const page of ['network', 'locale', 'system', 'io', 'files', 'diagnostics']) {
+for (const page of ['network', 'locale', 'system', 'notifications', 'io', 'files', 'diagnostics']) {
   assert.match(tab, new RegExp(`<section class="settings-page[^"]*" data-settings-page="${page}">`), `${page} page`);
 }
 assert.match(tab, /appendSettingsNavItem\(html, "system", "#26A69A", "chip", "System", FW_VERSION\);/,

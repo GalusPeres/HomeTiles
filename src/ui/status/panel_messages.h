@@ -35,5 +35,10 @@ void markAllSeen();
 bool takeNew(panel_message::Message* out);
 // Takes a message off the list at once and tells the Bridge.
 void dismiss(const char* id);
+// Takes every message off and tells the Bridge.
+void clearAll();
+// The Web Admin's test message: the panel's own, shown like any other until
+// it is dismissed.
+void showTest(const char* text);
 
 }  // namespace panel_messages

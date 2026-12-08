@@ -1704,6 +1704,193 @@ bool buildAdminFolderTabFragments(uint16_t folder_id, String& button_html, Strin
   return true;
 }
 
+// The Settings page "Notifications" (settings/notifications.js): where the
+// panel's messages come from, its own rules, their sound and how they ask
+// for attention. The page's values, the rules and the current messages come
+// from /api/notifications; every label is rendered here.
+static void appendNotifyNumberOption(String& html, const char* format, int shown, long value) {
+  char label[48];
+  snprintf(label, sizeof(label), format, shown);
+  html += "<option value=\"";
+  html += String(value);
+  html += "\">";
+  appendHtmlEscaped(html, label);
+  html += "</option>";
+}
+
+static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr) {
+  html += R"html(
+<div class="settings-section" id="notifySources">
+<div class="section-title">)html";
+  appendHtmlEscaped(html, tr.notify_sources_title);
+  html += R"html(</div>
+<div class="settings-grid">
+<div class="settings-full">
+<label class="settings-checkbox"><input type="checkbox" id="notifyPanel" data-notify="panel"><span>)html";
+  appendHtmlEscaped(html, tr.notify_source_panel);
+  html += R"html(</span></label>
+<div class="settings-note">)html";
+  appendHtmlEscaped(html, tr.notify_source_panel_note);
+  html += R"html(</div>
+</div>
+<div class="settings-full">
+<label class="settings-checkbox"><input type="checkbox" id="notifyHa" data-notify="ha"><span>)html";
+  appendHtmlEscaped(html, tr.notify_source_ha);
+  html += R"html(</span></label>
+<div class="settings-note">)html";
+  appendHtmlEscaped(html, tr.notify_source_ha_note);
+  html += R"html(</div>
+</div>
+<div class="settings-full">
+<label class="settings-checkbox"><input type="checkbox" id="notifyRulesOn" data-notify="rules_on"><span>)html";
+  appendHtmlEscaped(html, tr.notify_rules_title);
+  html += R"html(</span></label>
+</div>
+</div>
+</div>
+<div class="settings-section" id="notifyRulesSection">
+<div class="section-title">)html";
+  appendHtmlEscaped(html, tr.notify_rules_title);
+  html += R"html(</div>
+<div id="notifyRules" class="msg-list"></div>
+<div id="notifyRuleEdit" class="rule-edit" hidden>
+<div class="settings-grid">
+<div class="settings-full"><label for="notifyRuleEntity_picker">)html";
+  appendHtmlEscaped(html, tr.notify_rule_entity);
+  html += R"html(</label><input type="hidden" id="notifyRuleEntity" data-entity-picker="icon_sources"></div>
+<div><label for="notifyRuleWhen">)html";
+  appendHtmlEscaped(html, tr.notify_rule_when);
+  html += R"html(</label><select id="notifyRuleWhen"><option value="is">)html";
+  appendHtmlEscaped(html, tr.notify_when_is);
+  html += R"html(</option><option value="not">)html";
+  appendHtmlEscaped(html, tr.notify_when_not);
+  html += R"html(</option><option value="above">)html";
+  appendHtmlEscaped(html, tr.notify_when_above);
+  html += R"html(</option><option value="below">)html";
+  appendHtmlEscaped(html, tr.notify_when_below);
+  html += R"html(</option></select></div>
+<div><label for="notifyRuleValue">)html";
+  appendHtmlEscaped(html, tr.notify_rule_value);
+  html += R"html(</label><input type="text" id="notifyRuleValue" maxlength="32" autocapitalize="off" spellcheck="false"></div>
+<div class="settings-full"><label for="notifyRuleText">)html";
+  appendHtmlEscaped(html, tr.notify_rule_text);
+  html += R"html(</label><input type="text" id="notifyRuleText" maxlength="120"></div>
+<div><label for="notifyRuleIcon">)html";
+  appendHtmlEscaped(html, tr.notify_rule_icon);
+  html += R"html(</label><div class="sound-row"><span class="msg-disc" id="notifyRuleIconPreview"><i class="mdi mdi-bell"></i></span><input type="text" id="notifyRuleIcon" maxlength="48" placeholder="bell" autocapitalize="off" spellcheck="false"></div></div>
+<div><label for="notifyRuleDelay">)html";
+  appendHtmlEscaped(html, tr.notify_rule_delay);
+  html += R"html(</label><select id="notifyRuleDelay"><option value="0">)html";
+  appendHtmlEscaped(html, tr.notify_delay_now);
+  html += R"html(</option>)html";
+  appendNotifyNumberOption(html, tr.notify_minutes, 5, 300);
+  appendNotifyNumberOption(html, tr.notify_minutes, 20, 1200);
+  appendNotifyNumberOption(html, tr.notify_minutes, 60, 3600);
+  html += R"html(</select></div>
+<div class="settings-full"><label class="settings-checkbox"><input type="checkbox" id="notifyRuleSound"><span>)html";
+  appendHtmlEscaped(html, tr.notify_rule_sound);
+  html += R"html(</span></label></div>
+</div>
+<div class="msg-buttons"><button class="btn btn-go" type="button" id="notifyRuleSave">)html";
+  appendHtmlEscaped(html, tr.notify_rule_save);
+  html += R"html(</button><button class="btn btn-secondary" type="button" id="notifyRuleCancel">)html";
+  appendHtmlEscaped(html, tr.security_cancel);
+  html += R"html(</button><button class="btn btn-secondary" type="button" id="notifyRuleDelete">)html";
+  appendHtmlEscaped(html, tr.admin_delete);
+  html += R"html(</button></div>
+</div>
+<div class="msg-buttons"><button class="btn" type="button" id="notifyRuleAdd">)html";
+  appendHtmlEscaped(html, tr.notify_rule_add);
+  html += R"html(</button></div>
+<div class="settings-note msg-note">)html";
+  appendHtmlEscaped(html, tr.notify_rules_note);
+  html += R"html(</div>
+</div>)html";
+  // Only where the panel can play it.
+  if (speaker::supported()) {
+    html += R"html(
+<div class="settings-section" id="notifySoundSection">
+<div class="section-title">)html";
+  appendHtmlEscaped(html, tr.notify_sound_title);
+  html += R"html(</div>
+<div class="settings-grid">
+<div class="settings-full">
+<label class="settings-checkbox"><input type="checkbox" id="notifySound" data-notify="sound"><span>)html";
+  appendHtmlEscaped(html, tr.notify_sound_enable);
+  html += R"html(</span></label>
+<div class="settings-note">)html";
+  appendHtmlEscaped(html, tr.notify_sound_note);
+  html += R"html(</div>
+</div>
+<div><label for="notifyChime">)html";
+  appendHtmlEscaped(html, tr.notify_chime);
+  html += R"html(</label><div class="sound-row"><select id="notifyChime" data-notify="chime"><option value="0">)html";
+  appendHtmlEscaped(html, tr.notify_chime_rising);
+  html += R"html(</option><option value="1">)html";
+  appendHtmlEscaped(html, tr.notify_chime_kitchen);
+  html += R"html(</option><option value="2">)html";
+  appendHtmlEscaped(html, tr.notify_chime_bell);
+  html += R"html(</option><option value="3">)html";
+  appendHtmlEscaped(html, tr.notify_chime_marimba);
+  html += R"html(</option><option value="4">)html";
+  appendHtmlEscaped(html, tr.notify_chime_westminster);
+  html += R"html(</option></select><button class="btn btn-secondary" type="button" id="notifyListen">)html";
+  appendHtmlEscaped(html, tr.notify_listen);
+  html += R"html(</button></div></div>
+<div><label for="notifyVolume">)html";
+  appendHtmlEscaped(html, tr.notify_volume);
+  html += R"html(</label><div class="sound-row"><input type="range" id="notifyVolume" data-notify="volume" min="0" max="100" step="5" value="50"><span class="vol" id="notifyVolumeValue">50 %</span></div></div>
+<div><label for="notifyQuietFrom">)html";
+  appendHtmlEscaped(html, tr.notify_quiet_from);
+  html += R"html(</label><input type="time" id="notifyQuietFrom" data-notify="quiet_from"></div>
+<div><label for="notifyQuietTo">)html";
+  appendHtmlEscaped(html, tr.notify_quiet_to);
+  html += R"html(</label><input type="time" id="notifyQuietTo" data-notify="quiet_to"></div>
+<div class="settings-full"><div class="settings-note">)html";
+  appendHtmlEscaped(html, tr.notify_quiet_note);
+  html += R"html(</div></div>
+</div>
+</div>)html";
+  }
+  html += R"html(
+<div class="settings-section" id="notifyAttention">
+<div class="section-title">)html";
+  appendHtmlEscaped(html, tr.notify_attention_title);
+  html += R"html(</div>
+<div class="settings-grid">
+<div class="settings-full">
+<label class="settings-checkbox"><input type="checkbox" id="notifyShake" data-notify="shake"><span>)html";
+  appendHtmlEscaped(html, tr.notify_shake);
+  html += R"html(</span></label>
+</div>
+<div><label for="notifyShakeEvery">)html";
+  appendHtmlEscaped(html, tr.notify_shake_every);
+  html += R"html(</label><select id="notifyShakeEvery" data-notify="shake_s">)html";
+  appendNotifyNumberOption(html, tr.notify_seconds, 6, 6);
+  appendNotifyNumberOption(html, tr.notify_seconds, 30, 30);
+  appendNotifyNumberOption(html, tr.notify_seconds, 60, 60);
+  appendNotifyNumberOption(html, tr.notify_minutes, 5, 300);
+  html += R"html(</select></div>
+<div class="settings-full">
+<label class="settings-checkbox"><input type="checkbox" id="notifyWake" data-notify="wake"><span>)html";
+  appendHtmlEscaped(html, tr.notify_wake);
+  html += R"html(</span></label>
+</div>
+</div>
+</div>
+<div class="settings-section" id="notifyCurrent">
+<div class="section-title">)html";
+  appendHtmlEscaped(html, tr.notify_current_title);
+  html += R"html(</div>
+<div id="notifyMessages" class="msg-list"></div>
+<div class="msg-buttons"><button class="btn" type="button" id="notifyTest">)html";
+  appendHtmlEscaped(html, tr.notify_test);
+  html += R"html(</button><button class="btn btn-secondary" type="button" id="notifyClear">)html";
+  appendHtmlEscaped(html, tr.notify_clear);
+  html += R"html(</button></div>
+</div>)html";
+}
+
 // One entry of the Settings list: a colored icon disc, the title and an
 // optional line under it, like the category tiles of the panel's Settings.
 static void appendSettingsNavItem(String& html, const char* page, const char* color,
@@ -1808,6 +1995,8 @@ static void appendSettingsTabHtml(String& html, const DeviceConfig& cfg,
   appendSettingsNavItem(html, "system", "#26A69A", "chip", "System", FW_VERSION);
   html += R"html(
 <div class="settings-nav-sep" aria-hidden="true"></div>)html";
+  appendSettingsNavItem(html, "notifications", "#EF5350", "bell", tr.notify_title,
+                        String(tr.notify_rules_title) + " \xC2\xB7 " + tr.notify_sound_title);
   appendSettingsNavItem(html, "io", "#FF8A65", "electric-switch", tr.admin_io,
                         String(tr.tile_type_switch) + " \xC2\xB7 " + tr.admin_io_temperature);
   if (camera) {
@@ -2278,6 +2467,11 @@ autocomplete="new-password" value=")html";
 </div>
 </section>
 </form>
+
+<section class="settings-page" data-settings-page="notifications">)html";
+  appendNotificationSettingsHtml(html, tr);
+  html += R"html(
+</section>
 
 <!-- Local GPIO / relay / temperature assignments -->
 <section class="settings-page settings-page-io" data-settings-page="io">

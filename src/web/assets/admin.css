@@ -4165,3 +4165,29 @@ select.setup-from:hover { background-color:#333333; }
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:9px 10px; align-items:center; margin-bottom:9px;
 }
 [id$="_camera_every_row"] > label, [id$="_camera_every_row"] > input { margin:0; }
+
+/* Settings > Notifications: rows like the panel's status card (disc, two
+   lines, one round button) for the rules and the current messages. */
+.settings-page[data-settings-page="notifications"] > .settings-section + .settings-section { margin-top:16px; }
+.msg-list { display:flex; flex-direction:column; gap:8px; margin-top:4px; }
+.msg-list[hidden] { display:none; }
+.msg-row { display:flex; align-items:center; gap:12px; background:#262626; border-radius:28px; padding:4px 8px 4px 4px; }
+.msg-disc { flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-size:24px; background:#2a2a2a; color:#fff; }
+.msg-row .msg-disc { background:#333; }
+.msg-text { flex:1; min-width:0; display:flex; flex-direction:column; }
+.msg-text b { font-weight:400; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.msg-text span { color:#9a9a9a; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.msg-x { flex:none; width:36px; height:36px; border-radius:50%; border:0; background:transparent; color:#bbb; font-size:20px; cursor:pointer; }
+.msg-x:hover { background:#333; }
+.msg-empty { color:var(--text-3); font-size:13px; padding:10px 4px; }
+.msg-buttons { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+.msg-buttons .btn { width:auto; margin:0; }
+.msg-note { margin-top:12px; }
+.rule-edit { margin-top:12px; padding:16px; border-radius:16px; border:1px solid var(--accent); background:#161d1c; }
+.rule-edit .is-invalid { border-color:#EF4444; }
+.sound-row { display:flex; gap:10px; align-items:center; }
+.sound-row select, .sound-row input[type="range"], .sound-row input[type="text"] { flex:1; min-width:0; }
+.sound-row input[type="range"] { accent-color:var(--accent); margin:0; }
+.sound-row .btn { width:auto; margin:0; }
+.sound-row .vol { width:48px; text-align:right; color:#ddd; }
+#notifyRulesSection.is-off .msg-list { opacity:0.45; }

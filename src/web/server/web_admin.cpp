@@ -276,6 +276,12 @@ bool WebAdminServer::start() {
               guarded(withStorageHold([this]() { this->handleSaveHomeHead(); })));
     server.on("/api/display/theme", HTTP_POST,
               guarded(withStorageHold([this]() { this->handleSaveTheme(); })));
+    server.on("/api/notifications", HTTP_GET,
+              guarded([this]() { this->handleNotifications(); }));
+    server.on("/api/notifications", HTTP_POST,
+              guarded(withStorageHold([this]() { this->handleNotifications(); })));
+    server.on("/api/notifications/action", HTTP_POST,
+              guarded([this]() { this->handleNotificationAction(); }));
     server.on("/api/local-camera", HTTP_GET,
               guarded([this]() { this->handleLocalCamera(); }));
     server.on("/api/local-camera", HTTP_POST,

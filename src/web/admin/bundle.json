@@ -10,6 +10,7 @@
     "src/web/admin/settings/web-password.js",
     "src/web/admin/settings/diagnostics.js",
     "src/web/admin/settings/local-camera.js",
+    "src/web/admin/settings/notifications.js",
     "src/web/admin/files/manager.js",
     "src/web/admin/firmware/ota.js",
     "src/web/admin/firmware/icon-file.js",

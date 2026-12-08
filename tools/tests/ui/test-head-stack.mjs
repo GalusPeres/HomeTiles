@@ -47,9 +47,10 @@ assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \
 assert.match(stack, /if \(!g_dragging\) \{\s*collect\(\);\s*if \(!g_signature_set \|\| signature\(\) != g_signature\) \{\s*tiles_rebuild_heads\(false\);/);
 // Back to the front 5 s after the last touch; the icon shakes every 6 s
 // while a message is unseen.
-assert.match(stack, /constexpr uint32_t kShakeEveryMs = 6000;/);
+// How often the icon shakes comes from the Notifications page.
+assert.match(stack, /const uint32_t shake_every = message_settings::shakeEveryMs\(\);/);
+assert.match(stack, /if \(shake_every && panel_messages::unseenCount\(\)/);
 assert.match(stack, /constexpr uint32_t kReturnAfterMs = 5000;/);
-assert.match(stack, /if \(panel_messages::unseenCount\(\) && configManager\.getConfig\(\)\.head_messages\) \{/);
 
 // --- The head ---------------------------------------------------------------
 assert.match(bar, /const int pile_right = dots \? dots_left - popup_layout::scale\(24\)\s*: config\.head_clock \? time_left - popup_layout::scale\(16\) : time_end;/);

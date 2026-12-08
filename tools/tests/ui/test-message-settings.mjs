@@ -1,0 +1,241 @@
+// The Web Admin page "Notifications" (user 2026-12-08, mockup
+// build/design-mockups/notifications/webadmin-notifications.html): the
+// panel's sources, its own rules, sound and attention. The requests to the
+// Bridge on the host (panel_message_contract.h), the stored settings, the
+// page, its API, its script and its texts in every language.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
+
+// --- The settings on the panel ------------------------------------------------
+const settings = read('src/ui/status/message_settings.cpp');
+// One small file, kept in PSRAM, written through a temporary file.
+assert.match(settings, /constexpr const char\* kFile = "\/_notifications\.json";/);
+assert.match(settings, /heap_caps_malloc\(sizeof\(Settings\), MALLOC_CAP_SPIRAM \| MALLOC_CAP_8BIT\)/);
+assert.match(settings, /if \(fs\.exists\(kFile\)\) fs\.remove\(kFile\);\n\s+ok = fs\.rename\(tmp, kFile\);/);
+// Nothing is stored unless every value is valid, and a failed write keeps
+// the old settings.
+assert.match(settings, /const bool valid = read_settings\(doc\.as<JsonObjectConst>\(\), \*s, next, error\);\n\s+if \(valid\) \{[\s\S]*?swap_settings\(s, next\);\n\s+if \(!store\(\)\) \{\n\s+swap_settings\(s, next\);/);
+assert.match(settings, /return panel_message::validRule\(\*out\);/);
+// The Bridge gets the sources on every connect and after every change, one
+// request per round; rules switched off stay stored but are not sent.
+assert.match(settings, /if \(connected && !g_connected\) \{\n\s+g_sync = 0;/);
+assert.match(settings, /\/\/ The Bridge gets the new sources at once\.\n\s+g_sync = 0;/);
+assert.match(settings, /const uint8_t rules = s->rules_on \? s->rule_count : 0;/);
+assert.match(settings, /if \(length && !networkManager\.mqttEnqueuePublish\(topic, request, false\)\) return;/);
+// A new message: its sound once, unless it is quiet, the sound is off, a
+// chime already plays or the quiet time runs; asleep it may wake the display.
+assert.match(settings, /if \(!panel_messages::takeNew\(&message\)\) return false;/);
+assert.match(settings, /if \(!s\.sound \|\| message\.quiet \|\| !speaker::supported\(\) \|\| speaker::chimePlaying\(\)\) return true;/);
+assert.match(settings, /if \(panel_message::inQuietTime\(s\.quiet_from, s\.quiet_to, minute_of_day\(\)\)\) return true;\n\s+speaker::playChime\(s\.chime, 1, s\.volume \/ 100\.0f\);/);
+assert.match(settings, /if \(!announce\(&wake\) \|\| !wake\) return false;\n\s+powerManager\.wakeFromDisplaySleep\("message"\);/);
+const ino = read('HomeTiles.ino');
+assert.match(ino, /speaker::begin\(\);\n[^\n]*\n\s+message_settings::begin\(\);/);
+assert.match(ino, /head_stack::service\(\);\n\s+message_settings::service\(\);/);
+assert.match(ino, /if \(message_settings::serviceSleep\(\)\) \{\n\s+was_asleep = false;\n\s+return;/);
+
+// The list: where a message comes from, messages to the notify entity can be
+// switched off, and the Web Admin's test message is the panel's own.
+const store = read('src/ui/status/panel_messages.cpp');
+assert.match(store, /out->source = panel_message::parseSource\(/);
+assert.match(store, /out->quiet = entry\["quiet"\]\.is<bool>\(\) && entry\["quiet"\]\.as<bool>\(\);/);
+assert.match(store, /source == panel_message::Source::Panel && !message_settings::get\(\)\.panel\) continue;/);
+assert.match(store, /const bool test = g_state->has_test && strcmp\(id, kTestId\) == 0;[\s\S]*?if \(test\) return;\n\s+const char\* topic/,
+             'the Bridge never hears about the test message');
+assert.match(store, /void clearAll\(\) \{[\s\S]*?panel_message::buildClearRequest\(request, sizeof\(request\)\)/);
+
+// --- The API ----------------------------------------------------------------
+const routes = read('src/web/server/web_admin.cpp');
+assert.match(routes, /server\.on\("\/api\/notifications", HTTP_GET,\n\s+guarded\(\[this\]\(\) \{ this->handleNotifications\(\); \}\)\);/);
+assert.match(routes, /server\.on\("\/api\/notifications", HTTP_POST,\n\s+guarded\(withStorageHold\(\[this\]\(\) \{ this->handleNotifications\(\); \}\)\)\);/);
+assert.match(routes, /server\.on\("\/api\/notifications\/action", HTTP_POST,\n\s+guarded\(\[this\]\(\) \{ this->handleNotificationAction\(\); \}\)\);/);
+const handler = read('src/web/server/handlers/web_admin_notifications.cpp');
+assert.match(handler, /message_settings::applyJson\(body\.c_str\(\), body\.length\(\), &error\)/);
+assert.match(handler, /panel_messages::showTest\(i18n::strings\(configManager\.getConfig\(\)\.language\)\.notify_test_text\);/);
+assert.match(handler, /if \(!panel_message::validId\(id\.c_str\(\)\)\) \{/);
+assert.match(handler, /web_admin_handlers::appendJsonEscaped\(json, String\(message\.text\)\);/);
+
+// --- The page ---------------------------------------------------------------
+const html = read('src/web/server/render/web_admin_html.cpp');
+assert.match(html, /appendSettingsNavItem\(html, "notifications", "#EF5350", "bell", tr\.notify_title,/);
+assert.match(html, /<section class="settings-page" data-settings-page="notifications">\)html";\n\s+appendNotificationSettingsHtml\(html, tr\);/);
+for (const key of ['panel', 'ha', 'rules_on', 'sound', 'chime', 'volume', 'quiet_from', 'quiet_to', 'shake', 'shake_s', 'wake']) {
+  assert.match(html, new RegExp(`data-notify="${key}"`), key);
+  assert.match(settings, new RegExp(`"${key}"`), `${key} is read`);
+  assert.match(settings, new RegExp(`\\\\"${key}\\\\":`), `${key} is written`);
+}
+// The sound group only where the panel can play it.
+assert.match(html, /if \(speaker::supported\(\)\) \{\n\s+html \+= R"html\(\n<div class="settings-section" id="notifySoundSection">/);
+// The rule's entity uses the shared picker.
+assert.match(html, /<input type="hidden" id="notifyRuleEntity" data-entity-picker="icon_sources">/);
+// No display text in the page's markup or script: labels come from Strings.
+const page = html.slice(html.indexOf('static void appendNotificationSettingsHtml'), html.indexOf('// One entry of the Settings list'));
+const labels = [...page.matchAll(/appendHtmlEscaped\(html, tr\.(\w+)\);/g)].map((m) => m[1]);
+assert.ok(labels.length >= 40, `${labels.length} labels`);
+assert.doesNotMatch(page.replace(/R"html\(|\)html"/g, ''), />[A-Za-zÄÖÜäöü][^<>{}]*[a-zäöü]{3,}[^<>{}]*</, 'no literal text between tags');
+
+const script = read('src/web/admin/settings/notifications.js');
+assert.match(read('src/web/admin/bundle.json'), /"src\/web\/admin\/settings\/notifications\.js",/);
+assert.match(read('src/web/admin/settings/pages.js'), /if \(activeSettingsPage === 'notifications'\) window\.setTimeout\(initNotifications, 0\);/);
+assert.match(script, /fetch\('\/api\/notifications', \{\n\s+method: 'POST',\n\s+headers: \{'Content-Type': 'application\/json'\},\n\s+body: JSON\.stringify\(notifyState\.settings\)/);
+assert.match(script, /setupEntityPickers\(notifyEl\('notifyRuleEdit'\)\);/);
+// Texts reach the list through textContent, never through markup.
+assert.doesNotMatch(script, /innerHTML/);
+assert.match(script, /first\.textContent = title;/);
+const scripts = read('src/web/server/render/web_admin_scripts.cpp');
+for (const key of [...new Set([...script.matchAll(/\bt\('(\w+)'\)/g)].map((m) => m[1]))]) {
+  assert.match(scripts, new RegExp(`appendJsEntry\\("${key}", tr\\.\\w+\\);`), `${key} is exported`);
+}
+// The built bundle carries the page's script and style.
+assert.match(read('src/web/assets/admin.js'), /function initNotifications\(\)/);
+assert.match(read('src/web/assets/admin.css'), /\.msg-row \{/);
+
+// --- Texts in every language ---------------------------------------------------
+const header = read('src/core/i18n/i18n.h');
+const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
+  .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
+const first = fields.indexOf('notify_title');
+const last = fields.indexOf('notify_remove');
+assert.ok(first > 0 && last - first === 48, 'the page\'s 49 texts are one block');
+for (const label of labels) assert.ok(header.includes(`const char* ${label};`), `${label} is a Strings field`);
+const source = read('src/core/i18n/i18n.cpp');
+const starts = [...source.matchAll(/static const Strings kStrings(\w+) = \{\n/g)];
+assert.equal(starts.length, 9, 'all nine languages');
+const titles = new Set();
+for (const start of starts) {
+  // The table's literals up to the page's block, in order.
+  const body = source.slice(start.index + start[0].length);
+  const values = [];
+  const literal = /"((?:[^"\\\n]|\\.)*)"/g;
+  let match;
+  while (values.length <= last && (match = literal.exec(body))) values.push(match[1]);
+  const block = values.slice(first, last + 1);
+  assert.equal(block.length, 49, start[1]);
+  for (const value of block) assert.ok(value.length > 0, `${start[1]}: an empty text`);
+  const at = (name) => block[fields.indexOf(name) - first];
+  // The numbers keep their place, the settings labels their colon.
+  assert.match(at('notify_minutes'), /^%d \S/, start[1]);
+  assert.match(at('notify_seconds'), /^%d \S/, start[1]);
+  for (const name of ['notify_rule_entity', 'notify_rule_when', 'notify_rule_value', 'notify_rule_text', 'notify_rule_icon',
+                      'notify_rule_delay', 'notify_chime', 'notify_volume', 'notify_quiet_from', 'notify_quiet_to',
+                      'notify_shake_every']) {
+    assert.match(at(name), /:$/, `${start[1]} ${name}`);
+  }
+  titles.add(at('notify_title'));
+}
+assert.ok(titles.size >= 7, 'the title is translated');
+
+// --- The requests to the Bridge, on the host -----------------------------------
+function findCompiler() {
+  for (const candidate of [process.env.CXX, 'clang++', 'g++', 'c++'].filter(Boolean)) {
+    const check = spawnSync(candidate, ['--version'], {encoding: 'utf8'});
+    if (check.status === 0) return candidate;
+  }
+  return null;
+}
+const compiler = findCompiler();
+if (!compiler) {
+  console.log('SKIP: the rule requests need a host C++ compiler');
+  process.exit(0);
+}
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hometiles-message-settings-'));
+const cpp = path.join(dir, 'rules.cpp');
+const exe = path.join(dir, process.platform === 'win32' ? 'rules.exe' : 'rules');
+fs.writeFileSync(cpp, String.raw`
+#include <cassert>
+#include <cstring>
+#include "src/ui/status/panel_message_contract.h"
+using namespace panel_message;
+static Rule rule(const char* entity, When when, const char* value, const char* text) {
+  Rule r;
+  memset(&r, 0, sizeof(r));
+  copyText(r.entity, sizeof(r.entity), entity);
+  copyText(r.value, sizeof(r.value), value);
+  copyText(r.text, sizeof(r.text), text);
+  r.when = when;
+  r.sound = true;
+  return r;
+}
+int main() {
+  char out[kRuleRequestBytes];
+  // The sources.
+  assert(buildConfigRequest(true, 2, out, sizeof(out)) > 0);
+  assert(strcmp(out, "{\"v\":1,\"op\":\"config\",\"ha\":true,\"rules\":2}") == 0);
+  assert(buildConfigRequest(false, 0, out, sizeof(out)) > 0);
+  assert(strcmp(out, "{\"v\":1,\"op\":\"config\",\"ha\":false,\"rules\":0}") == 0);
+  assert(buildConfigRequest(true, kMaxRules + 1, out, sizeof(out)) == 0);
+  assert(buildClearRequest(out, sizeof(out)) > 0 && strcmp(out, "{\"v\":1,\"op\":\"clear\"}") == 0);
+  // A rule, with its icon and its delay.
+  Rule garage = rule("cover.garage", When::Is, "open", "Garage is open");
+  copyText(garage.icon, sizeof(garage.icon), "garage-open");
+  garage.delay_s = 300;
+  assert(buildRuleRequest(0, garage, out, sizeof(out)) > 0);
+  assert(strcmp(out, "{\"v\":1,\"op\":\"rule\",\"n\":0,\"when\":\"is\",\"for\":300,\"quiet\":false,"
+                     "\"entity\":\"cover.garage\",\"value\":\"open\",\"text\":\"Garage is open\","
+                     "\"icon\":\"garage-open\"}") == 0);
+  // Without sound it is quiet; quotes and backslashes in the text are escaped.
+  Rule battery = rule("sensor.battery", When::Below, "20", "Battery \"low\" \\ now");
+  battery.sound = false;
+  assert(buildRuleRequest(7, battery, out, sizeof(out)) > 0);
+  assert(strstr(out, "\"n\":7,\"when\":\"below\",\"for\":0,\"quiet\":true,") != nullptr);
+  assert(strstr(out, "\"text\":\"Battery \\\"low\\\" \\\\ now\"}") != nullptr);
+  assert(strstr(out, "\"icon\"") == nullptr);
+  // The longest rule fits the Bridge's 640 bytes.
+  Rule longest = rule("sensor.a", When::Not, "x", "t");
+  memset(longest.entity, 'a', kMaxEntityChars);
+  longest.entity[6] = '.';
+  memset(longest.value, '"', kMaxRuleValueChars);
+  memset(longest.text, '"', kMaxTextBytes);
+  memset(longest.icon, 'a', kMaxIconChars);
+  longest.delay_s = kMaxRuleDelaySeconds;
+  const size_t length = buildRuleRequest(kMaxRules - 1, longest, out, sizeof(out));
+  assert(length > 0 && length < 640);
+  // What is no rule is not sent.
+  assert(buildRuleRequest(kMaxRules, garage, out, sizeof(out)) == 0);
+  assert(buildRuleRequest(0, rule("garage", When::Is, "open", "x"), out, sizeof(out)) == 0);
+  assert(buildRuleRequest(0, rule("Cover.Garage", When::Is, "open", "x"), out, sizeof(out)) == 0);
+  assert(buildRuleRequest(0, rule("cover.garage", When::Is, "", "x"), out, sizeof(out)) == 0);
+  assert(buildRuleRequest(0, rule("cover.garage", When::Is, "open", ""), out, sizeof(out)) == 0);
+  assert(buildRuleRequest(0, rule("sensor.t", When::Above, "warm", "x"), out, sizeof(out)) == 0);
+  assert(buildRuleRequest(0, rule("sensor.t", When::Above, "21,5", "x"), out, sizeof(out)) > 0);
+  assert(buildRuleRequest(0, rule("sensor.t", When::Below, "-3.5", "x"), out, sizeof(out)) > 0);
+  Rule late = garage;
+  late.delay_s = kMaxRuleDelaySeconds + 1;
+  assert(buildRuleRequest(0, late, out, sizeof(out)) == 0);
+  Rule odd = garage;
+  copyText(odd.icon, sizeof(odd.icon), "Garage Open");
+  assert(buildRuleRequest(0, odd, out, sizeof(out)) == 0);
+  // A buffer that is too small sends nothing.
+  char tiny[40];
+  assert(buildRuleRequest(0, garage, tiny, sizeof(tiny)) == 0);
+  // The condition's names, both ways.
+  When when = When::Is;
+  assert(parseWhen("below", &when) && when == When::Below && strcmp(whenName(When::Not), "not") == 0);
+  assert(!parseWhen("equals", &when) && !parseWhen(nullptr, &when));
+  // Where a message comes from.
+  assert(parseSource("ha") == Source::HomeAssistant && parseSource("rule") == Source::Rule);
+  assert(parseSource(nullptr) == Source::Panel && parseSource("else") == Source::Panel);
+  // The quiet time, over midnight too; none without both ends or a clock.
+  assert(inQuietTime(22 * 60, 7 * 60, 23 * 60) && inQuietTime(22 * 60, 7 * 60, 6 * 60 + 59));
+  assert(!inQuietTime(22 * 60, 7 * 60, 7 * 60) && !inQuietTime(22 * 60, 7 * 60, 12 * 60));
+  assert(inQuietTime(60, 120, 60) && !inQuietTime(60, 120, 120) && !inQuietTime(60, 60, 60));
+  assert(!inQuietTime(-1, 120, 60) && !inQuietTime(60, -1, 60) && !inQuietTime(60, 120, -1));
+  return 0;
+}
+`);
+try {
+  const build = spawnSync(compiler, ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', root, cpp, '-o', exe],
+                          {encoding: 'utf8'});
+  assert.equal(build.status, 0, build.stderr);
+  const run = spawnSync(exe, [], {encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+} finally {
+  fs.rmSync(dir, {recursive: true, force: true});
+}
+console.log('message settings: sources, rules, sound, page, API, texts and the requests on the host');

@@ -17,6 +17,7 @@
 #include "src/ui/shared/tabular_digits.h"
 #include "src/ui/shared/touch_rules.h"
 #include "src/ui/shared/ui_theme.h"
+#include "src/ui/status/message_settings.h"
 #include "src/ui/status/panel_messages.h"
 #include "src/ui/status/status_menu.h"
 #include "src/ui/tabs/settings/settings_style.h"
@@ -39,7 +40,6 @@ constexpr size_t kMaxItems = 8;
 // One pile per built head (one per cached grid).
 constexpr size_t kMaxPiles = 12;
 constexpr uint32_t kTickMs = 250;
-constexpr uint32_t kShakeEveryMs = 6000;
 constexpr uint32_t kShakeMs = 900;
 // Untouched this long a turned pile goes back to its front.
 constexpr uint32_t kReturnAfterMs = 5000;
@@ -587,8 +587,10 @@ void service() {
     // The nearest full turn, which is the front.
     glide(head_stack_math::home(g_front, g_count), kReturnMs, true);
   }
-  if (panel_messages::unseenCount() && configManager.getConfig().head_messages) {
-    if (now - g_shake_ms >= kShakeEveryMs) {
+  // How often, and whether at all: the Web Admin's Notifications page.
+  const uint32_t shake_every = message_settings::shakeEveryMs();
+  if (shake_every && panel_messages::unseenCount() && configManager.getConfig().head_messages) {
+    if (now - g_shake_ms >= shake_every) {
       g_shake_ms = now;
       shake();
     }

@@ -20,7 +20,8 @@
   }
 
   // Work a page needs only while it is on screen: the file list reads the
-  // microSD card, the I/O editor its assignments.
+  // microSD card, the I/O editor its assignments, Notifications its settings
+  // and the panel's messages.
   function runSettingsPageWork() {
     if (!settingsTabActive()) return;
     updateSettingsScrollbarWidth();
@@ -28,6 +29,7 @@
       window.setTimeout(loadFileManager, 0);
     }
     if (activeSettingsPage === 'io') window.setTimeout(initHardwareIo, 0);
+    if (activeSettingsPage === 'notifications') window.setTimeout(initNotifications, 0);
   }
 
   function showSettingsPage(page) {

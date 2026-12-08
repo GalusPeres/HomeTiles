@@ -7,6 +7,7 @@
 
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
+#include "src/ui/status/message_settings.h"
 
 namespace panel_messages {
 namespace {
@@ -14,6 +15,8 @@ namespace {
 using panel_message::Message;
 
 constexpr const char* kLogPrefix = "[Messages]";
+// No Bridge id looks like this one (rule_<n>, ha_<hash>, or its own counter).
+constexpr const char* kTestId = "panel-test";
 
 // PSRAM: the list never needs internal RAM.
 struct State {
@@ -25,6 +28,11 @@ struct State {
   uint32_t received_ms;
   Message fresh;
   bool has_fresh;
+  // The Web Admin's test message: the panel's own, the Bridge never has it.
+  Message test;
+  bool has_test;
+  // millis() when it was made: its age counts from there.
+  uint32_t test_ms;
 };
 State* g_state = nullptr;
 uint32_t g_generation = 0;
@@ -63,10 +71,24 @@ bool readMessage(JsonVariantConst entry, Message* out) {
     out->age_s = age.as<uint32_t>();
     if (out->age_s > panel_message::kMaxAgeSeconds) out->age_s = panel_message::kMaxAgeSeconds;
   }
+  out->source = panel_message::parseSource(entry["src"].is<const char*>() ? entry["src"].as<const char*>() : nullptr);
+  out->quiet = entry["quiet"].is<bool>() && entry["quiet"].as<bool>();
   return true;
 }
 
+// Puts the test message in front; the oldest message gives way.
+void insertTest(State* s) {
+  if (!s->has_test) return;
+  const uint8_t keep = s->count < panel_message::kMaxMessages ? s->count : panel_message::kMaxMessages - 1;
+  memmove(&s->list[1], &s->list[0], sizeof(s->list[0]) * keep);
+  memmove(&s->seen[1], &s->seen[0], sizeof(s->seen[0]) * keep);
+  s->list[0] = s->test;
+  s->seen[0] = false;
+  s->count = keep + 1;
+}
+
 uint32_t ageNow(const State* s, const Message& message) {
+  if (s->has_test && strcmp(message.id, kTestId) == 0) return (millis() - s->test_ms) / 1000u;
   const uint32_t age = message.age_s + (millis() - s->received_ms) / 1000u;
   return age > panel_message::kMaxAgeSeconds ? panel_message::kMaxAgeSeconds : age;
 }
@@ -118,6 +140,8 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
   for (JsonVariantConst entry : doc["messages"].as<JsonArrayConst>()) {
     if (s->count >= panel_message::kMaxMessages) break;
     if (!readMessage(entry, &s->list[s->count])) continue;
+    // Messages to the notify entity can be switched off on the panel.
+    if (s->list[s->count].source == panel_message::Source::Panel && !message_settings::get().panel) continue;
     s->seen[s->count] = false;
     for (uint8_t k = 0; k < seen_count; ++k) {
       if (strcmp(seen_ids[k], s->list[s->count].id) == 0) s->seen[s->count] = true;
@@ -125,8 +149,14 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
     ++s->count;
   }
   s->received_ms = millis();
+  if (s->has_test) {
+    insertTest(s);
+    for (uint8_t k = 0; k < seen_count; ++k) {
+      if (strcmp(seen_ids[k], kTestId) == 0) s->seen[0] = true;
+    }
+  }
   ++g_generation;
-  // The message that just arrived, for the banner.
+  // The message that just arrived, for its sound.
   const char* fresh = doc["new"].is<const char*>() ? doc["new"].as<const char*>() : nullptr;
   if (fresh) {
     for (uint8_t i = 0; i < s->count; ++i) {
@@ -171,8 +201,41 @@ bool takeNew(Message* out) {
   return true;
 }
 
+void showTest(const char* text) {
+  State* s = state();
+  if (!s || !text || !*text) return;
+  // An earlier test message goes first.
+  if (s->has_test) dismiss(kTestId);
+  memset(&s->test, 0, sizeof(s->test));
+  panel_message::copyText(s->test.id, sizeof(s->test.id), kTestId);
+  panel_message::copyText(s->test.text, sizeof(s->test.text), text);
+  s->has_test = true;
+  s->test_ms = millis();
+  insertTest(s);
+  s->fresh = s->test;
+  s->has_fresh = true;
+  ++g_generation;
+}
+
+void clearAll() {
+  if (!g_state || !g_state->count) return;
+  g_state->count = 0;
+  g_state->has_test = false;
+  ++g_generation;
+  char request[panel_message::kRequestBytes];
+  const size_t length = panel_message::buildClearRequest(request, sizeof(request));
+  const char* topic = mqttTopics.topic(TopicKey::MESSAGES_STAT);
+  if (!length || !topic || !*topic || !networkManager.isMqttConnected()) {
+    Serial.printf("%s Clear not sent: no Bridge connection\n", kLogPrefix);
+    return;
+  }
+  networkManager.mqttEnqueuePublish(topic, request, false);
+}
+
 void dismiss(const char* id) {
   if (!g_state || !panel_message::validId(id)) return;
+  const bool test = g_state->has_test && strcmp(id, kTestId) == 0;
+  if (test) g_state->has_test = false;
   char request[panel_message::kRequestBytes];
   const size_t length = panel_message::buildDismissRequest(id, request, sizeof(request));
   for (uint8_t i = 0; i < g_state->count; ++i) {
@@ -183,6 +246,7 @@ void dismiss(const char* id) {
     ++g_generation;
     break;
   }
+  if (test) return;
   const char* topic = mqttTopics.topic(TopicKey::MESSAGES_STAT);
   if (!length || !topic || !*topic || !networkManager.isMqttConnected()) {
     // Home Assistant still has it: it comes back with the next list.

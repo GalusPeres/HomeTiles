@@ -46,6 +46,7 @@
 #include "src/web/server/web_admin.h"
 #include "src/ui/tabs/settings/tab_settings.h"
 #include "src/ui/status/head_stack.h"
+#include "src/ui/status/message_settings.h"
 #include "src/ui/timers/timer_ui.h"
 #include "src/ui/startup/boot_splash.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -1131,6 +1132,8 @@ void setup() {
   // Speaker playback (exact speaker profiles); the codec probe also needs
   // the touch-owned I2C bus.
   speaker::begin();
+  // The Notifications page's settings; the Bridge gets them on its connect.
+  message_settings::begin();
   Serial.flush();
 
   if (has_config) {
@@ -1438,6 +1441,11 @@ void loop() {
         was_asleep = false;
         return;
       }
+      // A new message plays its sound and, when set so, wakes the display.
+      if (message_settings::serviceSleep()) {
+        was_asleep = false;
+        return;
+      }
       loop_stall::enter(loop_stall::Step::SleepTiles);
       // Keep live tile state current during sleep. The paused refresh timer
       // prevents drawing to the sleeping display, so wake needs no catch-up.
@@ -1619,6 +1627,7 @@ void loop() {
     speaker::service();
     timer_ui::service();
     head_stack::service();
+    message_settings::service();
     command_channel::service();
     camera_picture::service();
     loop_stall::enter(loop_stall::Step::MqttInbound);

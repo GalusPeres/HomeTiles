@@ -145,6 +145,18 @@ void appendAdminScripts(String& html) {
   appendJsEntry("loadFailed", tr.admin_io_load_failed);
   appendJsEntry("saveFailed", tr.save_failed);
   appendJsEntry("loading", tr.loading);
+  // Settings > Notifications (settings/notifications.js).
+  appendJsEntry("notifyNone", tr.status_empty);
+  appendJsEntry("notifyAgeNow", tr.message_age_now);
+  appendJsEntry("notifyAgeMinutes", tr.message_age_minutes);
+  appendJsEntry("notifyAgeHours", tr.message_age_hours);
+  appendJsEntry("notifyAgeDays", tr.message_age_days);
+  appendJsEntry("notifySeconds", tr.notify_seconds);
+  appendJsEntry("notifyRuleSound", tr.notify_rule_sound);
+  appendJsEntry("notifyRuleEdit", tr.notify_rule_edit);
+  appendJsEntry("notifyRemove", tr.notify_remove);
+  appendJsEntry("notifySourcePanel", tr.notify_source_panel);
+  appendJsEntry("notifySourceRule", tr.notify_source_rule);
   appendJsEntry("ioSwitch", tr.tile_type_switch);
   appendJsEntry("ioTemperature", tr.admin_io_temperature);
   appendJsEntry("ioName", tr.admin_io_name);

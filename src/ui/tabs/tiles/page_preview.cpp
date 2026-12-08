@@ -32,8 +32,9 @@ constexpr uint32_t kIdleCloseMs = 10000;
 // The overview's fixed rules (user 2026-10-12: one set of rules for every
 // panel, from the firmware's own values; mockup
 // build/design-mockups/pages/dots-swipe.html):
-//  1. Its frame is every popup's: corner kCardRadius + grid gap, the popup
-//     hairline and shadow, the popup card color.
+//  1. Its frame is every popup's: the popup hairline and shadow, the popup
+//     card color (its corner: rule 5; the pictures' margin still counts
+//     from kCardRadius + grid gap).
 //  2. A picture is 22 % of the short screen side wide, three in a row.
 //  3. In a picture the page's head (circle, title, time) and its tiles on a
 //     small grid of their own (scaled down, gaps and corners shrank to a
@@ -45,9 +46,11 @@ constexpr uint32_t kIdleCloseMs = 10000;
 //     pictures. Each page sits in a cell around picture and name (twice the
 //     picture gap, at most a third of that margin; corner = picture corner
 //     + its margin).
-//  5. The card's top on the head circle's top line, its dots in a band as
-//     high as the circle (user 2026-10-12: circle, pill and window on one
-//     line).
+//  5. Grown out of the head's left side (user 2026-12-07, mockup
+//     build/design-mockups/notifications/interactive.html): one grid gap
+//     from the screen's left and top, its head as high as the X's box with
+//     the page's circle, name and dots exactly on the head's
+//     (home_bar::create_nav), its corner the circle's plus that frame.
 //  6. The shown page's cell filled like a pressed one, a pressed page's the
 //     same (user 2026-10-12: a line around it was too much); every name in
 //     the text color, in the tile title font.
@@ -100,7 +103,7 @@ struct State {
   lv_obj_t* catcher = nullptr;
   // The card on it: only its area (shadow included) is redrawn.
   lv_obj_t* card = nullptr;
-  // The head's dot row, hidden while the card shows its own.
+  // The head's pressed area, hidden while the card lies over it.
   lv_obj_t* dots = nullptr;
   // Every picture's tiles, picture i from first[i] to first[i + 1].
   PageTileRect* rects = nullptr;
@@ -109,9 +112,12 @@ struct State {
   // The pages' cells (picture and name), for a finger that slides over them.
   lv_obj_t* cells[kMaxPictures] = {};
   int count = 0;
-  // Its own dot row and the page it marks (a swipe turns the page under it).
+  // Its own head (circle, name, dots) and the page it marks (a swipe turns
+  // the page under it), and every page's folder.
+  home_bar::Nav nav{};
   lv_obj_t* card_dots = nullptr;
   int current = -1;
+  uint16_t folders[kMaxPictures] = {};
   // Closes it once the screen has not been touched for kIdleCloseMs.
   lv_timer_t* idle = nullptr;
 };
@@ -181,13 +187,6 @@ void on_picture(lv_event_t* event) {
 // a little did not close it at once).
 void on_close(lv_event_t*) { close(); }
 
-// Beside its dots a tap turns one page to that side and it stays open, its
-// line gliding along (user 2026-10-14, like the head's).
-void on_step(lv_event_t* event) {
-  const int to = g_state.current + static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
-  if (to >= 0 && to < g_state.count) uiManager.showPage(to);
-}
-
 // The page whose cell lies under a point, or -1.
 int cell_at(const lv_point_t& point) {
   for (int i = 0; i < g_state.count; ++i) {
@@ -240,8 +239,10 @@ void lift_at(const lv_point_t& point) {
   uiManager.showPage(under);
 }
 
-// The shown page's cell filled like a pressed one, the others clear.
+// The shown page's cell filled like a pressed one, the others clear; its
+// icon and name in the card's head.
 static void mark(int page) {
+  if (page != g_state.current && page >= 0 && page < g_state.count) home_bar::set_nav_page(g_state.nav, g_state.folders[page]);
   g_state.current = page;
   for (int i = 0; i < g_state.count; ++i) {
     if (g_state.cells[i]) lv_obj_set_style_bg_opa(g_state.cells[i], i == page ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
@@ -284,6 +285,7 @@ void close() {
   for (lv_obj_t*& cell : g_state.cells) cell = nullptr;
   g_state.count = 0;
   g_state.card_dots = nullptr;
+  g_state.nav = {};
   g_state.current = -1;
   if (g_state.rects) heap_caps_free(g_state.rects);
   g_state.rects = nullptr;
@@ -317,6 +319,7 @@ void open(lv_obj_t* dots) {
   for (int i = 0; i < count; ++i) {
     g_state.first[i] = static_cast<uint16_t>(used);
     const uint16_t folder = i == 0 ? TileConfig::rootFolderId() : pages[i - 1];
+    g_state.folders[i] = folder;
     used += tiles_page_schematic(folder, g_state.rects + used, TILES_PER_GRID);
   }
   g_state.first[count] = static_cast<uint16_t>(used);
@@ -324,7 +327,7 @@ void open(lv_obj_t* dots) {
   g_state.geo = geometry();
   const Geometry& geo = g_state.geo;
   const home_bar::Geometry head = home_bar::geometry();
-  const home_bar::DotSizes dot = home_bar::dot_sizes();
+  const home_bar::NavPlaces places = home_bar::nav_places();
   const int cols = count < kColumns ? count : kColumns;
   const int rows = (count + cols - 1) / cols;
   const int line = lv_font_get_line_height(geo.font);
@@ -333,11 +336,13 @@ void open(lv_obj_t* dots) {
   const int between = geo.pad - 2 * geo.cell_pad;
   const int margin = geo.pad - geo.cell_pad;
   const int card_w = cols * cell_w + (cols - 1) * between + 2 * margin;
-  const int card_h = head.disc + rows * cell_h + (rows - 1) * between + margin;
-  // Grown out of the dots: its top on the head circle's top line, its dot
-  // row exactly on the head's.
-  const int card_x = (grid_layout::screen_w() - card_w) / 2;
-  const int card_y = head.center_y - head.disc / 2;
+  // Its head: the X's box, the frame around the head's circle on every side.
+  const int band = head.disc + 2 * places.frame;
+  const int card_h = band + rows * cell_h + (rows - 1) * between + margin;
+  // Grown out of the head's left side: the same frame left of and above the
+  // circle, so its circle, name and dots lie exactly on the head's.
+  const int card_x = head.disc_x - places.frame;
+  const int card_y = head.center_y - head.disc / 2 - places.frame;
 
   // Built without marking anything; the card marks its own area at the end.
   lv_display_t* display = lv_obj_get_display(lv_layer_top());
@@ -354,36 +359,22 @@ void open(lv_obj_t* dots) {
   lv_obj_set_size(card, card_w, card_h);
   lv_obj_set_style_bg_color(card, lv_color_hex(ui_theme::popup_card()), 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(card, geo.card_radius, 0);
+  lv_obj_set_style_radius(card, head.disc / 2 + places.frame, 0);
   ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),
                                        static_cast<lv_opa_t>(popup_layout::kPopupBorderOpa));
   popup_layout::apply_card_shadow(card);
 
-  const int dots_w = home_bar::dots_width(count);
-  lv_obj_t* card_dots = home_bar::create_dots(card, count, current, (grid_layout::screen_w() - dots_w) / 2 - card_x,
-                                              head.center_y - dot.dot / 2 - card_y);
-  // A tap on them closes it again, like on the head's (user 2026-10-12).
-  tappable(card_dots, on_close, nullptr, LV_EVENT_RELEASED);
-  lv_obj_set_ext_click_area(card_dots, geo.pad);
-  // Beside them as wide as the head's (home_bar::step_zone_width) within
-  // the card, the head row's height: a tap turns one page.
-  const int dots_x = (grid_layout::screen_w() - dots_w) / 2 - card_x;
-  for (const int step : {-1, 1}) {
-    const int x = step < 0 ? LV_MAX(0, dots_x - home_bar::step_zone_width()) : dots_x + dots_w;
-    const int w = step < 0 ? dots_x - x : LV_MIN(home_bar::step_zone_width(), card_w - x);
-    if (w <= 0) continue;
-    lv_obj_t* zone = plain(card);
-    lv_obj_set_size(zone, w, head.disc);
-    lv_obj_set_pos(zone, x, 0);
-    tappable(zone, on_step, reinterpret_cast<void*>(static_cast<intptr_t>(step)), LV_EVENT_CLICKED);
-  }
+  // Its head; a tap on it closes the card again like on its free parts.
+  g_state.nav = home_bar::create_nav(card, g_state.folders[current], card_x + card_w - margin, card_x, card_y);
+  home_bar::set_nav_base(g_state.nav, ui_theme::popup_card());
+  lv_obj_t* card_dots = g_state.nav.dots;
 
   const i18n::Strings& tr = i18n::strings(configManager.getConfig().language);
   const lv_color_t pressed = lv_color_hex(tone_color::pressed_card(ui_theme::popup_card()));
   for (int i = 0; i < count; ++i) {
     // The page's cell: picture and name; a tap anywhere on it goes there.
     lv_obj_t* cell = plain(card);
-    lv_obj_set_pos(cell, margin + (i % cols) * (cell_w + between), head.disc + (i / cols) * (cell_h + between));
+    lv_obj_set_pos(cell, margin + (i % cols) * (cell_w + between), band + (i / cols) * (cell_h + between));
     lv_obj_set_size(cell, cell_w, cell_h);
     lv_obj_set_style_radius(cell, geo.cell_radius, 0);
     lv_obj_set_style_bg_color(cell, pressed, 0);

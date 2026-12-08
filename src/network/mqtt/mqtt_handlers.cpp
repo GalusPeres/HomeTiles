@@ -39,6 +39,7 @@
 #include "src/web/server/web_admin.h"
 #include "src/video/local_camera/local_camera.h"
 #include "src/audio/speaker.h"
+#include "src/ui/status/panel_messages.h"
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -2097,6 +2098,8 @@ static void processMqttMessage(char* topic, uint8_t* payload, unsigned int lengt
   // Speaker and Assist commands only validate and hand a clip or a capture
   // session to the audio worker.
   if (speaker::handleMqttMessage(topic, payload, length)) return;
+  // The status card's message list (panel_messages.h).
+  if (panel_messages::handleMqttMessage(topic, payload, length)) return;
   if (editable_handle_ack(topic, reinterpret_cast<const char*>(payload), length)) return;
   const char* apply_topic = networkManager.getBridgeApplyTopic();
   if (apply_topic && strcmp(topic, apply_topic) == 0) {
@@ -2353,6 +2356,10 @@ void mqttSubscribeTopics() {
   // And {base}/cmnd/assist (microphone capture for Home Assistant Assist).
   if (const char* assist_topic = speaker::assistCommandTopic()) {
     if (networkManager.mqttEnqueueSubscribe(assist_topic)) ++queued;
+  }
+  // {base}/cmnd/messages: the status card's messages, on every profile.
+  if (const char* messages_topic = panel_messages::commandTopic()) {
+    if (networkManager.mqttEnqueueSubscribe(messages_topic)) ++queued;
   }
   Serial.printf("[%s] %u fixed subscriptions queued\n", networkManager.bridgeLogName(), queued);
 

@@ -2,11 +2,12 @@
 
 // Voice timers on screen (voice_timers.h holds the timers):
 //   - the head bar's pill before the time: the timer icon, the next timer's
-//     countdown and "+N" for more; a tap opens the Timers popup. Only with
-//     the head bar layout and while a timer runs or is paused. A tap on the
-//     head's time opens the popup too, so presets work without a timer.
-//   - the Timers popup (popup shell): every timer with pause/resume, +1 min
-//     and cancel, and presets that start a timer through Home Assistant.
+//     countdown and "+N" for more. Only with the head bar layout and while a
+//     timer runs or is paused. It has no touch of its own: the head's right
+//     side opens the status card.
+//   - the timers themselves, with pause/resume, +1 min and cancel, a length
+//     to start and presets, are the status card's Timer tab (status_menu.h,
+//     user 2026-12-07; the Timers popup before).
 //   - the alert card when a timer finishes: a swinging bell, the timer's
 //     name, Stop and +1 min. It wakes the display, closes the screensaver,
 //     rings the chosen sound (twice, then Home Assistant says which timer
@@ -28,10 +29,13 @@ bool serviceSleep();
 
 // home_bar.cpp: the pill ending at `right` on the head's centre line, as
 // high as the head's circle, over a head on `base`. Returns its left edge,
-// or `right` when no pill shows.
-int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t base);
-// The head's time opens the popup (speaker boards only).
-bool head_time_opens_popup();
+// or `right` when no pill shows. `head` is false for the status card's copy
+// (status_menu.cpp): only a head's own pill counts as what the heads show,
+// so a timer that starts while the card is open still builds the heads again.
+int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t base, bool head = true);
+// The timer amber; its circles, pills and rows take tones of it.
+constexpr uint32_t kAmber = 0xF5A524;
+// The status card's Timer tab (speaker boards only), and the card away.
 void open_popup();
 // A timer's name to show: its own, else its length ("15 min timer").
 void timer_label(const voice_timer::Timer& timer, char* out, size_t size);

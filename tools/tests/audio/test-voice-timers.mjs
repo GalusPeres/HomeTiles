@@ -64,10 +64,16 @@ assert.match(read('src/ui/navigation/view_navigation.cpp'),
 const homeBar = read('src/ui/tabs/tiles/home_bar.cpp');
 assert.match(homeBar, /timer_ui::add_head_pill\(bar, pill_right, g\.center_y, g\.disc, head_base\(\)\)/);
 
-// Every visible text of the timer UI comes from the central Strings.
-const ui = read('src/ui/timers/timer_ui.cpp');
+// Every visible text of the timer UI comes from the central Strings: the
+// pill and the alert card (timer_ui.cpp) and the status card's Timer tab,
+// which is the Timers popup since 2026-12-07 (status_menu.cpp).
+const ui = read('src/ui/timers/timer_ui.cpp') + read('src/ui/status/status_menu.cpp');
+assert.match(read('src/ui/timers/timer_ui.cpp'),
+  /void open_popup\(\) \{\n  if \(!voice_timers::supported\(\)\) return;\n  status_menu::open\(status_menu::Tab::Timer\);\n\}\n\nvoid hide_popup\(\) \{ status_menu::close\(\); \}/,
+  'the Timers popup is the status card\'s Timer tab');
 const fields = ['timers_title', 'timer_unnamed', 'timer_done_title', 'timer_set_for', 'timer_done_too',
-                'timer_stop', 'timer_add_minute', 'timer_paused_name', 'timer_start', 'timer_none', 'timer_minutes'];
+                'timer_stop', 'timer_add_minute', 'timer_paused_name', 'timer_minutes', 'timer_field_hours',
+                'timer_field_minutes', 'timer_field_seconds'];
 const header = read('src/core/i18n/i18n.h');
 for (const field of fields) {
   assert.match(header, new RegExp(`const char\\* ${field};`), `Strings has ${field}`);

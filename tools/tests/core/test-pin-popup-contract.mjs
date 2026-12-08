@@ -312,8 +312,8 @@ if (renderer.includes('setSettingsGestureStyle') || manager.includes('settings_g
   throw new Error('The Settings PIN popup must not take the color, icon or title of the Settings tile');
 }
 requireMarker(renderer, 'uiManager.requestSettingsAccess();', 'Settings navigation gate');
-requireMarker(read('src/ui/tabs/tiles/home_bar.cpp'),
-              'void on_gear(lv_event_t*) { uiManager.requestSettingsAccess(); }', 'Head gear gate');
+requireMarker(read('src/ui/status/status_menu.cpp'),
+              'void on_settings(lv_event_t*) {\n  close();\n  uiManager.requestSettingsAccess();\n}', 'Status card gear gate');
 requireMarker(renderer,
               'uiManager.requestFolderAccess(data->target_folder_id, data->title,',
               'Folder navigation gate');

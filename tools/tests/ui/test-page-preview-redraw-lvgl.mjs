@@ -146,8 +146,8 @@ inline bool theme_light() { return false; }
 #include <lvgl.h>
 #include <cstdint>
 namespace home_bar {
-struct Geometry { int center_y; int disc; };
-inline Geometry geometry() { return {64, 72}; }
+struct Geometry { int center_y; int disc; int disc_x; };
+inline Geometry geometry() { return {64, 72, 28}; }
 struct DotSizes { int dot; };
 inline DotSizes dot_sizes() { return {12}; }
 inline int dots_width(int count) { return count * 24; }
@@ -161,7 +161,14 @@ inline lv_obj_t* create_dots(lv_obj_t* parent, int count, int, int x, int y) {
   lv_obj_set_style_radius(dots, 6, 0);
   return dots;
 }
-inline int step_zone_width() { return 144; }
+struct NavPlaces { int frame; int gap; int dots_y; };
+inline NavPlaces nav_places() { return {12, 8, 76}; }
+struct Nav { lv_obj_t* icon; lv_obj_t* title; lv_obj_t* dots; int right; };
+inline Nav create_nav(lv_obj_t* parent, uint16_t, int, int ox, int oy) {
+  return {nullptr, nullptr, create_dots(parent, 3, 0, 116 - ox, 76 - oy), 200};
+}
+inline void set_nav_page(const Nav&, uint16_t) {}
+inline void set_nav_base(const Nav&, uint32_t) {}
 inline uint32_t dot_color(bool) { return 0x5A5A5A; }
 inline void glide(lv_obj_t*, int, int, uint32_t) {}
 inline const char* home_title(const char* title) { return title; }

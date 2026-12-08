@@ -39,13 +39,6 @@ void append_settings_access_fields_html(String& html, const String& tab_id) {
   if (cfg.settings_swipe_enabled) html += " checked";
   html += "><input type=\"hidden\" id=\"" + prefix + "settings_reveal_edge\" value=\"" +
           String(cfg.settings_reveal_edge) + "\">";
-  // With a bar layout: the gear in Home's head (grid_layout.h), saved at once.
-  if (grid_layout::head_bar()) {
-    html += "<label class=\"folder-pin-toggle\"><input type=\"checkbox\" class=\"settings-head-gear\" id=\"" +
-            prefix + "settings_head_gear\" onchange=\"saveHeadGear(this.checked)\"";
-    if (cfg.head_gear) html += " checked";
-    html += "><span>" + String(tr.settings_head_gear) + "</span></label>";
-  }
   html += "</div>";
 
   html += "<div class=\"settings-access-columns\">";

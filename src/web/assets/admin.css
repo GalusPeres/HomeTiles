@@ -3144,12 +3144,12 @@
   line-height:1;
 }
 
-/* The page dots (home_bar.cpp, user 2026-10-12) in the middle of the head
-   of Home and its pages; the title ends a gap before them. */
+/* The page dots (home_bar.cpp create_nav, user 2026-12-07) under the name
+   of Home and its pages, from two pages on: the name's line and the dots
+   on the baseline and in the band of a folder's way back (nav_places). */
 .head-bar-preview .head-dots {
-  left:50%;
-  transform:translateX(-50%);
-  top:calc(var(--head-cy) - var(--head-dot) / 2);
+  left:var(--head-title-x);
+  top:var(--head-dots-y);
   height:var(--head-dot);
   display:flex;
   gap:var(--head-dot-gap);
@@ -3161,15 +3161,38 @@
   background:var(--head-dot-off);
 }
 .head-bar-preview .head-dots > i.on { width:var(--head-dot-active); background:var(--head-dot-on); }
-.head-bar-preview.has-dots {
-  --head-dots-w:calc(var(--head-dots-n) * var(--head-dot) + var(--head-dot-active) - var(--head-dot) +
-    (var(--head-dots-n) - 1) * var(--head-dot-gap));
-  --head-dots-title-w:calc(var(--head-screen-w) / 2 - var(--head-dots-w) / 2 - var(--head-disc) / 5 - var(--head-title-x));
+.head-bar-preview.has-dots .head-title { top:var(--head-name-y); }
+
+/* A folder's way back under its name (home_bar.cpp create_back_pill, user
+   2026-12-08): the pill with the chevron and its parent's name, in the
+   circle's color, ending on the circle's lower edge. Every folder's head
+   carries it; it shows without the dots (a page has those instead). */
+.head-bar-preview .head-back {
+  left:var(--head-back-x);
+  top:var(--head-back-y);
+  height:var(--head-back-h);
+  max-width:calc(var(--head-time-x-alone, var(--head-time-x)) - var(--head-back-x) - var(--head-disc) / 5);
+  box-sizing:border-box;
+  padding-right:var(--head-back-pad);
+  border-radius:999px;
+  background:var(--head-disc-color, #3a3a3a);
+  display:none;
+  align-items:center;
+  font-size:var(--head-back-font);
+  line-height:var(--head-back-h);
+  white-space:nowrap;
 }
-.head-bar-preview.has-dots .head-title { width:min(var(--head-title-w), var(--head-dots-title-w)); }
-.head-bar-preview.has-dots:has(.head-gear.is-off) .head-title {
-  width:min(calc(var(--head-title-w) + var(--head-time-x-alone, var(--head-time-x)) - var(--head-time-x)),
-    var(--head-dots-title-w));
+.head-bar-preview:not(.has-dots) .head-back { display:flex; }
+.head-bar-preview .head-back > i {
+  flex:none;
+  width:var(--head-back-text-x);
+  text-align:center;
+  font-size:1.2em;
+  line-height:1;
+}
+.head-bar-preview .head-back > b { font-weight:inherit; overflow:hidden; text-overflow:ellipsis; }
+.head-bar-preview:not(.has-dots):has(.head-back) .head-title {
+  top:var(--head-name-y);
 }
 
 /* Home's page fields and Settings field (head bar layouts, user 2026-10-13,

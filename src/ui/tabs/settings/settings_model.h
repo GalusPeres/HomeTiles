@@ -230,5 +230,8 @@ const char* firmware_version();
 
 // ---------- Navigation ----------
 void close_settings();
+// The name of the place closing goes back to (Home, a page or a folder): the
+// head's way back shows it.
+const char* back_name();
 
 }  // namespace settings_model

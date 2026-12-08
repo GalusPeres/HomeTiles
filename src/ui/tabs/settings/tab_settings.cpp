@@ -17,6 +17,7 @@
 #include "src/tiles/runtime/tile_renderer_shared.h"
 #include "src/ui/ui_manager.h"
 #include "src/tiles/config/grid_layout.h"
+#include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/core/firmware/firmware_version.h"
 #include "src/core/firmware/github_update.h"
@@ -992,6 +993,8 @@ void wifi_connect_done() {
 }
 
 void close_settings() { uiManager.switchToTab(0); }
+
+const char* back_name() { return home_bar::place_name(tileConfig.getActiveFolderId()); }
 
 bool access_point_on() { return ap_mode_active; }
 

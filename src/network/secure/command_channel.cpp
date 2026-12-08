@@ -16,6 +16,7 @@
 #include "src/ui/popups/camera/camera_popup.h"
 #include "src/video/local_camera/local_camera.h"
 #include "src/audio/speaker.h"
+#include "src/ui/status/panel_messages.h"
 
 namespace command_channel {
 
@@ -442,6 +443,8 @@ void handleData(const Header& header, const uint8_t* body, size_t length) {
     speaker::handleCommandPayload(body, length);
   } else if (strcmp(header.name, "assist") == 0) {
     speaker::handleAssistCommandPayload(body, length, true);
+  } else if (strcmp(header.name, panel_message::kSealedDataName) == 0) {
+    panel_messages::handleCommandPayload(body, length);
   }
 }
 
@@ -1044,7 +1047,8 @@ bool blocksPlaintext(const char* topic) {
   const bool blocked = (camera_status && strcmp(topic, camera_status) == 0) ||
                        local_camera::isCommandTopic(topic) ||
                        speaker::isCommandTopic(topic) ||
-                       speaker::isAssistCommandTopic(topic);
+                       speaker::isAssistCommandTopic(topic) ||
+                       panel_messages::isCommandTopic(topic);
   if (blocked && logDue(&g_state->last_log_ms)) {
     Serial.printf("[SecureCmd] Unencrypted %s ignored while pairing is active\n", topic);
   }

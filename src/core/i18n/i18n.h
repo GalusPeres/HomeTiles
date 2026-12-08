@@ -33,6 +33,19 @@ struct Strings {
   const char* timer_unnamed;
   const char* timer_icon_words;
   const char* timer_tile_note;
+  // The status card (status_menu.h): its name, its empty list, and the Timer
+  // tab's length fields ("hh", "mm", "ss").
+  const char* status_title;
+  const char* status_empty;
+  const char* timer_field_hours;
+  const char* timer_field_minutes;
+  const char* timer_field_seconds;
+  // A message's age on the status card: "just now", "%d min ago", "%d h ago",
+  // "%d d ago".
+  const char* message_age_now;
+  const char* message_age_minutes;
+  const char* message_age_hours;
+  const char* message_age_days;
   const char* code;
   const char* html_lang;
   const char* language_label;

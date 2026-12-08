@@ -48,13 +48,15 @@ const pageHide = apply.indexOf('tile_layouts::page_number(getNavigateTargetId(ti
 assert.ok(classicReturn >= 0 && pageHide > classicReturn, 'Pages only in the bar layouts');
 assert.match(apply, /if \(folder_id == TileConfig::rootFolderId\(\) && tile\.type == TILE_FOLDER &&/);
 
-// The head: dots on Home and its pages, the gear there; a folder keeps its X.
+// The head: dots on Home and its pages; a folder has its way back on the
+// left (test-folder-head-back.mjs), no level has a button.
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 const build = slice(bar, 'void build(lv_obj_t* grid, uint16_t folder_id) {', '\n}\n');
 assert.match(build, /const int page = tile_layouts::page_number\(folder_id\);\s*const bool home_level = home \|\| page > 0;/);
-assert.match(build, /getMdiChar\(home_level \? "cog" : "window-close"\)/);
-assert.match(build, /if \(page >= 0\) \{/);
-assert.match(build, /const int count = static_cast<int>\(tile_layouts::pages\(pages\)\) \+ 1;/);
+assert.doesNotMatch(build, /window-close/, 'No X in a place');
+assert.doesNotMatch(build, /"cog"/, 'The gear is in the status card');
+assert.match(build, /const int count = page >= 0 \? static_cast<int>\(tile_layouts::pages\(pages\)\) \+ 1 : 0;/);
+assert.match(build, /if \(count >= 2 && config\.head_overview\) \{/, 'A press only with pages and the overview');
 // The grey dots and, last, the line in the text color (user 2026-10-12:
 // it follows the finger; mockup build/design-mockups/pages/dots-swipe.html).
 const dotsRow = slice(bar, 'lv_obj_t* create_dots(', '\n}\n');
@@ -94,19 +96,18 @@ assert.doesNotMatch(bar, /void drag\(|int release\(|g_handoff/);
 // sliding onto it and lifting; a finger that went further is a swipe (no
 // pill, no overview); whenever a swipe takes over the pill goes.
 assert.doesNotMatch(bar, /kPressShowMs/);
-assert.match(bar, /constexpr uint32_t kHoldOpenMs = 400;/);
-assert.match(bar, /if \(code == LV_EVENT_PRESSED\) \{\s*g_press_dots = dots;\s*g_press_ms = lv_tick_get\(\);\s*g_press_held = false;\s*g_press_at = now;\s*return;\s*\}/,
+// The overview opens on the lift only, however long the finger rested
+// (b698 HW: a hold opened it under the finger, before the lift).
+assert.doesNotMatch(bar, /kHoldOpenMs|g_press_held|point_at|lift_at/);
+assert.match(bar, /if \(code == LV_EVENT_PRESSED\) \{\s*g_press_dots = dots;\s*g_press_ms = lv_tick_get\(\);\s*g_press_at = now;\s*return;\s*\}/,
   'Not on the press itself');
 assert.match(bar, /const int32_t limit = touch_rules::kTapSlop;\s*if \(dx \* dx \+ dy \* dy > limit \* limit\) \{[^}]*release_press\(dots\);\s*return;\s*\}/,
   'A tap\'s distance ends the press');
-assert.match(bar, /\} else if \(held >= touch_rules::kPressDelayMs && !lv_obj_has_state\(dots, LV_STATE_USER_1\)\) \{\s*lv_obj_add_state\(dots, LV_STATE_USER_1\);/);
-assert.match(bar, /if \(held >= kHoldOpenMs\) \{[\s\S]*?g_press_held = true;\s*uiManager\.cancelTouchGesture\(\);\s*if \(!page_preview::is_open\(\)\) page_preview::open\(dots\);/,
-  'A hold opens it under the finger; no page turns then');
-assert.match(bar, /if \(g_press_held\) \{\s*page_preview::point_at\(now\);\s*return;\s*\}/);
-assert.match(bar, /if \(g_press_held\) \{\s*release_press\(dots\);\s*page_preview::lift_at\(now\);\s*return;\s*\}\s*release_press\(dots\);\s*if \(!page_preview::is_open\(\)\) page_preview::open\(dots\);/);
+assert.match(bar, /if \(lv_tick_elaps\(g_press_ms\) >= touch_rules::kPressDelayMs && !lv_obj_has_state\(dots, LV_STATE_USER_1\)\) \{\s*lv_obj_add_state\(dots, LV_STATE_USER_1\);/);
+assert.match(bar, /if \(code == LV_EVENT_RELEASED\) \{[^}]*release_press\(dots\);\s*if \(!page_preview::is_open\(\)\) page_preview::open\(dots\);/);
 assert.doesNotMatch(bar, /on_dots|popup_layout::scale\(8\)/, 'No click of LVGL decides it (a few pixels of drift cancelled it)');
-assert.match(bar, /lv_obj_remove_flag\(dots, LV_OBJ_FLAG_SCROLL_CHAIN\);/);
-assert.equal((read('src/ui/ui_manager.cpp').match(/home_bar::cancel_press\(\);/g) || []).length, 2, 'A page turn and an edge action take the pill away');
+assert.match(bar, /lv_obj_remove_flag\(press, LV_OBJ_FLAG_SCROLL_CHAIN\);/);
+assert.equal((read('src/ui/ui_manager.cpp').match(/home_bar::cancel_press\(\);/g) || []).length, 3, 'A page turn, an edge action and the pull from the head take the pill away');
 assert.match(read('src/ui/shared/touch_rules.h'), /constexpr int kTapSlop = popup_layout::scale\(20\);[\s\S]*constexpr int kSwipeDistance = popup_layout::scale\(48\);/);
 assert.doesNotMatch(bar, /g_press_timer|press_show/);
 const tiles = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');
@@ -128,7 +129,7 @@ assert.ok(neighbours >= 0 && back > neighbours, 'Pages before Back and folder ti
 // move from the top edge's strip still turns the page.
 const manager = read('src/ui/ui_manager.cpp');
 const press = slice(manager, 'void UIManager::settings_gesture_indev_event_cb', '\nvoid UIManager::nav_button_event_cb');
-assert.match(press, /const bool page_swipe = tab == 0 && grid_layout::head_bar\(\) &&\s*tile_layouts::page_number\(tileConfig\.getActiveFolderId\(\)\) >= 0 &&\s*!home_bar::is_button\(pressed_object\) && !drags_itself;/);
+assert.match(press, /const bool page_swipe =\s*!drags_itself &&\s*\(tab == kSettingsTab \|\|\s*\(grid_layout::head_bar\(\) &&\s*\(tile_layouts::page_number\(shown_folder\) >= 0 \|\| shown_folder != tileConfig\.rootFolderId\(\)\)\)\);/);
 assert.match(press, /for \(lv_obj_t\* object = pressed_object; object && lv_obj_get_parent\(object\) && object != self->tab_panels\[tab\];\s*object = lv_obj_get_parent\(object\)\) \{\s*if \(!lv_obj_has_flag\(object, LV_OBJ_FLAG_GESTURE_BUBBLE\)\) drags_itself = true;/);
 assert.doesNotMatch(press, /on_empty_place|GRID_PAD_TOP/);
 assert.match(read('src/tiles/runtime/level_bar.h'), /lv_obj_remove_flag\(bar, LV_OBJ_FLAG_GESTURE_BUBBLE\);/, 'The level bars drag themselves');
@@ -136,7 +137,7 @@ assert.match(press, /self->touch_watched = tab == 0 && !drags_itself;/);
 // Only the ways a swipe can start count at a tap's distance (user
 // 2026-10-13: a page tap that rolled 20 px down was swallowed);
 // test-touch-tap-rules runs the rule itself.
-assert.match(press, /self->touch_sideways = page_swipe \|\| edge < 2;\s*self->touch_upright = edge == 2 \|\| edge == 3;/);
+assert.match(press, /self->touch_sideways = page_swipe \|\| edge < 2;\s*self->touch_upright = head_pull \|\| edge == 2 \|\| edge == 3;/);
 assert.match(press, /self->touch_moved = false;\s*self->touch_sideways = false;\s*self->touch_upright = false;/,
   "Every touch starts without the last one's ways");
 assert.match(press, /if \(code == LV_EVENT_SHORT_CLICKED \|\| code == LV_EVENT_CLICKED \|\| code == LV_EVENT_LONG_PRESSED\) \{\s*if \(self->touch_watched && self->touch_moved\) \{\s*lv_indev_stop_processing\(input\);[\s\S]*?return;\s*\}\s*if \(code == LV_EVENT_LONG_PRESSED\) \{[^}]*self->cancelTouchGesture\(\);/);
@@ -150,9 +151,8 @@ assert.ok(manager.includes('Serial.printf("[Touch] No tap: the finger moved %d,%
 assert.match(press, /if \(code == LV_EVENT_RELEASED\) \{[\s\S]*?self->processSettingsGestureMotion\(input, true\);\s*\}\s*\}\s*$/);
 assert.doesNotMatch(slice(press, 'if (code == LV_EVENT_RELEASED) {', 'self->processSettingsGestureMotion(input, true);'), /noteTouchMotion/,
   'The lift\'s point is no move');
-assert.match(press, /if \(edge == swipe_gestures::kEdgeOff && !page_swipe\) \{\s*if \(!self->touch_watched\) return;/);
+assert.match(press, /if \(edge == swipe_gestures::kEdgeOff && !page_swipe && !head_pull\) \{\s*if \(!self->touch_watched\) return;/);
 assert.match(press, /self->access_gesture_action = edge != swipe_gestures::kEdgeOff \? actions\[edge\] : kPageSwipe;/);
-assert.match(bar, /lv_obj_set_user_data\(button, &g_button_marker\);/, 'The gear and the X are marked');
 const motion = slice(manager, 'void UIManager::processSettingsGestureMotion(', '\n}\n');
 assert.match(motion, /if \(!matches\) \{\s*if \(access_page_swipe && abs_dx >= threshold && abs_dx > abs_dy\) \{\s*processPageSwipeMotion\(input, released\);/);
 assert.match(read('src/tiles/runtime/level_bar.h'), /lv_obj_remove_flag\(bar, LV_OBJ_FLAG_GESTURE_BUBBLE\);/,
@@ -191,16 +191,22 @@ assert.match(read('src/web/server/web_admin.cpp'), /server\.on\("\/api\/pages", 
 assert.match(read('src/web/server/handlers/web_admin_tiles.cpp'),
   /if \(pages && std::find\(pages->begin\(\), pages->end\(\), getNavigateTargetId\(tile\)\) != pages->end\(\)\) continue;/);
 
-// The preview card: a tap on the head's dots; its dot row lies exactly on
-// the head's (same row, same x, same y), the pictures from the built grids'
-// card colors, no dimming (the catcher is never drawn), the popups' cached
-// shadow, closed by every navigation and a theme change.
-assert.match(bar, /lv_obj_add_event_cb\(dots, dots_event, LV_EVENT_RELEASED, nullptr\);/);
+// The preview card: a tap on the head's left side (circle, name, dots; user
+// 2026-12-07, mockup build/design-mockups/notifications/interactive.html);
+// its own circle, name and dots lie exactly on the head's (one builder for
+// both), the pictures from the built grids' card colors, no dimming (the
+// catcher is never drawn), the popups' cached shadow, closed by every
+// navigation and a theme change.
+assert.match(bar, /lv_obj_add_event_cb\(press, dots_event, LV_EVENT_RELEASED, nullptr\);/);
 const preview = read('src/ui/tabs/tiles/page_preview.cpp');
-// Its top on the head circle's top line, its dots in a band as high as
-// the circle (user 2026-10-12).
-assert.match(preview, /const int card_y = head\.center_y - head\.disc \/ 2;/);
-assert.match(preview, /const int card_h = head\.disc \+ rows \* cell_h/);
+// Grown out of the head's left side: the X's box around the circle is its
+// head, the same frame left of and above the circle, its corner the
+// circle's plus that frame.
+assert.match(bar, /places\.frame = \(g\.close - g\.disc\) \/ 2;/);
+assert.match(preview, /const int band = head\.disc \+ 2 \* places\.frame;\s*const int card_h = band \+ rows \* cell_h/);
+assert.match(preview, /const int card_x = head\.disc_x - places\.frame;\s*const int card_y = head\.center_y - head\.disc \/ 2 - places\.frame;/);
+assert.match(preview, /lv_obj_set_style_radius\(card, head\.disc \/ 2 \+ places\.frame, 0\);/);
+assert.match(preview, /lv_obj_set_pos\(cell, margin \+ \(i % cols\) \* \(cell_w \+ between\), band \+ \(i \/ cols\) \* \(cell_h \+ between\)\);/);
 // The shown page's cell filled like a pressed one, a pressed one the same;
 // every name in the text color.
 assert.match(preview, /lv_obj_set_style_bg_opa\(cell, i == current \? LV_OPA_COVER : LV_OPA_TRANSP, 0\);\s*lv_obj_set_style_bg_opa\(cell, LV_OPA_COVER, LV_STATE_PRESSED\);/);
@@ -229,13 +235,26 @@ assert.match(preview, /tappable\(cell, on_picture, reinterpret_cast<void\*>\(sta
 assert.match(preview, /if \(i == under\) lv_obj_add_state\(g_state\.cells\[i\], LV_STATE_PRESSED\);/);
 assert.match(preview, /void lift_at\(const lv_point_t& point\) \{\s*const int under = cell_at\(point\);\s*point_at\(\{-1, -1\}\);\s*if \(under < 0\) return;\s*close\(\);\s*uiManager\.showPage\(under\);/);
 assert.doesNotMatch(preview, /bar_w|bar_h/, 'No bar under the shown page\'s name');
-assert.match(preview, /home_bar::create_dots\(card, count, current, \(grid_layout::screen_w\(\) - dots_w\) \/ 2 - card_x,\s*head\.center_y - dot\.dot \/ 2 - card_y\);/);
-// The head's row sits where the card's does; its pill as high as the
-// head's circle, as much beside; a tap reaches it 20 px around.
-assert.match(build, /const int row_x = \(grid_layout::screen_w\(\) - dots_width\(count\)\) \/ 2;[\s\S]{0,400}?const int pad = \(g\.disc - d\.dot\) \/ 2;\s*const int box_h = d\.dot \+ 2 \* pad;\s*lv_obj_t\* dots = create_dots\(bar, count, page, row_x - pad, g\.center_y - box_h \/ 2\);/,
-  'The head and the card build the same row');
-assert.match(build, /lv_obj_set_ext_click_area\(dots, \(20 \* side \+ 400\) \/ 800\);/);
-assert.match(build, /lv_obj_set_style_bg_opa\(dots, 31, LV_STATE_USER_1\);/);
+assert.match(preview, /g_state\.nav = home_bar::create_nav\(card, g_state\.folders\[current\], card_x \+ card_w - margin, card_x, card_y\);\s*home_bar::set_nav_base\(g_state\.nav, ui_theme::popup_card\(\)\);\s*lv_obj_t\* card_dots = g_state\.nav\.dots;/,
+  'The head and the card build the same circle, name and dots');
+assert.doesNotMatch(preview, /home_bar::create_dots\(/);
+// A page turned under the open card: its icon and name follow.
+assert.match(preview, /if \(page != g_state\.current && page >= 0 && page < g_state\.count\) home_bar::set_nav_page\(g_state\.nav, g_state\.folders\[page\]\);/);
+assert.match(bar, /void set_nav_page\(const Nav& nav, uint16_t folder_id\) \{\s*if \(nav\.icon\) lv_label_set_text\(nav\.icon, getMdiChar\(normalizeMdiIconName\(nav_icon\(folder_id\)\)\)\.c_str\(\)\);\s*if \(nav\.title\) lv_label_set_text\(nav\.title, place_name\(folder_id\)\);/);
+// The head: the dots under the name from two pages on, both as one block
+// on the centre line; a press shows a pill as high as the X's box around
+// circle, name and dots.
+assert.match(build, /const Nav nav = create_nav\(bar, folder_id, title_end, 0, 0\);\s*if \(nav\.dots\) lv_obj_set_user_data\(nav\.dots, &g_dots_marker\);/);
+const nav = slice(bar, 'Nav create_nav(lv_obj_t* parent, uint16_t folder_id, int title_end, int ox, int oy) {', '\n}\n');
+// The name on the baseline of a folder's name, the dots in the band of its
+// way back (b696 HW: the name stood at another height on a page).
+assert.match(nav, /const int two_line_y = places\.name_base - \(line - font->base_line\);\s*if \(count >= 2\) \{\s*nav\.dots = create_dots\(parent, count, page, g\.title_x - ox, places\.dots_y - oy\);\s*title_y = two_line_y;/);
+assert.match(bar, /places\.dots_y = back\.back_y \+ popup_layout::scale\(11\) - d\.dot \/ 2;/);
+assert.match(build, /lv_obj_set_pos\(press, left, g\.center_y - g\.close \/ 2\);\s*lv_obj_set_size\(press, nav\.right \+ g\.close \/ 3 - left, g\.close\);/);
+assert.match(build, /lv_obj_set_style_bg_opa\(press, 31, LV_STATE_USER_1\);/);
+assert.match(build, /lv_obj_set_user_data\(press, &g_nav_marker\);/);
+assert.match(bar, /bool is_dots\(const lv_obj_t\* obj\) \{ return obj && lv_obj_get_user_data\(const_cast<lv_obj_t\*>\(obj\)\) == &g_nav_marker; \}/,
+  'The pressed area is the head\'s own touch');
 assert.doesNotMatch(preview, /lv_obj_set_style_bg_opa\(g_state\.catcher/, 'No dimming');
 assert.match(preview, /popup_layout::apply_card_shadow\(card\);/);
 assert.match(preview, /lv_obj_add_event_cb\(picture, picture_draw, LV_EVENT_DRAW_MAIN_END, nullptr\);/, 'Pictures are drawn, not built of objects');
@@ -322,8 +341,9 @@ for (const key of ['pageUnlockConfirm', 'pagesSaved']) assert.ok(scripts.include
 const access = slice(read('src/web/server/handlers/web_admin_tiles.cpp'), 'void WebAdminServer::handleSaveFolderAccess() {', '\n}\n');
 assert.match(access, /if \(enable && tile_layouts::page_number\(folder_id\) > 0\) \{\s*sendError\(409, tr\.folder_pin_page\);/);
 assert.match(read('src/types/navigate/admin.js'), /if \(fields\) fields\.classList\.toggle\('is-hidden', !isFolderTile \|\| isPage\);/);
-// The card's dots close it like the head's.
-assert.match(preview, /tappable\(card_dots, on_close, nullptr, LV_EVENT_RELEASED\);/);
+// The card's head takes no touch of its own: a lift there closes it like
+// on its other free parts.
+assert.doesNotMatch(preview, /tappable\(card_dots/);
 // A page change shows before the flash write and keeps the prepared grids
 // (user 2026-10-12: dragging in or out took long, every page was built
 // again): their heads are built again, Home's tiles move without a rebuild.
@@ -359,21 +379,9 @@ assert.match(css, /\.tile-grid > \.page-field,\s*\.tile-grid > \.tile-grid\.sett
   "A field is a tile's size");
 assert.match(markup, /if \(previewSlotsBeside\(\)\) html \+= " compact-grid";/);
 
-// A tap beside the dots turns one page to that side, in the head and in the
-// overview (user 2026-10-14, like the iPhone's page dots); on the dots the
-// overview as before.
-{
-  const head = read('src/ui/tabs/tiles/home_bar.cpp');
-  assert.match(head, /void step_event\(lv_event_t\* event\) \{\s*const int step = static_cast<int>\(reinterpret_cast<intptr_t>\(lv_event_get_user_data\(event\)\)\);\s*const int page = tile_layouts::page_number\(tileConfig\.getActiveFolderId\(\)\);\s*if \(page >= 0\) uiManager\.showPage\(page \+ step\);/);
-  // Two head circles wide over the whole head (user 2026-10-14: one circle
-  // had to be hit exactly), never over the gear's touch area.
-  assert.match(head, /int step_zone_width\(\) \{ return 2 \* popup_layout::kHeaderIconDiscSize; \}/);
-  assert.match(head, /const int gear_left = gear_hidden \? grid_layout::screen_w\(\) : g\.close_x - popup_layout::kCloseButtonClickArea;\s*for \(const int step : \{-1, 1\}\) \{\s*if \(page \+ step < 0 \|\| page \+ step >= count\) continue;\s*const int x = step < 0 \? row_x - pad - step_zone_width\(\) : row_x \+ dots_width\(count\) \+ pad;\s*const int w = step < 0 \? step_zone_width\(\) : LV_MIN\(step_zone_width\(\), gear_left - x\);\s*if \(w <= 0\) continue;\s*lv_obj_t\* zone = plain\(bar\);\s*lv_obj_set_size\(zone, w, GRID_PAD_TOP\);\s*lv_obj_set_pos\(zone, x, 0\);[\s\S]{0,120}lv_obj_add_event_cb\(zone, step_event, LV_EVENT_CLICKED,/,
-    'Beside the pill, one side each, only where a page lies');
-  const preview = read('src/ui/tabs/tiles/page_preview.cpp');
-  assert.match(preview, /void on_step\(lv_event_t\* event\) \{\s*const int to = g_state\.current \+ static_cast<int>\(reinterpret_cast<intptr_t>\(lv_event_get_user_data\(event\)\)\);\s*if \(to >= 0 && to < g_state\.count\) uiManager\.showPage\(to\);/,
-    'The overview stays open, showPage leads its line');
-  assert.match(preview, /lv_obj_set_ext_click_area\(card_dots, geo\.pad\);[\s\S]{0,200}const int dots_x = \(grid_layout::screen_w\(\) - dots_w\) \/ 2 - card_x;\s*for \(const int step : \{-1, 1\}\) \{\s*const int x = step < 0 \? LV_MAX\(0, dots_x - home_bar::step_zone_width\(\)\) : dots_x \+ dots_w;\s*const int w = step < 0 \? dots_x - x : LV_MIN\(home_bar::step_zone_width\(\), card_w - x\);[\s\S]{0,200}tappable\(zone, on_step,/,
-    'Its zones over the dots touch margin beside them (made after them)');
-}
+// No tap zones beside the dots any more (user 2026-12-07: the dots sit
+// under the name, the whole left side opens the overview; a swipe turns the
+// page).
+assert.doesNotMatch(bar, /step_event|step_zone_width/);
+assert.doesNotMatch(preview, /on_step|step_zone_width/);
 console.log('Head bar pages: storage, dots, swipe, preload, preview card, /api/pages, no PIN, no folder out of reach');

@@ -45,6 +45,7 @@
 #include "src/web/setup/web_config.h"
 #include "src/web/server/web_admin.h"
 #include "src/ui/tabs/settings/tab_settings.h"
+#include "src/ui/status/message_ui.h"
 #include "src/ui/timers/timer_ui.h"
 #include "src/ui/startup/boot_splash.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -1617,6 +1618,7 @@ void loop() {
     local_camera::service();
     speaker::service();
     timer_ui::service();
+    message_ui::service();
     command_channel::service();
     camera_picture::service();
     loop_stall::enter(loop_stall::Step::MqttInbound);

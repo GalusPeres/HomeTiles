@@ -73,8 +73,8 @@ assert.doesNotMatch(handler, /tiles_request_reload_all|tiles_invalidate_folder/,
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 assert.match(bar, /const char\* home_title\(const char\* fallback\) \{\s*const char\* own = configManager\.getConfig\(\)\.head_title;\s*return own\[0\] \? own : fallback;\s*\}/);
 assert.match(bar, /const char\* home_icon\(\) \{\s*const char\* own = configManager\.getConfig\(\)\.head_icon;\s*return own\[0\] \? own : "home";\s*\}/);
-assert.match(bar, /const char\* icon_name = home \? home_icon\(\) : \(folder && folder->icon_name\[0\] \? folder->icon_name : "folder"\);/);
-assert.match(bar, /const char\* title_text = home \? home_title\(tr\.home\) : \(folder && folder->name\[0\] \? folder->name : tr\.home\);/,
+assert.match(bar, /static const char\* nav_icon\(uint16_t folder_id\) \{\s*if \(folder_id == 0\) return home_icon\(\);\s*const FolderEntry\* folder = tileConfig\.getFolder\(folder_id\);\s*return folder && folder->icon_name\[0\] \? folder->icon_name : "folder";/);
+assert.match(bar, /if \(folder_id == 0\) return home_title\(tr\.home\);\s*const FolderEntry\* folder = tileConfig\.getFolder\(folder_id\);\s*return folder && folder->name\[0\] \? folder->name : tr\.home;/,
   'Only Home: a page keeps its folder\'s name');
 assert.match(read('src/ui/tabs/tiles/page_preview.cpp'), /lv_label_set_text\(name, i == 0 \? home_bar::home_title\(tr\.home\) :/);
 

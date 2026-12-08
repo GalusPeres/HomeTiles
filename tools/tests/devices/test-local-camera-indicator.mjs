@@ -185,8 +185,9 @@ assert.match(indicator, /if \(with_pill && !ui\.head\) \{/, 'No pill texts on th
 assert.match(indicator, /const bool circle = ui\.head && visible && style == local_camera::IndicatorStyle::Pill;\s*if \(circle != ui\.head_circle\) \{\s*ui\.head_circle = circle;\s*tiles_rebuild_heads\(false\);/);
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 const circle = bar.slice(bar.indexOf('static void add_camera_circle(lv_obj_t* bar, const Geometry& g, int right) {'));
-// Before the time, or before a voice timer's pill (timer_ui.h) when one shows.
-assert.match(bar, /if \(!g_time_timer\) g_time_timer = lv_timer_create\(time_tick, 5000, nullptr\);[\s\S]*?add_camera_circle\(bar, g, \(pill \? pill_left : time_left\) - g\.disc \/ 5\);/,
+// Before the time, or before a voice timer's pill (timer_ui.h) or the
+// messages' bell (message_ui.h) when one shows.
+assert.match(bar, /const int status_left =\s*pill \? pill_left : bell \? bell_left : config\.head_clock \? time_left : time_left \+ g\.time_w;\s*g_status_left = status_left;\s*add_camera_circle\(bar, g, status_left - g\.disc \/ 5\);/,
   'Every head builds it');
 assert.match(circle, /if \(local_camera::indicatorStyle\(\) != local_camera::IndicatorStyle::Pill \|\|\s*!local_camera::indicatorActive\(\)\)\s*return;/);
 assert.match(circle, /lv_obj_t\* circle = lv_button_create\(bar\);/, 'A child of the head');

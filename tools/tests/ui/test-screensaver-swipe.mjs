@@ -23,7 +23,7 @@ const saver = read('src/ui/screensaver/image_screensaver.cpp');
 // The way in: only on Home (page 0) and only towards before it; the overview
 // closes under the screensaver, other pages turn as before.
 const turn = slice(manager, 'void UIManager::turnPage(int step) {', '\n}\n');
-assert.match(turn, /if \(page == 0 && step < 0\) \{\s*page_preview::close\(\);\s*Serial\.println\("\[Swipe\] Home -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}\s*if \(page >= 0\) showPage\(page \+ step\);/);
+assert.match(turn, /if \(page == 0 && step < 0\) \{\s*page_preview::close\(\);\s*Serial\.println\("\[Swipe\] Home -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}\s*if \(page >= 0\) \{\s*showPage\(page \+ step\);\s*return;\s*\}/);
 // Like the edge swipe it opens the screensaver also when it never starts on
 // its own (the auto start is no condition).
 assert.doesNotMatch(turn, /auto_screensaver/);

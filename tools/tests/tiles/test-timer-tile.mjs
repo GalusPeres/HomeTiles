@@ -33,7 +33,7 @@ assert.ok(JSON.parse(read('src/web/admin/bundle.json')).sources.includes('src/ty
 
 // --- Loop wiring and lifecycle -----------------------------------------------
 const ui = read('src/ui/timers/timer_ui.cpp');
-assert.match(ui, /refresh_popup\(false\);\n\s+timer_tile::refresh\(\);/, 'the tiles count down on the timer tick');
+assert.match(ui, /refresh_pills\(\);\n  \}\n\s+timer_tile::refresh\(\);/, 'the tiles count down on the timer tick');
 const renderer = read('src/types/timer/renderer.cpp');
 assert.match(renderer, /lv_obj_add_event_cb\(card, forget_view, LV_EVENT_DELETE, view\);/, 'a view goes with its card');
 assert.match(renderer, /delete view;/);
@@ -81,7 +81,7 @@ for (const size of [15, 18, 22, 26, 34]) {
 const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
-assert.deepEqual(fields.slice(11), ['timer_tap_start', 'timer_of', 'timer_unnamed', 'timer_icon_words', 'timer_tile_note']);
+assert.deepEqual(fields.slice(11, 16), ['timer_tap_start', 'timer_of', 'timer_unnamed', 'timer_icon_words', 'timer_tile_note']);
 const i18n = read('src/core/i18n/i18n.cpp');
 const tables = new Map([...i18n.matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){16})/g)]
   .map(([, lang, block]) => [lang, [...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => JSON.parse(`"${m[1]}"`))]));

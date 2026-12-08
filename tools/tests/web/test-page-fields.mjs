@@ -16,7 +16,8 @@ import {runDomHarness} from '../../lib/headless-dom.mjs';
 const TILES = 24;
 const head = (folder, button) => `<div class="head-bar-preview" aria-hidden="true"><span class="head-disc"><i class="mdi mdi-home"></i></span>` +
   `<span class="head-title">${folder}</span><span class="head-time">12:00</span>` +
-  `<span class="head-button ${button}"><i class="mdi mdi-${button ? 'cog' : 'window-close'}"></i></span></div>`;
+  (folder === 'Home' ? '' : `<span class="head-back"><i class="mdi mdi-chevron-left"></i><b>Home</b></span>`) +
+  `<span class="head-button head-gear is-off"><i class="mdi mdi-cog"></i></span></div>`;
 const html = `<!doctype html><html><head><style>
 ${readRepoFile('src/web/assets/admin.css')}
 :root { --grid-cols:6; --grid-rows:4; --preview-cell-w:100px; --preview-cell-h:80px; --preview-gap:10px; --preview-pad:10px; }
@@ -193,7 +194,8 @@ ${inlineScriptSafe(readAdminDeliverySource())}
     check(!occupied[0][0] && !occupied[1][1], 'A page\\'s stored place is free for a new tile');
   }
   check(dots('folder0') === 'Oo' && dots('folder1') === 'oO', 'The dots skip the free places: ' + dots('folder0') + ' ' + dots('folder1'));
-  check(document.querySelector('#tab-tiles-folder1 .head-button i').classList.contains('mdi-cog'), 'A page has the gear');
+  check(getComputedStyle(document.querySelector('#tab-tiles-folder1 .head-back')).display === 'none',
+        'A page shows its dots, not the way back');
 
   // A locked folder asks once, then its PIN goes with the request.
   await drag(tileOf(3), fieldPoint(0));
@@ -228,8 +230,9 @@ ${inlineScriptSafe(readAdminDeliverySource())}
   check(!tileOf(1).classList.contains('page-field-tile') && Number(tileOf(1).dataset.col) === 4 &&
         !grid.querySelector(':scope > .page-field[data-slot="0"]').hidden && inField(tileOf(3), 1),
         'Its tile is back on the screen, its field free, the other page stays');
-  check(document.querySelector('#tab-tiles-folder1 .head-button i').classList.contains('mdi-window-close') &&
-        !dots('folder1'), 'A folder again: its X, no dots');
+  check(getComputedStyle(document.querySelector('#tab-tiles-folder1 .head-back')).display === 'flex' &&
+        document.querySelector('#tab-tiles-folder1 .head-button').classList.contains('is-off') &&
+        !dots('folder1'), 'A folder again: its way back under the name, no X, no dots');
 
   // A folder in a field is one cell, and comes back as one (user 2026-10-12).
   {

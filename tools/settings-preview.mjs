@@ -248,6 +248,7 @@ static uint32_t host_from_icon_card(uint32_t icon, bool pressed, uint8_t percent
   for (int shift = 16; shift >= 0; shift -= 8) out |= std::min<uint32_t>(255, ((card >> shift) & 0xFF) + 0x10) << shift;
   return out;
 }
+${strip(read('src/ui/shared/place_head.h'))}
 ${strip(read('src/ui/shared/text_scroll.h'))}
 ${strip(read('src/ui/tabs/settings/settings_style.h'))}
 ${strip(read('src/ui/tabs/settings/settings_parts.h'))}
@@ -403,6 +404,7 @@ void ip_mode_selected(bool) {}
 void wifi_connect_done() {}
 const char* firmware_version() { return "v0.8.0"; }
 void close_settings() {}
+const char* back_name() { return "Home"; }
 int setup_step() { return ${setup ? step : -1}; }
 void setup_step_changed(uint8_t) {}
 void setup_start(bool) {}

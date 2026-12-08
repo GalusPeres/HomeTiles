@@ -30,11 +30,12 @@ assert.doesNotMatch(handler, /tiles_request_reload_all|tiles_invalidate_folder/,
 
 // The panel: the time hidden, the dots without a press or the overview.
 const bar = readRepoFile('src/ui/tabs/tiles/home_bar.cpp');
-assert.match(bar, /remember_time_label\(time_label\);[\s\S]{0,200}if \(!config\.head_clock\) lv_obj_add_flag\(time_label, LV_OBJ_FLAG_HIDDEN\);/);
-const dots = bar.slice(bar.indexOf('lv_obj_set_user_data(dots, &g_dots_marker);'), bar.indexOf('// The title ends a gap before them.'));
-assert.match(dots, /if \(config\.head_overview\) \{\s*[\s\S]*lv_obj_add_flag\(dots, LV_OBJ_FLAG_CLICKABLE\);[\s\S]*lv_obj_add_event_cb\(dots, dots_event, LV_EVENT_PRESSED, nullptr\);[\s\S]*lv_obj_add_event_cb\(dots, dots_event, LV_EVENT_PRESS_LOST, nullptr\);[\s\S]*\}\s*$/,
-  'Without the overview the dots take no touch');
-assert.equal(dots.match(/lv_obj_add_event_cb\(dots, dots_event/g)?.length, 4);
+assert.match(bar, /if \(config\.head_clock\) create_time\(bar, time_left, g\.center_y\);/);
+const dots = bar.slice(bar.indexOf('if (count >= 2 && config.head_overview) {'), bar.indexOf('const Nav nav = create_nav(bar, folder_id, title_end, 0, 0);'));
+assert.match(dots, /press = plain\(bar\);[\s\S]*lv_obj_add_flag\(press, LV_OBJ_FLAG_CLICKABLE\);[\s\S]*lv_obj_add_event_cb\(press, dots_event, LV_EVENT_PRESSED, nullptr\);[\s\S]*lv_obj_add_event_cb\(press, dots_event, LV_EVENT_PRESS_LOST, nullptr\);/,
+  'Without the overview the head\'s left side takes no touch');
+assert.equal(dots.match(/lv_obj_add_event_cb\(press, dots_event/g)?.length, 4);
+assert.doesNotMatch(bar.slice(bar.indexOf('Nav create_nav(')), /LV_OBJ_FLAG_CLICKABLE\);[\s\S]*void set_nav_page/, 'Circle, name and dots take none themselves');
 
 // The head bar tab: only with a head bar, the gear by the Settings tile's
 // class, every option saved at once; the Global tab has them no more.
@@ -46,11 +47,12 @@ assert.ok(global.length > 0 && !global.includes('head_toggle') && !global.includ
 assert.match(html, /appendHtmlEscaped\(html, tr\.panel_tab_tile\);\s*if \(head_panel\.length\(\)\) \{\s*html \+= "<\/button><button type=\\"button\\" data-pane=\\"head\\" onclick=\\"showSettingsPane\('" \+ tab_id \+ "','head'\)\\">";\s*appendHtmlEscaped\(html, tr\.head_bar_heading\);/,
   'Its tab between Tile and Global');
 assert.match(html, /if \(head_panel\.length\(\)\) \{\s*html \+= "<div class=\\"panel-head\\">";\s*html \+= head_panel;/);
-assert.match(head, /head_toggle\("settings-head-gear", "saveHeadGear\(this\.checked\)", display\.head_gear, tr\.head_bar_gear\);/);
+// The gear went into the panel's status card (user 2026-12-07): no switch
+// for it any more, here or in the Settings tile's options.
+assert.doesNotMatch(html, /settings-head-gear/);
 assert.match(head, /head_toggle\("head-bar-clock", "saveHeadSwitch\('clock', this\.checked\)", display\.head_clock, tr\.head_bar_clock\);/);
 assert.match(head, /head_toggle\("head-bar-overview", "saveHeadSwitch\('overview', this\.checked\)", display\.head_overview,\s*tr\.head_bar_overview\);/);
-assert.match(readRepoFile('src/types/settings/web_html.cpp'), /class=\\"settings-head-gear\\" id=\\"" \+\s*prefix \+ "settings_head_gear\\" onchange=\\"saveHeadGear\(this\.checked\)\\""/,
-  'The Settings tile keeps the same class, so both stay in step');
+assert.doesNotMatch(readRepoFile('src/types/settings/web_html.cpp'), /settings-head-gear/);
 assert.match(html, /configManager\.getConfig\(\)\.head_clock \? "<span class=\\"head-time\\" data-hour12=\\""\s*: "<span class=\\"head-time is-off\\" data-hour12=\\"";/);
 assert.match(readRepoFile('src/web/assets/admin.css'), /\.head-bar-preview \.head-time\.is-off \{ visibility:hidden; \}/);
 

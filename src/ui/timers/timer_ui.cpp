@@ -17,14 +17,11 @@
 #include "src/ui/popups/camera/camera_popup.h"
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/popups/popup_nav_style.h"
-#include "src/ui/popups/popup_open.h"
-#include "src/ui/popups/popup_shell.h"
-#include "src/ui/popups/popup_surface.h"
 #include "src/ui/screensaver/image_screensaver.h"
 #include "src/ui/shared/tabular_digits.h"
-#include "src/ui/shared/title_label.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/ui_theme.h"
+#include "src/ui/status/status_menu.h"
 #include "src/ui/tabs/settings/settings_style.h"
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -36,8 +33,6 @@ namespace {
 using voice_timer::Timer;
 
 constexpr const char* kLogPrefix = "[Timers]";
-// The timer amber; its circle and pill take tones of it like the camera's red.
-constexpr uint32_t kAmber = 0xF5A524;
 constexpr uint32_t kOnAmber = 0x1A1206;
 constexpr uint32_t kTickMs = 250;
 // Ringing: rounds of the chime twice, a pause, for at most two minutes.
@@ -50,11 +45,9 @@ constexpr uint32_t kSpeakStartMs = 2500;
 // The longest a spoken sentence may hold the next round.
 constexpr uint32_t kSpeechWaitMs = 15000;
 constexpr uint32_t kActivityRefreshMs = 5000;
-// The Timers popup and the alert card dim the screen behind them, so the
-// tiles do not compete with the countdowns.
+// The alert card dims the screen behind it, so the tiles do not compete
+// with it.
 constexpr lv_opa_t kBackdropOpa = LV_OPA_60;
-constexpr uint32_t kPresetMinutes[] = {1, 5, 10, 15, 30};
-constexpr size_t kPresetCount = sizeof(kPresetMinutes) / sizeof(kPresetMinutes[0]);
 
 const i18n::Strings& tr() { return i18n::strings(configManager.getConfig().language); }
 
@@ -147,260 +140,6 @@ void refresh_pills() {
   for (lv_obj_t* label : g_pill_labels) {
     if (label) lv_label_set_text(label, g_pill_text);
   }
-}
-
-void on_pill(lv_event_t*) { open_popup(); }
-
-// ---------------------------------------------------------------------------
-// Timers popup
-// ---------------------------------------------------------------------------
-
-struct Row {
-  lv_obj_t* box = nullptr;
-  lv_obj_t* name = nullptr;
-  lv_obj_t* left = nullptr;
-  lv_obj_t* pause = nullptr;
-  lv_obj_t* pause_icon = nullptr;
-  lv_obj_t* add = nullptr;
-  lv_obj_t* cancel = nullptr;
-  char id[voice_timer::kMaxIdChars + 1] = {};
-  bool active = true;
-};
-
-struct Popup {
-  lv_obj_t* overlay = nullptr;
-  lv_obj_t* card = nullptr;
-  lv_obj_t* title = nullptr;
-  lv_obj_t* icon = nullptr;
-  lv_obj_t* close = nullptr;
-  lv_obj_t* list = nullptr;
-  lv_obj_t* empty = nullptr;
-  lv_obj_t* presets = nullptr;
-  lv_obj_t* preset_buttons[kPresetCount] = {};
-  Row rows[voice_timer::kMaxTimers];
-  uint32_t shown_generation = UINT32_MAX;
-};
-Popup* g_popup = nullptr;
-
-void style_button(lv_obj_t* button, bool primary) {
-  lv_color_t card = lv_obj_get_style_bg_color(g_popup->card, LV_PART_MAIN);
-  lv_color_t icon = lv_color_hex(kAmber);
-  lv_color_t fill, raised;
-  lv_opa_t opa, pressed;
-  popup_nav_style::fill(card, icon, fill, opa);
-  popup_nav_style::fill_raised(card, icon, raised, pressed);
-  if (primary) {
-    popup_nav_style::set_bg(button, lv_color_hex(kAmber), LV_OPA_COVER, LV_PART_MAIN);
-    popup_nav_style::set_bg(button, lv_color_hex(0xFFC35C), LV_OPA_COVER, LV_PART_MAIN | LV_STATE_PRESSED);
-  } else {
-    popup_nav_style::set_bg(button, fill, opa, LV_PART_MAIN);
-    popup_nav_style::set_bg(button, raised, pressed, LV_PART_MAIN | LV_STATE_PRESSED);
-  }
-  popup_nav_style::no_press_filter(button, LV_PART_MAIN | LV_STATE_PRESSED);
-}
-
-lv_obj_t* make_button(lv_obj_t* parent, int w, int h, lv_event_cb_t cb, void* user_data) {
-  lv_obj_t* button = lv_button_create(parent);
-  lv_obj_remove_style_all(button);
-  lv_obj_set_size(button, w, h);
-  lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
-  lv_obj_remove_flag(button, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(button, LV_OBJ_FLAG_PRESS_LOCK);
-  disable_pressed_button_animation(button);
-  lv_obj_add_event_cb(button, cb, LV_EVENT_CLICKED, user_data);
-  return button;
-}
-
-void on_popup_close(lv_event_t* event) {
-  if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
-  hide_popup();
-}
-
-// Another popup took the shell: it hid this card already.
-void on_popup_dismissed() {}
-
-void on_preset(lv_event_t* event) {
-  const uint32_t minutes = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(event)));
-  voice_timers::requestStart(minutes * 60u);
-}
-
-void on_row_pause(lv_event_t* event) {
-  Row* row = static_cast<Row*>(lv_event_get_user_data(event));
-  if (row && row->id[0]) voice_timers::requestAction(row->active ? "pause" : "resume", row->id);
-}
-
-void on_row_add(lv_event_t* event) {
-  Row* row = static_cast<Row*>(lv_event_get_user_data(event));
-  if (row && row->id[0]) voice_timers::requestAdd(row->id, 60);
-}
-
-void on_row_cancel(lv_event_t* event) {
-  Row* row = static_cast<Row*>(lv_event_get_user_data(event));
-  if (row && row->id[0]) voice_timers::requestAction("cancel", row->id);
-}
-
-void on_popup_delete(lv_event_t*) {
-  delete g_popup;
-  g_popup = nullptr;
-}
-
-void build_row(Row& row, int width, int height) {
-  const uint32_t text = ui_theme::text();
-  row.box = plain(g_popup->list);
-  lv_obj_set_size(row.box, width, height);
-  ui_surface_style::apply_radius(row.box, popup_layout::kCardRadius, 0);
-  lv_obj_set_style_pad_hor(row.box, height / 5, 0);
-  const int button = height * 7 / 10;
-  const int gap = height / 6;
-
-  row.cancel = make_button(row.box, button, button, on_row_cancel, &row);
-  lv_obj_align(row.cancel, LV_ALIGN_RIGHT_MID, 0, 0);
-  lv_obj_center(icon_label(row.cancel, "close", text));
-  row.add = make_button(row.box, button * 3 / 2, button, on_row_add, &row);
-  lv_obj_align_to(row.add, row.cancel, LV_ALIGN_OUT_LEFT_MID, -gap, 0);
-  lv_obj_t* add_label = lv_label_create(row.add);
-  lv_obj_set_style_text_font(add_label, popup_layout::font24(), 0);
-  lv_obj_set_style_text_color(add_label, lv_color_hex(text), 0);
-  lv_label_set_text(add_label, tr().timer_add_minute);
-  lv_obj_center(add_label);
-  row.pause = make_button(row.box, button, button, on_row_pause, &row);
-  lv_obj_align_to(row.pause, row.add, LV_ALIGN_OUT_LEFT_MID, -gap, 0);
-  row.pause_icon = icon_label(row.pause, "pause", text);
-  lv_obj_center(row.pause_icon);
-
-  const int text_w = width - 2 * (height / 5) - 3 * gap - button * 7 / 2;
-  row.name = lv_label_create(row.box);
-  lv_obj_set_style_text_font(row.name, popup_layout::font20(), 0);
-  lv_obj_set_style_text_color(row.name, lv_color_hex(ui_theme::text_soft()), 0);
-  lv_label_set_long_mode(row.name, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(row.name, text_w > 1 ? text_w : 1);
-  lv_obj_align(row.name, LV_ALIGN_LEFT_MID, 0, -lv_font_get_line_height(countdown_font()) / 2);
-  row.left = lv_label_create(row.box);
-  lv_obj_set_style_text_font(row.left, countdown_font(), 0);
-  lv_obj_set_style_text_color(row.left, lv_color_hex(text), 0);
-  lv_obj_align(row.left, LV_ALIGN_LEFT_MID, 0, lv_font_get_line_height(popup_layout::font20()) / 2);
-  lv_obj_add_flag(row.box, LV_OBJ_FLAG_HIDDEN);
-}
-
-void style_popup() {
-  lv_color_t card = lv_obj_get_style_bg_color(g_popup->card, LV_PART_MAIN);
-  lv_color_t fill;
-  lv_opa_t opa;
-  popup_nav_style::fill(card, lv_color_hex(kAmber), fill, opa);
-  for (Row& row : g_popup->rows) {
-    lv_obj_set_style_bg_color(row.box, fill, 0);
-    lv_obj_set_style_bg_opa(row.box, static_cast<lv_opa_t>(opa / 2), 0);
-    for (lv_obj_t* button : {row.pause, row.add, row.cancel}) style_button(button, false);
-  }
-  for (lv_obj_t* button : g_popup->preset_buttons) style_button(button, false);
-}
-
-void build_popup() {
-  g_popup = new Popup();
-  const PopupShellParts parts = create_popup_body(on_popup_close, g_popup);
-  g_popup->overlay = parts.overlay;
-  g_popup->card = parts.card;
-  g_popup->title = parts.title;
-  g_popup->icon = parts.icon;
-  g_popup->close = parts.close;
-  disable_pressed_button_animation(parts.close);
-  lv_obj_add_event_cb(g_popup->overlay, on_popup_delete, LV_EVENT_DELETE, nullptr);
-  // The shell copies its owner's background: a dark backdrop for this popup only.
-  lv_obj_set_style_bg_color(g_popup->overlay, lv_color_hex(0x000000), 0);
-  lv_obj_set_style_bg_opa(g_popup->overlay, kBackdropOpa, 0);
-  hometiles_title::set(g_popup->title, tr().timers_title);
-  lv_label_set_text(g_popup->icon, getMdiChar("timer-outline").c_str());
-  lv_obj_set_style_text_color(g_popup->icon, lv_color_hex(kAmber), 0);
-  popup_layout::alignHeader(g_popup->card, g_popup->title, g_popup->icon);
-
-  const int width = popup_layout::kContentWidth;
-  const int inner_h = popup_layout::kCardHeight - 2 * popup_layout::kCardPad;
-  const int header_bottom = popup_layout::kHeaderHeight - popup_layout::kCardPad;
-  const int gap = Device::kGridGap;
-
-  // Presets along the bottom: "Start a timer" and five pills.
-  const int preset_h = popup_layout::kNavHeight * 3 / 4;
-  g_popup->presets = plain(g_popup->card);
-  lv_obj_set_size(g_popup->presets, width, preset_h);
-  lv_obj_align(g_popup->presets, LV_ALIGN_BOTTOM_MID, 0, 0);
-  lv_obj_set_flex_flow(g_popup->presets, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(g_popup->presets, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  const int preset_w = (width - (static_cast<int>(kPresetCount) - 1) * gap) / static_cast<int>(kPresetCount);
-  for (size_t i = 0; i < kPresetCount; ++i) {
-    lv_obj_t* button = make_button(g_popup->presets, preset_w, preset_h, on_preset,
-                                   reinterpret_cast<void*>(static_cast<uintptr_t>(kPresetMinutes[i])));
-    lv_obj_t* label = lv_label_create(button);
-    lv_obj_set_style_text_font(label, popup_layout::font24(), 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(ui_theme::text()), 0);
-    lv_label_set_text_fmt(label, tr().timer_minutes, static_cast<int>(kPresetMinutes[i]));
-    lv_obj_center(label);
-    g_popup->preset_buttons[i] = button;
-  }
-  lv_obj_t* heading = lv_label_create(g_popup->card);
-  lv_obj_set_style_text_font(heading, popup_layout::font20(), 0);
-  lv_obj_set_style_text_color(heading, lv_color_hex(ui_theme::text_soft()), 0);
-  lv_label_set_text(heading, tr().timer_start);
-  const int heading_h = lv_font_get_line_height(popup_layout::font20());
-  lv_obj_align(heading, LV_ALIGN_BOTTOM_LEFT, 0, -(preset_h + gap / 2));
-
-  // The timers above, scrolling when they do not fit.
-  const int list_y = header_bottom + gap;
-  const int list_h = inner_h - list_y - preset_h - heading_h - 2 * gap;
-  g_popup->list = plain(g_popup->card);
-  lv_obj_add_flag(g_popup->list, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(g_popup->list, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(g_popup->list, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_set_size(g_popup->list, width, list_h > 1 ? list_h : 1);
-  lv_obj_set_pos(g_popup->list, 0, list_y);
-  lv_obj_set_flex_flow(g_popup->list, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(g_popup->list, gap, 0);
-  const int row_h = popup_layout::scale(104);
-  for (Row& row : g_popup->rows) build_row(row, width, row_h);
-  g_popup->empty = lv_label_create(g_popup->card);
-  lv_obj_set_style_text_font(g_popup->empty, popup_layout::font24(), 0);
-  lv_obj_set_style_text_color(g_popup->empty, lv_color_hex(ui_theme::text_soft()), 0);
-  lv_label_set_text(g_popup->empty, tr().timer_none);
-  lv_obj_align(g_popup->empty, LV_ALIGN_TOP_MID, 0, list_y + list_h / 2 - heading_h);
-
-  lv_obj_move_foreground(g_popup->icon);
-  lv_obj_move_foreground(g_popup->title);
-  lv_obj_move_foreground(g_popup->close);
-  style_popup();
-}
-
-// Rows follow the list; the countdowns every tick.
-void refresh_popup(bool force) {
-  if (!popup_visible()) return;
-  const uint32_t generation = voice_timers::generation();
-  const bool rebuild = force || generation != g_popup->shown_generation;
-  g_popup->shown_generation = generation;
-  const uint8_t count = voice_timers::count();
-  for (uint8_t i = 0; i < voice_timer::kMaxTimers; ++i) {
-    Row& row = g_popup->rows[i];
-    Timer timer;
-    uint32_t left = 0;
-    const bool shown = voice_timers::timerAt(i, &timer, &left);
-    if (rebuild) {
-      lv_obj_set_flag(row.box, LV_OBJ_FLAG_HIDDEN, !shown);
-      if (!shown) {
-        row.id[0] = '\0';
-        continue;
-      }
-      memcpy(row.id, timer.id, sizeof(row.id));
-      row.active = timer.active;
-      if (timer.active) {
-        lv_label_set_text(row.name, TimerName(timer).text);
-      } else {
-        lv_label_set_text_fmt(row.name, tr().timer_paused_name, TimerName(timer).text);
-      }
-      lv_label_set_text(row.pause_icon, getMdiChar(timer.active ? "pause" : "play").c_str());
-    }
-    if (!shown) continue;
-    char text[12];
-    voice_timer::formatClock(left, text, sizeof(text));
-    if (strcmp(lv_label_get_text(row.left), text) != 0) lv_label_set_text(row.left, text);
-  }
-  if (rebuild) lv_obj_set_flag(g_popup->empty, LV_OBJ_FLAG_HIDDEN, count > 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -791,9 +530,9 @@ void timer_label(const Timer& timer, char* out, size_t size) {
   snprintf(out, size, tr().timer_unnamed, length);
 }
 
-int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t base) {
+int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t base, bool head) {
   const PillShape shape = current_shape();
-  g_built_shape = shape;
+  if (head) g_built_shape = shape;
   if (!bar || shape.count == 0 || !voice_timers::supported()) return right;
   const settings_style::Tone tone = settings_style::tone(base, kAmber);
   const lv_font_t* font = countdown_font();
@@ -811,7 +550,7 @@ int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t b
   const int width = pad + icon_w + gap + text_w + (badge_w ? gap + badge_w : 0) + pad;
   const int x = right - width;
 
-  lv_obj_t* pill = lv_button_create(bar);
+  lv_obj_t* pill = lv_obj_create(bar);
   lv_obj_remove_style_all(pill);
   lv_obj_remove_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_pos(pill, x, center_y - height / 2);
@@ -819,9 +558,9 @@ int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t b
   lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(pill, lv_color_hex(tone.disc), 0);
-  lv_obj_set_style_bg_color(pill, lv_color_hex(tone.control), LV_STATE_PRESSED);
-  disable_pressed_button_animation(pill);
-  lv_obj_add_event_cb(pill, on_pill, LV_EVENT_CLICKED, nullptr);
+  // No touch of its own: the head's right side around it opens the status
+  // card (home_bar.cpp).
+  lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_t* icon = icon_label(pill, "timer-outline", tone.icon);
   lv_obj_align(icon, LV_ALIGN_LEFT_MID, pad, 0);
   lv_obj_t* label = lv_label_create(pill);
@@ -850,30 +589,12 @@ int add_head_pill(lv_obj_t* bar, int right, int center_y, int height, uint32_t b
   return x;
 }
 
-bool head_time_opens_popup() { return voice_timers::supported(); }
-
 void open_popup() {
   if (!voice_timers::supported()) return;
-  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
-  if (!g_popup) build_popup();
-  if (!g_popup || !g_popup->card) return;
-  popup_shell_use_no_tile_disc();
-  lv_obj_set_style_bg_color(g_popup->card, lv_color_hex(ui_theme::popup_card()), 0);
-  style_popup();
-  lv_obj_remove_flag(g_popup->card, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_add_flag(g_popup->overlay, LV_OBJ_FLAG_CLICKABLE);
-  show_popup_shell(g_popup->overlay, g_popup->card, g_popup->title, g_popup->icon, g_popup->close,
-                   on_popup_dismissed);
-  refresh_popup(true);
+  status_menu::open(status_menu::Tab::Timer);
 }
 
-void hide_popup() {
-  if (!g_popup || !g_popup->card) return;
-  hide_popup_shell(g_popup->card);
-  cancel_popup_open(g_popup->card);
-  lv_obj_add_flag(g_popup->card, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_remove_flag(g_popup->overlay, LV_OBJ_FLAG_CLICKABLE);
-}
+void hide_popup() { status_menu::close(); }
 
 void theme_changed() {
   if (!g_alert.backdrop) return;
@@ -887,10 +608,7 @@ void theme_changed() {
   start_animation(animating);
 }
 
-bool popup_visible() {
-  return g_popup && g_popup->card && !lv_obj_has_flag(g_popup->card, LV_OBJ_FLAG_HIDDEN) &&
-         popup_shell_body() == g_popup->card;
-}
+bool popup_visible() { return status_menu::timer_tab_open(); }
 
 void service() {
   if (!voice_timers::supported()) return;
@@ -909,7 +627,6 @@ void service() {
   } else if (g_built_shape.count) {
     refresh_pills();
   }
-  refresh_popup(false);
   timer_tile::refresh();
 }
 

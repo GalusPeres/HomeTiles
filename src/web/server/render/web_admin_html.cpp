@@ -498,12 +498,12 @@ static void appendTileTabHTML(
 )html";
   if (!screensaver_mode) {
     // The head bar's head over the grid's top margin (home_bar.cpp): the
-    // page's circle and title, the time, and the gear (Home) or the X.
+    // page's circle and name, the time, and in a folder the way back under
+    // the name.
     // Hidden without a bar layout; the layout window shows it.
     const bool home = folder_id == 0;  // the root folder (TileConfig)
-    // Home and its pages: the dots in the middle and the gear (home_bar.cpp).
+    // Home and its pages: the dots under the name (home_bar.cpp).
     const int page = tile_layouts::page_number(folder_id);
-    const bool home_level = home || page > 0;
     const String icon = home ? normalizeMdiIconName(String(home_bar::home_icon()))
                              : normalizeMdiIconName(folder.icon_name[0] ? String(folder.icon_name) : String("folder"));
     char time_text[8];
@@ -513,20 +513,32 @@ static void appendTileTabHTML(
         configManager.getConfig().language);
     uint16_t pages[tile_layouts::kMaxPages];
     const size_t page_count = tile_layouts::pages(pages);
-    // With pages the dots' count sizes the title (admin.css .has-dots).
+    // The dots under the name from two pages on, like the panel's head
+    // (home_bar.cpp create_nav; admin.css .has-dots).
+    const bool dots = page >= 0 && page_count > 0;
     html += "<div class=\"head-bar-preview";
     // Home's own title and icon follow the head bar tab (display-borders.js).
     if (home) html += " home-head";
-    if (page >= 0) html += " has-dots\" style=\"--head-dots-n:" + String(page_count + 1);
+    if (dots) html += " has-dots\" style=\"--head-dots-n:" + String(page_count + 1);
     html += "\" aria-hidden=\"true\"><span class=\"head-disc\"><i class=\"mdi mdi-";
     appendHtmlEscaped(html, icon);
     html += "\"></i></span><span class=\"head-title\">";
     appendHtmlEscaped(html, home ? String(home_bar::home_title(tr.home)) : !folder.name[0] ? String(tr.home) : String(folder.name));
     html += "</span>";
-    if (page >= 0) {
+    if (dots) {
       html += "<span class=\"head-dots\">";
       for (int i = 0; i <= static_cast<int>(page_count); ++i) html += i == page ? "<i class=\"on\"></i>" : "<i></i>";
       html += "</span>";
+    }
+    // A folder's way back under its name, the pill with its parent's name
+    // (home_bar.cpp create_back_pill). Every folder carries it: admin.css
+    // shows it only without the dots, so a page that leaves Home's fields
+    // has it at once (page-fields.js).
+    if (!home) {
+      const FolderEntry* parent = folder.parent_id ? tileConfig.getFolder(folder.parent_id) : nullptr;
+      html += "<span class=\"head-back\"><i class=\"mdi mdi-chevron-left\"></i><b>";
+      appendHtmlEscaped(html, parent && parent->name[0] ? String(parent->name) : String(home_bar::home_title(tr.home)));
+      html += "</b></span>";
     }
     // Without the time (Global tab "Kopfleiste") its place stays empty.
     html += configManager.getConfig().head_clock ? "<span class=\"head-time\" data-hour12=\""
@@ -543,16 +555,11 @@ static void appendTileTabHTML(
         html += *c;
       }
     }
-    // The gear on Home and its pages only when chosen (Settings tile option).
-    html += home_level ? (configManager.getConfig().head_gear
-                              ? "</span><span class=\"head-button head-gear\"><i class=\"mdi mdi-"
-                              : "</span><span class=\"head-button head-gear is-off\"><i class=\"mdi mdi-")
-                       : "</span><span class=\"head-button\"><i class=\"mdi mdi-";
-    html += home_level ? "cog" : "window-close";
-    // A Settings PIN: the gear's lock like the Settings tile's.
-    html += home_level && configManager.getConfig().settings_pin_enabled
-                ? "\"><span class=\"tile-icon-lock mdi mdi-lock\" aria-hidden=\"true\"></span></i></span></div>\n"
-                : "\"></i></span></div>\n";
+    // No button on any level (user 2026-12-07: the gear went into the
+    // panel's status card, status_menu.h; 2026-12-08: a folder has no X, its
+    // way back is on the left). The hidden gear keeps the time at the
+    // screen's right (admin.css).
+    html += "</span><span class=\"head-button head-gear is-off\"><i class=\"mdi mdi-cog\"></i></span></div>\n";
   }
 
   if (screensaver_mode) {
@@ -1163,7 +1170,6 @@ static void appendTileTabHTML(
       head_panel += "</span></label>";
     };
     head_panel += "<div class=\"head-bar-toggles\">";
-    head_toggle("settings-head-gear", "saveHeadGear(this.checked)", display.head_gear, tr.head_bar_gear);
     head_toggle("head-bar-clock", "saveHeadSwitch('clock', this.checked)", display.head_clock, tr.head_bar_clock);
     head_toggle("head-bar-overview", "saveHeadSwitch('overview', this.checked)", display.head_overview,
                 tr.head_bar_overview);

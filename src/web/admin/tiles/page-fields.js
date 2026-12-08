@@ -454,8 +454,9 @@
     return true;
   }
 
-  // Home and the pages show the dots in their head and the gear; a page
-  // left the fields shows its X again (home_bar.cpp). Only what differs is
+  // Home and the pages show the dots in their head; a page that left the
+  // fields shows its way back again (home_bar.cpp; admin.css shows the
+  // head-back pill without the dots). Only what differs is
   // touched: rebuilding the dots for every folder tab the page loaded made
   // them blink (user 2026-10-12). The layout window passes its own pages.
   function syncPageHeads(pages = pageFolders()) {
@@ -483,15 +484,13 @@
         }
       }
       if (folder === 0) return;
+      // No head has a button of its own any more: every folder's follows
+      // Home's hidden gear (the time at the screen's right).
       const button = head.querySelector('.head-button');
-      const icon = button?.querySelector('i');
-      if (!button || !icon) return;
+      if (!button) return;
       const homeGear = document.querySelector('#tab-tiles-folder0 .head-bar-preview .head-gear');
-      const iconClass = 'mdi ' + (page > 0 ? 'mdi-cog' : 'mdi-window-close');
-      if (button.classList.contains('head-gear') !== page > 0) button.classList.toggle('head-gear', page > 0);
-      const off = page > 0 && !!homeGear?.classList.contains('is-off');
+      const off = !homeGear || homeGear.classList.contains('is-off');
       if (button.classList.contains('is-off') !== off) button.classList.toggle('is-off', off);
-      if (icon.className !== iconClass) icon.className = iconClass;
     });
   }
 

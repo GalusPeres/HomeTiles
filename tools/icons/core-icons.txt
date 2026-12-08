@@ -42,6 +42,7 @@ battery-charging-80
 battery-charging-90
 battery-charging-outline
 battery-outline
+bell
 bell-ring
 blinds-horizontal
 blinds-horizontal-closed

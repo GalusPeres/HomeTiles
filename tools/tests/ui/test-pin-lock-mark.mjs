@@ -115,14 +115,12 @@ assert.ok(rule.includes('font-size:0.46em;') && rule.includes('margin-left:0.037
   rule.includes('var(--icon-lock-rim, #2e2e2e)'));
 assert.equal((rule.match(/var\(--icon-lock-rim/g) || []).length, 24, 'a full ring and a half ring');
 
-// The head's gear (home_bar.cpp) shows the lock too, on the panel and in the
-// preview, and follows a PIN change in the Web Admin.
-const bar = read('src/ui/tabs/tiles/home_bar.cpp');
+// The status card's gear (status_menu.cpp; the head's own until 2026-12-07)
+// shows the lock too.
+const bar = read('src/ui/status/status_menu.cpp');
 assert.ok(bar.includes('if (configManager.getConfig().settings_pin_enabled) {') &&
-  bar.includes('lv_obj_add_event_cb(glyph, gear_lock_event_cb, LV_EVENT_DRAW_POST, nullptr);') &&
-  bar.includes('icon_lock_mark::draw(lv_event_get_layer(event), icon, icon_lock_mark::behind(button, under));'));
-// Home and its pages (user 2026-10-12) have the gear.
-assert.ok(server.includes('html += home_level && configManager.getConfig().settings_pin_enabled'));
+  bar.includes('lv_obj_add_event_cb(gear, gear_lock_event, LV_EVENT_DRAW_POST, nullptr);') &&
+  bar.includes('icon_lock_mark::draw(lv_event_get_layer(event), icon,'));
 assert.ok(between(access, '  function refreshSettingsTileLock(', '\n  }\n').includes(
   "if (locked) icon.insertAdjacentHTML('beforeend', PREVIEW_LOCK_MARK);"));
 

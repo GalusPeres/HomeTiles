@@ -17,6 +17,7 @@
 #include "src/video/camera_stream.h"
 #include "src/video/local_camera/local_camera.h"
 #include "src/audio/speaker.h"
+#include "src/ui/status/panel_messages.h"
 #include <atomic>
 #include <esp_heap_caps.h>
 #include <esp_random.h>
@@ -500,7 +501,7 @@ static bool dropRetainedLocalCameraCommand(BridgeTransportClient& client,
                                            const char* topic) {
   if (!client.lastPublishRetained() ||
       !(local_camera::isCommandTopic(topic) || speaker::isCommandTopic(topic) ||
-        speaker::isAssistCommandTopic(topic))) {
+        speaker::isAssistCommandTopic(topic) || panel_messages::isCommandTopic(topic))) {
     return false;
   }
   static uint32_t dropped = 0;

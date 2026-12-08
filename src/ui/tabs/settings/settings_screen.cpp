@@ -12,6 +12,7 @@
 #include "src/ui/tabs/settings/settings_parts.h"
 #include "src/ui/tabs/settings/settings_style.h"
 #include "src/ui/tabs/settings/setup_screen.h"
+#include "src/ui/shared/place_head.h"
 #include "src/ui/shared/text_scroll.h"
 #include "src/ui/shared/ui_theme.h"
 
@@ -57,7 +58,11 @@ struct CategoryView {
 lv_obj_t* g_panel = nullptr;
 CategoryView g_views[kCategoryCount] = {};
 lv_obj_t* g_bar_title = nullptr;
-lv_obj_t* g_close = nullptr;
+// The head's way back (place_head.h): the pill under the title, the touch
+// area over the gear, the title and the pill, and where the pill may end.
+lv_obj_t* g_back = nullptr;
+lv_obj_t* g_back_area = nullptr;
+int g_back_end = 0;
 // The card's body: holds the open page.
 // The page card and its body (the open page).
 lv_obj_t* g_card = nullptr;
@@ -1692,7 +1697,8 @@ void build_page() {
 void clear_refs() {
   for (CategoryView& view : g_views) view = {};
   g_bar_title = nullptr;
-  g_close = nullptr;
+  g_back = nullptr;
+  g_back_area = nullptr;
   close_dialog();
   close_entry();
   g_card = nullptr;
@@ -1703,14 +1709,16 @@ void clear_refs() {
   clear_system_refs();
 }
 
-// The head's title: the popup header font, a smaller one when it would not
-// fit beside the tabs (never cut, mockup popHead).
+// The head's title: a place's name font (place_head.h, like a folder's
+// head), a smaller one when it would not fit beside the tabs (never cut,
+// mockup popHead); close above the way back.
 void set_head_title(const char* text) {
   if (!g_bar_title) return;
   const int width = lv_obj_get_style_width(g_bar_title, LV_PART_MAIN);
   // 14 and 12 exist only on the 480x480 panels (ui_fonts.h); the others stop
   // at 16.
-  const lv_font_t* const fonts[] = {popup_layout::headerTitleFont(), settings_style::small_font(),
+  const lv_font_t* const fonts[] = {place_head::name_font(), popup_layout::headerTitleFont(),
+                                    settings_style::small_font(),
 #if defined(DEVICE_LAYOUT_480X480)
                                     &ui_font_14, &ui_font_12,
 #else
@@ -1727,7 +1735,39 @@ void set_head_title(const char* text) {
   lv_label_set_text(g_bar_title, text);
   lv_obj_set_style_text_font(g_bar_title, font, 0);
   lv_obj_set_height(g_bar_title, lv_font_get_line_height(font));
-  lv_obj_set_y(g_bar_title, settings_style::head_center_y() - lv_font_get_line_height(font) / 2 - settings_style::kGrid.pad_top);
+  const place_head::Places back =
+      place_head::places(settings_style::head_center_y(), popup_layout::kHeaderIconDiscSize);
+  lv_obj_set_y(g_bar_title, place_head::name_y(back, font) - settings_style::kGrid.pad_top);
+}
+
+// The way back under the title: the pill with the name of the place closing
+// goes back to (settings_model::back_name), and the touch area over the
+// gear, the title and the pill, as high as a head's (user 2026-12-08:
+// Settings is a place like a folder, its way back on the left, no X).
+// Built again whenever Settings shows: it opens from any folder.
+void build_back() {
+  if (!g_panel || !g_bar_title || !g_back_area) return;
+  if (g_back) lv_obj_delete(g_back);
+  const int px = settings_style::kGrid.pad_left;
+  const int py = settings_style::kGrid.pad_top;
+  const int d = popup_layout::kHeaderIconDiscSize;
+  const int close = popup_layout::kCloseButtonSize;
+  const int cy = settings_style::head_center_y();
+  const int title_x = settings_style::head_disc_x() + d + popup_layout::kHeaderIconDiscGap;
+  const place_head::Places back = place_head::places(cy, d);
+  const int pill_x = title_x - place_head::back_inset();
+  const Colors palette = colors();
+  const uint32_t fill =
+      settings_style::tone(ui_theme::light() ? ui_theme::screen() : palette.card, settings_style::kGearColor).disc;
+  g_back = place_head::create_back(g_panel, settings_model::back_name(), pill_x - px, back.back_y - py,
+                                   g_back_end - px, fill, ui_theme::text());
+  const int title_w = LV_MIN(settings_parts::text_width(lv_obj_get_style_text_font(g_bar_title, LV_PART_MAIN),
+                                                        lv_label_get_text(g_bar_title)),
+                             lv_obj_get_style_width(g_bar_title, LV_PART_MAIN));
+  const int right = LV_MAX(title_x + title_w, pill_x + lv_obj_get_style_width(g_back, LV_PART_MAIN));
+  const int left = settings_style::head_disc_x() - (close - d) / 2;
+  lv_obj_set_pos(g_back_area, left - px, cy - close / 2 - py);
+  lv_obj_set_size(g_back_area, right + close / 3 - left, close);
 }
 
 // Portrait: a category as the 1x1 Home tile (the folder tile: the circle
@@ -1789,7 +1829,16 @@ void build_frame() {
   const int close = popup_layout::kCloseButtonSize;
   const int cy = settings_style::head_center_y();
   const int disc_x = settings_style::head_disc_x();
-  const int close_left = settings_style::inner_right() - close;
+  const int head_right = settings_style::inner_right();
+
+  // The way back's touch area under the gear, the title and the pill
+  // (build_back sizes it): the pressed pill of a folder's head.
+  g_back_area = settings_parts::plain(panel);
+  lv_obj_set_style_radius(g_back_area, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(g_back_area, lv_color_hex(ui_theme::icon()), LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(g_back_area, 31, LV_STATE_PRESSED);
+  lv_obj_add_flag(g_back_area, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(g_back_area, on_close_clicked, LV_EVENT_CLICKED, nullptr);
 
   // The gear circle, the same head on every panel.
   lv_obj_t* gear = circle(panel, disc_x - px, cy - d / 2 - py, d, "cog", ui_theme::text());
@@ -1799,32 +1848,15 @@ void build_frame() {
       0);
   lv_obj_set_style_bg_opa(gear, LV_OPA_COVER, 0);
 
-  // The X like the popups' (white veil while pressed), its pressed shape
-  // settings_style::kClosePressed with the tile radius; the touch area keeps
-  // the X's size.
-  const int pressed = settings_style::kClosePressed;
-  g_close = settings_parts::plain(panel);
-  lv_obj_set_pos(g_close, close_left + (close - pressed) / 2 - px, cy - pressed / 2 - py);
-  lv_obj_set_size(g_close, pressed, pressed);
-  ui_surface_style::apply_radius(g_close, settings_style::kClosePressedBaseline);
-  lv_obj_add_flag(g_close, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_style_bg_color(g_close, lv_color_hex(ui_theme::icon()), LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(g_close, LV_OPA_20, LV_STATE_PRESSED);
-  lv_obj_set_ext_click_area(g_close, popup_layout::kCloseButtonClickArea + (close - pressed) / 2);
-  lv_obj_t* glyph = lv_label_create(g_close);
-  lv_label_set_text(glyph, getMdiChar("window-close").c_str());
-  if (FONT_MDI_ICONS) lv_obj_set_style_text_font(glyph, FONT_MDI_ICONS, 0);
-  lv_obj_set_style_text_color(glyph, lv_color_hex(ui_theme::text()), 0);
-  lv_obj_center(glyph);
-  lv_obj_add_event_cb(g_close, on_close_clicked, LV_EVENT_CLICKED, nullptr);
-
-  int title_end = close_left;
+  // No X: a place has its way back on the left (build_back).
+  int title_end = head_right;
   if (layout() == Layout::Tabs) {
-    // The four tabs in the circle's size right beside the X, always in the
+    // The four tabs in the circle's size at the head's right, always in the
     // same place (moving tabs confused, user 2026-10-07); the open page's tab
-    // sits in its circle. A fifth of a circle between them.
+    // sits in its circle. A fifth of a circle between them, and the frame
+    // around a circle to the head's right end.
     const int gap = (d + 2) / 5;
-    const int left = close_left - gap - kCategoryCount * d - (kCategoryCount - 1) * gap;
+    const int left = head_right - (close - d) / 2 - kCategoryCount * d - (kCategoryCount - 1) * gap;
     for (uint8_t i = 0; i < kCategoryCount; ++i) {
       CategoryView& view = g_views[i];
       view.box = circle(panel, left + i * (d + gap) - px, cy - d / 2 - py, d, category_icon(static_cast<Category>(i)),
@@ -1841,6 +1873,8 @@ void build_frame() {
   lv_obj_set_x(g_bar_title, title_x - px);
   lv_obj_set_style_text_color(g_bar_title, lv_color_hex(ui_theme::text()), 0);
   set_head_title(s.tile_type_settings);
+  g_back_end = title_end;
+  build_back();
 
   // The body: one grid gap inside the frame, from one gap below the X.
   const int body_x = settings_style::inner_left();
@@ -1967,6 +2001,9 @@ void prepare_show() {
   if ((settings_model::card_color() & 0xFFFFFF) != g_built_card ||
       ui_surface_style::icon_glow_percent() != g_built_glow || &settings_model::text() != g_built_text) {
     build_frame();
+  } else {
+    // Opened from another place: its name in the way back.
+    build_back();
   }
   refresh_lines();
   build_page();

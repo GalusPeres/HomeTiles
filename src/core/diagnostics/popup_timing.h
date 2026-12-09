@@ -11,6 +11,7 @@
 #include <lvgl.h>
 #include <lvgl_private.h>
 #include <stdlib.h>
+#include "src/fonts/glyph_cache.h"
 #include "src/ui/popups/popup_shell.h"
 #include "src/ui/shared/card_cover.h"
 
@@ -29,6 +30,22 @@ struct Sample {
   bool popup_open = false;
 };
 inline Sample sample;
+
+// The glyph cache over one measured frame (S3 b711: a Weather day column of
+// eleven labels took 13 ms, 3 ms on the V2 with more pixels): drawn from the
+// cache, unpacked anew, and how often the full cache started over.
+inline glyph_cache_stats_t glyphs_at_start = {};
+inline const char* glyphs_text() {
+  static char text[112];
+  const glyph_cache_stats_t now = glyph_cache_stats();
+  snprintf(text, sizeof(text), " glyph_hits=%lu glyph_unpacked=%lu glyph_clears=%lu glyphs_kept=%lu glyph_kb=%lu clears_since_boot=%lu%s",
+           static_cast<unsigned long>(now.hits - glyphs_at_start.hits),
+           static_cast<unsigned long>(now.misses - glyphs_at_start.misses),
+           static_cast<unsigned long>(now.clears - glyphs_at_start.clears),
+           static_cast<unsigned long>(now.glyphs), static_cast<unsigned long>(now.bytes / 1024),
+           static_cast<unsigned long>(now.clears), now.off ? " off" : "");
+  return text;
+}
 
 // Where an opening's first frame spends its drawing time: the screen under
 // the popup, its overlay, the overlay's children (frame, body, header) and
@@ -311,6 +328,7 @@ inline void swipe_switched() {
 inline void swipe_display_event(lv_event_code_t code, lv_event_t* event, uint32_t now) {
   if (!swipe.armed || !swipe.switched) return;
   if (code == LV_EVENT_REFR_START) {
+    glyphs_at_start = glyph_cache_stats();
     swipe.frame_started = now;
     swipe.flush_us = swipe.flushes = swipe.pixels = 0;
     swipe.in_frame = true;
@@ -328,13 +346,13 @@ inline void swipe_display_event(lv_event_code_t code, lv_event_t* event, uint32_
     if (!swipe.flushes) return;
     swipe.armed = false;
     Serial.printf("[SwipePerf] press_to_swipe_us=%lu switch_us=%lu wait_us=%lu frame_us=%lu flush_us=%lu flushes=%lu "
-                  "pixels=%lu total_us=%lu\n",
+                  "pixels=%lu total_us=%lu%s\n",
                   static_cast<unsigned long>(swipe.recognised - swipe.pressed),
                   static_cast<unsigned long>(swipe.switched - swipe.recognised),
                   static_cast<unsigned long>(swipe.frame_started - swipe.switched),
                   static_cast<unsigned long>(now - swipe.frame_started), static_cast<unsigned long>(swipe.flush_us),
                   static_cast<unsigned long>(swipe.flushes), static_cast<unsigned long>(swipe.pixels),
-                  static_cast<unsigned long>(now - swipe.pressed));
+                  static_cast<unsigned long>(now - swipe.pressed), glyphs_text());
   }
 }
 
@@ -345,6 +363,7 @@ inline void display_event(lv_event_t* event) {
   swipe_display_event(code, event, now);
   if (!sample.active) return;
   if (code == LV_EVENT_REFR_START) {
+    glyphs_at_start = glyph_cache_stats();
     sample.frame_started = now;
     sample.flush_us = sample.flushes = sample.pixels = 0;
     sample.in_frame = true;
@@ -388,7 +407,7 @@ inline void display_event(lv_event_t* event) {
     Serial.printf(
         "[PopupPerf] source=%ldx%ld hold_us=%lu release_to_click_us=%lu "
         "click_to_frame_us=%lu frame_us=%lu flush_us=%lu flushes=%lu pixels=%lu "
-        "press_frames=%lu press_frame_us=%lu press_flush_us=%lu press_max_frame_us=%lu press_layout=%u\n",
+        "press_frames=%lu press_frame_us=%lu press_flush_us=%lu press_max_frame_us=%lu press_layout=%u%s\n",
         static_cast<long>(sample.width), static_cast<long>(sample.height),
         static_cast<unsigned long>((sample.released ? sample.released : sample.clicked) - sample.pressed),
         static_cast<unsigned long>(sample.released ? sample.clicked - sample.released : 0),
@@ -398,7 +417,7 @@ inline void display_event(lv_event_t* event) {
         static_cast<unsigned long>(sample.press_frames),
         static_cast<unsigned long>(sample.press_frame_us),
         static_cast<unsigned long>(sample.press_flush_us),
-        static_cast<unsigned long>(sample.press_frame_max_us), sample.press_layout ? 1u : 0u);
+        static_cast<unsigned long>(sample.press_frame_max_us), sample.press_layout ? 1u : 0u, glyphs_text());
     if (segment_count) {
       report_segments();
       unmark_popup();

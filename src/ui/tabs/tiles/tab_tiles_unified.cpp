@@ -1107,12 +1107,12 @@ static FolderCacheEntry* find_folder_cache_eviction_candidate(
   const uint32_t now = millis();
   const size_t requested_priority =
       navigation_preload_priority(requested_folder_id);
-#if !defined(CONFIG_IDF_TARGET_ESP32P4)
-  // With four slots Home leaves the cache only when nothing else can, and a
-  // background preload never displaces it.
+  // Home leaves the cache only when nothing else can, and a background
+  // preload never displaces it. On every chip: the P4 had no such rule, and
+  // with its cache held at three grids a tap on a folder threw Home out, so
+  // the swipe back built it anew (V2 log 2026-12-09: folder-switch 587 ms).
   static constexpr uint16_t kRootFolderId = 0;
   FolderCacheEntry* root_fallback = nullptr;
-#endif
 
   for (size_t i = 0; i < g_folder_cache_slot_count; ++i) {
     FolderCacheEntry& entry = g_folder_cache[i];
@@ -1124,12 +1124,10 @@ static FolderCacheEntry* find_folder_cache_eviction_candidate(
     // preload and every normal child navigation. The active grid is excluded
     // above and becomes the new parent after entering a child.
     if (navigation_folder_is_parent(entry.folder_id)) continue;
-#if !defined(CONFIG_IDF_TARGET_ESP32P4)
     if (entry.folder_id == kRootFolderId) {
       root_fallback = &entry;
       continue;
     }
-#endif
 
     const uint32_t age = now - entry.last_used_ms;
     const size_t priority = navigation_preload_priority(entry.folder_id);
@@ -1161,9 +1159,7 @@ static FolderCacheEntry* find_folder_cache_eviction_candidate(
     best_priority = priority;
     best_age = age;
   }
-#if !defined(CONFIG_IDF_TARGET_ESP32P4)
   if (!best && !for_preload) return root_fallback;
-#endif
   return best;
 }
 

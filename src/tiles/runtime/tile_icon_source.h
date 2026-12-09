@@ -87,6 +87,13 @@ void refresh_controls(lv_obj_t* card);
 // disc takes the tile's circle options (popup_shell_use_tile_disc).
 uint32_t popup_background(lv_obj_t* obj, uint32_t fallback);
 
+// The Light popup's own choice at a release (its icon color): the opening
+// tile's icon shows it at once, so a tile that fills from its icon and its
+// popup take the color without waiting for Home Assistant. The states the
+// tile gets in the next seconds (the steps of the drag) reach the popup once,
+// afterwards.
+void preview_popup_tile_icon(uint32_t rgb);
+
 // An opener of a popup that keeps the global tile color calls this with its
 // tile card, so no earlier opener makes it follow a tile; its header disc
 // still takes the tile's circle options. No tile type uses it since b736:

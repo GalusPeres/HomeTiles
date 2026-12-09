@@ -3,6 +3,7 @@
 #include "src/ui/popups/camera/camera_popup.h"
 #include "src/ui/navigation/view_navigation.h"
 #include "src/ui/popups/light/light_popup.h"
+#include "src/tiles/runtime/tile_icon_source.h"
 #include "src/ui/popups/sensor/sensor_popup.h"
 #include "src/ui/popups/weather/weather_popup.h"
 #include "src/ui/popups/energy/energy_popup.h"
@@ -669,6 +670,10 @@ static void update_live_accent_visuals(LightPopupContext* ctx,
     const uint32_t now = millis();
     if (ctx->accent_ms && now - ctx->accent_ms < kAccentDragMs) return;
     ctx->accent_ms = now;
+  } else {
+    // A release: tile and card take the choice at once (never under a
+    // finger: recoloring the card redraws the whole popup).
+    tile_icon_source::preview_popup_tile_icon(icon_rgb);
   }
   if (ctx->icon_label && !ctx->keep_icon_white) {
     // Exactly the power button's color (tone_color::light_icon).

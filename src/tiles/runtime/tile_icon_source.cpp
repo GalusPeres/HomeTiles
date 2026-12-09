@@ -165,9 +165,17 @@ lv_obj_t* g_popup_source[kPopupSourceDepth] = {};
 bool g_popup_color_waits = false;
 uint32_t g_popup_color_waiting = 0;
 lv_timer_t* g_popup_color_timer = nullptr;
+// After the popup showed its own choice on the tile (preview_popup_tile_icon)
+// the tile's states wait this long: Home Assistant still reports the steps of
+// the drag, and each would recolor the whole popup once more. As long as the
+// Light popup holds back remote states itself (kRemoteBlockMs).
+constexpr uint32_t kPopupPreviewHoldMs = 3000;
+uint32_t g_popup_preview_ms = 0;
+bool g_popup_preview_held = false;
 
 void remember_popup_source(lv_obj_t* obj) {
   g_popup_color_waits = false;
+  g_popup_preview_held = false;
   for (int i = 0; i < kPopupSourceDepth; ++i) {
     g_popup_source[i] = obj;
     obj = obj ? lv_obj_get_parent(obj) : nullptr;
@@ -307,8 +315,15 @@ bool pointer_down() {
   return false;
 }
 
+bool preview_held() {
+  if (g_popup_preview_held && lv_tick_elaps(g_popup_preview_ms) >= kPopupPreviewHoldMs) g_popup_preview_held = false;
+  return g_popup_preview_held;
+}
+
+void watch_waiting_popup_color();
+
 void send_waiting_popup_color(lv_timer_t* timer) {
-  if (pointer_down()) return;
+  if (pointer_down() || preview_held()) return;
   lv_timer_pause(timer);
   if (!g_popup_color_waits) return;
   g_popup_color_waits = false;
@@ -358,15 +373,19 @@ void follow_open_popup(lv_obj_t* card) {
   // Recoloring the card redraws the whole popup. Under a finger (a slider
   // dragged in the popup changes its light's color on every step) that would
   // stall the drag, so the newest color waits for the release.
-  if (pointer_down()) {
+  if (pointer_down() || preview_held()) {
     g_popup_color_waits = true;
     g_popup_color_waiting = color;
-    if (!g_popup_color_timer) g_popup_color_timer = lv_timer_create(send_waiting_popup_color, 30, nullptr);
-    lv_timer_resume(g_popup_color_timer);
+    watch_waiting_popup_color();
     return;
   }
   g_popup_color_waits = false;
   send_popup_color(color);
+}
+
+void watch_waiting_popup_color() {
+  if (!g_popup_color_timer) g_popup_color_timer = lv_timer_create(send_waiting_popup_color, 30, nullptr);
+  if (g_popup_color_timer) lv_timer_resume(g_popup_color_timer);
 }
 
 void send_popup_color(uint32_t color) {
@@ -702,6 +721,18 @@ void pass_popup_disc(lv_obj_t* obj, bool popup_shows_tile_color) {
                             from_icon);
 }
 }  // namespace
+
+void preview_popup_tile_icon(uint32_t rgb) {
+  lv_obj_t* disc = g_popup_disc;
+  if (!disc || !tile_icon_disc::is_disc(disc)) return;
+  lv_obj_t* icon = tile_icon_disc::icon_of(disc);
+  if (!icon) return;
+  // The popup's own choice passes at once; the tile's states wait after it.
+  g_popup_preview_held = false;
+  tile_icon_disc::set_icon_color(icon, lv_color_hex(rgb & 0xFFFFFF));
+  g_popup_preview_ms = lv_tick_get();
+  g_popup_preview_held = true;
+}
 
 void recolor_surface(lv_obj_t* root, int8_t from, int8_t to) {
   if (!root || from == to) return;

@@ -26,13 +26,22 @@ for (const call of ['climate_popup_follow_tile_color(color);', 'light_popup_foll
 // popup on every step (810b5752). The newest color is sent once, afterwards.
 const follow = source.slice(source.indexOf('void follow_open_popup(lv_obj_t* card) {'), source.indexOf('void send_popup_color(uint32_t color) {'));
 assert.match(follow,
-  /if \(pointer_down\(\)\) \{\s*g_popup_color_waits = true;\s*g_popup_color_waiting = color;[^}]*?return;\s*\}\s*g_popup_color_waits = false;\s*send_popup_color\(color\);/,
+  /if \(pointer_down\(\) \|\| preview_held\(\)\) \{\s*g_popup_color_waits = true;\s*g_popup_color_waiting = color;[^}]*?return;\s*\}\s*g_popup_color_waits = false;\s*send_popup_color\(color\);/,
   'a pressed pointer defers the popup recolor');
 assert.ok(!/_popup_follow_tile_color\(/.test(follow), 'follow_open_popup recolors only through send_popup_color');
 assert.match(source,
-  /void send_waiting_popup_color\(lv_timer_t\* timer\) \{\s*if \(pointer_down\(\)\) return;\s*lv_timer_pause\(timer\);\s*if \(!g_popup_color_waits\) return;\s*g_popup_color_waits = false;\s*if \(popup_shell_active\(\)\) send_popup_color\(g_popup_color_waiting\);/);
+  /void send_waiting_popup_color\(lv_timer_t\* timer\) \{\s*if \(pointer_down\(\) \|\| preview_held\(\)\) return;\s*lv_timer_pause\(timer\);\s*if \(!g_popup_color_waits\) return;\s*g_popup_color_waits = false;\s*if \(popup_shell_active\(\)\) send_popup_color\(g_popup_color_waiting\);/);
 assert.match(source, /void remember_popup_source\(lv_obj_t\* obj\) \{\s*g_popup_color_waits = false;/,
   'a new opener drops a color still waiting for the previous popup');
+// The Light popup shows its own choice at a release without waiting for Home
+// Assistant: the opening tile's icon takes it (the hook retints tile and
+// popup), and the states that still report the steps of the drag wait, so the
+// card is not recolored once per step (user 2026-12-09).
+assert.match(source,
+  /void preview_popup_tile_icon\(uint32_t rgb\) \{[^}]*?g_popup_preview_held = false;\s*tile_icon_disc::set_icon_color\(icon, lv_color_hex\(rgb & 0xFFFFFF\)\);\s*g_popup_preview_ms = lv_tick_get\(\);\s*g_popup_preview_held = true;/);
+assert.match(read('src/ui/popups/light/light_popup.cpp'),
+  /if \(ctx->user_dragging\) \{[^}]*?\} else \{[^}]*?tile_icon_source::preview_popup_tile_icon\(icon_rgb\);/,
+  'the Light popup previews its choice only at a release');
 assert.match(source, /lv_indev_get_type\(indev\) == LV_INDEV_TYPE_POINTER && lv_indev_get_state\(indev\) == LV_INDEV_STATE_PRESSED/);
 
 // Each popup exports its follow function and ignores hidden popups.

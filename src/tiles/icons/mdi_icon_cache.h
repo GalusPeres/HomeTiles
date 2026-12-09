@@ -44,6 +44,11 @@ bool attach(mdi_icon_loader_t* loader, void* block, size_t bytes, uint32_t unkno
 void set_source(mdi_icon_loader_t* loader, const Source* source);
 
 bool has_source(const mdi_icon_loader_t* loader);
+
+// Reads the bitmaps of the icons in `text` (drawn with the icon font `font`)
+// into the cache now, so their first draw does not wait for the file. Returns
+// how many came from the file; 0 for any other font.
+uint32_t warm_text(const lv_font_t* font, const char* text);
 Stats stats(const mdi_icon_loader_t* loader);
 
 enum class HeaderCheck : uint8_t {

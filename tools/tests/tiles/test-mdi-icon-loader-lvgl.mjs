@@ -160,6 +160,21 @@ static int run(const char* file_path, const lv_font_t* full, const lv_font_t* lo
   }
   const uint32_t cached_reads = file.reads - reads_before;
 
+  // Warmed ahead (a page prepared while the panel rests): the file is read
+  // then, not in the icon's first frame (S3 b731 log: 7-8 ms per icon).
+  mdi_icon_cache::set_source(loader, &source);
+  char warm_utf8[12] = {};
+  for (int n = 0; n < 2; n++) {
+    const uint32_t cp = n == 0 ? other_letter : core_letter;
+    char* o = warm_utf8 + n * 4;
+    o[0] = static_cast<char>(0xF0 | (cp >> 18)); o[1] = static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+    o[2] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); o[3] = static_cast<char>(0x80 | (cp & 0x3F));
+  }
+  const uint32_t warm_reads = file.reads;
+  if (mdi_icon_cache::warm_text(loaded, warm_utf8) != 1 || file.reads != warm_reads + 1) return printf("warm read\n"), 30;
+  if (!same(loaded, other_letter, full, other_letter) || file.reads != warm_reads + 1) return printf("read again after warming\n"), 31;
+  if (mdi_icon_cache::warm_text(loaded, warm_utf8) != 0 || mdi_icon_cache::warm_text(full, warm_utf8) != 0) return printf("warm twice\n"), 32;
+
   // A failing read draws nothing and is counted.
   mdi_icon_cache::set_source(loader, &source);
   file.fail = true;

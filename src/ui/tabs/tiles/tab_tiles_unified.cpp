@@ -27,6 +27,7 @@
 #include "src/types/media/artwork_payload.h"
 #include "src/web/server/web_admin.h"
 #include "src/tiles/icons/mdi_icons.h"
+#include "src/tiles/icons/mdi_icon_cache.h"
 #include "src/tiles/runtime/tile_icon_source.h"
 #include "src/tiles/runtime/tile_rule_icon.h"
 #include "src/ui/tabs/tiles/home_bar.h"
@@ -1320,6 +1321,19 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
 // by swiping, not through a Folder tile, so the folders behind the targets
 // never found them (S3 b729/b730 logs: pages 20 and 23 were built at their
 // first showing, 256 and 162 ms of waiting). Nearest to the shown page first.
+// Icons outside the built-in set are read from the icon file at their first
+// draw (S3 b731 log: four icons of a prepared page cost 7-8 ms each in its
+// first frame). A grid built ahead reads them ahead too.
+static uint32_t warm_icon_glyphs(lv_obj_t* obj) {
+  uint32_t read = 0;
+  if (lv_obj_check_type(obj, &lv_label_class)) {
+    read += mdi_icon_cache::warm_text(lv_obj_get_style_text_font(obj, LV_PART_MAIN), lv_label_get_text(obj));
+  }
+  const uint32_t children = lv_obj_get_child_count(obj);
+  for (uint32_t i = 0; i < children; ++i) read += warm_icon_glyphs(lv_obj_get_child(obj, static_cast<int32_t>(i)));
+  return read;
+}
+
 static uint16_t further_page_candidate(uint16_t source) {
   const int page = grid_layout::head_bar() ? tile_layouts::page_number(source) : -1;
   if (page < 0) return kInvalidFolderId;
@@ -1486,6 +1500,13 @@ static void process_navigation_preload() {
     observe_folder_cache_build_cost(memory_before, memory_after);
 #endif
     if (target->grid && target->loaded && target->widgets_valid) {
+      const uint32_t icons_started_ms = millis();
+      const uint32_t icons_read = warm_icon_glyphs(target->grid);
+      if (icons_read) {
+        Serial.printf("[Tiles] nav-preload icons folder=%u: %lu read from the icon file in %lu ms\n",
+                      static_cast<unsigned>(folder_id), static_cast<unsigned long>(icons_read),
+                      static_cast<unsigned long>(millis() - icons_started_ms));
+      }
       if (!folder_cache_post_build_reserve_ok(memory_after)) {
         Serial.printf(
             "[Tiles] nav-preload rollback folder=%u: reserve below threshold | "

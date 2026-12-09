@@ -42,3 +42,12 @@ assert.ok(pageUse > 0 && pageUse < further.indexOf('for (size_t i = 0;'), 'pages
 assert.ok(further.indexOf('resident_folder_cache_count() >= g_folder_cache_slot_count') < pageUse, 'a full cache ends the search before the pages too');
 assert.match(further.slice(pageUse, further.indexOf('for (size_t i = 0;')), /folder_cache_requires_eviction_before_build\(\)\) return false;/, 'a page only into a free slot');
 console.log('nav preload further targets: ok');
+
+// A grid built ahead reads its icons from the icon file ahead too (S3 b731
+// log: four icons of page 1 cost 7-8 ms each in the page's first frame).
+const warm = tiles.indexOf('static uint32_t warm_icon_glyphs(lv_obj_t* obj) {');
+assert.ok(warm > 0, 'the icons of a prepared grid are warmed');
+assert.match(tiles.slice(warm, warm + 700), /mdi_icon_cache::warm_text\(lv_obj_get_style_text_font\(obj, LV_PART_MAIN\), lv_label_get_text\(obj\)\)/);
+const built = process.indexOf('build_folder_cache_entry(*target, GridType::TAB0);');
+const warmed = process.indexOf('warm_icon_glyphs(target->grid)');
+assert.ok(built > 0 && warmed > built && warmed < process.indexOf('nav-preload built folder'), 'right after the build');

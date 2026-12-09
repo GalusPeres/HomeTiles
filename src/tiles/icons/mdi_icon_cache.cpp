@@ -147,6 +147,22 @@ bool has_source(const mdi_icon_loader_t* loader) {
   return s && s->has_source;
 }
 
+uint32_t warm_text(const lv_font_t* font, const char* text) {
+  if (!font || !text || font->get_glyph_dsc != mdi_icon_loader_glyph_dsc) return 0;
+  const auto* fdsc = static_cast<const lv_font_fmt_txt_dsc_t*>(font->dsc);
+  auto* loader = reinterpret_cast<mdi_icon_loader_t*>(const_cast<void*>(static_cast<const void*>(fdsc->glyph_bitmap)));
+  const State* s = state_of(loader);
+  if (!s || !s->has_source) return 0;
+  const uint32_t loads_before = s->stats.loads;
+  uint32_t at = 0;
+  while (const uint32_t letter = lv_text_encoded_next(text, &at)) {
+    lv_font_glyph_dsc_t dsc{};
+    if (!lv_font_get_glyph_dsc_fmt_txt(font, &dsc, letter, 0)) continue;
+    mdi_icon_loader_bitmap(&loader->base, dsc.gid.index);
+  }
+  return s->stats.loads - loads_before;
+}
+
 Stats stats(const mdi_icon_loader_t* loader) {
   const State* s = state_of(loader);
   return s ? s->stats : Stats{};

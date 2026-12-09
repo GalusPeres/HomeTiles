@@ -1757,7 +1757,7 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
 <div class="settings-grid">
 <div class="settings-full"><label for="notifyRuleEntity_picker">)html";
   appendHtmlEscaped(html, tr.notify_rule_entity);
-  html += R"html(</label><input type="hidden" id="notifyRuleEntity" data-entity-picker="icon_sources"></div>
+  html += R"html(</label><input type="hidden" id="notifyRuleEntity" data-entity-picker="any"></div>
 <div><label for="notifyRuleWhen">)html";
   appendHtmlEscaped(html, tr.notify_rule_when);
   html += R"html(</label><select id="notifyRuleWhen"><option value="is">)html";

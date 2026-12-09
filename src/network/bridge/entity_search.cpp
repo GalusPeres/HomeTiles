@@ -95,6 +95,9 @@ bool knownList(const String& list) {
   if (list == "vacuums") return haBridgeConfig.supportsVacuums();
   // The rain radar's places: a Bridge on level 7.
   if (list == "places") return haBridgeConfig.supportsCameraSources();
+  // Fields that take an entity of several kinds, searched and never declared
+  // under these names: a Bridge on level 8.
+  if (list == "icon_sources" || list == "any") return haBridgeConfig.supportsSearchOnlyLists();
   for (const ListTile& entry : kListTiles) {
     if (list == entry.list) return true;
   }

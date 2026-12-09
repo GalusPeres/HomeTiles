@@ -73,7 +73,9 @@ for (const key of ['panel', 'ha', 'rules_on', 'sound', 'chime', 'volume', 'quiet
 // The sound group only where the panel can play it.
 assert.match(html, /if \(speaker::supported\(\)\) \{\n\s+html \+= R"html\(\n<div class="settings-section" id="notifySoundSection">/);
 // The rule's entity uses the shared picker.
-assert.match(html, /<input type="hidden" id="notifyRuleEntity" data-entity-picker="icon_sources">/);
+// Every entity: the Bridge watches a rule's entity, whatever its kind (user
+// 2026-12-09: the field listed only the released sensors, lights and covers).
+assert.match(html, /<input type="hidden" id="notifyRuleEntity" data-entity-picker="any">/);
 // No display text in the page's markup or script: labels come from Strings.
 const page = html.slice(html.indexOf('static void appendNotificationSettingsHtml'), html.indexOf('// One entry of the Settings list'));
 const labels = [...page.matchAll(/appendHtmlEscaped\(html, tr\.(\w+)\);/g)].map((m) => m[1]);

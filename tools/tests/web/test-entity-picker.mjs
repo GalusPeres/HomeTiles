@@ -264,6 +264,10 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  document.body.click();
  // The icon color source merges several lists.
  check(entityPickerEntries(OPTIONS,'icon_sources').map(e=>e.value).join()==='sensor.evil,light.desk,sensor.power,sensor.temp_kitchen,binary_sensor.door','Icon sources merge the lists, sorted by name: '+entityPickerEntries(OPTIONS,'icon_sources').map(e=>e.value).join());
+ // A field for every entity shows the panel's own entity lists until the
+ // Bridge answers; a scene alias is not an entity.
+ check(entityPickerEntries(OPTIONS,'any').map(e=>e.value).join()==='sensor.evil,light.desk,sensor.power,sensor.temp_kitchen,binary_sensor.door','Every entity, sorted by name: '+entityPickerEntries(OPTIONS,'any').map(e=>e.value).join());
+ check(ENTITY_REMOTE_LISTS.has('any')&&ENTITY_REMOTE_LISTS.has('icon_sources'),'Both are searched through the Bridge');
  // Inserted tabs (folder fragments) get their pickers.
  loaded.filter(fn=>String(fn).includes('MutationObserver')).length||check(false,'Observer registered');
  $('later').innerHTML='<input type="hidden" id="f_switch_entity" data-entity-picker="switches">';

@@ -3500,10 +3500,16 @@ async function saveGestureEdge(select) {
     ['datetime', 'date', 'time', 'input_datetime'], ['scene'], ['script'], ['button', 'input_button'],
     ['automation'], ['humidifier'], ['siren'], ['remote'], ['calendar'], ['vacuum']
   ];
-  // Lists the Bridge searches (entity_search.py LIST_DOMAINS).
+  // Lists the Bridge searches (entity_search.py LIST_DOMAINS and
+  // SEARCH_ONLY_DOMAINS): 'icon_sources' for an icon color's source entity,
+  // 'any' for a field that takes every entity (a message rule's).
   const ENTITY_REMOTE_LISTS = new Set(['sensors', 'binary_sensors', 'numbers', 'selects', 'datetimes',
     'weathers', 'switches', 'media', 'climates', 'covers', 'cameras', 'images', 'locks', 'alarm_panels', 'fans',
-    'energy', 'scenes', 'calendars', 'vacuums', 'places']);
+    'energy', 'scenes', 'calendars', 'vacuums', 'places', 'icon_sources', 'any']);
+  // The panel's own lists whose entries are entities: what 'any' shows
+  // without a Bridge that searches it.
+  const ENTITY_LOCAL_ENTITY_LISTS = ['sensors', 'binary_sensors', 'numbers', 'selects', 'datetimes', 'weathers',
+    'switches', 'media', 'climates', 'covers', 'cameras', 'locks', 'alarm_panels', 'fans', 'calendars', 'vacuums'];
   const ENTITY_REMOTE_DELAY_MS = 250;
   const ENTITY_REMOTE_POLL_MS = 120;
   const ENTITY_REMOTE_TIMEOUT_MS = 5000;
@@ -3550,7 +3556,9 @@ async function saveGestureEdge(select) {
   // The entries of one list key, as {value, name, icon, entity}.
   function entityPickerEntries(data, list) {
     const raw = list === 'icon_sources' && typeof iconColorSourceEntries === 'function'
-      ? iconColorSourceEntries(data) : (data && data[list]);
+      ? iconColorSourceEntries(data)
+      : list === 'any' ? ENTITY_LOCAL_ENTITY_LISTS.flatMap(key => Array.isArray(data?.[key]) ? data[key] : [])
+        : (data && data[list]);
     const seen = new Set();
     const entries = [];
     for (const entry of Array.isArray(raw) ? raw : []) {

@@ -41,7 +41,7 @@ assert.ok(tiles.includes('appendList("vacuums", parseSensorList(ha.vacuums_text)
 assert.ok(tiles.includes('&ha.fans_text, &ha.vacuums_text}'), 'the previews read the vacuum detail');
 const picker = read('src/web/admin/tiles/entity-picker.js');
 assert.ok(picker.includes("['calendar'], ['vacuum']"), 'the picker names the vacuum domain');
-assert.ok(picker.includes("'calendars', 'vacuums', 'places']"), 'the picker searches the vacuums list');
+assert.ok(picker.includes("'calendars', 'vacuums', 'places',"), 'the picker searches the vacuums list');
 
 // The detail state goes to its own cache; tiles and popup follow it.
 const control = read('src/types/device/device_control.cpp');

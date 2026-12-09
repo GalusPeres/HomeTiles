@@ -18,8 +18,8 @@ const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 // --- What the pile shows ----------------------------------------------------
 // Every message first, until it is dismissed, then the running timers, the
 // next to end in front.
-assert.match(stack, /\+\+i\) \{\r?\n\s+g_items\[g_count\+\+\] = \{false, i\};/);
-assert.match(stack, /while \(at > first && left\[at - 1\] > left_s\) \{/);
+assert.ok(stack.includes('for (uint8_t i = 0; i < g_count; ++i) g_items[i] = {items[i].timer, items[i].index};'));
+assert.ok(stack.includes('status_order::collect(items, static_cast<uint8_t>(kMaxItems), config.head_messages,'));
 // A row is a half-height tile of the shown grid with the tile's card and
 // frame line (user 2026-12-09), the circle 4 inside, the rows behind 7 lower
 // and 14 narrower on each side.
@@ -51,7 +51,7 @@ assert.match(read('src/ui/ui_manager.cpp'), /if \(!lv_obj_has_flag\(object, LV_O
 // A tap is a finger that stayed within half a row of where it came down (the
 // tap slop was still too touchy, user 2026-12-09); the way it trembled in
 // between does not add up.
-assert.match(stack, /inline int turn_start\(\) \{ return row_height\(\) \/ 2; \}/);
+assert.ok(stack.includes("inline int turn_start() { return row_height(); }"));
 assert.match(stack, /const int32_t away = now\.y > g_drag_from_y \? now\.y - g_drag_from_y : g_drag_from_y - now\.y;\n\s+if \(away > g_drag_moved\) g_drag_moved = away;/);
 assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < turn_start\(\)\) return;/);
 assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < turn_start\(\)\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
@@ -68,7 +68,11 @@ assert.match(stack, /if \(!g_dragging\) \{\s*collect\(\);\s*if \(!g_signature_se
 // How often the icon shakes comes from the Notifications page.
 assert.match(stack, /const uint32_t shake_every = message_settings::shakeEveryMs\(\);/);
 assert.match(stack, /if \(shake_every && panel_messages::unseenCount\(\)/);
-assert.match(stack, /constexpr uint32_t kReturnAfterMs = 5000;/);
+assert.ok(stack.includes('constexpr uint32_t kReturnAfterMs = 15000;'));
+assert.ok(stack.includes('glide(home, kReturnRowMs + static_cast<uint32_t>(way * kReturnRowMs), true);'));
+assert.ok(stack.includes('inline int turn_start() { return row_height(); }'));
+// The front row shows a finger.
+assert.ok(stack.includes('show_press(pile, true);') && stack.includes('show_press(pile, false);'));
 
 // --- The head ---------------------------------------------------------------
 assert.match(bar, /const int pile_right = dots \? dots_left - popup_layout::scale\(24\)\s*: config\.head_clock \? time_left - popup_layout::scale\(16\) : time_end;/);

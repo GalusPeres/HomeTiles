@@ -48,7 +48,7 @@ const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 assert.match(bar, /head_stack::build\(bar, pile_right, nav\.right \+ g\.close \/ 3, g\.center_y, head_base\(\)\);/);
 const ui = read('src/ui/status/head_stack.cpp');
 assert.match(read('src/ui/status/head_stack.h'), /constexpr uint32_t kBadgeRed = 0xE53935;/);
-assert.match(ui, /for \(uint8_t i = 0; config\.head_messages && i < panel_messages::count\(\) && g_count < kMaxItems; \+\+i\) \{\n\s+g_items\[g_count\+\+\] = \{false, i\};/);
+assert.ok(ui.includes('g_count = status_order::collect(items, static_cast<uint8_t>(kMaxItems), config.head_messages,'));
 assert.doesNotMatch(ui, /panel_messages::seen\(/, 'a seen message stays in the head');
 assert.match(ui, /if \(shake_every && panel_messages::unseenCount\(\)/, 'seen only ends the shake');
 assert.match(ui, /if \(!bar \|\| !g_count\) return right;/, 'no pile without anything to show');
@@ -66,7 +66,7 @@ const card = read('src/ui/status/status_menu.cpp');
 // icon" gives its color, like a timer's; never without a color.
 assert.match(store, /out->fill = out->has_color && entry\["fill"\]\.is<bool>\(\) && entry\["fill"\]\.as<bool>\(\);/);
 assert.match(ui, /const bool filled = item\.timer \|\| \(found && message\.fill && message\.has_color\);\n\s+pile->color\[slot\] = filled \? settings_style::from_icon_card\(card, accent\) : card;/);
-assert.match(card, /const bool filled = message\.fill && message\.has_color;\n\s+lv_obj_set_style_bg_color\(\n\s+box, lv_color_hex\(filled \? settings_style::from_icon_card\(c\.card, message\.color\) : c\.group\), 0\);/);
+assert.ok(card.includes("const bool filled = message.fill && message.has_color;"));
 assert.match(card, /press_area\(box, button, button, filled \? tone\.control : c\.button, on_message_dismiss,/);
 assert.match(card, /if \(!is_open\(\)\) return;\s*const bool listed = g_state\.tab == Tab::Status;[\s\S]*?if \(listed\) set_kept_shown\(false\);\s*else teardown\(\);[\s\S]*?if \(listed\) head_stack::card_closed\(\);/);
 // The Status tab stays built while closed (user 2026-12-09: the card opened
@@ -78,10 +78,21 @@ assert.match(card, /g_state\.generation == voice_timers::generation\(\) &&\s*g_s
 assert.match(card, /if \(g_state\.shown \|\| finger_down\(\) \|\| lv_display_get_inactive_time\(nullptr\) < kKeepQuietMs\) return;\s*if \(!kept_fresh\(\)\) build\(Tab::Status, true\);/);
 // Shown and hidden without a whole-screen redraw under the catcher.
 assert.match(card, /if \(display\) lv_display_enable_invalidation\(display, false\);\s*if \(shown\) \{\s*lv_obj_remove_flag\(g_state\.catcher, LV_OBJ_FLAG_HIDDEN\);/);
-assert.match(card, /timer_row\(list, list_w, timer, left, true\);\n\s+\}\n\s+for \(uint8_t i = 0; i < panel_messages::count\(\); \+\+i\) \{\n\s+panel_message::Message message;\n\s+if \(panel_messages::at\(i, &message\)\) message_row\(list, list_w, message\);/);
-assert.match(card, /if \(!g_state\.row_count && !g_state\.message_count && !g_state\.live\) \{/, 'the empty text only without rows');
+assert.ok(card.includes('if (panel_messages::at(items[i].index, &message)) message_row(list, list_w, message);'));
+// The newest first, a test message at its age's place (user 2026-12-09: it always stood first).
+const order = read('src/ui/status/status_order.h');
+assert.ok(order.includes('while (at > 0 && age[at - 1] > age_s) {'));
+assert.ok(read('src/ui/status/panel_messages.cpp').includes('while (at < keep && ageNow(s, s->list[at]) < age) ++at;'));
+// A dismissed row goes at once and the list keeps its scroll position.
+assert.ok(card.includes('lv_async_call(on_list_changed, nullptr);'));
+assert.ok(card.includes('if (scrolled > 0 && reach > 0) lv_obj_scroll_to_y(list, scrolled < reach ? scrolled : reach, LV_ANIM_OFF);'));
+// A row is the head's pill: the tile's card, pressed a step lighter.
+assert.ok(card.includes('settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }'));
+assert.ok(card.includes('pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.card);'));
+assert.ok(card.includes('LV_STATE_PRESSED);'));
+assert.ok(card.includes('if (!g_state.row_count && !g_state.message_count) {'), 'the empty text only without rows');
 assert.match(card, /panel_messages::dismiss\(g_state\.messages\[index\]\.id\);/);
-assert.match(card, /if \(panel_messages::generation\(\) != g_state\.message_generation \|\| live_rows\(\) != g_state\.live\) \{\n\s+if \(!finger_down\(\)\) build\(g_state\.tab\);/);
+assert.ok(card.includes('if (panel_messages::generation() != g_state.message_generation) {'));
 // An unknown icon falls back to the bell.
 assert.match(card, /getMdiChar\(message\.icon\)\.length\(\) \? message\.icon : "bell"/);
 

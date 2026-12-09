@@ -20,6 +20,7 @@
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/status/message_settings.h"
 #include "src/ui/status/panel_messages.h"
+#include "src/ui/status/status_order.h"
 #include "src/ui/status/status_menu.h"
 #include "src/ui/tabs/settings/settings_style.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -42,9 +43,11 @@ constexpr size_t kMaxItems = 8;
 constexpr size_t kMaxPiles = 12;
 constexpr uint32_t kTickMs = 250;
 constexpr uint32_t kShakeMs = 900;
-// Untouched this long a turned pile goes back to its front.
-constexpr uint32_t kReturnAfterMs = 5000;
-constexpr uint32_t kReturnMs = 420;
+// Untouched this long a turned pile goes back to its front, calmly, each
+// row in its own time (user 2026-12-09: after 5 s and all rows in 0.4 s it
+// came back too soon and rushed).
+constexpr uint32_t kReturnAfterMs = 15000;
+constexpr uint32_t kReturnRowMs = 600;
 
 // A row is a half-height tile of the shown grid (user 2026-12-09: the pills
 // were not the size of a 0.5 tile and had no frame line): its height, the
@@ -101,7 +104,9 @@ int32_t g_drag_from_y = 0;
 // The row in front when the finger came down: one touch turns the pile one
 // row at most (user 2026-12-09: a small move ran through several messages).
 float g_drag_front0 = 0;
-inline int turn_start() { return row_height() / 2; }
+// A whole row under the finger before the pile turns (user 2026-12-09: at
+// half a row a tap that slipped turned it).
+inline int turn_start() { return row_height(); }
 uint32_t g_touched_ms = 0;
 struct Glide {
   float from;
@@ -129,33 +134,16 @@ lv_obj_t* text_label(lv_obj_t* parent, const lv_font_t* font, uint32_t color, co
   return label;
 }
 
-// What the heads show now: every message, newest first, then the running
-// timers, the next to end first. A message stays until it is dismissed
+// What the heads show now: messages and timers in the one order of
+// status_order.h, the newest first. A message stays until it is dismissed
 // (user 2026-12-09: one look at the status card took them all from the
 // head); seen only ends its shake.
 void collect() {
-  g_count = 0;
   const DeviceConfig& config = configManager.getConfig();
-  for (uint8_t i = 0; config.head_messages && i < panel_messages::count() && g_count < kMaxItems; ++i) {
-    g_items[g_count++] = {false, i};
-  }
-  if (!config.head_timers || !voice_timers::supported()) return;
-  const uint8_t first = g_count;
-  uint32_t left[kMaxItems] = {};
-  for (uint8_t i = 0; i < voice_timers::count() && g_count < kMaxItems; ++i) {
-    Timer timer;
-    uint32_t left_s = 0;
-    if (!voice_timers::timerAt(i, &timer, &left_s)) continue;
-    uint8_t at = g_count;
-    while (at > first && left[at - 1] > left_s) {
-      g_items[at] = g_items[at - 1];
-      left[at] = left[at - 1];
-      --at;
-    }
-    g_items[at] = {true, i};
-    left[at] = left_s;
-    ++g_count;
-  }
+  status_order::Item items[kMaxItems];
+  g_count = status_order::collect(items, static_cast<uint8_t>(kMaxItems), config.head_messages,
+                                  config.head_timers && voice_timers::supported());
+  for (uint8_t i = 0; i < g_count; ++i) g_items[i] = {items[i].timer, items[i].index};
 }
 
 // The head's dots are part of what a head shows (home_bar.cpp).
@@ -264,11 +252,7 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   lv_obj_t* name_label = text_label(inner, font, ui_theme::text(), item.timer ? title : message.text);
   // A narrow panel's pill is short: a longer text runs to and fro in it
   // like a Media tile's title.
-#if defined(DEVICE_LAYOUT_480X480)
   lv_label_set_long_mode(name_label, slot == 0 ? LV_LABEL_LONG_SCROLL : LV_LABEL_LONG_DOT);
-#else
-  lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
-#endif
   lv_obj_set_size(name_label, text_w > 1 ? text_w : 1, line);
   lv_obj_set_pos(name_label, text_x, row_height() / 2 - line);
   char sub[32] = "";
@@ -387,7 +371,7 @@ void glide(float to, uint32_t duration, bool home) {
   lv_anim_set_exec_cb(&anim, glide_step);
   lv_anim_set_values(&anim, 0, 1024);
   lv_anim_set_duration(&anim, duration);
-  lv_anim_set_path_cb(&anim, lv_anim_path_ease_out);
+  lv_anim_set_path_cb(&anim, home ? lv_anim_path_ease_in_out : lv_anim_path_ease_out);
   lv_anim_set_completed_cb(&anim, glide_done);
   lv_anim_start(&anim);
 }
@@ -397,6 +381,22 @@ Pile* pile_of(lv_obj_t* box) {
     if (pile && pile->box == box) return pile;
   }
   return nullptr;
+}
+
+// The front row under a finger: a step lighter, like a pressed tile's
+// control (user 2026-12-09: a tap on a pill showed nothing). A turning pile
+// lays its colors out again by itself.
+void show_press(Pile* pile, bool on) {
+  if (!pile || !g_count) return;
+  const int n = g_count;
+  const int slot = g_live == pile ? ((static_cast<int>(lroundf(g_front)) % n) + n) % n : 0;
+  if (slot >= pile->built || !pile->rows[slot]) return;
+  const uint32_t rest = pile->color[slot];
+  const uint32_t color = on ? tone_color::lifted(rest, rest, false, settings_style::control_step()) : rest;
+  if (color == pile->shown[slot]) return;
+  pile->shown[slot] = color;
+  lv_obj_set_style_bg_color(pile->rows[slot], lv_color_hex(color), 0);
+  ui_surface_style::refresh_tile_border(pile->rows[slot]);
 }
 
 // A tap opens the status card; a drag turns the pile and lets it run on.
@@ -433,6 +433,7 @@ void box_event(lv_event_t* event) {
     g_drag_speed = 0;
     g_drag_moved = 0;
     g_drag_front0 = g_live == pile ? roundf(g_front) : 0;
+    show_press(pile, true);
     return;
   }
   if (!g_dragging) return;
@@ -459,6 +460,7 @@ void box_event(lv_event_t* event) {
   }
   if (code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
   g_dragging = false;
+  show_press(pile, false);
   if (code == LV_EVENT_RELEASED && g_drag_moved < turn_start()) {
     if (g_live == pile) {
       g_front = roundf(g_front);
@@ -619,7 +621,9 @@ void service() {
   if (g_live && g_touched_ms && lv_tick_elaps(g_touched_ms) >= kReturnAfterMs && !lv_anim_get(&g_glide, nullptr)) {
     g_touched_ms = 0;
     // The nearest full turn, which is the front.
-    glide(head_stack_math::home(g_front, g_count), kReturnMs, true);
+    const float home = head_stack_math::home(g_front, g_count);
+    const float way = fabsf(home - g_front);
+    glide(home, kReturnRowMs + static_cast<uint32_t>(way * kReturnRowMs), true);
   }
   // How often, and whether at all: the Web Admin's Notifications page.
   const uint32_t shake_every = message_settings::shakeEveryMs();

@@ -66,10 +66,11 @@ assert.match(card, /constexpr uint32_t kPresetMinutes\[\] = \{1, 3, 5, 10, 15, 3
 assert.match(card, /if \(voice_timers::requestStart\(seconds\)\) open\(Tab::Status\);/);
 for (const op of ['"pause" : "resume"', '"cancel"']) assert.ok(card.includes(op), op);
 assert.match(card, /voice_timers::requestAdd\(row->id, 60\);/);
-assert.match(card, /if \(!finger_down\(\)\) build\(g_state\.tab\);/);
+assert.ok(card.includes('if (!finger_down()) list_changed();'));
 // The status list shows the next timer only; the Timer tab every one.
-assert.match(card, /for \(uint8_t i = 0; p\.timers && i < voice_timers::count\(\); \+\+i\) \{/);
-assert.match(card, /if \(voice_timers::timerAt\(i, &timer, &left\)\) timer_row\(list, list_w, timer, left, true\);/);
+// One order for timers and messages (status_order.h), the newest first.
+assert.ok(card.includes('const uint8_t count = status_order::collect(items, status_order::kMaxItems, true, timers);'));
+assert.ok(card.includes('if (voice_timers::timerAt(items[i].index, &timer, &left)) timer_row(list, list_w, timer, left, true);'));
 // The list is cut hard: no fade, no rounding (user 2026-12-07).
 const list = card.slice(card.indexOf('lv_obj_t* row_list('), card.indexOf('void build_status('));
 assert.doesNotMatch(list, /grad|lv_obj_set_style_radius\(list, [^,]+, 0\)/);
@@ -126,8 +127,10 @@ assert.equal(byLang.get('En')[17], 'Nothing new');
 // head dots' colors; a tap leads to Settings, the camera's X ends its stream.
 assert.deepEqual(byLang.get('De').slice(18, 22), ['Mikrofon', 'Hört zu', 'Kamera', 'Kamera läuft']);
 assert.match(card, /return \(speaker::micListening\(\) \? 1 : 0\) \| \(local_camera::indicatorActive\(\) \? 2 : 0\);/);
-assert.match(card, /live_row\(list, list_w, home_bar::kMicDot, "microphone", tr\(\)\.status_mic_title, tr\(\)\.status_mic_listening, nullptr\);/);
-assert.match(card, /live_row\(list, list_w, home_bar::kCameraDot, "webcam", tr\(\)\.status_camera_title, tr\(\)\.status_camera_running,\s*on_camera_end\);/);
-assert.match(card, /lv_obj_add_event_cb\(box, on_settings, LV_EVENT_CLICKED, nullptr\);/);
+// What records stands small before the time, not as a row (user 2026-12-09).
+assert.ok(card.includes('if (live & 1) mark(home_bar::kMicDot, "microphone", on_settings);'));
+assert.ok(!card.includes('live_row('));
+assert.ok(card.includes('if (live & 2) mark(home_bar::kCameraDot, "webcam", on_camera_end);'));
+assert.ok(card.includes('lv_obj_t* disc = press_area(card, size, size, live_tone.control, on_click, nullptr);'));
 
 console.log('Status card: opened from the head, gear and timers inside, texts central');

@@ -77,21 +77,27 @@ bool readMessage(JsonVariantConst entry, Message* out) {
   return true;
 }
 
-// Puts the test message in front; the oldest message gives way.
-void insertTest(State* s) {
-  if (!s->has_test) return;
-  const uint8_t keep = s->count < panel_message::kMaxMessages ? s->count : panel_message::kMaxMessages - 1;
-  memmove(&s->list[1], &s->list[0], sizeof(s->list[0]) * keep);
-  memmove(&s->seen[1], &s->seen[0], sizeof(s->seen[0]) * keep);
-  s->list[0] = s->test;
-  s->seen[0] = false;
-  s->count = keep + 1;
-}
-
 uint32_t ageNow(const State* s, const Message& message) {
   if (s->has_test && strcmp(message.id, kTestId) == 0) return (millis() - s->test_ms) / 1000u;
   const uint32_t age = message.age_s + (millis() - s->received_ms) / 1000u;
   return age > panel_message::kMaxAgeSeconds ? panel_message::kMaxAgeSeconds : age;
+}
+
+// Puts the test message where its age belongs, the newest first (user
+// 2026-12-09: it always stood first, over newer messages); the oldest
+// message gives way. Returns its place.
+uint8_t insertTest(State* s) {
+  if (!s->has_test) return 0;
+  const uint8_t keep = s->count < panel_message::kMaxMessages ? s->count : panel_message::kMaxMessages - 1;
+  const uint32_t age = ageNow(s, s->test);
+  uint8_t at = 0;
+  while (at < keep && ageNow(s, s->list[at]) < age) ++at;
+  memmove(&s->list[at + 1], &s->list[at], sizeof(s->list[0]) * (keep - at));
+  memmove(&s->seen[at + 1], &s->seen[at], sizeof(s->seen[0]) * (keep - at));
+  s->list[at] = s->test;
+  s->seen[at] = false;
+  s->count = keep + 1;
+  return at;
 }
 
 }  // namespace
@@ -151,9 +157,9 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
   }
   s->received_ms = millis();
   if (s->has_test) {
-    insertTest(s);
+    const uint8_t at = insertTest(s);
     for (uint8_t k = 0; k < seen_count; ++k) {
-      if (strcmp(seen_ids[k], kTestId) == 0) s->seen[0] = true;
+      if (strcmp(seen_ids[k], kTestId) == 0) s->seen[at] = true;
     }
   }
   ++g_generation;

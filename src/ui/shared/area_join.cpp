@@ -7,23 +7,27 @@ namespace area_join {
 namespace {
 
 #if defined(HOMETILES_POPUP_TIMING)
-// Measurement: what a frame under the finger is made of (a dragged slider
-// comes up in boxes, V2 2026-12-09). One line at most every 400 ms.
-void report_pressed_frame(lv_display_t* display) {
+// Measurement: what a frame is made of, as marked and before anything is
+// cut: frames under the finger (a dragged slider comes up in boxes, V2
+// 2026-12-09) and large ones (an opening popup). One line at most every 400 ms.
+void report_frame(lv_display_t* display) {
   static uint32_t last_report = 0;
   lv_indev_t* input = lv_indev_get_next(nullptr);
-  if (!input || lv_indev_get_state(input) != LV_INDEV_STATE_PRESSED) return;
+  const bool pressed = input && lv_indev_get_state(input) == LV_INDEV_STATE_PRESSED;
+  uint32_t open = 0;
+  uint32_t pixels = 0;
+  for (uint32_t i = 0; i < display->inv_p; ++i) {
+    if (display->inv_area_joined[i]) continue;
+    ++open;
+    pixels += lv_area_get_size(&display->inv_areas[i]);
+  }
+  if (open < 2 || (!pressed && pixels < 300000)) return;
   const uint32_t now = millis();
   if (now - last_report < 400) return;
-  uint32_t open = 0;
-  for (uint32_t i = 0; i < display->inv_p; ++i) {
-    if (!display->inv_area_joined[i]) ++open;
-  }
-  if (open < 2) return;
   last_report = now;
   char line[320];
-  int used = snprintf(line, sizeof(line), "[Areas] pressed frame, %lu areas:",
-                      static_cast<unsigned long>(open));
+  int used = snprintf(line, sizeof(line), "[Areas] %s frame, %lu areas:",
+                      pressed ? "pressed" : "large", static_cast<unsigned long>(open));
   for (uint32_t i = 0; i < display->inv_p && used < static_cast<int>(sizeof(line)) - 28; ++i) {
     if (display->inv_area_joined[i]) continue;
     const lv_area_t& area = display->inv_areas[i];
@@ -39,6 +43,9 @@ void report_pressed_frame(lv_display_t* display) {
 void join(lv_event_t* event) {
   lv_display_t* display = static_cast<lv_display_t*>(lv_event_get_target(event));
   if (!display || display->inv_p < 2) return;
+#if defined(HOMETILES_POPUP_TIMING)
+  report_frame(display);
+#endif
   for (uint32_t large = 0; large < display->inv_p; ++large) {
     if (display->inv_area_joined[large]) continue;
     for (uint32_t small = 0; small < display->inv_p; ++small) {
@@ -47,9 +54,6 @@ void join(lv_event_t* event) {
       cut_overlap(display->inv_areas[large], display->inv_areas[small]);
     }
   }
-#if defined(HOMETILES_POPUP_TIMING)
-  report_pressed_frame(display);
-#endif
 }
 
 }  // namespace

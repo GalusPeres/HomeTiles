@@ -327,7 +327,11 @@ void send_waiting_popup_color(lv_timer_t* timer) {
   lv_timer_pause(timer);
   if (!g_popup_color_waits) return;
   g_popup_color_waits = false;
-  if (popup_shell_active()) send_popup_color(g_popup_color_waiting);
+  if (!popup_shell_active()) return;
+  // One line per late color: it shows whether Home Assistant's final color
+  // differs from the popup's own choice.
+  Serial.printf("[PopupColor] %06lx after waiting\n", static_cast<unsigned long>(g_popup_color_waiting));
+  send_popup_color(g_popup_color_waiting);
 }
 
 // Disc opacity and glow follow the (tinted) background, and so do the
@@ -730,6 +734,16 @@ void preview_popup_tile_icon(uint32_t rgb) {
   // The popup's own choice passes at once; the tile's states wait after it.
   g_popup_preview_held = false;
   tile_icon_disc::set_icon_color(icon, lv_color_hex(rgb & 0xFFFFFF));
+  // Home Assistant may have reported this very color while the finger still
+  // rested on it: the tile has it already, so the icon did not change and the
+  // color still waits. It is the choice, so it passes now too (user
+  // 2026-12-09: the card sometimes changed seconds later).
+  if (g_popup_color_waits && !pointer_down()) {
+    g_popup_color_waits = false;
+    Serial.printf("[PopupColor] %06lx at the release (reported under the finger)\n",
+                  static_cast<unsigned long>(g_popup_color_waiting));
+    send_popup_color(g_popup_color_waiting);
+  }
   g_popup_preview_ms = lv_tick_get();
   g_popup_preview_held = true;
 }

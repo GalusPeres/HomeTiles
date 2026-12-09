@@ -244,7 +244,11 @@ void on_tab(lv_event_t* event) {
 
 TimerRow* row_of(lv_event_t* event) {
   const uintptr_t index = reinterpret_cast<uintptr_t>(lv_event_get_user_data(event));
-  return index < g_state.row_count && g_state.rows[index].id[0] ? &g_state.rows[index] : nullptr;
+  if (index < g_state.row_count && g_state.rows[index].id[0]) return &g_state.rows[index];
+  // A finger's tap, never a stream: say why nothing went out.
+  Serial.printf("[Status] Timer button without a timer: row %u of %u\n", static_cast<unsigned>(index),
+                static_cast<unsigned>(g_state.row_count));
+  return nullptr;
 }
 
 void on_row_pause(lv_event_t* event) {

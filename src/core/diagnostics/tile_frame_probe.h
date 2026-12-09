@@ -21,6 +21,12 @@
 #if defined(HOMETILES_TEST_BETA) && defined(CONFIG_IDF_TARGET_ESP32S3)
 #define HOMETILES_FRAME_PROBE 1
 #endif
+// Measurement round b721 (local P4 test builds): the same frames on the V2,
+// with the draw core's cache misses, to see what the S3 findings are worth
+// there.
+#if defined(HOMETILES_ISSUE38_BETA) && defined(CONFIG_IDF_TARGET_ESP32P4)
+#define HOMETILES_FRAME_PROBE 1
+#endif
 namespace tile_frame_probe {
 
 // Called for every rendered tile card (render_tile); `index` is its slot.

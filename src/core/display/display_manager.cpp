@@ -177,8 +177,11 @@ static void tab5_note_flush(uint32_t pixels, uint32_t flush_us, uint32_t push_us
 // fitted any more and the UI silently drew into the PSRAM double buffer
 // (b720 log: 4 bands per full frame, internal heap 98 KB free instead of the
 // expected 46 KB, PSRAM misses per frame doubled). The smaller reserve gives
-// the band about 32 KB of SRAM back.
-static constexpr size_t kInternalDrawReserveBytes = 128 * 1024;
+// the band SRAM back: 128 KB gave 33 rows and 15 bands per full frame (b729).
+// Every band costs about 0.6 ms on its own and walks each tile again (b734:
+// cover search 0.2 ms, layers 0.1, setup and waiting 0.2 per band), so 112 KB
+// gives 50 rows and 10 bands; the free internal heap drops by 16 KB.
+static constexpr size_t kInternalDrawReserveBytes = 112 * 1024;
 #else
 static constexpr size_t kInternalDrawReserveBytes = 150 * 1024;  // keep free for WiFi/SDIO/lwIP
 #endif

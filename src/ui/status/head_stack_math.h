@@ -42,6 +42,12 @@ inline float rest_after(float front, float rows_per_ms) {
   return roundf(front + run);
 }
 
+// One touch turns the pile one row at most: `front` kept within a row of
+// `from`, the row that was in front when the finger came down.
+inline float one_row(float from, float front) {
+  return front > from + 1 ? from + 1 : (front < from - 1 ? from - 1 : front);
+}
+
 // The front row's index at `front`.
 inline int front_index(float front, int count) {
   if (count < 1) return 0;

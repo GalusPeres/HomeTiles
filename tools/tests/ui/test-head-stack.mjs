@@ -19,9 +19,15 @@ const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 // Unseen messages first, then the running timers, the next to end in front.
 assert.match(stack, /if \(!panel_messages::seen\(i\)\) g_items\[g_count\+\+\] = \{false, i\};/);
 assert.match(stack, /while \(at > first && left\[at - 1\] > left_s\) \{/);
-// The status card's row: 68 high with the circle 4 inside, the rows behind 7
-// lower and 14 narrower on each side.
-assert.match(stack, /constexpr int kRowHeight = s\(68\);\s*constexpr int kInset = s\(4\);\s*constexpr int kStepY = s\(7\);\s*constexpr int kStepX = s\(14\);/);
+// A row is a half-height tile of the shown grid with the tile's card and
+// frame line (user 2026-12-09), the circle 4 inside, the rows behind 7 lower
+// and 14 narrower on each side.
+assert.match(stack, /inline int row_height\(\) \{ return \(grid_layout::shown\(\)\.cell_h - GRID_GAP\) \/ 2; \}\s*constexpr int kInset = s\(4\);\s*constexpr int kStepY = s\(7\);\s*constexpr int kStepX = s\(14\);/);
+assert.match(stack, /const uint32_t card = tileDefaultBgColor\(\);/);
+assert.match(stack, /pile->color\[slot\] = item\.timer \? settings_style::from_icon_card\(card, timer_ui::kAmber\) : card;/);
+assert.match(stack, /ui_surface_style::apply_global_tile_border\(row\);/);
+// A row behind is darker: its line follows, only when the color changed.
+assert.match(stack, /if \(color != pile->shown\[i\]\) \{\s*pile->shown\[i\] = color;\s*lv_obj_set_style_bg_color\(row, lv_color_hex\(color\), 0\);\s*ui_surface_style::refresh_tile_border\(row\);/);
 // At rest a pile is its front row and the pills of two behind (every cached
 // grid has a head); the other rows exist only while a finger turned it.
 assert.match(stack, /pile->built = live \? g_count : \(g_count < 3 \? g_count : 3\);\s*for \(uint8_t i = 0; i < pile->built; \+\+i\) build_row\(pile, i, live \|\| i == 0\);/);
@@ -40,11 +46,17 @@ assert.match(stack, /if \(g_count > 1\) \{[\s\S]*?lv_obj_set_style_bg_color\(bad
 assert.match(stack, /lv_obj_remove_flag\(pile->box, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_GESTURE_BUBBLE \| LV_OBJ_FLAG_SCROLL_CHAIN\)\);/);
 assert.match(read('src/ui/ui_manager.cpp'), /if \(!lv_obj_has_flag\(object, LV_OBJ_FLAG_GESTURE_BUBBLE\)\) drags_itself = true;/);
 // A tap opens the status card.
-// A tap is a finger that stayed within kTapSlop of where it came down; the
-// way it trembled in between does not add up.
+// A tap is a finger that stayed within half a row of where it came down (the
+// tap slop was still too touchy, user 2026-12-09); the way it trembled in
+// between does not add up.
+assert.match(stack, /inline int turn_start\(\) \{ return row_height\(\) \/ 2; \}/);
 assert.match(stack, /const int32_t away = now\.y > g_drag_from_y \? now\.y - g_drag_from_y : g_drag_from_y - now\.y;\n\s+if \(away > g_drag_moved\) g_drag_moved = away;/);
-assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < touch_rules::kTapSlop\) return;/);
-assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < touch_rules::kTapSlop\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
+assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < turn_start\(\)\) return;/);
+assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < turn_start\(\)\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
+// One touch turns the pile one row at most, under the finger and after it.
+assert.match(stack, /g_drag_front0 = g_live == pile \? roundf\(g_front\) : 0;/);
+assert.match(stack, /g_front = head_stack_math::one_row\(g_drag_front0, g_front \+ rows\);/);
+assert.match(stack, /const float to = head_stack_math::one_row\(g_drag_front0, head_stack_math::rest_after\(g_front, g_drag_speed\)\);/);
 // A pile deleted under a turn takes the turn with it.
 assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \{\s*stop_glide\(\);\s*g_live = nullptr;/);
 // The heads are never built again under a finger.
@@ -123,6 +135,8 @@ int main() {
   // A release: on a whole row, at most three on.
   assert(near(rest_after(0.4f, 0), 0) && near(rest_after(0.6f, 0), 1));
   assert(near(rest_after(1.0f, 0.01f), 3) && near(rest_after(1.0f, 1.0f), 4) && near(rest_after(1.0f, -1.0f), -2));
+  // One touch: a row at most either way.
+  assert(near(one_row(2, 2.4f), 2.4f) && near(one_row(2, 5), 3) && near(one_row(2, -4), 1) && near(one_row(0, -0.5f), -0.5f));
   // The front's index and the way home.
   assert(front_index(0, 3) == 0 && front_index(4.2f, 3) == 1 && front_index(-1, 3) == 2 && front_index(2, 0) == 0);
   assert(near(home(4, 3), 3) && near(home(-1, 3), 0) && near(home(5, 3), 6) && near(home(1, 2), 2));

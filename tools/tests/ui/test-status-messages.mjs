@@ -58,7 +58,16 @@ assert.match(store, /void markAllSeen\(\) \{\n  if \(!unseenCount\(\)\) return;\
 // The card: the messages are rows under the timers with an X, and a changed
 // list builds it again with no finger down.
 const card = read('src/ui/status/status_menu.cpp');
-assert.match(card, /const bool listed = is_open\(\) && g_state\.tab == Tab::Status;[\s\S]*?teardown\(\);[\s\S]*?if \(listed\) head_stack::card_closed\(\);/);
+assert.match(card, /if \(!is_open\(\)\) return;\s*const bool listed = g_state\.tab == Tab::Status;[\s\S]*?if \(listed\) set_kept_shown\(false\);\s*else teardown\(\);[\s\S]*?if \(listed\) head_stack::card_closed\(\);/);
+// The Status tab stays built while closed (user 2026-12-09: the card opened
+// slowly): an opening shows the kept card when it still fits, else builds;
+// a stale one is built again hidden, never under or right after a touch.
+assert.match(card, /bool is_open\(\) \{ return g_state\.catcher != nullptr && g_state\.shown; \}/);
+assert.match(card, /const bool kept = !was_open && tab == Tab::Status && kept_fresh\(\);\s*if \(kept\) \{\s*set_kept_shown\(true\);[\s\S]*?refresh\(\);\s*\} else \{\s*build\(tab\);/);
+assert.match(card, /g_state\.generation == voice_timers::generation\(\) &&\s*g_state\.message_generation == panel_messages::generation\(\) && g_state\.live == live_rows\(\) &&\s*g_state\.hours == hours && g_state\.kept_card == ui_theme::popup_card\(\) &&\s*g_state\.kept_text == ui_theme::text\(\) && g_state\.kept_strings == &tr\(\) &&/);
+assert.match(card, /if \(g_state\.shown \|\| finger_down\(\) \|\| lv_display_get_inactive_time\(nullptr\) < kKeepQuietMs\) return;\s*if \(!kept_fresh\(\)\) build\(Tab::Status, true\);/);
+// Shown and hidden without a whole-screen redraw under the catcher.
+assert.match(card, /if \(display\) lv_display_enable_invalidation\(display, false\);\s*if \(shown\) \{\s*lv_obj_remove_flag\(g_state\.catcher, LV_OBJ_FLAG_HIDDEN\);/);
 assert.match(card, /timer_row\(list, list_w, timer, left, true\);\n\s+\}\n\s+for \(uint8_t i = 0; i < panel_messages::count\(\); \+\+i\) \{\n\s+panel_message::Message message;\n\s+if \(panel_messages::at\(i, &message\)\) message_row\(list, list_w, message\);/);
 assert.match(card, /if \(!g_state\.row_count && !g_state\.message_count && !g_state\.live\) \{/, 'the empty text only without rows');
 assert.match(card, /panel_messages::dismiss\(g_state\.messages\[index\]\.id\);/);

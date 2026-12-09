@@ -81,6 +81,21 @@ struct State {
   bool hours = false;
   // The rows of what records (live_rows()).
   uint8_t live = 0;
+  // The Status tab stays built while the card is closed (user 2026-12-09:
+  // the card opened slowly; V2 log: 30 to 40 ms of each opening went into
+  // building it): hidden, an opening only shows it. `shown` tells the two
+  // apart.
+  bool shown = false;
+  // What the kept card was built for (kept_fresh()); anything else builds it
+  // again, in the background (on_keep) or at the opening.
+  uint32_t kept_card = 0;
+  uint32_t kept_text = 0;
+  const i18n::Strings* kept_strings = nullptr;
+  int kept_brightness = 0;
+  int kept_volume = 0;
+  int kept_place[4] = {};
+  lv_obj_t* list = nullptr;
+  lv_timer_t* keeper = nullptr;
 };
 State g_state;
 // The length the Timer tab starts, kept between openings.
@@ -190,7 +205,7 @@ bool finger_down() {
   return false;
 }
 
-void build(Tab tab);
+void build(Tab tab, bool hidden = false);
 void teardown();
 
 // ---------------------------------------------------------------------------
@@ -200,11 +215,13 @@ void teardown();
 void on_outside(lv_event_t*) { close(); }
 
 void on_brightness(lv_obj_t*, int32_t value, bool final) {
+  g_state.kept_brightness = value;
   set_percent(g_state.brightness_value, value);
   settings_model::brightness_changed(value, final);
 }
 
 void on_volume(lv_obj_t*, int32_t value, bool final) {
+  g_state.kept_volume = value;
   set_percent(g_state.volume_value, value);
   settings_model::volume_changed(value, final);
 }
@@ -621,6 +638,7 @@ void build_status(lv_obj_t* card, const Places& p) {
   // fourth row on the list scrolls.
   const int list_w = p.card_w - 2 * p.pad;
   lv_obj_t* list = row_list(card, p.pad, y, list_w, s(264));
+  g_state.list = list;
   // First what records: the microphone, the built-in camera.
   if (g_state.live & 1) {
     live_row(list, list_w, home_bar::kMicDot, "microphone", tr().status_mic_title, tr().status_mic_listening, nullptr);
@@ -826,6 +844,8 @@ void teardown() {
   }
   g_state.catcher = nullptr;
   g_state.card = nullptr;
+  g_state.list = nullptr;
+  g_state.shown = false;
   g_state.brightness_value = nullptr;
   g_state.volume_value = nullptr;
   for (TimerRow& row : g_state.rows) row = TimerRow{};
@@ -834,7 +854,27 @@ void teardown() {
   g_state.message_count = 0;
 }
 
-void build(Tab tab) {
+// The brightness and the volume the sliders start at.
+int brightness_now() { return settings_model::display_values().brightness; }
+int volume_now(const Places& p) { return p.volume ? settings_model::sound_values().volume : 0; }
+
+// True while the kept card still shows what an opening would build.
+bool kept_fresh() {
+  if (!g_state.catcher || g_state.tab != Tab::Status) return false;
+  const Places p = places();
+  Timer next;
+  uint32_t next_left = 0;
+  const bool hours = p.timers && voice_timers::nextTimer(&next, &next_left) && next_left >= 3600;
+  return g_state.generation == voice_timers::generation() &&
+         g_state.message_generation == panel_messages::generation() && g_state.live == live_rows() &&
+         g_state.hours == hours && g_state.kept_card == ui_theme::popup_card() &&
+         g_state.kept_text == ui_theme::text() && g_state.kept_strings == &tr() &&
+         g_state.kept_brightness == brightness_now() && g_state.kept_volume == volume_now(p) &&
+         g_state.kept_place[0] == p.card_x && g_state.kept_place[1] == p.card_y &&
+         g_state.kept_place[2] == p.card_w && g_state.kept_place[3] == p.card_h;
+}
+
+void build(Tab tab, bool hidden) {
   teardown();
   const Places p = places();
   if (tab == Tab::Timer && !p.timers) tab = Tab::Status;
@@ -845,6 +885,15 @@ void build(Tab tab) {
   Timer next;
   uint32_t next_left = 0;
   g_state.hours = p.timers && voice_timers::nextTimer(&next, &next_left) && next_left >= 3600;
+  g_state.kept_card = ui_theme::popup_card();
+  g_state.kept_text = ui_theme::text();
+  g_state.kept_strings = &tr();
+  g_state.kept_brightness = brightness_now();
+  g_state.kept_volume = volume_now(p);
+  g_state.kept_place[0] = p.card_x;
+  g_state.kept_place[1] = p.card_y;
+  g_state.kept_place[2] = p.card_w;
+  g_state.kept_place[3] = p.card_h;
 
   // Built without marking anything; the card marks its own area at the end.
   lv_display_t* display = lv_obj_get_display(lv_layer_top());
@@ -876,28 +925,61 @@ void build(Tab tab) {
 
   // Placed now, while nothing is marked (page_preview.cpp).
   lv_obj_update_layout(g_state.catcher);
+  if (hidden) lv_obj_add_flag(g_state.catcher, LV_OBJ_FLAG_HIDDEN);
   if (display) lv_display_enable_invalidation(display, true);
-  lv_obj_invalidate(card);
+  g_state.shown = !hidden;
+  if (!hidden) lv_obj_invalidate(card);
+}
+
+// The kept card comes and goes like the built one: only its own area is
+// drawn again, never the whole screen under the catcher.
+void set_kept_shown(bool shown) {
+  if (!g_state.catcher || g_state.shown == shown) return;
+  if (!shown) lv_obj_invalidate(g_state.card);
+  lv_display_t* display = lv_obj_get_display(g_state.catcher);
+  if (display) lv_display_enable_invalidation(display, false);
+  if (shown) {
+    lv_obj_remove_flag(g_state.catcher, LV_OBJ_FLAG_HIDDEN);
+    if (g_state.list) lv_obj_scroll_to_y(g_state.list, 0, LV_ANIM_OFF);
+  } else {
+    lv_obj_add_flag(g_state.catcher, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (display) lv_display_enable_invalidation(display, true);
+  g_state.shown = shown;
+  if (shown) lv_obj_invalidate(g_state.card);
+}
+
+// Once a second while the card is closed: a kept card that went stale (a
+// timer, a message, a setting) is built again, hidden, but never under a
+// finger or right after a touch.
+constexpr uint32_t kKeepEveryMs = 1000;
+constexpr uint32_t kKeepQuietMs = 2000;
+void on_keep(lv_timer_t*) {
+  if (g_state.shown || finger_down() || lv_display_get_inactive_time(nullptr) < kKeepQuietMs) return;
+  if (!kept_fresh()) build(Tab::Status, true);
 }
 
 }  // namespace
 
-bool is_open() { return g_state.catcher != nullptr; }
+bool is_open() { return g_state.catcher != nullptr && g_state.shown; }
 
 bool timer_tab_open() { return is_open() && g_state.tab == Tab::Timer; }
 
 bool contains(lv_obj_t* obj) {
-  for (; obj && g_state.catcher; obj = lv_obj_get_parent(obj)) {
+  for (; obj && is_open(); obj = lv_obj_get_parent(obj)) {
     if (obj == g_state.catcher) return true;
   }
   return false;
 }
 
 void close() {
-  const bool listed = is_open() && g_state.tab == Tab::Status;
+  if (!is_open()) return;
+  const bool listed = g_state.tab == Tab::Status;
   if (g_state.tick) lv_timer_delete(g_state.tick);
   g_state.tick = nullptr;
-  teardown();
+  // The Status tab stays, hidden; the Timer tab goes.
+  if (listed) set_kept_shown(false);
+  else teardown();
   // Its messages were seen: they leave the head (head_stack.h).
   if (listed) head_stack::card_closed();
 }
@@ -905,9 +987,20 @@ void close() {
 void open(Tab tab) {
   if (is_open() && g_state.tab == tab) return;
   const bool was_open = is_open();
-  build(tab);
+  const bool kept = !was_open && tab == Tab::Status && kept_fresh();
+  if (kept) {
+    set_kept_shown(true);
+    // Its countdowns and ages as they are now.
+    refresh();
+  } else {
+    build(tab);
+  }
   if (!g_state.tick) g_state.tick = lv_timer_create(on_tick, kTickMs, nullptr);
-  if (!was_open) Serial.printf("[Status] Card opened on tab %u\n", static_cast<unsigned>(g_state.tab));
+  if (!g_state.keeper) g_state.keeper = lv_timer_create(on_keep, kKeepEveryMs, nullptr);
+  if (!was_open) {
+    Serial.printf("[Status] Card opened on tab %u (%s)\n", static_cast<unsigned>(g_state.tab),
+                  kept ? "kept" : "built");
+  }
 }
 
 }  // namespace status_menu

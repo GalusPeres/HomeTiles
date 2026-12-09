@@ -12,10 +12,11 @@
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
 #include "src/tiles/config/grid_layout.h"
+#include "src/tiles/config/tile_config.h"
 #include "src/tiles/icons/mdi_icons.h"
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/shared/tabular_digits.h"
-#include "src/ui/shared/touch_rules.h"
+#include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/status/message_settings.h"
 #include "src/ui/status/panel_messages.h"
@@ -45,13 +46,15 @@ constexpr uint32_t kShakeMs = 900;
 constexpr uint32_t kReturnAfterMs = 5000;
 constexpr uint32_t kReturnMs = 420;
 
-// The mockup's row: 68 high, each row behind 7 lower and 14 narrower on
-// either side, a step darker.
-constexpr int kRowHeight = s(68);
+// A row is a half-height tile of the shown grid (user 2026-12-09: the pills
+// were not the size of a 0.5 tile and had no frame line): its height, the
+// tile's card and the tile's frame line. Each row behind is 7 lower and 14
+// narrower on either side, a step darker.
+inline int row_height() { return (grid_layout::shown().cell_h - GRID_GAP) / 2; }
 constexpr int kInset = s(4);
 constexpr int kStepY = s(7);
 constexpr int kStepX = s(14);
-constexpr int kLeaveY = kRowHeight + s(30);
+inline int leave_y() { return row_height() + s(30); }
 
 struct Item {
   bool timer;
@@ -71,6 +74,8 @@ struct Pile {
   lv_obj_t* icon[kMaxItems];
   lv_obj_t* sub[kMaxItems];
   uint32_t color[kMaxItems];
+  // The color a row shows now: a row behind is darker, its line follows.
+  uint32_t shown[kMaxItems];
   uint32_t base;
   int width;
   // The front row's top inside the box.
@@ -87,10 +92,16 @@ bool g_dragging = false;
 int32_t g_drag_y = 0;
 uint32_t g_drag_ms = 0;
 float g_drag_speed = 0;
-// The furthest the finger got from where it came down: within kTapSlop it
-// is a tap (user 2026-12-08: a third of it turned the pile under every tap).
+// The furthest the finger got from where it came down: within half a row it
+// is a tap (user 2026-12-08: a third of the tap slop turned the pile under
+// every tap; 2026-12-09: the tap slop itself was still too touchy, a tap
+// that rolled 29 px did nothing).
 int32_t g_drag_moved = 0;
 int32_t g_drag_from_y = 0;
+// The row in front when the finger came down: one touch turns the pile one
+// row at most (user 2026-12-09: a small move ran through several messages).
+float g_drag_front0 = 0;
+inline int turn_start() { return row_height() / 2; }
 uint32_t g_touched_ms = 0;
 struct Glide {
   float from;
@@ -195,24 +206,30 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   uint32_t left = 0;
   const bool found = item.timer ? voice_timers::timerAt(item.index, &timer, &left)
                                 : panel_messages::at(item.index, &message);
-  const settings_style::Colors c = settings_style::colors(pile->base);
+  // The tile's card, in either theme (the head's base is the light theme's
+  // screen).
+  const uint32_t card = tileDefaultBgColor();
+  const settings_style::Colors c = settings_style::colors(card);
   const uint32_t accent = item.timer ? timer_ui::kAmber : message.color;
   const bool tinted = item.timer || message.has_color;
-  const settings_style::Tone tone = settings_style::tone(pile->base, accent);
-  pile->color[slot] = item.timer ? settings_style::from_icon_card(pile->base, timer_ui::kAmber) : c.group;
+  const settings_style::Tone tone = settings_style::tone(card, accent);
+  pile->color[slot] = item.timer ? settings_style::from_icon_card(card, timer_ui::kAmber) : card;
+  pile->shown[slot] = pile->color[slot];
 
   lv_obj_t* row = plain(pile->box);
-  lv_obj_set_size(row, pile->width, kRowHeight);
+  lv_obj_set_size(row, pile->width, row_height());
   lv_obj_set_style_radius(row, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_color(row, lv_color_hex(pile->color[slot]), 0);
   lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+  // The tiles' frame line and its option (Tile borders).
+  ui_surface_style::apply_global_tile_border(row);
   pile->rows[slot] = row;
   if (!content || !found) return;
 
   lv_obj_t* inner = plain(row);
-  lv_obj_set_size(inner, pile->width, kRowHeight);
+  lv_obj_set_size(inner, pile->width, row_height());
   pile->content[slot] = inner;
-  const int button = kRowHeight - 2 * kInset;
+  const int button = row_height() - 2 * kInset;
   lv_obj_t* disc = plain(inner);
   lv_obj_set_size(disc, button, button);
   lv_obj_set_pos(disc, kInset, kInset);
@@ -249,14 +266,14 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
 #endif
   lv_obj_set_size(name_label, text_w > 1 ? text_w : 1, line);
-  lv_obj_set_pos(name_label, text_x, kRowHeight / 2 - line);
+  lv_obj_set_pos(name_label, text_x, row_height() / 2 - line);
   char sub[32] = "";
   sub_text(item, sub, sizeof(sub));
   lv_obj_t* sub_label = text_label(inner, item.timer ? tabular_digits::font(font) : font,
                                    item.timer ? ui_theme::text() : ui_theme::text_soft(), sub);
   lv_label_set_long_mode(sub_label, LV_LABEL_LONG_CLIP);
   lv_obj_set_size(sub_label, text_w > 1 ? text_w : 1, line);
-  lv_obj_set_pos(sub_label, text_x, kRowHeight / 2);
+  lv_obj_set_pos(sub_label, text_x, row_height() / 2);
   pile->sub[slot] = sub_label;
 }
 
@@ -280,10 +297,15 @@ void lay_out(Pile* pile, float front) {
     if (hidden) continue;
     const float k = head_stack_math::step(d);
     const int inset = static_cast<int>(lroundf(kStepX * k));
-    const int y = d < 0 ? static_cast<int>(lroundf(d * kLeaveY)) : static_cast<int>(lroundf(kStepY * k));
+    const int y = d < 0 ? static_cast<int>(lroundf(d * leave_y())) : static_cast<int>(lroundf(kStepY * k));
     lv_obj_set_pos(row, inset, pile->top + y);
     lv_obj_set_width(row, pile->width - 2 * inset);
-    lv_obj_set_style_bg_color(row, lv_color_hex(k > 0 ? darker(pile->color[i], k) : pile->color[i]), 0);
+    const uint32_t color = k > 0 ? darker(pile->color[i], k) : pile->color[i];
+    if (color != pile->shown[i]) {
+      pile->shown[i] = color;
+      lv_obj_set_style_bg_color(row, lv_color_hex(color), 0);
+      ui_surface_style::refresh_tile_border(row);
+    }
     if (lv_obj_t* inner = pile->content[i]) {
       const float shown = head_stack_math::content_shown(d);
       const lv_opa_t opa = shown <= 0 ? LV_OPA_TRANSP : static_cast<lv_opa_t>(lroundf(shown * LV_OPA_COVER));
@@ -406,6 +428,7 @@ void box_event(lv_event_t* event) {
     g_drag_ms = lv_tick_get();
     g_drag_speed = 0;
     g_drag_moved = 0;
+    g_drag_front0 = g_live == pile ? roundf(g_front) : 0;
     return;
   }
   if (!g_dragging) return;
@@ -413,26 +436,26 @@ void box_event(lv_event_t* event) {
     const int32_t dy = g_drag_y - now.y;
     if (dy == 0) return;
     const uint32_t tick = lv_tick_get();
-    const float rows = static_cast<float>(dy) / kRowHeight;
+    const float rows = static_cast<float>(dy) / row_height();
     const uint32_t elapsed = tick - g_drag_ms;
     g_drag_speed = rows / static_cast<float>(elapsed ? elapsed : 1) * 0.6f + g_drag_speed * 0.4f;
     const int32_t away = now.y > g_drag_from_y ? now.y - g_drag_from_y : g_drag_from_y - now.y;
     if (away > g_drag_moved) g_drag_moved = away;
     g_drag_y = now.y;
     g_drag_ms = tick;
-    if (g_count < 2 || g_drag_moved < touch_rules::kTapSlop) return;
+    if (g_count < 2 || g_drag_moved < turn_start()) return;
     if (g_live != pile) {
       g_live = pile;
       g_front = 0;
       fill(pile, true);
     }
-    g_front += rows;
+    g_front = head_stack_math::one_row(g_drag_front0, g_front + rows);
     lay_out(pile, g_front);
     return;
   }
   if (code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
   g_dragging = false;
-  if (code == LV_EVENT_RELEASED && g_drag_moved < touch_rules::kTapSlop) {
+  if (code == LV_EVENT_RELEASED && g_drag_moved < turn_start()) {
     if (g_live == pile) {
       g_front = roundf(g_front);
       lay_out(pile, g_front);
@@ -444,7 +467,7 @@ void box_event(lv_event_t* event) {
   if (g_live != pile) return;
   g_touched_ms = lv_tick_get();
   if (lv_tick_elaps(g_drag_ms) > 90) g_drag_speed = 0;
-  const float to = head_stack_math::rest_after(g_front, g_drag_speed);
+  const float to = head_stack_math::one_row(g_drag_front0, head_stack_math::rest_after(g_front, g_drag_speed));
   const float way = fabsf(to - g_front);
   glide(to, 140 + static_cast<uint32_t>(way * 90 > 500 ? 500 : way * 90), false);
 }
@@ -530,14 +553,14 @@ int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base) {
   // With rows behind it the pile is as high as three steps; its middle stays
   // on the head's line.
   const int peek = g_count > 1 ? 2 * kStepY : 0;
-  const int top = center_y - (kRowHeight + peek) / 2;
+  const int top = center_y - (row_height() + peek) / 2;
   pile->base = base;
   pile->width = pile_w;
   // From the screen's top, so a row that leaves upwards is seen leaving.
   pile->top = top;
   pile->box = plain(bar);
   lv_obj_set_pos(pile->box, x, 0);
-  lv_obj_set_size(pile->box, pile_w, top + kRowHeight + peek);
+  lv_obj_set_size(pile->box, pile_w, top + row_height() + peek);
   // Its own touch: a drag on it turns the pile, never the page
   // (ui_manager.cpp leaves an object without gesture bubbling alone).
   lv_obj_add_flag(pile->box, LV_OBJ_FLAG_CLICKABLE);

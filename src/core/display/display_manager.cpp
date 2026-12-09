@@ -1,3 +1,4 @@
+#include "src/ui/shared/area_join.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/display/display_flush_gate.h"
 #include "src/core/power/power_manager.h"
@@ -984,6 +985,7 @@ bool DisplayManager::init() {
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touch_cb);
   lv_indev_set_display(indev, disp);
+  area_join::attach(disp);
 #if defined(HOMETILES_POPUP_TIMING)
   popup_timing::attach(disp, indev);
 #endif

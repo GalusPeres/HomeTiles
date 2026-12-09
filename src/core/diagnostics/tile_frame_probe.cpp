@@ -774,6 +774,67 @@ void log_layout() {
        static_cast<unsigned long>(on_top), walk_us / 1000.0f);
 }
 
+// Where a band's time goes around its flush (b733: an empty page still spends
+// about 0.9 ms per band outside pixels and flush). LVGL sends the screen a
+// cover check when it starts a band and a post draw end when its walk is
+// through; the top and system layers follow, then it waits for the draw tasks.
+enum BandStage : uint8_t { kBandSetup, kBandScreen, kBandTop, kBandSys, kBandWait, kBandStages };
+uint32_t g_band_us[kBandStages] = {};
+uint32_t g_band_mark_us = 0;
+bool g_band_started = false;
+
+void band_mark(BandStage stage) {
+  const uint32_t now = micros();
+  g_band_us[stage] += now - g_band_mark_us;
+  g_band_mark_us = now;
+}
+
+void band_screen_cb(lv_event_t* e) {
+  if (!g_measuring) return;
+  if (lv_event_get_code(e) == LV_EVENT_COVER_CHECK) {
+    if (g_band_started) return;
+    g_band_started = true;
+    band_mark(kBandSetup);
+  } else if (g_band_started) {
+    band_mark(kBandScreen);
+  }
+}
+
+void band_layer_cb(lv_event_t* e) {
+  if (!g_measuring) return;
+  if (lv_event_get_code(e) == LV_EVENT_DRAW_MAIN_BEGIN) {
+    band_mark(kBandScreen);
+  } else {
+    band_mark(lv_event_get_user_data(e) ? kBandSys : kBandTop);
+  }
+}
+
+// Screens come and go (screensaver, setup): each is hooked once when seen.
+void band_watch_screen(lv_obj_t* screen) {
+  if (!screen) return;
+  const uint32_t events = lv_obj_get_event_count(screen);
+  for (uint32_t i = 0; i < events; ++i) {
+    if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(screen, i)) == band_screen_cb) return;
+  }
+  lv_obj_add_event_cb(screen, band_screen_cb, LV_EVENT_COVER_CHECK, nullptr);
+  lv_obj_add_event_cb(screen, band_screen_cb, LV_EVENT_DRAW_POST_END, nullptr);
+}
+
+void log_bands() {
+  lv_obj_t* screen = lv_display_get_screen_active(g_display);
+  // One search for the covering object of a band, as LVGL does per band.
+  lv_area_t band;
+  lv_area_set(&band, 0, 0, lv_display_get_horizontal_resolution(g_display) - 1, 31);
+  const uint32_t started = micros();
+  if (screen) lv_refr_get_top_obj(&band, screen);
+  const uint32_t search_us = micros() - started;
+  Serial.printf("[FrameProbe] bands %lu: before the walk %.1f ms, screen walk %.1f, top layer %.1f, system layer %.1f, "
+                "waiting for draw tasks %.1f | one cover search %lu us\n",
+                static_cast<unsigned long>(g_flushes), g_band_us[kBandSetup] / 1000.0f,
+                g_band_us[kBandScreen] / 1000.0f, g_band_us[kBandTop] / 1000.0f, g_band_us[kBandSys] / 1000.0f,
+                g_band_us[kBandWait] / 1000.0f, static_cast<unsigned long>(search_us));
+}
+
 // A frame is measured when its dirty areas cover at least kFrameSharePercent
 // of the screen (a page turn, a popup closing, a theme change).
 void display_cb(lv_event_t* e) {
@@ -821,6 +882,10 @@ void display_cb(lv_event_t* e) {
       lv_obj_update_layout(lv_display_get_layer_top(g_display));
       lv_obj_update_layout(lv_display_get_layer_sys(g_display));
       g_layout_us = micros() - g_frame_start_us;
+      band_watch_screen(screen);
+      memset(g_band_us, 0, sizeof(g_band_us));
+      g_band_started = false;
+      g_band_mark_us = micros();
     }
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
     g_frame_areas = g_display->inv_p;
@@ -832,10 +897,13 @@ void display_cb(lv_event_t* e) {
   }
   if (!g_measuring) return;
   if (code == LV_EVENT_FLUSH_START) {
+    band_mark(kBandWait);
     g_flush_start_us = micros();
   } else if (code == LV_EVENT_FLUSH_FINISH) {
     g_flush_us += micros() - g_flush_start_us;
     ++g_flushes;
+    g_band_mark_us = micros();
+    g_band_started = false;
   } else if (code == LV_EVENT_REFR_READY) {
     g_measuring = false;
     const uint32_t frame_us = micros() - g_frame_start_us;
@@ -856,6 +924,7 @@ void display_cb(lv_event_t* e) {
     log_tasks(frame_us);
     log_walk(frame_us);
     log_layout();
+    log_bands();
     log_rest();
     log_elements();
 #if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S3)
@@ -901,6 +970,11 @@ void watch(lv_obj_t* card, uint8_t index, uint8_t type) {
       lv_display_add_event_cb(g_display, display_cb, code, nullptr);
     }
     time_draw_tasks();
+    for (uintptr_t sys = 0; sys < 2; ++sys) {
+      lv_obj_t* layer = sys ? lv_display_get_layer_sys(g_display) : lv_display_get_layer_top(g_display);
+      lv_obj_add_event_cb(layer, band_layer_cb, LV_EVENT_DRAW_MAIN_BEGIN, reinterpret_cast<void*>(sys));
+      lv_obj_add_event_cb(layer, band_layer_cb, LV_EVENT_DRAW_POST_END, reinterpret_cast<void*>(sys));
+    }
   }
   void* packed = reinterpret_cast<void*>(static_cast<uintptr_t>(index) | (static_cast<uintptr_t>(type) << 8));
   lv_obj_add_event_cb(card, tile_cb, LV_EVENT_DRAW_MAIN_BEGIN, packed);

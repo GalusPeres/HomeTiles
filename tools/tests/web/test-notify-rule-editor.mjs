@@ -100,6 +100,7 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  check(Math.abs(cards()[0].getBoundingClientRect().width-(outer.getBoundingClientRect().width-pad))<3,'a card is as wide as its section: '+cards()[0].getBoundingClientRect().width+' in '+(outer.getBoundingClientRect().width-pad));}
  // The age under the text in the panel's soft text color, not grey (user 2026-12-09).
  check(getComputedStyle(cards()[0].querySelector('.msg-pill .msg-text span')).color==='rgb(216, 216, 216)','the age like on the panel: '+getComputedStyle(cards()[0].querySelector('.msg-pill .msg-text span')).color);
+ {const pill=cards()[0].querySelector('.msg-pill');const disc=getComputedStyle(pill.querySelector('.msg-disc'));const pillStyle=getComputedStyle(pill);check(pill.getBoundingClientRect().height===54&&disc.width==='48px'&&disc.fontSize==='32px'&&disc.borderTopLeftRadius==='22px'&&pillStyle.borderTopLeftRadius==='25px'&&getComputedStyle(pill.querySelector('.msg-text span')).fontSize==='16px','the pill in the proportions of the panel: '+pill.getBoundingClientRect().height+' '+disc.width+' '+disc.fontSize+' '+disc.borderTopLeftRadius+' '+pillStyle.borderTopLeftRadius);}
  // Two named parts, each one line.
  const box=id=>$(id).getBoundingClientRect();
  const groups=[...document.querySelectorAll('#notifyRuleEdit .tile-settings-group')];

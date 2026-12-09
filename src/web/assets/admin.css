@@ -4187,10 +4187,15 @@ select.setup-from:hover { background-color:#333333; }
    live preview while it is edited); a click unfolds the editor in the same
    card. The corners follow the pill inside (28 + 4 inset) and, unfolded, the
    fields at the bottom (12 + 14 padding). */
-.rule-card { background:#1d1d1d; border:1px solid #2c2c2c; border-radius:33px; overflow:hidden; }
-.rule-card.open { border-radius:33px 33px 26px 26px; overflow:visible; }
+.rule-card { background:#1d1d1d; border:1px solid #2c2c2c; border-radius:30px; overflow:hidden; }
+.rule-card.open { border-radius:30px 30px 26px 26px; overflow:visible; }
 .rule-head { display:flex; align-items:center; gap:14px; padding:4px 8px 4px 4px; cursor:pointer; }
-.msg-pill { display:flex; align-items:center; gap:12px; flex:0 1 300px; min-width:0; background:#111; border:1px solid #343434; border-radius:28px; padding:4px 20px 4px 4px; }
+/* The panel's pill at 0.8 of the V2's (head_stack.cpp: row 68, inset 4, disc 60,
+   corner 31 and the disc's 27, icon 40, both lines font 20, text 12 from the disc
+   and 20 from the end). */
+.msg-pill { display:flex; align-items:center; gap:10px; flex:0 1 300px; min-width:0; box-sizing:border-box; height:54px; background:#111; border:1px solid #343434; border-radius:25px; padding:2px 16px 2px 2px; }
+.msg-pill .msg-disc { width:48px; height:48px; border-radius:22px; font-size:32px; }
+.msg-pill .msg-text b, .msg-pill .msg-text span { font-size:16px; line-height:20px; }
 /* The age in the panel's soft text color (ui_theme text_soft, dark). */
 .msg-pill .msg-text span { color:#D8D8D8; }
 .rule-when { flex:1 1 160px; min-width:0; color:#9a9a9a; font-size:13px; line-height:1.35; }

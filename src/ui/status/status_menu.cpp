@@ -620,7 +620,7 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   const int text_x = inset + button + s(12);
   const int text_w = width - inset - button - s(8) - text_x;
   lv_obj_t* text = text_label(box, font, ui_theme::text(), message.text);
-  ui_text_scroll::apply(text);
+  ui_text_scroll::apply_paced(text, message.text, font, text_w > 1 ? text_w : 1);
   lv_obj_set_size(text, text_w > 1 ? text_w : 1, line);
   lv_obj_set_pos(text, text_x, height / 2 - line);
   char age[32];

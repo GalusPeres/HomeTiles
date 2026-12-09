@@ -37,7 +37,7 @@ assert.match(stack, /if \(g_glide\.home\) come_to_rest\(\);/);
 // 360 wide on the large panels; as wide as the room on the 480 ones, where a
 // long text runs to and fro like a Media tile's title.
 assert.match(stack, /#if defined\(DEVICE_LAYOUT_480X480\)\s*const int fits = room - s\(12\);\s*return fits > s\(285\) \? s\(285\) : \(fits < s\(150\) \? s\(150\) : fits\);\s*#else\s*\(void\)room;\s*return s\(360\);/);
-assert.ok(stack.includes('else lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);'));
+assert.ok(stack.includes('lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);'));
 // In the screen's middle when that is free, else at the right.
 assert.match(stack, /const int x = mid >= nav_end \+ s\(16\) && mid \+ pile_w <= right \? mid : right - pile_w;/);
 // The count from two on, always red.
@@ -57,10 +57,19 @@ assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < turn_start\(\)\) retur
 assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < turn_start\(\)\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
 // The pile follows the finger over as many rows as it goes and rests on the nearest.
 assert.match(stack, /g_drag_front0 = g_live == pile \? roundf\(g_front\) : 0;/);
-assert.ok(stack.includes('g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), row_height());'));
+// A row of the finger's way is the way the leaving card goes: the card stays under the finger.
+assert.ok(stack.includes('g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), leave_y());'));
+assert.ok(stack.includes('const float rows = static_cast<float>(dy) / leave_y();'));
+assert.ok(stack.includes('const int y = d < 0 ? static_cast<int>(lroundf(d * leave_y()))'));
 assert.ok(stack.includes('const float to = head_stack_math::rest_near(g_front, g_drag_speed);'));
 // The front row's text runs at the Media title's pace; the disc is concentric with the row's corner.
-assert.ok(stack.includes('if (slot == 0) ui_text_scroll::apply(name_label);'));
+assert.ok(stack.includes('ui_text_scroll::apply_paced(name_label, item.timer ? title : message.text, font, text_w > 1 ? text_w : 1);'));
+{
+  const scroll = read('src/ui/shared/text_scroll.h');
+  // One pace for every length: the run's time comes from the overhang, not from LVGL's capped speed form.
+  assert.ok(scroll.includes('constexpr int32_t kPacePxPerSecond = 20;'));
+  assert.ok(scroll.includes('const uint32_t run_ms = over > 0 ? static_cast<uint32_t>(over) * 1000U / kPacePxPerSecond : 1000U;'));
+}
 assert.ok(stack.includes('lv_obj_set_style_radius(disc, tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), kInset), 0);'));
 // The row is the tiles' corner and shows a finger in its pressed control's color.
 assert.ok(stack.includes('const uint32_t color = on ? pile->pressed[slot] : rest;'));

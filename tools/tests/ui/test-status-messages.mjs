@@ -90,7 +90,7 @@ assert.ok(card.includes('if (scrolled > 0 && reach > 0) lv_obj_scroll_to_y(list,
 assert.ok(card.includes('settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }'));
 assert.ok(card.includes('const uint32_t pressed = head_stack_math::press_tint(rest, ui_theme::icon());'));
 assert.ok(card.includes('lv_obj_set_style_radius(dismiss, pill_inner_radius(inset), 0);'));
-assert.ok(card.includes('ui_text_scroll::apply(text);'));
+assert.ok(card.includes('ui_text_scroll::apply_paced(text, message.text, font, text_w > 1 ? text_w : 1);'));
 assert.ok(card.includes('lv_obj_set_style_bg_color(box, lv_color_hex(pressed), LV_STATE_PRESSED);'));
 // The empty text sits in the list's place, which is known before the layout runs.
 assert.ok(card.includes('lv_obj_set_pos(empty, g_state.list_x, g_state.list_y + s(70));'));

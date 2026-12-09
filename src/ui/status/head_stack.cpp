@@ -262,10 +262,12 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   lv_obj_t* name_label = text_label(inner, font, ui_theme::text(), item.timer ? title : message.text);
   // A narrow panel's pill is short: a longer text runs to and fro in it
   // like a Media tile's title.
-  // At the Media title's pace (text_scroll.h; user 2026-12-09: LVGL's own
-  // was far too fast).
-  if (slot == 0) ui_text_scroll::apply(name_label);
-  else lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
+  // At one pace whatever its length (text_scroll.h apply_paced).
+  if (slot == 0) {
+    ui_text_scroll::apply_paced(name_label, item.timer ? title : message.text, font, text_w > 1 ? text_w : 1);
+  } else {
+    lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
+  }
   lv_obj_set_size(name_label, text_w > 1 ? text_w : 1, line);
   lv_obj_set_pos(name_label, text_x, row_height() / 2 - line);
   char sub[32] = "";
@@ -455,7 +457,7 @@ void box_event(lv_event_t* event) {
     const int32_t dy = g_drag_y - now.y;
     if (dy == 0) return;
     const uint32_t tick = lv_tick_get();
-    const float rows = static_cast<float>(dy) / row_height();
+    const float rows = static_cast<float>(dy) / leave_y();
     const uint32_t elapsed = tick - g_drag_ms;
     g_drag_speed = rows / static_cast<float>(elapsed ? elapsed : 1) * 0.6f + g_drag_speed * 0.4f;
     const int32_t away = now.y > g_drag_from_y ? now.y - g_drag_from_y : g_drag_from_y - now.y;
@@ -468,8 +470,11 @@ void box_event(lv_event_t* event) {
       g_front = 0;
       fill(pile, true);
     }
-    // The pile follows the finger, over as many rows as it goes.
-    g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), row_height());
+    // The pile follows the finger, over as many rows as it goes. A row is
+    // the way the leaving card goes (leave_y), so the card stays under the
+    // finger (user 2026-12-09, V2: by the row's height it ran 1.44 times as
+    // fast as the finger).
+    g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), leave_y());
     lay_out(pile, g_front);
     return;
   }

@@ -81,6 +81,17 @@ class Presenter {
     after_write_ = after;
   }
 
+  // One whole UI frame drawn out of sight and shown at once (the S3 RGB
+  // panels' displayBeginAtomicFrame): from beginHiddenUi() on every UI write
+  // lands in the framebuffer the panel does not read, showHiddenUi() makes the
+  // panel read that one from its next refresh on. The caller redraws the whole
+  // screen in between; nothing is copied over. False while a camera stream or
+  // the camera full screen owns the second framebuffer: the frame is then
+  // drawn into the shown one as before.
+  bool beginHiddenUi();
+  bool showHiddenUi();
+  bool hiddenUi() const { return hidden_ui_; }
+
   // Call after a normal UI write into activeFramebuffer(). PPA writers must
   // set ppa_writer so cached CPU lines cannot later overwrite the DMA result.
   bool noteUiWrite(int32_t x, int32_t y, int32_t w, int32_t h,
@@ -161,6 +172,8 @@ class Presenter {
   // Where a full frame lands: its first row and its rows (multiples of 16).
   bool fullFrameRows(int32_t& top, int32_t& rows) const;
   bool full_frames_ = false;
+  // activeFramebuffer() is the one out of sight until showHiddenUi().
+  bool hidden_ui_ = false;
   uint16_t* ui_copy_ = nullptr;
 };
 

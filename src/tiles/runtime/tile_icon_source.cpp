@@ -1,4 +1,5 @@
 #include "src/tiles/runtime/tile_icon_source.h"
+#include "src/devices/hidden_ui_frame.h"
 #include "src/ui/shared/tone_color.h"
 
 #include <ArduinoJson.h>
@@ -434,11 +435,12 @@ void watch_waiting_popup_color() {
 
 void paint_popup_color(uint32_t color);
 
-// One step of the way, drawn before the next one is due. The S3 RGB panels
-// draw it whole in the hidden frame and show it at once, like a screensaver
-// slide: no bands of old and new color (user 2026-12-09, photo of the stripes).
+// One step of the way, drawn before the next one is due. Boards with a hidden
+// frame (device_select.h) draw it whole out of sight and show it at once, like
+// a screensaver slide: no bands of old and new color (user 2026-12-09, photo
+// of the stripes on the S3; the V2 built the card up in 26 pieces).
 void show_popup_color_step(uint32_t color) {
-#if defined(DEVICE_ESP32_S3_RGB_480)
+#if defined(DEVICE_HIDDEN_UI_FRAME)
   const bool hidden_frame = DeviceImpl::displayBeginAtomicFrame("popup-color");
   if (hidden_frame) lv_obj_invalidate(lv_screen_active());
 #endif

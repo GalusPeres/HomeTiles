@@ -477,6 +477,8 @@ void note_small_copy(int32_t rows, uint32_t copy_us) {
 }
 
 void wait_for_panel_readout(int32_t first_row, int32_t rows) {
+  // A frame drawn out of sight is not read by the panel.
+  if (g_camera_presenter.hiddenUi()) return;
   constexpr uint32_t kLongestWaitUs = 8000;
   static uint32_t copies = 0, waits = 0, skipped = 0, waited_us = 0, longest_us = 0, report_ms = 0;
   const uint32_t period_us = g_refresh_period_us;
@@ -1201,7 +1203,15 @@ void DeviceGuitionJC8012P4A1V2::displayPowerSaveOff() {
   displayWake();
 }
 
+// The last flush of a frame (display_manager commit_display_if_last): a frame
+// drawn out of sight is shown now.
 void DeviceGuitionJC8012P4A1V2::displayWaitDisplay() {
+  if (g_panel_fb_ready) g_camera_presenter.showHiddenUi();
+}
+
+bool DeviceGuitionJC8012P4A1V2::displayBeginAtomicFrame(const char* reason) {
+  (void)reason;
+  return g_panel_fb_ready && g_camera_presenter.beginHiddenUi();
 }
 
 void DeviceGuitionJC8012P4A1V2::prepareForRestart() {

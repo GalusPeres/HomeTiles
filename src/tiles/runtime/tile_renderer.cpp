@@ -1,4 +1,5 @@
 #include "src/types/camera/picture.h"
+#include "src/devices/hidden_ui_frame.h"
 #include "src/types/media/artwork_scale.h"
 #include "src/types/media/artwork_payload.h"
 #include "src/types/media/content_layout.h"
@@ -4099,7 +4100,7 @@ static void queue_media_cover_request(GridType grid_type,
 // bands (user 2026-12-09; S3 log b746: 458x254 in 5 flushes). A tile of a
 // page kept in the background is not visible and draws nothing.
 static void draw_cover_frame_hidden(lv_obj_t* cover_image) {
-#if defined(DEVICE_ESP32_S3_RGB_480)
+#if defined(DEVICE_HIDDEN_UI_FRAME)
   if (!cover_image || !lv_obj_is_visible(cover_image)) return;
   if (DeviceImpl::displayBeginAtomicFrame("media-cover")) lv_obj_invalidate(lv_screen_active());
 #else

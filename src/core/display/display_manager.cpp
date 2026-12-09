@@ -1,4 +1,5 @@
 #include "src/ui/shared/area_join.h"
+#include "src/devices/hidden_ui_frame.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/display/display_flush_gate.h"
 #include "src/core/power/power_manager.h"
@@ -207,7 +208,7 @@ static inline void commit_display_if_last(lv_display_t* lv_disp) {
   if (lv_display_flush_is_last(lv_disp)) {
     DeviceImpl::displayCommit();
   }
-#elif defined(DEVICE_ESP32_S3_RGB_480)
+#elif defined(DEVICE_HIDDEN_UI_FRAME)
   if (lv_display_flush_is_last(lv_disp)) {
     DeviceImpl::displayWaitDisplay();
   }

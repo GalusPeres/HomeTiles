@@ -10,6 +10,7 @@
 // disc, the title names the level, the X closes). The library protocol is
 // memooox3's (PR #87, media_browse.cpp).
 #include "src/ui/popups/media/media_popup.h"
+#include "src/devices/hidden_ui_frame.h"
 
 #include <ArduinoJson.h>
 #include <esp_heap_caps.h>
@@ -2265,7 +2266,7 @@ static void on_overlay_delete(lv_event_t* e) {
 // into the shown frame it came up band by band (user 2026-12-09, S3 log
 // b746: a screen-sized area of 77-92 ms after every cover).
 static void draw_next_frame_hidden(const MediaPopupContext* ctx) {
-#if defined(DEVICE_ESP32_S3_RGB_480)
+#if defined(DEVICE_HIDDEN_UI_FRAME)
   if (!popup_visible(ctx)) return;
   if (DeviceImpl::displayBeginAtomicFrame("media-popup")) lv_obj_invalidate(lv_screen_active());
 #else

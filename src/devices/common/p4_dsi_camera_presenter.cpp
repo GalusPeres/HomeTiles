@@ -93,6 +93,7 @@ bool Presenter::init(const Config& config, esp_lcd_panel_handle_t panel,
   framebuffers_[0] = framebuffer0;
   framebuffers_[1] = framebuffer1;
   active_index_ = 0;
+  hidden_ui_ = false;
   double_buffer_active_ = false;
   refresh_pending_ = false;
   fault_cooldown_until_ms_ = 0;
@@ -120,8 +121,9 @@ bool Presenter::drawUpright(int32_t x, int32_t y, int32_t w, int32_t h,
   const int32_t dst_x = flipped ? config_.panel_width - x - w : x;
   const int32_t dst_y = flipped ? config_.panel_height - y - h : y;
   // The wait comes before the copy: copied pixels lie in the cache, and lines
-  // the cache gives up on its own reach the framebuffer early.
-  if (before_write_) before_write_(dst_y, h);
+  // the cache gives up on its own reach the framebuffer early. A hidden frame
+  // is not read by the panel and waits for nothing.
+  if (before_write_ && !hidden_ui_) before_write_(dst_y, h);
   const uint32_t copy_start_us = micros();
   p4_dsi_cpu_rotate::copy_into(framebuffer, config_.panel_width, config_.panel_width,
                                config_.panel_height, x, y, w, h, data, flipped);
@@ -234,8 +236,44 @@ bool Presenter::noteUiWrite(int32_t x, int32_t y, int32_t w, int32_t h,
   return true;
 }
 
+bool Presenter::beginHiddenUi() {
+  if (!ready_ || double_buffer_active_ || full_frames_) return false;
+  if (hidden_ui_) return true;
+  // The framebuffer out of sight may still be read until the refresh after
+  // the last swap.
+  finishPendingSwap();
+  uint16_t* hidden = inactiveFramebuffer();
+  // As in begin(): no dirty CPU line of it may be evicted over a PPA result.
+  if (!hidden || !syncCache(hidden, framebufferBytes(), false)) return false;
+  active_index_ ^= 1U;
+  hidden_ui_ = true;
+  return true;
+}
+
+bool Presenter::showHiddenUi() {
+  if (!hidden_ui_) return false;
+  hidden_ui_ = false;
+  const esp_err_t swap_err = esp_lcd_panel_draw_bitmap(
+      panel_, 0, 0, config_.panel_width, config_.panel_height,
+      framebuffers_[active_index_]);
+  if (swap_err != ESP_OK) {
+    // The panel keeps reading the other one: the UI goes on there.
+    active_index_ ^= 1U;
+    Serial.printf("[CameraDisplay/%s] Hidden UI frame not shown: %d\n",
+                  config_.device_name ? config_.device_name : "P4",
+                  static_cast<int>(swap_err));
+    return false;
+  }
+  // As in swapTo(): the next refresh after this point reads the new one.
+  drainRefreshSignal();
+  refresh_pending_ = true;
+  return true;
+}
+
 bool Presenter::begin(bool covers_panel) {
   if (double_buffer_active_) return true;
+  // A hidden UI frame under way is shown first: the stream starts from it.
+  showHiddenUi();
   finishPendingSwap();
   uint16_t* active = activeFramebuffer();
   uint16_t* inactive = inactiveFramebuffer();
@@ -562,6 +600,7 @@ bool Presenter::swapTo(uint16_t* framebuffer) {
 bool Presenter::beginFullFrames() {
   if (!ready_) return false;
   if (full_frames_) return true;
+  showHiddenUi();
   finishPendingSwap();
   uint16_t* active = activeFramebuffer();
   uint16_t* inactive = inactiveFramebuffer();

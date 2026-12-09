@@ -81,9 +81,21 @@ void mark(lv_obj_t* card, const lv_area_t& inner) {
   lv_obj_get_coords(card, &outer);
   const int32_t more = lv_obj_calculate_ext_draw_size(card, LV_PART_MAIN) + 1;
   lv_area_increase(&outer, more, more);
+  // What was marked before and lies wholly under the card (the pressed head
+  // button going back to rest) is part of the pieces below. Left as its own
+  // area it is drawn first: a box of the card ahead of the card (S3 video
+  // 2026-12-09). LVGL skips an area flagged as joined and clears the flags
+  // after the refresh.
+  lv_display_t* display = lv_obj_get_display(card);
+  if (display && lv_obj_is_visible(card) && lv_display_is_invalidation_enabled(display)) {
+    for (uint32_t i = 0; i < display->inv_p; ++i) {
+      if (inside(display->inv_areas[i], outer)) display->inv_area_joined[i] = 1;
+    }
+  }
+  // From the top down, the order the panel shows them in.
   const lv_area_t pieces[] = {
-      inner,
       {outer.x1, outer.y1, outer.x2, inner.y1 - 1},
+      inner,
       {outer.x1, inner.y2 + 1, outer.x2, outer.y2},
       {outer.x1, inner.y1, inner.x1 - 1, inner.y2},
       {inner.x2 + 1, inner.y1, outer.x2, inner.y2},

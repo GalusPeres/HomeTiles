@@ -18,7 +18,11 @@ assert.match(cover, /if \(!lv_obj_is_visible\(card\) \|\| !inner_area\(card, &in
 assert.match(cover, /lv_obj_remove_style_all\(cover\);\s*lv_obj_remove_flag\(cover, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_CLICKABLE \| LV_OBJ_FLAG_SCROLLABLE\)\);/);
 // The inner area is marked apart from the shadow's ring, in pieces that do
 // not touch (LVGL joins invalid areas that lie on each other).
-assert.match(cover, /\{outer\.x1, outer\.y1, outer\.x2, inner\.y1 - 1\},\s*\{outer\.x1, inner\.y2 \+ 1, outer\.x2, outer\.y2\},\s*\{outer\.x1, inner\.y1, inner\.x1 - 1, inner\.y2\},\s*\{inner\.x2 \+ 1, inner\.y1, outer\.x2, inner\.y2\},/);
+assert.match(cover, /\{outer\.x1, outer\.y1, outer\.x2, inner\.y1 - 1\},\s*inner,\s*\{outer\.x1, inner\.y2 \+ 1, outer\.x2, outer\.y2\},\s*\{outer\.x1, inner\.y1, inner\.x1 - 1, inner\.y2\},\s*\{inner\.x2 \+ 1, inner\.y1, outer\.x2, inner\.y2\},/);
+// An area marked before that lies wholly under the card is drawn with the
+// pieces, not ahead of them as a box of its own (S3 video 2026-12-09: the
+// pressed head button).
+assert.match(cover, /for \(uint32_t i = 0; i < display->inv_p; \+\+i\) \{\s*if \(inside\(display->inv_areas\[i\], outer\)\) display->inv_area_joined\[i\] = 1;\s*\}[\s\S]*?const lv_area_t pieces\[\]/);
 // A card deleted without a word takes its cover along; no slot, drawn whole.
 assert.match(cover, /if \(lv_event_get_code\(event\) != LV_EVENT_DELETE\) return;[\s\S]*?release\(slot\);/);
 assert.match(cover, /if \(!slot \|\| !screen \|\| !inner_area\(card, &inner\)\) \{\s*lv_obj_invalidate\(card\);\s*return;\s*\}/);

@@ -16,7 +16,7 @@ const names = ['layoutClone', 'layoutEmptyTile', 'layoutUsed', 'layoutShown', 'l
   'layoutBase', 'layoutSettle', 'takeoverTiles', 'setupTiles', 'isCompactSensorType', 'isEditableValueType',
   'supportsHalfSize', 'supportedTileLayout', 'normalizeLayoutForTileType', 'clampHalf', 'headBarLayout', 'placeCols',
   'placeRows', 'layoutMustReach', 'layoutRed', 'layoutParkSettings', 'layoutSettingsIndex', 'layoutSettingsIn',
-  'layoutSettingsOut', 'screensaverFirstRow'];
+  'layoutSettingsOut', 'screensaverFirstRow', 'firstAllowedGridRow', 'constrainLayoutToTab', 'normalizeTileLayout', 'layoutOverlapped', 'redCount'];
 
 const SAVER_FOLDER = 65534;
 const tile = (type, view) => ({type, col: 0, row: 0, span_w: 1, span_h: 1, view_id: view});
@@ -92,5 +92,38 @@ assert.equal(run(`layoutInside(${at(0, 1)}, 'bar')`), true, 'without a tab: the 
   assert.deepEqual(placeOf(tiles, 1), [0, 4.5, 1, 1]);
   assert.deepEqual(placeOf(tiles, 2), [1, 5.5, 1, 1]);
   assert.deepEqual(placeOf(tiles, 3), [2, 5.5, 1, 1]);
+}
+// Four screensaver tiles without a place in the landscape layout go to its
+// storage. The window draws a screensaver tile in the screensaver's rows only
+// (normalizeTileLayout), so the storage's spots start there too: spots above
+// them were all drawn on the first allowed row, one on the other, and the
+// drawn places no longer were the stored ones (user 2026-12-09: tiles on top
+// of each other in the screensaver tab, then /api/layouts 409).
+{
+  ctx.layoutWindow.pages.screensaver = [tile(2, 1), tile(2, 2), tile(2, 3), tile(2, 4)];
+  ctx.layoutWindow.data.classic[SAVER_FOLDER] = [];
+  const tiles = run("setupTiles('screensaver', 'bar')");
+  ctx.tilesNow = tiles;
+  const drawn = tiles.map((entry, index) => run(`normalizeTileLayout(tilesNow[${index}], ${index}, 'screensaver')`));
+  tiles.forEach((entry, index) => {
+    assert.deepEqual([drawn[index].col, drawn[index].row], [entry.col, entry.row], `tile ${entry.view_id} is drawn where it is stored`);
+    assert.equal(ctx.layoutRed(entry, 'bar', 'screensaver'), false);
+  });
+  for (let a = 0; a < drawn.length; a++) for (let b = a + 1; b < drawn.length; b++) {
+    const A = drawn[a], B = drawn[b];
+    assert.ok(!(A.col < B.col + B.span_w && B.col < A.col + A.span_w && A.row < B.row + B.span_h && B.row < A.row + A.span_h),
+      `tiles ${a} and ${b} are not drawn on each other`);
+  }
+}
+// Two tiles on the same cells of the layout's screen are red and counted, so
+// "Speichern" is blocked instead of the panel refusing it; in the storage
+// they are not (the panel keeps no place for those).
+{
+  const at2 = (view, col, row) => ({type: 2, view_id: view, col, row, span_w: 1, span_h: 1});
+  ctx.getTilesData = () => [at2(1, 0, 2), at2(2, 0, 2), at2(3, 1, 3), {type: 0}];
+  assert.deepEqual([...run("layoutOverlapped('screensaver')")], [0, 1]);
+  assert.equal(run("redCount('screensaver')"), 2);
+  ctx.getTilesData = () => [at2(1, 6, 2), at2(2, 6, 2), at2(3, 1, 3)];
+  assert.equal(run("redCount('screensaver')"), 0, 'the storage is not checked');
 }
 console.log('Layout window: screensaver tiles keep to the rows the panel takes');

@@ -1968,6 +1968,8 @@ void WebAdminServer::handleSaveLayouts() {
     const bool home_pages = layout != grid_layout::Layout::kClassic && folder_id == TileConfig::rootFolderId();
     if (const char* error = readFolderPlaces(folder.value().as<JsonObjectConst>(), *grid, screen,
                                              home_pages ? &pages : nullptr, places)) {
+      Serial.printf("[WebAdmin] Layout %s refused: %s in folder %u\n", grid_layout::key(layout), error,
+                    static_cast<unsigned>(folder_id));
       sendJsonError(server, 409, error);
       return;
     }
@@ -1976,6 +1978,7 @@ void WebAdminServer::handleSaveLayouts() {
         std::any_of(places.begin(), places.end(), [&](const LayoutPlace& place) {
           return place.inside && place.place.row < screensaver_places::first_row(layout) - 0.001f;
         })) {
+      Serial.printf("[WebAdmin] Layout %s refused: a screensaver tile above its rows\n", grid_layout::key(layout));
       sendJsonError(server, 409, "Invalid place");
       return;
     }

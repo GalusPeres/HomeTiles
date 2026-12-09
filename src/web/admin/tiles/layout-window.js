@@ -187,14 +187,19 @@
   // beside the layout's screen first; the Settings tile to the screen's first
   // free spot from the bottom right (like a new Settings tile, and the panel
   // for a layout stored without it: tile_config.cpp showUnplacedSettingsTile).
-  function layoutSettle(key, tiles) {
+  // The screensaver's tiles keep to its rows in the storage too: the window
+  // draws them there only (normalizeTileLayout, firstAllowedGridRow), and
+  // spots above those rows were all drawn on the first allowed row, one on
+  // the other (user 2026-12-09).
+  function layoutSettle(key, tiles, tab) {
     const canvas = layoutCanvas();
+    const top = tab && isScreensaverTileTab(tab) ? screensaverFirstRow(key, LAYOUTS[key].rows) : 0;
     const cols2 = canvas.cols * 2, rows2 = canvas.rows * 2;
     // The window's grid while it settles (the storage may grow below).
     if (layoutWindow) useLayoutGrid();
     const taken = Array.from({length: rows2}, () => Array(cols2).fill(false));
     const fits = (col, row, w, h) => {
-      if (col < 0 || row < 0 || col + w > canvas.cols || row + h > canvas.rows) return false;
+      if (col < 0 || row < top || col + w > canvas.cols || row + h > canvas.rows) return false;
       for (let r = row * 2; r < (row + h) * 2; r++) for (let c = col * 2; c < (col + w) * 2; c++) if (taken[r][c]) return false;
       return true;
     };
@@ -319,7 +324,7 @@
       });
     }
     return layoutSettle(key, layoutParkSettings(tab, L.bar ? tiles.map(tile => (layoutUsed(tile) &&
-      layoutBarHidden(tile, tab) ? layoutBarTile(tile) : tile)) : tiles, !!layoutWindow.settingsParked?.[key]));
+      layoutBarHidden(tile, tab) ? layoutBarTile(tile) : tile)) : tiles, !!layoutWindow.settingsParked?.[key]), tab);
   }
 
   // The window's start: the layout's saved places; a layout never set up is
@@ -337,7 +342,7 @@
           tile._unplaced = true;
         }
       });
-      return layoutSettle(key, layoutParkSettings(tab, tiles, !!layoutWindow.savedSettingsParked?.[key]));
+      return layoutSettle(key, layoutParkSettings(tab, tiles, !!layoutWindow.savedSettingsParked?.[key]), tab);
     }
     const places = layoutWindow.data.places?.[key]?.[layoutFolderId(tab)];
     if (!places) return takeoverTiles(tab, key, 'classic');
@@ -352,7 +357,7 @@
         tile._unplaced = true;
       }
       return tile;
-    }), !!layoutWindow.savedSettingsParked?.[key]));
+    }), !!layoutWindow.savedSettingsParked?.[key]), tab);
   }
 
   // Every tile's place on every page, to tell unsaved changes.
@@ -474,7 +479,7 @@
         : {span_w: 1, span_h: 1});
       return Object.assign(moved, {_unplaced: true, _screen: true});
     });
-    return back ? layoutSettle(key, out) : out;
+    return back ? layoutSettle(key, out, tab) : out;
   }
 
   // The fields with the window's pages: Home's tiles laid out again (its
@@ -586,8 +591,29 @@
   function layoutRed(tile, key, tab) {
     return !layoutInside(tile, key, tab) && (layoutMustReach(tile.type) || !layoutParked(tile, key));
   }
+  // Tiles on the layout's screen that lie on another one there: the panel
+  // refuses such places (/api/layouts "Tile overlaps"), so they are red and
+  // block "Speichern" like a tile over the edge (user 2026-12-09: the save
+  // failed without a word).
+  function layoutOverlapped(tab) {
+    const key = layoutWindow.key;
+    const tiles = getTilesData(tab);
+    const on = tiles.map((tile, index) => index).filter(index => layoutShown(tiles[index]) &&
+      !(Number(tiles[index].type) === 7 && tiles[index].layout_hidden) && layoutInside(tiles[index], key, tab));
+    const hit = new Set();
+    for (let a = 0; a < on.length; a++) for (let b = a + 1; b < on.length; b++) {
+      const A = tiles[on[a]], B = tiles[on[b]];
+      if (A.col < B.col + B.span_w && B.col < A.col + A.span_w && A.row < B.row + B.span_h && B.row < A.row + A.span_h) {
+        hit.add(on[a]);
+        hit.add(on[b]);
+      }
+    }
+    return hit;
+  }
   function redCount(tab) {
-    return getTilesData(tab).filter(tile => layoutShown(tile) && layoutRed(tile, layoutWindow.key, tab)).length;
+    const overlapped = layoutOverlapped(tab);
+    return getTilesData(tab).filter((tile, index) => layoutShown(tile) &&
+      (layoutRed(tile, layoutWindow.key, tab) || overlapped.has(index))).length;
   }
   function parkedCount(tab) {
     return getTilesData(tab).filter(tile => layoutShown(tile) && !layoutRed(tile, layoutWindow.key, tab) &&
@@ -600,13 +626,15 @@
 
   function markLayoutRed(tab) {
     if (!layoutWindow || layoutWindow.tab !== tab) return;
+    const overlapped = layoutOverlapped(tab);
     document.querySelectorAll(`#tab-tiles-${tab} .setup-grid > .tile`).forEach(el => {
       // A page in its field is reached by its dot: never red (page-fields.js).
       const place = !el.classList.contains('empty') && !el.classList.contains('page-field-tile') &&
         el.dataset.col !== undefined
         ? {type: el.dataset.type, col: Number(el.dataset.col), row: Number(el.dataset.row),
           span_w: Number(el.dataset.spanW), span_h: Number(el.dataset.spanH)} : null;
-      const red = !!place && layoutRed(place, layoutWindow.key, tab);
+      const red = !!place && (layoutRed(place, layoutWindow.key, tab) ||
+        overlapped.has(Number(el.id.slice((tab + '-tile-').length))));
       el.classList.toggle('setup-red', red);
       el.classList.toggle('setup-parked', !!place && !red && !layoutInside(place, layoutWindow.key, tab));
     });

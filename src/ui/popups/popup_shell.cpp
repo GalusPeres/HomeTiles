@@ -108,7 +108,8 @@ lv_area_t shell_outer_area() {
 // The popup's pieces: the opaque frame without its rounded corners, its top
 // and bottom edge between the corners, the four corner squares and the
 // shadow's strips around it.
-constexpr int kShellPieces = 11;
+constexpr int kFramePieces = 7;
+constexpr int kShellPieces = kFramePieces + 4;
 int shell_pieces(lv_area_t* out) {
   lv_area_t frame;
   lv_obj_get_coords(shell.frame, &frame);
@@ -121,7 +122,7 @@ int shell_pieces(lv_area_t* out) {
   out[4] = {frame.x2 - r + 1, frame.y1, frame.x2, frame.y1 + r - 1};
   out[5] = {frame.x1, frame.y2 - r + 1, frame.x1 + r - 1, frame.y2};
   out[6] = {frame.x2 - r + 1, frame.y2 - r + 1, frame.x2, frame.y2};
-  return 7 + area_without(shell_outer_area(), frame, out + 7);
+  return kFramePieces + area_without(shell_outer_area(), frame, out + kFramePieces);
 }
 
 // Just before LVGL draws (its dirty areas joined), every dirty area reaching
@@ -179,8 +180,16 @@ void cut_at_popup(lv_event_t* event) {
       }
     }
   }
-  // The popup top to bottom, before anything beside it.
-  std::sort(inside, inside + in, [](const Part& l, const Part& r) { return l.area.y1 < r.area.y1; });
+  // The popup top to bottom, before anything beside it; the shadow's strips
+  // after the frame. A full-height popup's side strips start at its top row
+  // too: sorted by row alone they were drawn between the head and the body,
+  // and the head stood alone for 10 ms longer (V2 b725: head strip at 18 ms,
+  // strips at 29 and 34 ms, body from 37 ms).
+  std::sort(inside, inside + in, [](const Part& l, const Part& r) {
+    const bool l_shadow = l.piece >= kFramePieces, r_shadow = r.piece >= kFramePieces;
+    if (l_shadow != r_shadow) return r_shadow;
+    return l.area.y1 < r.area.y1;
+  });
   if (in + out > LV_INV_BUF_SIZE) return;
   display->inv_p = 0;
   for (uint32_t k = 0; k < in; ++k) display->inv_areas[display->inv_p++] = inside[k].area;

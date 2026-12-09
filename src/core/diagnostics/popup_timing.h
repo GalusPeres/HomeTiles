@@ -365,6 +365,8 @@ inline void swipe_display_event(lv_event_code_t code, lv_event_t* event, uint32_
 inline uint16_t band_at_tenths[40];
 inline int16_t band_y[40];
 inline int16_t band_x[40];
+// Frame start to LVGL's first drawing: layouts and the display's handlers.
+inline uint32_t render_started_us = 0;
 
 inline void display_event(lv_event_t* event) {
   const auto code = lv_event_get_code(event);
@@ -384,6 +386,7 @@ inline void display_event(lv_event_t* event) {
         mark_popup();
     }
   } else if (sample.in_frame && code == LV_EVENT_RENDER_START) {
+    render_started_us = now - sample.frame_started;
     if (segment_count) open_segment_at(0, now);
   } else if (sample.in_frame && code == LV_EVENT_FLUSH_START) {
     if (segment_count) close_segment(now);
@@ -436,7 +439,8 @@ inline void display_event(lv_event_t* event) {
         static_cast<unsigned long>(sample.press_frame_max_us), sample.press_layout ? 1u : 0u, glyphs_text());
     if (sample.flushes > 8) {
       char line[420];
-      int used = snprintf(line, sizeof(line), "[PopupBands] flush start ms@x,y:");
+      int used = snprintf(line, sizeof(line), "[PopupBands] render start %lu us, flush start ms@x,y:",
+                          static_cast<unsigned long>(render_started_us));
       for (uint32_t i = 0; i < sample.flushes && i < 40 && used < static_cast<int>(sizeof(line)) - 20; ++i) {
         used += snprintf(line + used, sizeof(line) - used, " %u.%u@%d,%d", band_at_tenths[i] / 10,
                          band_at_tenths[i] % 10, band_x[i], band_y[i]);

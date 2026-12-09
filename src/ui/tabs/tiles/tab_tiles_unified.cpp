@@ -1316,8 +1316,35 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
   entry.last_used_ms = millis();
 }
 
-// The next folder behind a prepared target: a Folder tile of its grid that
-// is not prepared yet. Only into a free slot; nothing is given up for it.
+// The next page beside the prepared ones (head bar layout): pages are reached
+// by swiping, not through a Folder tile, so the folders behind the targets
+// never found them (S3 b729/b730 logs: pages 20 and 23 were built at their
+// first showing, 256 and 162 ms of waiting). Nearest to the shown page first.
+static uint16_t further_page_candidate(uint16_t source) {
+  const int page = grid_layout::head_bar() ? tile_layouts::page_number(source) : -1;
+  if (page < 0) return kInvalidFolderId;
+  uint16_t pages[tile_layouts::kMaxPages];
+  const int count = static_cast<int>(tile_layouts::pages(pages));
+  for (int distance = 1; distance <= count; ++distance) {
+    for (const int neighbour : {page + distance, page - distance}) {
+      if (neighbour < 0 || neighbour > count) continue;
+      const uint16_t folder_id = neighbour == 0 ? TileConfig::rootFolderId() : pages[neighbour - 1];
+      if (folder_id == kInvalidFolderId || folder_id == source || !tileConfig.folderExists(folder_id) ||
+          navigation_preload_priority(folder_id) < g_navigation_preload_target_count) {
+        continue;
+      }
+      const FolderCacheEntry* have = find_folder_cache(folder_id);
+      if (have && have->grid && have->loaded && have->widgets_valid && !have->dirty) continue;
+      return folder_id;
+    }
+  }
+  return kInvalidFolderId;
+}
+
+// The next folder worth preparing while the panel rests: a page beside the
+// prepared ones, then a folder behind a prepared target (a Folder tile of its
+// grid that is not prepared yet). Only into a free slot; nothing is given up
+// for it.
 static bool add_further_navigation_target() {
   if (g_navigation_preload_target_count >= kNavigationPlanSlots) return false;
   if (resident_folder_cache_count() >= g_folder_cache_slot_count) return false;
@@ -1325,6 +1352,13 @@ static bool add_further_navigation_target() {
   if (resident_folder_cache_count() >= kMaxPreloadResidentGrids) return false;
 #endif
   const uint16_t source = g_active_cache ? g_active_cache->folder_id : kInvalidFolderId;
+  const uint16_t further_page = further_page_candidate(source);
+  if (further_page != kInvalidFolderId) {
+    if (folder_cache_requires_eviction_before_build()) return false;
+    g_navigation_preload_targets[g_navigation_preload_target_count++] = further_page;
+    Serial.printf("[Tiles] nav-preload further page folder=%u\n", static_cast<unsigned>(further_page));
+    return true;
+  }
   for (size_t i = 0; i < g_navigation_preload_target_count; ++i) {
     const FolderCacheEntry* from = find_folder_cache(g_navigation_preload_targets[i]);
     if (!from || !from->grid || !from->grid_loaded || from->dirty) continue;

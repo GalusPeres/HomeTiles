@@ -16,6 +16,11 @@
 // against the releases (user 2026-10-28: "die alte Version war ueberall
 // schneller"). A measurement round turns it on here.
 // #define HOMETILES_FRAME_PROBE 1
+// Measurement round b715 (S3 only): Home redraws in 125 ms and a Weather day
+// column of eleven texts takes 13 ms; the glyph and measure caches were not it.
+#if defined(HOMETILES_TEST_BETA) && defined(CONFIG_IDF_TARGET_ESP32S3)
+#define HOMETILES_FRAME_PROBE 1
+#endif
 namespace tile_frame_probe {
 
 // Called for every rendered tile card (render_tile); `index` is its slot.

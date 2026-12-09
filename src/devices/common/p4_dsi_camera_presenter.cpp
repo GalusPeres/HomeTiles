@@ -119,10 +119,15 @@ bool Presenter::drawUpright(int32_t x, int32_t y, int32_t w, int32_t h,
   const bool flipped = (rotation & 0x02U) != 0;
   const int32_t dst_x = flipped ? config_.panel_width - x - w : x;
   const int32_t dst_y = flipped ? config_.panel_height - y - h : y;
+  // The wait comes before the copy: copied pixels lie in the cache, and lines
+  // the cache gives up on its own reach the framebuffer early.
+  if (before_write_) before_write_(dst_y, h);
+  const uint32_t copy_start_us = micros();
   p4_dsi_cpu_rotate::copy_into(framebuffer, config_.panel_width, config_.panel_width,
                                config_.panel_height, x, y, w, h, data, flipped);
-  return flushFramebufferRect(framebuffer, dst_x, dst_y, w, h) &&
-         noteUiWrite(dst_x, dst_y, w, h, false);
+  const bool flushed = flushFramebufferRect(framebuffer, dst_x, dst_y, w, h);
+  if (after_write_) after_write_(h, micros() - copy_start_us);
+  return flushed && noteUiWrite(dst_x, dst_y, w, h, false);
 }
 
 size_t Presenter::framebufferBytes() const {

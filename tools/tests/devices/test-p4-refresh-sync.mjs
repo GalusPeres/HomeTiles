@@ -45,4 +45,12 @@ assert.match(device, /on_refresh_done\([^)]*\) \{\s*const uint32_t now_us = stat
 assert.match(device, /#if defined\(HOMETILES_ISSUE38_BETA\)\s*wait_for_panel_readout\(dst_y, dst_h\);\s*const uint32_t copy_start_us[^;]*;\s*#endif\s*p4_dsi_cpu_rotate::rotate_into\(fb,[^;]*;\s*flush_framebuffer_rect\(fb, dst_x, dst_y, dst_w, dst_h\);\s*#if defined\(HOMETILES_ISSUE38_BETA\)\s*note_small_copy\(/);
 assert.match(device, /rows\) \* g_small_copy_us_per_row\);/, 'the wait uses the measured copy time');
 assert.match(device, /if \(wait_us > kLongestWaitUs\) \{\s*\+\+skipped;/);
+// The upright layout goes through the shared presenter: a board that sets the
+// timing waits there too, before the copy; a board that sets none is unchanged.
+const presenter = read('src/devices/common/p4_dsi_camera_presenter.cpp');
+const presenterHeader = read('src/devices/common/p4_dsi_camera_presenter.h');
+assert.match(presenter, /if \(before_write_\) before_write_\(dst_y, h\);\s*const uint32_t copy_start_us = micros\(\);\s*p4_dsi_cpu_rotate::copy_into\(/);
+assert.match(presenter, /if \(after_write_\) after_write_\(h, micros\(\) - copy_start_us\);/);
+assert.match(presenterHeader, /BeforeWrite before_write_ = nullptr;/);
+assert.match(device, /#if defined\(HOMETILES_ISSUE38_BETA\)[^#]{0,200}g_camera_presenter\.setWriteTiming\(wait_for_panel_readout, note_small_copy\);\s*#endif/);
 console.log('p4 refresh sync: ok');

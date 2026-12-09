@@ -73,6 +73,10 @@ SemaphoreHandle_t g_refresh_done = nullptr;
 // in microseconds (the low 32 bits: one word, read whole from the UI task).
 volatile uint32_t g_last_refresh_us = 0;
 volatile uint32_t g_refresh_period_us = 0;
+#if defined(HOMETILES_ISSUE38_BETA)
+void wait_for_panel_readout(int32_t first_row, int32_t rows);
+void note_small_copy(int32_t rows, uint32_t copy_us);
+#endif
 
 bool g_pmic_ready = false;
 uint16_t* g_rotate_buf = nullptr;
@@ -417,6 +421,11 @@ bool init_panel_framebuffer() {
         "[Device/Guition JC8012P4A1 V2] Shared camera presenter init failed");
     return false;
   }
+#if defined(HOMETILES_ISSUE38_BETA)
+  // The upright layout's writes wait for the panel's read-out like the
+  // landscape layout's small areas.
+  g_camera_presenter.setWriteTiming(wait_for_panel_readout, note_small_copy);
+#endif
   reset_dirty_rect();
   Serial.printf("[Device/Guition JC8012P4A1 V2] Panel framebuffers OK fb0=%p fb1=%p\n",
                 fb0, fb1);

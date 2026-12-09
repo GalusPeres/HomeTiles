@@ -18,7 +18,7 @@ const fn = name => {
 // every place that sets the cover asks for it first (S3 b746: bands on the tile).
 assert.equal(runtime.split('draw_cover_frame_hidden(widgets.cover_image);').length - 1, 3);
 assert.ok(fn('draw_cover_frame_hidden').includes('if (!cover_image || !lv_obj_is_visible(cover_image)) return;') &&
-  fn('draw_cover_frame_hidden').includes('if (DeviceImpl::displayBeginAtomicFrame("media-cover")) lv_obj_invalidate(lv_screen_active());'));
+  fn('draw_cover_frame_hidden').includes('if (DeviceImpl::displayBeginAtomicFrame("media-cover")) hidden_ui_frame_redraw_all();'));
 const host = await lvglHost(root);
 if (!host) { console.log('SKIP: Media artwork regression needs LVGL and a C++ compiler'); process.exit(0); }
 const out = path.join(root, 'build/tests/media-artwork-runtime'); fs.mkdirSync(out, {recursive: true});

@@ -54,6 +54,9 @@ for (const [file, fn] of [
 ]) {
   const fnBody = body(read(file), fn);
   assert.ok(fnBody.includes('#if defined(DEVICE_HIDDEN_UI_FRAME)') && fnBody.includes('DeviceImpl::displayBeginAtomicFrame('), `${file} draws hidden on every board that can`);
-  assert.ok(fnBody.includes('lv_obj_invalidate(lv_screen_active());'), `${file} redraws the whole screen into the hidden frame`);
+  // Never through the active screen: it is hidden under the screensaver and
+  // LVGL drops its invalidation, so the old hidden picture came up (b754).
+  assert.ok(fnBody.includes('hidden_ui_frame_redraw_all();') && !fnBody.includes('lv_obj_invalidate(lv_screen_active())'), `${file} redraws the whole display into the hidden frame`);
 }
+assert.match(select, /inline void hidden_ui_frame_redraw_all\(\) \{ lv_obj_invalidate\(lv_layer_top\(\)\); \}/);
 console.log('p4 hidden ui frame: ok');

@@ -39,7 +39,7 @@ assert.ok(fade.includes('if (pointer_down()) {') && fade.includes('g_popup_color
 assert.ok(fade.includes('g_popup_fade_step >= kPopupFadeSteps') && fade.includes('lv_color_mix(to, from, part)'), 'a fixed number of steps');
 assert.ok(fade.includes('show_popup_color_step(g_popup_fade_to);'), 'the fade ends on the exact color');
 const step = source.slice(source.indexOf('void show_popup_color_step(uint32_t color) {'), source.indexOf('void step_popup_fade(lv_timer_t* timer) {'));
-assert.ok(step.includes('#if defined(DEVICE_HIDDEN_UI_FRAME)') && step.includes('hidden_frame = DeviceImpl::displayBeginAtomicFrame("popup-color");') && step.includes('if (hidden_frame) lv_obj_invalidate(lv_screen_active());'), 'S3 RGB panels show a step as one hidden frame');
+assert.ok(step.includes('#if defined(DEVICE_HIDDEN_UI_FRAME)') && step.includes('hidden_frame = DeviceImpl::displayBeginAtomicFrame("popup-color");') && step.includes('if (hidden_frame) hidden_ui_frame_redraw_all();'), 'S3 RGB panels show a step as one hidden frame');
 assert.ok(step.indexOf('paint_popup_color(color);') < step.indexOf('lv_refr_now(nullptr);'), 'a step is drawn before the next');
 assert.ok(!fade.includes('_popup_follow_tile_color('), 'only paint_popup_color reaches the popups');
 assert.ok(source.includes('return popup_opens_with(lv_color_to_u32(value.color) & 0xFFFFFF);'), 'a fade starts from the color the popup opened with');

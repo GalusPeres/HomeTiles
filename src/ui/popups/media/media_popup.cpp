@@ -2268,7 +2268,7 @@ static void on_overlay_delete(lv_event_t* e) {
 static void draw_next_frame_hidden(const MediaPopupContext* ctx) {
 #if defined(DEVICE_HIDDEN_UI_FRAME)
   if (!popup_visible(ctx)) return;
-  if (DeviceImpl::displayBeginAtomicFrame("media-popup")) lv_obj_invalidate(lv_screen_active());
+  if (DeviceImpl::displayBeginAtomicFrame("media-popup")) hidden_ui_frame_redraw_all();
 #else
   (void)ctx;
 #endif

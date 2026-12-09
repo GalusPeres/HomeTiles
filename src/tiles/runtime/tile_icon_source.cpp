@@ -442,7 +442,7 @@ void paint_popup_color(uint32_t color);
 void show_popup_color_step(uint32_t color) {
 #if defined(DEVICE_HIDDEN_UI_FRAME)
   const bool hidden_frame = DeviceImpl::displayBeginAtomicFrame("popup-color");
-  if (hidden_frame) lv_obj_invalidate(lv_screen_active());
+  if (hidden_frame) hidden_ui_frame_redraw_all();
 #endif
   paint_popup_color(color);
   lv_refr_now(nullptr);

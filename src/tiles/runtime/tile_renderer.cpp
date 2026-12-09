@@ -4102,7 +4102,7 @@ static void queue_media_cover_request(GridType grid_type,
 static void draw_cover_frame_hidden(lv_obj_t* cover_image) {
 #if defined(DEVICE_HIDDEN_UI_FRAME)
   if (!cover_image || !lv_obj_is_visible(cover_image)) return;
-  if (DeviceImpl::displayBeginAtomicFrame("media-cover")) lv_obj_invalidate(lv_screen_active());
+  if (DeviceImpl::displayBeginAtomicFrame("media-cover")) hidden_ui_frame_redraw_all();
 #else
   (void)cover_image;
 #endif

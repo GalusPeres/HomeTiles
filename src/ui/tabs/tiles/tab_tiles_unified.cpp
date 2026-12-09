@@ -2549,6 +2549,7 @@ void tiles_process_reload_requests() {
         schedule_navigation_preload(folder_id, tileConfig.getActiveGrid());
         switch_step("schedule");
         log_folder_switch_memory("folder-switch-cached", folder_id);
+        switch_step("log");
         uiManager.finishFolderSwitch(folder_id, true);
         switch_step("finish");
         switch_steps_log(folder_id);

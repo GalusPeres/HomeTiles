@@ -779,6 +779,13 @@ static void mqtt_worker_task(void* param) {
 
 void setup() {
   g_lvgl_tick_last_ms = millis();
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && !ARDUINO_USB_CDC_ON_BOOT
+  // Without a TX buffer a log line waits in the caller until it fits the
+  // UART's 128-byte FIFO, at 115200 baud about 1 ms per 11 characters (S3
+  // b712: the page turn's memory line held the turn for 10 ms). With a buffer
+  // the lines of one page turn or popup are copied and sent by the driver.
+  Serial.setTxBufferSize(4096);
+#endif
   Serial.begin(115200);
   delay(2000);
   Serial.println("\n\n=== HOMETILES STARTUP ===");

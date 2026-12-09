@@ -164,7 +164,7 @@ constexpr uint32_t kL2Clear =
 
 struct CacheCounts {
   uint32_t l1i_hit[2], l1i_miss[2], l1d_hit[2], l1d_miss[2];
-  uint32_t l2_hit, l2_miss, ext_read, ext_write;
+  uint32_t l2_hit, l2_miss, ext_read, ext_code, ext_write;
 };
 CacheCounts g_cache = {};
 uint32_t g_frame_areas = 0;
@@ -187,7 +187,11 @@ void cache_counters_read() {
                    REG_READ(CACHE_L2_DBUS0_ACS_HIT_CNT_REG) + REG_READ(CACHE_L2_DBUS1_ACS_HIT_CNT_REG);
   g_cache.l2_miss = REG_READ(CACHE_L2_IBUS0_ACS_MISS_CNT_REG) + REG_READ(CACHE_L2_IBUS1_ACS_MISS_CNT_REG) +
                     REG_READ(CACHE_L2_DBUS0_ACS_MISS_CNT_REG) + REG_READ(CACHE_L2_DBUS1_ACS_MISS_CNT_REG);
-  g_cache.ext_read = REG_READ(CACHE_L2_IBUS0_ACS_NXTLVL_RD_CNT_REG) + REG_READ(CACHE_L2_IBUS1_ACS_NXTLVL_RD_CNT_REG) +
+  // Code comes over the instruction buses (flash), data over the data buses
+  // (PSRAM and constants in flash): the share that decides whether LVGL's
+  // draw code in internal RAM would help here as it did on the S3 (b717).
+  g_cache.ext_code = REG_READ(CACHE_L2_IBUS0_ACS_NXTLVL_RD_CNT_REG) + REG_READ(CACHE_L2_IBUS1_ACS_NXTLVL_RD_CNT_REG);
+  g_cache.ext_read = g_cache.ext_code +
                      REG_READ(CACHE_L2_DBUS0_ACS_NXTLVL_RD_CNT_REG) + REG_READ(CACHE_L2_DBUS1_ACS_NXTLVL_RD_CNT_REG);
   g_cache.ext_write = REG_READ(CACHE_L2_DBUS0_ACS_NXTLVL_WR_CNT_REG) + REG_READ(CACHE_L2_DBUS1_ACS_NXTLVL_WR_CNT_REG);
 }
@@ -210,7 +214,7 @@ void log_cache() {
   Serial.printf(
       "[FrameProbe] cache band=%s %lu lines, %lu areas | draw core L1i miss %lu/%lu (%lu per mille) L1d miss %lu/%lu"
       " (%lu per mille) | network core L1i miss %lu L1d miss %lu | L2 miss %lu/%lu (%lu per mille), PSRAM/flash reads"
-      " %lu (%lu KB) writes %lu\n",
+      " %lu (%lu KB, of that code %lu) writes %lu\n",
       band_psram ? "PSRAM" : "SRAM", static_cast<unsigned long>(band_rows), static_cast<unsigned long>(g_frame_areas),
       static_cast<unsigned long>(g_cache.l1i_miss[1]),
       static_cast<unsigned long>(g_cache.l1i_miss[1] + g_cache.l1i_hit[1]),
@@ -221,6 +225,7 @@ void log_cache() {
       static_cast<unsigned long>(g_cache.l2_miss + g_cache.l2_hit), per_mille(g_cache.l2_miss, g_cache.l2_hit),
       static_cast<unsigned long>(g_cache.ext_read),
       static_cast<unsigned long>(static_cast<uint64_t>(g_cache.ext_read) * CONFIG_CACHE_L2_CACHE_LINE_SIZE / 1024U),
+      static_cast<unsigned long>(g_cache.ext_code),
       static_cast<unsigned long>(g_cache.ext_write));
 }
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)

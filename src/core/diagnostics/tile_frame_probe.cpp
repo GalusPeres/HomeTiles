@@ -17,6 +17,13 @@
 #include <sdkconfig.h>
 #include <soc/cache_reg.h>
 #include <soc/soc.h>
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+#include <esp_memory_utils.h>
+#include <esp_timer.h>
+#include <soc/extmem_reg.h>
+#include <soc/soc.h>
+// Start of the constant data the firmware reads from flash (linker symbol).
+extern "C" const char _rodata_start;
 #endif
 
 namespace tile_frame_probe {
@@ -215,6 +222,75 @@ void log_cache() {
       static_cast<unsigned long>(g_cache.ext_read),
       static_cast<unsigned long>(static_cast<uint64_t>(g_cache.ext_read) * CONFIG_CACHE_L2_CACHE_LINE_SIZE / 1024U),
       static_cast<unsigned long>(g_cache.ext_write));
+}
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+// The S3 counts every cache access and miss of both cores: code fetched from
+// flash, constant data read from flash and data read from PSRAM. The LVGL
+// heap (objects, styles, draw tasks) lives in PSRAM and the code in flash,
+// behind a 16 KB code cache and a 32 KB data cache.
+struct CacheCounts {
+  uint32_t code_miss, code_all, flash_data_miss, psram_miss, data_all;
+};
+CacheCounts g_cache_start = {};
+CacheCounts g_cache = {};
+float g_flash_miss_us = 0.0f;
+float g_psram_miss_us = 0.0f;
+
+CacheCounts cache_counters_now() {
+  CacheCounts now;
+  now.code_miss = REG_READ(EXTMEM_IBUS_ACS_MISS_CNT_REG);
+  now.code_all = REG_READ(EXTMEM_IBUS_ACS_CNT_REG);
+  now.flash_data_miss = REG_READ(EXTMEM_DBUS_ACS_FLASH_MISS_CNT_REG);
+  now.psram_miss = REG_READ(EXTMEM_DBUS_ACS_SPIRAM_MISS_CNT_REG);
+  now.data_all = REG_READ(EXTMEM_DBUS_ACS_CNT_REG);
+  return now;
+}
+
+void cache_counters_start() { g_cache_start = cache_counters_now(); }
+
+void cache_counters_read() {
+  const CacheCounts now = cache_counters_now();
+  g_cache.code_miss = now.code_miss - g_cache_start.code_miss;
+  g_cache.code_all = now.code_all - g_cache_start.code_all;
+  g_cache.flash_data_miss = now.flash_data_miss - g_cache_start.flash_data_miss;
+  g_cache.psram_miss = now.psram_miss - g_cache_start.psram_miss;
+  g_cache.data_all = now.data_all - g_cache_start.data_all;
+}
+
+// What one miss costs: reads spread wider than the data cache, timed and
+// divided by the misses the chip counted for them. Once, before the first line.
+float miss_cost_us(const volatile uint8_t* memory, bool psram) {
+  constexpr uint32_t kReads = 2048;
+  constexpr uint32_t kStep = 96;
+  const uint32_t reg = psram ? EXTMEM_DBUS_ACS_SPIRAM_MISS_CNT_REG : EXTMEM_DBUS_ACS_FLASH_MISS_CNT_REG;
+  uint32_t sum = 0;
+  const uint32_t misses_before = REG_READ(reg);
+  const int64_t start = esp_timer_get_time();
+  for (uint32_t i = 0; i < kReads; ++i) sum += memory[i * kStep];
+  const int64_t us = esp_timer_get_time() - start;
+  const uint32_t misses = REG_READ(reg) - misses_before;
+  (void)sum;
+  return misses ? static_cast<float>(us) / misses : 0.0f;
+}
+
+void log_cache() {
+  if (g_flash_miss_us == 0.0f) {
+    g_flash_miss_us = miss_cost_us(reinterpret_cast<const volatile uint8_t*>(&_rodata_start), false);
+    // The display object sits at the start of LVGL's 2 MB PSRAM pool; the
+    // reads stay inside it and change nothing.
+    const uint8_t* pool = reinterpret_cast<const uint8_t*>(g_display);
+    if (esp_ptr_external_ram(pool) && esp_ptr_external_ram(pool + 2048U * 96U)) {
+      g_psram_miss_us = miss_cost_us(pool, true);
+    }
+  }
+  Serial.printf(
+      "[FrameProbe] cache S3 (both cores): code misses %lu of %lu fetches = %.1f ms | flash data misses %lu = %.1f ms |"
+      " PSRAM misses %lu = %.1f ms | data accesses %lu | one miss: flash %.2f us, PSRAM %.2f us\n",
+      static_cast<unsigned long>(g_cache.code_miss), static_cast<unsigned long>(g_cache.code_all),
+      g_cache.code_miss * g_flash_miss_us / 1000.0f, static_cast<unsigned long>(g_cache.flash_data_miss),
+      g_cache.flash_data_miss * g_flash_miss_us / 1000.0f, static_cast<unsigned long>(g_cache.psram_miss),
+      g_cache.psram_miss * g_psram_miss_us / 1000.0f, static_cast<unsigned long>(g_cache.data_all), g_flash_miss_us,
+      g_psram_miss_us);
 }
 #endif
 
@@ -703,6 +779,8 @@ void display_cb(lv_event_t* e) {
     g_frame_start_us = micros();
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
     g_frame_areas = g_display->inv_p;
+#endif
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S3)
     cache_counters_start();
 #endif
     return;
@@ -716,7 +794,7 @@ void display_cb(lv_event_t* e) {
   } else if (code == LV_EVENT_REFR_READY) {
     g_measuring = false;
     const uint32_t frame_us = micros() - g_frame_start_us;
-#if defined(CONFIG_IDF_TARGET_ESP32P4)
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S3)
     // Read before anything is logged, so the log line is not counted.
     cache_counters_read();
 #endif
@@ -734,7 +812,7 @@ void display_cb(lv_event_t* e) {
     log_walk(frame_us);
     log_rest();
     log_elements();
-#if defined(CONFIG_IDF_TARGET_ESP32P4)
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S3)
     log_cache();
 #endif
   }

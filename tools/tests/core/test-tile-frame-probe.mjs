@@ -34,7 +34,7 @@ assert.ok(probe.includes('memset(g_part_us, 0, sizeof(g_part_us));'), 'the parts
 // it gets slow"): on the P4 the chip's cache counters start with a measured
 // frame, are read before anything is logged and give a third line with the
 // draw band's place and the L1/L2 misses and PSRAM/flash reads.
-assert.match(probe, /#if defined\(CONFIG_IDF_TARGET_ESP32P4\)\s*g_frame_areas = g_display->inv_p;\s*cache_counters_start\(\);\s*#endif\s*return;/,
+assert.match(probe, /g_frame_areas = g_display->inv_p;\s*#endif\s*#if defined\(CONFIG_IDF_TARGET_ESP32P4\) \|\| defined\(CONFIG_IDF_TARGET_ESP32S3\)\s*cache_counters_start\(\);\s*#endif\s*return;/,
   'the counters start with a measured frame, its areas are kept');
 // The band's rows come from its size: LVGL reshapes buf_act's header to each
 // band (b586 showed the last band, 800 = 28 x 28 + 16, as "16 lines").
@@ -130,3 +130,8 @@ const once = code.slice(code.indexOf('bool alloc_tables() {'), code.indexOf('}  
 assert.ok(once.includes('lv_malloc_zeroed('), 'the tables are made in one place');
 assert.doesNotMatch(code.replace(once, ''), /\bnew\b|malloc|String\b|std::vector/, 'no allocation per frame');
 console.log('Tile frame probe: large frames log their per-tile draw time');
+
+// The S3 (b716) counts code, flash data and PSRAM misses of the frame and
+// prices them with one miss measured on the device.
+assert.ok(probe.includes('EXTMEM_IBUS_ACS_MISS_CNT_REG') && probe.includes('EXTMEM_DBUS_ACS_SPIRAM_MISS_CNT_REG') &&
+  probe.includes('miss_cost_us('), 'the S3 line counts the misses and what one costs');

@@ -7,6 +7,8 @@
 #include "src/audio/voice_timer_contract.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/config/tile_radius.h"
+#include "src/ui/shared/text_scroll.h"
+#include "src/ui/status/head_stack_math.h"
 #include "src/core/i18n/i18n.h"
 #include "src/core/power/power_manager.h"
 #include "src/tiles/config/grid_layout.h"
@@ -184,11 +186,17 @@ settings_style::Colors colors() { return settings_style::colors(ui_theme::popup_
 // different grey here than in the head).
 settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }
 
-// A row shows a finger: the whole row in `pressed`, the color of its X's
-// pressed circle (user 2026-12-09: a tap on a message showed nothing, a step
-// lighter was too faint). Not press-locked, so a drag scrolls the list. Its
-// corner is the tiles'.
-void pill_surface(lv_obj_t* box, uint32_t rest, uint32_t pressed) {
+// A row's inner corner: the row's own, moved in by `inset`, so a disc or a
+// pressed X stays concentric with it.
+int pill_inner_radius(int inset) {
+  return tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), inset);
+}
+
+// A row shows a finger like the head bar's press pill: the icon color at
+// 31/255 over the whole row (user 2026-12-09). Not press-locked, so a drag
+// scrolls the list. Its corner is the tiles'.
+void pill_surface(lv_obj_t* box, uint32_t rest) {
+  const uint32_t pressed = head_stack_math::press_tint(rest, ui_theme::icon());
   lv_obj_set_style_radius(box, ui_surface_style::radius(tile_radius::kMinimum), 0);
   lv_obj_set_style_bg_color(box, lv_color_hex(rest), 0);
   lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
@@ -513,12 +521,12 @@ void timer_row(lv_obj_t* list, int width, const Timer& timer, uint32_t left_s, b
   const int button = height - 2 * inset;
   lv_obj_t* box = plain(list);
   lv_obj_set_size(box, width, height);
-  pill_surface(box, settings_style::from_icon_card(c.card, timer_ui::kAmber), tone.control);
+  pill_surface(box, settings_style::from_icon_card(c.card, timer_ui::kAmber));
 
   lv_obj_t* disc = plain(box);
   lv_obj_set_size(disc, button, button);
   lv_obj_set_pos(disc, inset, inset);
-  lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_radius(disc, pill_inner_radius(inset), 0);
   lv_obj_set_style_bg_color(disc, lv_color_hex(tone.disc), 0);
   lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
   lv_obj_center(icon_label(disc, "timer-outline", tone.icon));
@@ -528,6 +536,7 @@ void timer_row(lv_obj_t* list, int width, const Timer& timer, uint32_t left_s, b
   int right = width - inset;
   lv_obj_t* cancel = press_area(box, button, button, tone.control, on_row_cancel, data);
   lv_obj_set_pos(cancel, right - button, inset);
+  lv_obj_set_style_radius(cancel, pill_inner_radius(inset), 0);
   lv_obj_center(icon_label(cancel, "close", ui_theme::text()));
   right -= button;
   const int add_w = settings_parts::text_width(font, tr().timer_add_minute) + 2 * s(18);
@@ -588,13 +597,12 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   lv_obj_set_size(box, width, height);
   // Filled like the timer's row.
   const bool filled = message.fill && message.has_color;
-  pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.card,
-               filled ? tone.control : c.button);
+  pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.card);
 
   lv_obj_t* disc = plain(box);
   lv_obj_set_size(disc, button, button);
   lv_obj_set_pos(disc, inset, inset);
-  lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_radius(disc, pill_inner_radius(inset), 0);
   lv_obj_set_style_bg_color(disc, lv_color_hex(message.has_color ? tone.disc : c.button), 0);
   lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
   // An icon this panel does not know: the bell.
@@ -604,6 +612,7 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   lv_obj_t* dismiss = press_area(box, button, button, filled ? tone.control : c.button, on_message_dismiss,
                                  reinterpret_cast<void*>(index));
   lv_obj_set_pos(dismiss, width - inset - button, inset);
+  lv_obj_set_style_radius(dismiss, pill_inner_radius(inset), 0);
   lv_obj_center(icon_label(dismiss, "close", ui_theme::text()));
 
   const lv_font_t* font = popup_layout::font20();
@@ -611,7 +620,7 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   const int text_x = inset + button + s(12);
   const int text_w = width - inset - button - s(8) - text_x;
   lv_obj_t* text = text_label(box, font, ui_theme::text(), message.text);
-  lv_label_set_long_mode(text, LV_LABEL_LONG_SCROLL);
+  ui_text_scroll::apply(text);
   lv_obj_set_size(text, text_w > 1 ? text_w : 1, line);
   lv_obj_set_pos(text, text_x, height / 2 - line);
   char age[32];

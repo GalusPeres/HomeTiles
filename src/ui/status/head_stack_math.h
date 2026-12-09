@@ -5,6 +5,7 @@
 // Arduino or LVGL dependency, so the host test compiles it.
 
 #include <math.h>
+#include <stdint.h>
 
 namespace head_stack_math {
 
@@ -40,6 +41,34 @@ inline float rest_after(float front, float rows_per_ms) {
   float run = rows_per_ms * 160.0f;
   run = run > 3 ? 3 : (run < -3 ? -3 : run);
   return roundf(front + run);
+}
+
+// Where a pile the finger moved comes to rest: on the row nearest to where
+// it was let go, a clear flick takes it one row further at most (user
+// 2026-12-09: "ich moechte es ja verschieben koennen").
+inline float rest_near(float front, float rows_per_ms) {
+  float run = rows_per_ms * 120.0f;
+  run = run > 1 ? 1 : (run < -1 ? -1 : run);
+  return roundf(front + run);
+}
+
+// The finger's way in rows once it is no tap any more: the way up to `slop`
+// does not count, so the pile starts under the finger without a jump.
+inline float dragged_rows(int way_px, int slop_px, int row_px) {
+  const int past = way_px > slop_px ? way_px - slop_px : (way_px < -slop_px ? way_px + slop_px : 0);
+  return row_px > 0 ? static_cast<float>(past) / row_px : 0;
+}
+
+// A pressed row: the head bar's press pill, the icon color at 31/255 over
+// the row's own (home_bar.cpp).
+inline uint32_t press_tint(uint32_t rest, uint32_t icon) {
+  uint32_t out = 0;
+  for (int shift = 0; shift <= 16; shift += 8) {
+    const uint32_t a = (icon >> shift) & 0xFF;
+    const uint32_t b = (rest >> shift) & 0xFF;
+    out |= ((a * 31 + b * 224 + 127) / 255) << shift;
+  }
+  return out;
 }
 
 // Where a pile comes to rest that one touch turned (user 2026-12-09: a small

@@ -86,9 +86,11 @@ assert.ok(read('src/ui/status/panel_messages.cpp').includes('while (at < keep &&
 // A dismissed row goes at once and the list keeps its scroll position.
 assert.ok(card.includes('lv_async_call(on_list_changed, nullptr);'));
 assert.ok(card.includes('if (scrolled > 0 && reach > 0) lv_obj_scroll_to_y(list, scrolled < reach ? scrolled : reach, LV_ANIM_OFF);'));
-// A row is the head's pill: the tile's card and corner, pressed in its X's pressed color.
+// A row is the head's pill: the tile's card and corner, pressed like the head bar's press pill.
 assert.ok(card.includes('settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }'));
-assert.ok(card.includes('filled ? tone.control : c.button);'));
+assert.ok(card.includes('const uint32_t pressed = head_stack_math::press_tint(rest, ui_theme::icon());'));
+assert.ok(card.includes('lv_obj_set_style_radius(dismiss, pill_inner_radius(inset), 0);'));
+assert.ok(card.includes('ui_text_scroll::apply(text);'));
 assert.ok(card.includes('lv_obj_set_style_bg_color(box, lv_color_hex(pressed), LV_STATE_PRESSED);'));
 // The empty text sits in the list's place, which is known before the layout runs.
 assert.ok(card.includes('lv_obj_set_pos(empty, g_state.list_x, g_state.list_y + s(70));'));

@@ -37,7 +37,7 @@ assert.match(stack, /if \(g_glide\.home\) come_to_rest\(\);/);
 // 360 wide on the large panels; as wide as the room on the 480 ones, where a
 // long text runs to and fro like a Media tile's title.
 assert.match(stack, /#if defined\(DEVICE_LAYOUT_480X480\)\s*const int fits = room - s\(12\);\s*return fits > s\(285\) \? s\(285\) : \(fits < s\(150\) \? s\(150\) : fits\);\s*#else\s*\(void\)room;\s*return s\(360\);/);
-assert.match(stack, /lv_label_set_long_mode\(name_label, slot == 0 \? LV_LABEL_LONG_SCROLL : LV_LABEL_LONG_DOT\);/);
+assert.ok(stack.includes('else lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);'));
 // In the screen's middle when that is free, else at the right.
 assert.match(stack, /const int x = mid >= nav_end \+ s\(16\) && mid \+ pile_w <= right \? mid : right - pile_w;/);
 // The count from two on, always red.
@@ -48,21 +48,24 @@ assert.match(stack, /if \(g_count > 1\) \{[\s\S]*?lv_obj_set_style_bg_color\(bad
 assert.match(stack, /lv_obj_remove_flag\(pile->box, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_GESTURE_BUBBLE \| LV_OBJ_FLAG_SCROLL_CHAIN\)\);/);
 assert.match(read('src/ui/ui_manager.cpp'), /if \(!lv_obj_has_flag\(object, LV_OBJ_FLAG_GESTURE_BUBBLE\)\) drags_itself = true;/);
 // A tap opens the status card.
-// A tap is a finger that stayed within 20 px of where it came down: further
+// A tap is a finger that stayed within 12 px of where it came down: further
 // and the pile follows it (simulator 2026-12-09: with a whole row a 45 px drag
 // opened the status card); the way it trembled in between does not add up.
-assert.ok(stack.includes("inline int turn_start() { return s(20); }"));
+assert.ok(stack.includes("inline int turn_start() { return s(12); }"));
 assert.match(stack, /const int32_t away = now\.y > g_drag_from_y \? now\.y - g_drag_from_y : g_drag_from_y - now\.y;\n\s+if \(away > g_drag_moved\) g_drag_moved = away;/);
 assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < turn_start\(\)\) return;/);
 assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < turn_start\(\)\) \{[\s\S]*?status_menu::open\(status_menu::Tab::Status\);/);
-// One touch turns the pile one row at most; the whole way of the finger counts.
+// The pile follows the finger over as many rows as it goes and rests on the nearest.
 assert.match(stack, /g_drag_front0 = g_live == pile \? roundf\(g_front\) : 0;/);
-assert.ok(stack.includes('g_drag_front0, g_drag_front0 + static_cast<float>(g_drag_from_y - now.y) / row_height());'));
-assert.ok(stack.includes('const float to = head_stack_math::rest_one(g_drag_front0, g_front, g_drag_speed);'));
+assert.ok(stack.includes('g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), row_height());'));
+assert.ok(stack.includes('const float to = head_stack_math::rest_near(g_front, g_drag_speed);'));
+// The front row's text runs at the Media title's pace; the disc is concentric with the row's corner.
+assert.ok(stack.includes('if (slot == 0) ui_text_scroll::apply(name_label);'));
+assert.ok(stack.includes('lv_obj_set_style_radius(disc, tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), kInset), 0);'));
 // The row is the tiles' corner and shows a finger in its pressed control's color.
 assert.ok(stack.includes('const uint32_t color = on ? pile->pressed[slot] : rest;'));
 assert.ok(stack.includes('lv_obj_set_style_radius(row, ui_surface_style::radius(tile_radius::kMinimum), 0);'));
-assert.ok(stack.includes('pile->pressed[slot] = filled ? tone.control : c.button;'));
+assert.ok(stack.includes('pile->pressed[slot] = head_stack_math::press_tint(pile->color[slot], ui_theme::icon());'));
 // A pile deleted under a turn takes the turn with it.
 assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \{\s*stop_glide\(\);\s*g_live = nullptr;/);
 // The heads are never built again under a finger.
@@ -146,6 +149,13 @@ int main() {
   assert(near(rest_after(1.0f, 0.01f), 3) && near(rest_after(1.0f, 1.0f), 4) && near(rest_after(1.0f, -1.0f), -2));
   // One touch: a row at most either way.
   assert(near(one_row(2, 2.4f), 2.4f) && near(one_row(2, 5), 3) && near(one_row(2, -4), 1) && near(one_row(0, -0.5f), -0.5f));
+  // A moved pile rests on the nearest row, a flick takes it one further at most.
+  assert(near(rest_near(2.4f, 0), 2) && near(rest_near(2.6f, 0), 3) && near(rest_near(4.2f, 0), 4));
+  assert(near(rest_near(2.2f, 0.005f), 3) && near(rest_near(2.2f, 1.0f), 3) && near(rest_near(2.2f, -1.0f), 1));
+  // The way up to the slop does not count.
+  assert(near(dragged_rows(10, 12, 68), 0) && near(dragged_rows(80, 12, 68), 1) && near(dragged_rows(-148, 12, 68), -2));
+  // The press pill: the icon color at 31/255 over the row.
+  assert(press_tint(0x000000, 0xFFFFFF) == 0x1F1F1F && press_tint(0x1A1A1A, 0xFFFFFF) == 0x363636);
   // Where one touch rests: the next row from a good third of the way or a
   // quarter with a flick the same way, else back.
   assert(near(rest_one(0, -0.3f, -0.01f), -1) && near(rest_one(0, -0.1f, 0), 0));

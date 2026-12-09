@@ -11,6 +11,7 @@
 #include "src/audio/voice_timer_contract.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/config/tile_radius.h"
+#include "src/ui/shared/text_scroll.h"
 #include "src/core/i18n/i18n.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
@@ -111,7 +112,7 @@ float g_drag_front0 = 0;
 // follows the finger (simulator 2026-12-09: with a whole row a 45 px drag
 // counted as a tap and opened the status card). Whether it then turns is
 // head_stack_math::rest_one's.
-inline int turn_start() { return s(20); }
+inline int turn_start() { return s(12); }
 uint32_t g_touched_ms = 0;
 struct Glide {
   float from;
@@ -212,7 +213,7 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   const bool filled = item.timer || (found && message.fill && message.has_color);
   pile->color[slot] = filled ? settings_style::from_icon_card(card, accent) : card;
   pile->shown[slot] = pile->color[slot];
-  pile->pressed[slot] = filled ? tone.control : c.button;
+  pile->pressed[slot] = head_stack_math::press_tint(pile->color[slot], ui_theme::icon());
 
   lv_obj_t* row = plain(pile->box);
   lv_obj_set_size(row, pile->width, row_height());
@@ -233,7 +234,8 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   lv_obj_t* disc = plain(inner);
   lv_obj_set_size(disc, button, button);
   lv_obj_set_pos(disc, kInset, kInset);
-  lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+  // The row's corner, moved in by the disc's inset: the two stay concentric.
+  lv_obj_set_style_radius(disc, tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), kInset), 0);
   lv_obj_set_style_bg_color(disc, lv_color_hex(tinted ? tone.disc : c.button), 0);
   lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
   // An icon this panel does not know: the bell.
@@ -260,7 +262,10 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   lv_obj_t* name_label = text_label(inner, font, ui_theme::text(), item.timer ? title : message.text);
   // A narrow panel's pill is short: a longer text runs to and fro in it
   // like a Media tile's title.
-  lv_label_set_long_mode(name_label, slot == 0 ? LV_LABEL_LONG_SCROLL : LV_LABEL_LONG_DOT);
+  // At the Media title's pace (text_scroll.h; user 2026-12-09: LVGL's own
+  // was far too fast).
+  if (slot == 0) ui_text_scroll::apply(name_label);
+  else lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
   lv_obj_set_size(name_label, text_w > 1 ? text_w : 1, line);
   lv_obj_set_pos(name_label, text_x, row_height() / 2 - line);
   char sub[32] = "";
@@ -463,10 +468,8 @@ void box_event(lv_event_t* event) {
       g_front = 0;
       fill(pile, true);
     }
-    // The whole way from where the finger came down (simulator 2026-12-09:
-    // the way up to turn_start() was dropped, so a 40 px drag turned nothing).
-    g_front = head_stack_math::one_row(
-        g_drag_front0, g_drag_front0 + static_cast<float>(g_drag_from_y - now.y) / row_height());
+    // The pile follows the finger, over as many rows as it goes.
+    g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), row_height());
     lay_out(pile, g_front);
     return;
   }
@@ -485,7 +488,7 @@ void box_event(lv_event_t* event) {
   if (g_live != pile) return;
   g_touched_ms = lv_tick_get();
   if (lv_tick_elaps(g_drag_ms) > 90) g_drag_speed = 0;
-  const float to = head_stack_math::rest_one(g_drag_front0, g_front, g_drag_speed);
+  const float to = head_stack_math::rest_near(g_front, g_drag_speed);
   const float way = fabsf(to - g_front);
   // A calm turn (user 2026-12-09: 140-230 ms went by too fast): a whole row
   // takes half a second.

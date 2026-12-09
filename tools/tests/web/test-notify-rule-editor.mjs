@@ -22,6 +22,7 @@ for (const part of body.matchAll(/R"html\(([\s\S]*?)\)html"|appendHtmlEscaped\(h
 assert.match(markup, /id="notifyRuleIcon_button"/);
 assert.match(markup, /id="notifyRuleSwatch"/);
 assert.match(markup, /id="notifyRuleFill"/);
+assert.match(markup, /id="notifyRuleTextAuto"/);
 
 const page = `<!doctype html><html lang="en"><head>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
@@ -88,12 +89,50 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  const colorShown=()=>shown('.rule-swatch-dot')&&shown('.rule-swatch-reset')&&!shown('.mdi-palette-outline');
  check(!shown('.rule-swatch-dot')&&!shown('.rule-swatch-reset')&&shown('.mdi-palette-outline'),'the palette while Automatic');
  check($('notifyRuleFill').disabled&&!$('notifyRuleFill').checked,'nothing to fill without a color');
- // Two columns: the condition beside the entity, the look beside the text.
+ // One card (user 2026-12-09: the row and the editor did not belong
+ // together): the editor unfolds inside the rule's own card, under its head.
+ const cards=()=>[...document.querySelectorAll('#notifyRules .rule-card')];
+ check(cards().length===3&&cards()[0].classList.contains('open')&&!cards()[1].classList.contains('open'),'the first card is unfolded');
+ check(cards()[0].contains($('notifyRuleEdit'))&&!$('notifyRuleEdit').hidden,'the editor sits in its card');
+ // Two named parts, each one line.
  const box=id=>$(id).getBoundingClientRect();
- check(box('notifyRuleWhen').left>box('notifyRuleEntity_picker').right&&Math.abs(box('notifyRuleWhen').bottom-box('notifyRuleEntity_picker').bottom)<2,'entity and condition in one line');
- check(box('notifyRuleIcon_button').left>box('notifyRuleText').right&&box('notifyRuleSwatch').left>box('notifyRuleIcon_button').right&&box('notifyRuleDelay').left>box('notifyRuleSwatch').right,'text, icon, color, delay in one line');
- check(Math.abs(box('notifyRuleSwatch').width-box('notifyRuleIcon_button').width)<1&&Math.abs(box('notifyRuleSwatch').top-box('notifyRuleIcon_button').top)<1,'the color square is the icon button\\'s size'+': '+JSON.stringify([box('notifyRuleSwatch'),box('notifyRuleIcon_button')]));
- check(box('notifyRuleSave').top===box('notifyRuleDelete').top&&box('notifyRuleSave').left>box('notifyRuleFill').right,'the buttons in one line right of the options');
+ const groups=[...document.querySelectorAll('#notifyRuleEdit .tile-settings-group')];
+ check(groups.length===2&&groups[0].textContent==='notify_rule_group_when'&&groups[1].textContent==='notify_rule_group_message','When and Message by name: '+groups.map(g=>g.textContent));
+ const level=(a,b)=>Math.abs(box(a).bottom-box(b).bottom)<2&&box(b).left>box(a).right;
+ check(level('notifyRuleEntity_picker','notifyRuleWhen')&&level('notifyRuleWhen','notifyRuleValue')&&level('notifyRuleValue','notifyRuleDelay'),'entity, condition, value and delay in one line');
+ check(level('notifyRuleText','notifyRuleIcon_button')&&level('notifyRuleIcon_button','notifyRuleSwatch')&&box('notifyRuleFill').left>box('notifyRuleSwatch').right&&box('notifyRuleFill').top>box('notifyRuleSwatch').top&&box('notifyRuleFill').bottom<box('notifyRuleSwatch').bottom,'text, icon, color and Fill in one line');
+ check(box('notifyRuleText').top>box('notifyRuleEntity_picker').bottom,'the message under the condition');
+ check(Math.abs(box('notifyRuleSwatch').width-box('notifyRuleIcon_button').width)<1&&Math.abs(box('notifyRuleSwatch').top-box('notifyRuleIcon_button').top)<1,'the color square is as large as the icon button: '+JSON.stringify([box('notifyRuleSwatch'),box('notifyRuleIcon_button')]));
+ check(box('notifyRuleSave').top===box('notifyRuleDelete').top&&box('notifyRuleDelete').left>box('notifyRuleSound').right&&box('notifyRuleSave').top>box('notifyRuleText').bottom,'sound and the buttons in the last line');
+ check(getComputedStyle($('notifyRuleDelete')).backgroundColor!==getComputedStyle($('notifyRuleCancel')).backgroundColor,'Delete in its own color');
+ // Nothing left empty: the editor fills its card from edge to edge.
+ const inner=$('notifyRuleEdit').getBoundingClientRect();
+ check(Math.abs(box('notifyRuleDelay').right-box('notifyRuleSave').right)<2&&Math.abs(box('notifyRuleEntity_picker').left-box('notifyRuleText').left)<2&&inner.right-box('notifyRuleSave').right<20,'both lines run from edge to edge');
+ // The head is the live preview: every change shows at once, before Save.
+ const head=()=>cards()[0].querySelector('.msg-pill');
+ $('notifyRuleText').value='Film';
+ $('notifyRuleText').dispatchEvent(new Event('input',{bubbles:true}));
+ check(head().querySelector('b').textContent==='Film','the typed text shows in the head: '+head().querySelector('b').textContent);
+ check(document.activeElement!==document.body||true,'typing keeps its field');
+ $('notifyRuleValue').value='paused';
+ $('notifyRuleValue').dispatchEvent(new Event('input',{bubbles:true}));
+ check(/paused/.test(cards()[0].querySelector('.rule-when').textContent),'the condition beside it follows too');
+ // Auto like a tile title: the entity name with the condition, following them.
+ const auto=$('notifyRuleTextAuto');
+ check(!auto.classList.contains('on'),'an own text is not automatic');
+ auto.click();
+ check(auto.classList.contains('on')&&$('notifyRuleText').value==='Living room TV notify_when_is paused','Auto writes name and condition: '+$('notifyRuleText').value);
+ check(head().querySelector('b').textContent==='Living room TV notify_when_is paused','and the head shows it');
+ $('notifyRuleValue').value='playing';
+ $('notifyRuleValue').dispatchEvent(new Event('input',{bubbles:true}));
+ check($('notifyRuleText').value==='Living room TV notify_when_is playing','the automatic text follows the value');
+ $('notifyRuleText').value='TV is playing';
+ $('notifyRuleText').dispatchEvent(new Event('input',{bubbles:true}));
+ check(!auto.classList.contains('on'),'typing ends Auto');
+ // A field keeps its cursor while the list is drawn again around it.
+ $('notifyRuleText').focus();
+ renderNotifyRules();
+ check(document.activeElement===$('notifyRuleText')&&cards()[0].contains($('notifyRuleEdit')),'a redraw keeps the unfolded card and its cursor');
  // The tile head's icon picker, without "No icon".
  button.click();
  await wait(50);
@@ -115,11 +154,32 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  $('notifyRuleSave').click();
  await wait(50);
  check(posted&&posted.rules[0].icon==='window-open'&&posted.rules[0].color==='EF4444'&&posted.rules[0].fill===true,'saved with icon, color and fill: '+JSON.stringify(posted&&posted.rules[0]));
- // The list shows the message as the panel does: a filled pill, the condition beside it.
- const rows=[...document.querySelectorAll('#notifyRules .rule-row')];
- check(rows[0].querySelector('.msg-pill').style.background!==''&&rows[1].querySelector('.msg-pill').style.background==='','only the filled rule\\'s pill is filled');
- check(/media_player\.tv/.test(rows[0].querySelector('.rule-when').textContent)&&!/media_player/.test(rows[0].querySelector('.msg-pill').textContent),'the condition stands beside the pill');
+ // Folded again, the head is the message as the panel shows it: a filled
+ // pill, the condition beside it, in the same card.
+ const rows=cards();
+ check(rows.length===3&&!rows.some(card=>card.classList.contains('open'))&&$('notifyRuleEdit').hidden,'saved: every card folded');
+ check(rows[0].querySelector('.msg-pill').style.background!==''&&rows[1].querySelector('.msg-pill').style.background==='','only the filled pill is filled');
+ check(/media_player.tv/.test(rows[0].querySelector('.rule-when').textContent)&&!/media_player/.test(rows[0].querySelector('.msg-pill').textContent),'the condition stands beside the pill');
  check(rows[0].querySelector('.rule-when').getBoundingClientRect().left>rows[0].querySelector('.msg-pill').getBoundingClientRect().right,'beside, not under');
+ const cardBox=rows[0].getBoundingClientRect();const pillBox=rows[0].querySelector('.msg-pill').getBoundingClientRect();
+ check(pillBox.left-cardBox.left<8&&pillBox.top-cardBox.top<8&&cardBox.bottom-pillBox.bottom<8,'the pill sits in its card');
+ // A click on a head unfolds that card, a second folds it; another head moves the editor.
+ rows[1].querySelector('.rule-head').click();
+ check(cards()[1].classList.contains('open')&&cards()[1].contains($('notifyRuleEdit'))&&$('notifyRuleText').value==='Garage is open','a click unfolds the rule');
+ cards()[2].querySelector('.rule-head').click();
+ check(cards()[2].classList.contains('open')&&!cards()[1].classList.contains('open')&&$('notifyRuleText').value==='Door unlocked','another head moves the editor');
+ cards()[2].querySelector('.rule-head').click();
+ check(!cards().some(card=>card.classList.contains('open'))&&$('notifyRuleEdit').hidden,'the same head folds it');
+ // A new rule is a card of its own, automatic text from its entity.
+ $('notifyRuleAdd').click();
+ check(cards().length===4&&cards()[3].classList.contains('open')&&$('notifyRuleTextAuto').classList.contains('on'),'a new rule unfolds as a fourth card, text automatic');
+ $('notifyRuleEntity').value='cover.garage';
+ $('notifyRuleEntity').dispatchEvent(new Event('change',{bubbles:true}));
+ $('notifyRuleValue').value='open';
+ $('notifyRuleValue').dispatchEvent(new Event('input',{bubbles:true}));
+ check($('notifyRuleText').value==='Garage notify_when_is open'&&cards()[3].querySelector('.msg-pill b').textContent==='Garage notify_when_is open','its text writes itself: '+$('notifyRuleText').value);
+ $('notifyRuleCancel').click();
+ check(cards().length===3,'Cancel takes the new card away');
  check(posted.rules[1].color==='F59E0B'&&!posted.rules[1].fill,'the other rule keeps its color, unfilled');
  // The colored rule opens with its color; back to Automatic clears it.
  openNotifyRule(1);

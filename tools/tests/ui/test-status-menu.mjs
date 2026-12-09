@@ -89,12 +89,12 @@ assert.doesNotMatch(card, /text_label\([^;]*, "[A-Za-z][^"]*"\)/, 'no literal wo
 const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
-// The Notifications page's 51 texts sit between the rows and the fields.
-const statusOf = (list) => [...list.slice(16, 22), ...list.slice(73, 76)];
+// The Notifications page's 53 texts sit between the rows and the fields.
+const statusOf = (list) => [...list.slice(16, 22), ...list.slice(75, 78)];
 assert.deepEqual(statusOf(fields), ['status_title', 'status_empty', 'status_mic_title', 'status_mic_listening',
                                     'status_camera_title', 'status_camera_running', 'timer_field_hours',
                                     'timer_field_minutes', 'timer_field_seconds']);
-const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){76})/g)];
+const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){78})/g)];
 assert.equal(tables.length, 9, 'all nine languages');
 for (const [, lang, block] of tables) {
   const values = statusOf([...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1]));

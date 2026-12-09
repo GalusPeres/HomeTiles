@@ -81,10 +81,14 @@ assert.match(html, /<input type="hidden" id="notifyRuleEntity" data-entity-picke
 // for the color. The typed icon name is gone (user 2026-12-09: a wrong name
 // left an empty circle).
 assert.match(html, /<input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell"/);
-assert.match(html, /<div class="rule-two tile-head-row" data-tab="notifyRule">/);
-// One square beside the icon for the color, and Fill beside the sound.
+assert.match(html, /<div class="rule-line rule-look-line tile-head-row" data-tab="notifyRule">/);
+// One square beside the icon for the color with Fill beside it; the two
+// parts by name, and Auto for the text like a tile's title.
 assert.match(html, /<div class="rule-swatch" id="notifyRuleSwatch">/);
-assert.match(html, /id="notifyRuleFill"><span>\)html";\n\s+appendHtmlEscaped\(html, tr\.notify_rule_fill\);/);
+assert.match(html, /id="notifyRuleFill"> \)html";\n\s+appendHtmlEscaped\(html, tr\.notify_rule_fill\);/);
+assert.match(html, /<div class="tile-settings-group">\)html";[\s\S]*?appendHtmlEscaped\(html, tr\.notify_rule_group_when\);/);
+assert.match(html, /appendHtmlEscaped\(html, tr\.notify_rule_group_message\);/);
+assert.match(html, /class="tile-title-auto" id="notifyRuleTextAuto" aria-pressed="false">\)html";\n\s+appendHtmlEscaped\(html, tr\.tile_title_auto\);/);
 assert.doesNotMatch(html, /notifyRuleColorModes/);
 assert.doesNotMatch(html, /<input type="text" id="notifyRuleIcon"/);
 assert.match(html, /<input type="color" id="notifyRuleColor"/);
@@ -109,7 +113,8 @@ assert.doesNotMatch(script, /innerHTML/);
 assert.match(script, /first\.textContent = title;/);
 // The rule's list row and the editor's button show the rule's icon, else the
 // entity's own, in the rule's color; the saved rule carries the color.
-assert.match(script, /notifyRow\(rule\.icon \|\| notifyEntityIcon\(rule\.entity\), rule\.color, rule\.text,/);
+// A rule's head shows its own icon, else its entity's, else the bell.
+assert.ok(script.includes("'mdi mdi-' + (notifyIconName(rule.icon) || notifyEntityIcon(rule.entity) || 'bell')"));
 assert.match(script, /icon: notifyIconName\(notifyEl\('notifyRuleIcon'\)\.value\),\n\s+color: notifyRuleColor\(\),/);
 assert.match(script, /notifyEl\('notifyRuleEntity'\)\.addEventListener\('change', updateNotifyIconButton\);/);
 const scripts = read('src/web/server/render/web_admin_scripts.cpp');
@@ -126,7 +131,7 @@ const fields = [...header.slice(header.indexOf('struct Strings {'), header.index
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
 const first = fields.indexOf('notify_title');
 const last = fields.indexOf('notify_remove');
-assert.ok(first > 0 && last - first === 50, 'the page\'s 51 texts are one block');
+assert.ok(first > 0 && last - first === 52, 'the page\'s 53 texts are one block');
 for (const label of labels) assert.ok(header.includes(`const char* ${label};`), `${label} is a Strings field`);
 const source = read('src/core/i18n/i18n.cpp');
 const starts = [...source.matchAll(/static const Strings kStrings(\w+) = \{\n/g)];
@@ -140,7 +145,7 @@ for (const start of starts) {
   let match;
   while (values.length <= last && (match = literal.exec(body))) values.push(match[1]);
   const block = values.slice(first, last + 1);
-  assert.equal(block.length, 51, start[1]);
+  assert.equal(block.length, 53, start[1]);
   for (const value of block) assert.ok(value.length > 0, `${start[1]}: an empty text`);
   const at = (name) => block[fields.indexOf(name) - first];
   // The numbers keep their place, the settings labels their colon.

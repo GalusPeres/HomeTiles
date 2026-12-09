@@ -1782,6 +1782,7 @@ async function saveGestureEdge(select) {
   let notifyLoading = false;
   // -1: no rule is being edited; the rule count: a new one.
   let notifyEditing = -1;
+  let notifyTextAuto = false;
   let notifySaveTimer = null;
   let notifySaveSequence = 0;
   let notifyPollTimer = null;
@@ -1876,38 +1877,111 @@ async function saveGestureEdge(select) {
     list.appendChild(empty);
   }
 
+  // A rule's head: the message as the panel shows it, the condition beside.
+  function paintNotifyHead(card, rule) {
+    const color = /^[0-9a-fA-F]{6}$/.test(String(rule.color || '')) ? rule.color : '';
+    const fill = !!(rule.fill && color);
+    const pill = card.querySelector('.msg-pill');
+    const disc = pill.querySelector('.msg-disc');
+    disc.firstElementChild.className = 'mdi mdi-' + (notifyIconName(rule.icon) || notifyEntityIcon(rule.entity) || 'bell');
+    disc.style.color = color ? '#' + color : '';
+    disc.style.background = color ? 'color-mix(in srgb, #' + color + (fill ? ' 42%' : ' 30%') + ', #1a1a1a)' : '';
+    pill.style.background = fill ? 'color-mix(in srgb, #' + color + ' 24%, #1a1a1a)' : '';
+    pill.style.borderColor = fill ? 'transparent' : '';
+    pill.querySelector('b').textContent = rule.text || '\u00a0';
+    const parts = rule.entity ? [rule.entity + ' ' + notifyWhenText(rule.when) + ' ' + rule.value] : [];
+    if (rule.for > 0) parts.push(notifyDelayText(rule.for));
+    if (rule.sound) parts.push(t('notifyRuleSound'));
+    card.querySelector('.rule-when').textContent = parts.filter(Boolean).join(' \u00b7 ');
+  }
+
+  function notifyRuleCard(index) {
+    const card = document.createElement('div');
+    card.className = 'rule-card';
+    card.dataset.index = String(index);
+    const head = document.createElement('div');
+    head.className = 'rule-head';
+    const pill = document.createElement('div');
+    pill.className = 'msg-pill';
+    const disc = document.createElement('span');
+    disc.className = 'msg-disc';
+    disc.appendChild(document.createElement('i'));
+    const text = document.createElement('span');
+    text.className = 'msg-text';
+    text.appendChild(document.createElement('b'));
+    const age = document.createElement('span');
+    age.textContent = notifyAgeText(0);
+    text.appendChild(age);
+    pill.appendChild(disc);
+    pill.appendChild(text);
+    const when = document.createElement('div');
+    when.className = 'rule-when';
+    const fold = document.createElement('button');
+    fold.type = 'button';
+    fold.className = 'msg-x';
+    fold.title = t('notifyRuleEdit');
+    fold.setAttribute('aria-label', t('notifyRuleEdit'));
+    const glyph = document.createElement('i');
+    glyph.className = 'mdi mdi-chevron-down';
+    fold.appendChild(glyph);
+    head.appendChild(pill);
+    head.appendChild(when);
+    head.appendChild(fold);
+    // The head folds its own card in again, and unfolds another.
+    head.addEventListener('click', () => {
+      if (notifyEditing === index) closeNotifyRule();
+      else openNotifyRule(index);
+    });
+    const body = document.createElement('div');
+    body.className = 'rule-body';
+    card.appendChild(head);
+    card.appendChild(body);
+    return card;
+  }
+
+  // The list: one card per rule, the edited one unfolded with the editor in
+  // it. The unfolded card is kept as it is, so a field keeps its cursor.
   function renderNotifyRules() {
     const list = notifyEl('notifyRules');
-    if (!list || !notifyState) return;
+    const editor = notifyEl('notifyRuleEdit');
+    if (!list || !editor || !notifyState) return;
     const rules = notifyState.settings.rules;
-    list.textContent = '';
-    rules.forEach((rule, index) => {
-      const parts = [rule.entity + ' ' + notifyWhenText(rule.when) + ' ' + rule.value];
-      if (rule.for > 0) parts.push(notifyDelayText(rule.for));
-      if (rule.sound) parts.push(t('notifyRuleSound'));
-      // The message as the panel shows it, the condition beside it.
-      const row = notifyRow(rule.icon || notifyEntityIcon(rule.entity), rule.color, rule.text, notifyAgeText(0),
-        'pencil-outline', t('notifyRuleEdit'), () => openNotifyRule(index));
-      row.classList.add('rule-row');
-      const pill = document.createElement('div');
-      pill.className = 'msg-pill';
-      pill.appendChild(row.children[0]);
-      pill.appendChild(row.children[0]);
-      if (rule.fill && rule.color) {
-        pill.style.background = 'color-mix(in srgb, #' + rule.color + ' 24%, #1a1a1a)';
-        pill.style.borderColor = 'transparent';
-        pill.firstElementChild.style.background = 'color-mix(in srgb, #' + rule.color + ' 42%, #1a1a1a)';
-      }
-      const when = document.createElement('div');
-      when.className = 'rule-when';
-      when.textContent = parts.filter(Boolean).join(' · ');
-      row.insertBefore(when, row.firstChild);
-      row.insertBefore(pill, when);
-      list.appendChild(row);
+    const kept = editor.parentElement?.closest('.rule-card') || null;
+    const keep = kept && notifyEditing >= 0 && Number(kept.dataset.index) === notifyEditing ? kept : null;
+    if (!keep) {
+      editor.hidden = true;
+      list.after(editor);
+    }
+    [...list.children].forEach(child => {
+      if (child !== keep) child.remove();
     });
-    list.hidden = rules.length === 0;
+    const count = rules.length + (notifyEditing === rules.length ? 1 : 0);
+    for (let index = 0; index < count; index++) {
+      const open = index === notifyEditing;
+      if (open && keep) continue;
+      const card = notifyRuleCard(index);
+      // In the page first: the editor's fields are found by their ids.
+      list.insertBefore(card, keep && index < notifyEditing ? keep : null);
+      if (open) {
+        card.classList.add('open');
+        card.querySelector('.rule-body').appendChild(editor);
+        editor.hidden = false;
+        paintNotifyHead(card, notifyRuleDraft());
+      } else {
+        paintNotifyHead(card, rules[index]);
+      }
+    }
+    if (keep) paintNotifyHead(keep, notifyRuleDraft());
+    list.hidden = count === 0;
     const add = notifyEl('notifyRuleAdd');
     if (add) add.disabled = rules.length >= NOTIFY_MAX_RULES || notifyEditing >= 0;
+  }
+
+  // The edited rule's head follows every change at once (user 2026-12-09:
+  // the preview only came after Save).
+  function paintNotifyOpenHead() {
+    const card = notifyEl('notifyRuleEdit')?.parentElement?.closest('.rule-card');
+    if (card && notifyEditing >= 0) paintNotifyHead(card, notifyRuleDraft());
   }
 
   function renderNotifyMessages() {
@@ -2099,6 +2173,7 @@ async function saveGestureEdge(select) {
     button.firstElementChild.className = 'mdi mdi-' + (notifyIconName(input.value) || auto);
     const color = notifyRuleColor();
     button.style.color = color ? '#' + color : '';
+    paintNotifyOpenHead();
   }
 
   function openNotifyRule(index) {
@@ -2116,8 +2191,13 @@ async function saveGestureEdge(select) {
     if (delay.value !== String(rule.for)) delay.value = '0';
     notifyEl('notifyRuleSound').checked = !!rule.sound;
     notifyEl('notifyRuleDelete').hidden = index >= rules.length;
-    notifyEl('notifyRuleEdit').hidden = false;
     notifyEl('notifyRuleFill').checked = !!rule.fill;
+    ['notifyRuleEntity_picker', 'notifyRuleValue', 'notifyRuleText'].forEach(id => {
+      document.getElementById(id)?.classList.remove('is-invalid');
+    });
+    // A new rule starts automatic; a stored one is while its text is still
+    // the automatic one.
+    setNotifyTextAuto(!rule.text || rule.text === notifyAutoText());
     setNotifyRuleColor(rule.color);
     renderNotifyRules();
     notifyEl('notifyRuleEdit').scrollIntoView({block: 'nearest', behavior: 'smooth'});
@@ -2125,8 +2205,50 @@ async function saveGestureEdge(select) {
 
   function closeNotifyRule() {
     notifyEditing = -1;
-    notifyEl('notifyRuleEdit').hidden = true;
     renderNotifyRules();
+  }
+
+  // The automatic text: the entity's name with the condition, as the fields
+  // stand ("Garage is open"); '' without an entity.
+  function notifyAutoText() {
+    const input = notifyEl('notifyRuleEntity');
+    const entity = input.value.trim();
+    if (!entity) return '';
+    const name = entityPickerEntryFor(input, entity)?.name || entity;
+    const text = [name, notifyWhenText(notifyEl('notifyRuleWhen').value), notifyEl('notifyRuleValue').value.trim()]
+      .filter(Boolean).join(' ');
+    return text.slice(0, 120);
+  }
+
+  // Auto is lit while the text is the automatic one; lit, the text follows
+  // the entity and the condition.
+  function setNotifyTextAuto(on) {
+    notifyTextAuto = !!on;
+    const auto = notifyEl('notifyRuleTextAuto');
+    auto.classList.toggle('on', notifyTextAuto);
+    auto.setAttribute('aria-pressed', notifyTextAuto ? 'true' : 'false');
+    auto.disabled = !notifyEl('notifyRuleEntity').value.trim();
+  }
+
+  function followNotifyAutoText() {
+    if (notifyTextAuto) notifyEl('notifyRuleText').value = notifyAutoText();
+    setNotifyTextAuto(notifyTextAuto);
+    paintNotifyOpenHead();
+  }
+
+  // The fields as they stand, unchecked: the head's preview and the rule to save.
+  function notifyRuleDraft() {
+    return {
+      entity: notifyEl('notifyRuleEntity').value.trim(),
+      when: notifyEl('notifyRuleWhen').value,
+      value: notifyEl('notifyRuleValue').value.trim(),
+      for: Number(notifyEl('notifyRuleDelay').value) || 0,
+      text: notifyEl('notifyRuleText').value.trim(),
+      icon: notifyIconName(notifyEl('notifyRuleIcon').value),
+      color: notifyRuleColor(),
+      sound: notifyEl('notifyRuleSound').checked,
+      fill: !!notifyRuleColor() && notifyEl('notifyRuleFill').checked
+    };
   }
 
   // The editor's rule, or null with the first field that needs a value marked.
@@ -2136,18 +2258,8 @@ async function saveGestureEdge(select) {
       value: notifyEl('notifyRuleValue'),
       text: notifyEl('notifyRuleText')
     };
-    const when = notifyEl('notifyRuleWhen').value;
-    const rule = {
-      entity: fields.entity.value.trim(),
-      when,
-      value: fields.value.value.trim(),
-      for: Number(notifyEl('notifyRuleDelay').value) || 0,
-      text: fields.text.value.trim(),
-      icon: notifyIconName(notifyEl('notifyRuleIcon').value),
-      color: notifyRuleColor(),
-      sound: notifyEl('notifyRuleSound').checked,
-      fill: !!notifyRuleColor() && notifyEl('notifyRuleFill').checked
-    };
+    const rule = notifyRuleDraft();
+    const when = rule.when;
     const numeric = when === 'above' || when === 'below';
     const bad = {
       entity: !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(rule.entity),
@@ -2176,7 +2288,6 @@ async function saveGestureEdge(select) {
     if (index >= 0 && index < rules.length) rules[index] = rule;
     else rules.push(rule);
     notifyEditing = -1;
-    notifyEl('notifyRuleEdit').hidden = true;
     if (!await saveNotificationsNow()) notifyState.settings.rules = previous;
     renderNotifyRules();
   }
@@ -2187,7 +2298,6 @@ async function saveGestureEdge(select) {
     const previous = rules.slice();
     rules.splice(notifyEditing, 1);
     notifyEditing = -1;
-    notifyEl('notifyRuleEdit').hidden = true;
     if (!await saveNotificationsNow()) notifyState.settings.rules = previous;
     renderNotifyRules();
   }
@@ -2205,6 +2315,21 @@ async function saveGestureEdge(select) {
     notifyEl('notifyRuleSave').addEventListener('click', saveNotifyRule);
     notifyEl('notifyRuleCancel').addEventListener('click', closeNotifyRule);
     notifyEl('notifyRuleDelete').addEventListener('click', deleteNotifyRule);
+    notifyEl('notifyRuleTextAuto').addEventListener('click', () => {
+      setNotifyTextAuto(!notifyTextAuto);
+      followNotifyAutoText();
+    });
+    // Typed: automatic only while it still is the automatic text.
+    notifyEl('notifyRuleText').addEventListener('input', () => {
+      setNotifyTextAuto(notifyEl('notifyRuleText').value === notifyAutoText() && !!notifyAutoText());
+    });
+    ['notifyRuleEntity', 'notifyRuleWhen', 'notifyRuleValue'].forEach(id => {
+      notifyEl(id).addEventListener('input', followNotifyAutoText);
+      notifyEl(id).addEventListener('change', followNotifyAutoText);
+    });
+    // Every change of a field shows in the unfolded rule's head at once.
+    notifyEl('notifyRuleEdit').addEventListener('input', paintNotifyOpenHead);
+    notifyEl('notifyRuleEdit').addEventListener('change', paintNotifyOpenHead);
     notifyEl('notifyRuleIcon').addEventListener('input', updateNotifyIconButton);
     // The entity's icon may have come with its list since the button was
     // drawn (user screenshot 2026-12-09: the field showed the speaker, the

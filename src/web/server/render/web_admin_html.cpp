@@ -1754,11 +1754,15 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   html += R"html(</div>
 <div id="notifyRules" class="msg-list"></div>
 <div id="notifyRuleEdit" class="rule-edit" hidden>
-<div class="rule-two tile-head-row" data-tab="notifyRule">
-<div><label for="notifyRuleEntity_picker">)html";
+<div class="tile-settings-group">)html";
+  // The two parts by name (user 2026-12-09): what makes the message come,
+  // then how it looks. The headings are the tile panel's own.
+  appendHtmlEscaped(html, tr.notify_rule_group_when);
+  html += R"html(</div>
+<div class="rule-line rule-when-line"><div><label for="notifyRuleEntity_picker">)html";
   appendHtmlEscaped(html, tr.notify_rule_entity);
   html += R"html(</label><input type="hidden" id="notifyRuleEntity" data-entity-picker="any"></div>
-<div class="rule-pair"><div><label for="notifyRuleWhen">)html";
+<div><label for="notifyRuleWhen">)html";
   appendHtmlEscaped(html, tr.notify_rule_when);
   html += R"html(</label><select id="notifyRuleWhen"><option value="is">)html";
   appendHtmlEscaped(html, tr.notify_when_is);
@@ -1771,23 +1775,7 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   html += R"html(</option></select></div>
 <div><label for="notifyRuleValue">)html";
   appendHtmlEscaped(html, tr.notify_rule_value);
-  html += R"html(</label><input type="text" id="notifyRuleValue" maxlength="32" autocapitalize="off" spellcheck="false"></div></div>
-<div><label for="notifyRuleText">)html";
-  appendHtmlEscaped(html, tr.notify_rule_text);
-  // The icon button is the tile head's (tiles/tile-head.js data-icon-input,
-  // its list as wide as the whole .tile-head-row): empty keeps the entity's
-  // own icon, and a message always has one.
-  html += R"html(</label><input type="text" id="notifyRuleText" maxlength="120"></div>
-<div class="rule-look"><div><label for="notifyRuleIcon_button">)html";
-  appendHtmlEscaped(html, tr.notify_rule_icon);
-  html += R"html(</label><input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell" aria-haspopup="listbox"><i class="mdi mdi-bell"></i></button></div>
-<div><label for="notifyRuleColor">)html";
-  appendHtmlEscaped(html, tr.notify_rule_color);
-  // One square beside the icon: the palette while the color is automatic,
-  // the own color's dot with a small reset otherwise.
-  html += R"html(</label><div class="rule-swatch" id="notifyRuleSwatch"><i class="mdi mdi-palette-outline"></i><span class="rule-swatch-dot"></span><input type="color" id="notifyRuleColor" value="#4DA3FF"><button type="button" class="rule-swatch-reset" id="notifyRuleColorReset" title=")html";
-  appendHtmlEscaped(html, tr.tile_icon_color_auto);
-  html += R"html("><i class="mdi mdi-close"></i></button></div></div>
+  html += R"html(</label><input type="text" id="notifyRuleValue" maxlength="32" autocapitalize="off" spellcheck="false"></div>
 <div><label for="notifyRuleDelay">)html";
   appendHtmlEscaped(html, tr.notify_rule_delay);
   html += R"html(</label><select id="notifyRuleDelay"><option value="0">)html";
@@ -1797,17 +1785,40 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   appendNotifyNumberOption(html, tr.notify_minutes, 20, 1200);
   appendNotifyNumberOption(html, tr.notify_minutes, 60, 3600);
   html += R"html(</select></div></div>
-</div>
-<div class="rule-foot"><label class="settings-checkbox"><input type="checkbox" id="notifyRuleSound"><span>)html";
-  appendHtmlEscaped(html, tr.notify_rule_sound);
-  html += R"html(</span></label><label class="settings-checkbox"><input type="checkbox" id="notifyRuleFill"><span>)html";
+<div class="tile-settings-group">)html";
+  appendHtmlEscaped(html, tr.notify_rule_group_message);
+  // The icon button is the tile head's (tiles/tile-head.js data-icon-input,
+  // its list as wide as this .tile-head-row): empty keeps the entity's own
+  // icon, and a message always has one.
+  html += R"html(</div>
+<div class="rule-line rule-look-line tile-head-row" data-tab="notifyRule"><div><div class="tile-title-label"><label for="notifyRuleText">)html";
+  appendHtmlEscaped(html, tr.notify_rule_text);
+  // Auto like a tile's title: the text is the entity's name with the
+  // condition ("Garage is open") and follows them (settings/notifications.js).
+  html += R"html(</label><button type="button" class="tile-title-auto" id="notifyRuleTextAuto" aria-pressed="false">)html";
+  appendHtmlEscaped(html, tr.tile_title_auto);
+  html += R"html(</button></div><input type="text" id="notifyRuleText" maxlength="120"></div>
+<div><label for="notifyRuleIcon_button">)html";
+  appendHtmlEscaped(html, tr.notify_rule_icon);
+  html += R"html(</label><input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell" aria-haspopup="listbox"><i class="mdi mdi-bell"></i></button></div>
+<div><label for="notifyRuleColor">)html";
+  appendHtmlEscaped(html, tr.notify_rule_color);
+  // One square beside the icon: the palette while the color is automatic,
+  // the own color's dot with a small reset otherwise.
+  html += R"html(</label><div class="rule-swatch" id="notifyRuleSwatch"><i class="mdi mdi-palette-outline"></i><span class="rule-swatch-dot"></span><input type="color" id="notifyRuleColor" value="#4DA3FF"><button type="button" class="rule-swatch-reset" id="notifyRuleColorReset" title=")html";
+  appendHtmlEscaped(html, tr.tile_icon_color_auto);
+  html += R"html("><i class="mdi mdi-close"></i></button></div></div>
+<div class="rule-checks"><label class="inline-checkbox"><input type="checkbox" id="notifyRuleFill"> )html";
   appendHtmlEscaped(html, tr.notify_rule_fill);
-  html += R"html(</span></label><span class="rule-foot-gap"></span><button class="btn btn-go" type="button" id="notifyRuleSave">)html";
-  appendHtmlEscaped(html, tr.notify_rule_save);
+  html += R"html(</label></div></div>
+<div class="rule-foot"><label class="inline-checkbox"><input type="checkbox" id="notifyRuleSound"> )html";
+  appendHtmlEscaped(html, tr.notify_rule_sound);
+  html += R"html(</label><span class="rule-foot-gap"></span><button class="btn btn-danger" type="button" id="notifyRuleDelete">)html";
+  appendHtmlEscaped(html, tr.admin_delete);
   html += R"html(</button><button class="btn btn-secondary" type="button" id="notifyRuleCancel">)html";
   appendHtmlEscaped(html, tr.security_cancel);
-  html += R"html(</button><button class="btn btn-secondary" type="button" id="notifyRuleDelete">)html";
-  appendHtmlEscaped(html, tr.admin_delete);
+  html += R"html(</button><button class="btn btn-go" type="button" id="notifyRuleSave">)html";
+  appendHtmlEscaped(html, tr.notify_rule_save);
   html += R"html(</button></div>
 </div>
 <div class="msg-buttons"><button class="btn" type="button" id="notifyRuleAdd">)html";

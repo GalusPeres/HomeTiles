@@ -174,12 +174,13 @@ constexpr uint32_t kPopupPreviewHoldMs = 3000;
 uint32_t g_popup_preview_ms = 0;
 bool g_popup_preview_held = false;
 
-// An open popup changes its card color in two steps instead of one jump:
-// half way, then the color (user 2026-12-09: steps look good, but 400 ms were
-// too long). A panel that draws straight into the visible frame shows a
-// full-screen recolor as stripes; there each step is drawn in the hidden
-// frame and shown at once (show_popup_color_step).
-constexpr uint8_t kPopupFadeSteps = 2;
+// An open popup changes its card color in kPopupFadeSteps steps. One: on the
+// S3 a step costs about 120 ms (65 ms drawing, the rest waiting for the panel
+// to show the hidden frame), and two were too long (user 2026-12-09, b740).
+constexpr uint8_t kPopupFadeSteps = 1;
+// Home Assistant reports a chosen color back one count off (3e4816 shown,
+// 3e4815 reported, S3 log b740): no reason to redraw the whole popup.
+constexpr int kPopupSameColorStep = 8;
 constexpr uint32_t kPopupFadeTickMs = 20;
 lv_timer_t* g_popup_fade_timer = nullptr;
 uint32_t g_popup_fade_from = 0;
@@ -188,6 +189,16 @@ uint8_t g_popup_fade_step = 0;
 bool g_popup_fading = false;
 // The card color the open popup shows now (0 = the theme's neutral card).
 uint32_t g_popup_shown = 0;
+
+bool nearly_same_color(uint32_t a, uint32_t b) {
+  if (a == b) return true;
+  if (!a || !b) return false;  // 0 is the theme's neutral card, not black
+  for (int shift = 0; shift < 24; shift += 8) {
+    const int diff = static_cast<int>((a >> shift) & 0xFF) - static_cast<int>((b >> shift) & 0xFF);
+    if (diff > kPopupSameColorStep || diff < -kPopupSameColorStep) return false;
+  }
+  return true;
+}
 
 void stop_popup_fade() {
   g_popup_fading = false;
@@ -427,11 +438,18 @@ void paint_popup_color(uint32_t color);
 // draw it whole in the hidden frame and show it at once, like a screensaver
 // slide: no bands of old and new color (user 2026-12-09, photo of the stripes).
 void show_popup_color_step(uint32_t color) {
+  bool hidden_frame = false;
 #if defined(DEVICE_ESP32_S3_RGB_480)
-  if (DeviceImpl::displayBeginAtomicFrame("popup-color")) lv_obj_invalidate(lv_screen_active());
+  hidden_frame = DeviceImpl::displayBeginAtomicFrame("popup-color");
+  if (hidden_frame) lv_obj_invalidate(lv_screen_active());
 #endif
+  const uint32_t started = lv_tick_get();
   paint_popup_color(color);
   lv_refr_now(nullptr);
+  // One line per step (a few per color choice): which full frames are steps,
+  // and whether they were drawn hidden.
+  Serial.printf("[PopupColor] step %06lx hidden=%d in %lu ms\n", static_cast<unsigned long>(color),
+                hidden_frame ? 1 : 0, static_cast<unsigned long>(lv_tick_elaps(started)));
 }
 
 void step_popup_fade(lv_timer_t* timer) {
@@ -467,7 +485,7 @@ void step_popup_fade(lv_timer_t* timer) {
 
 // The open popup goes to this card color in steps (kPopupFadeSteps).
 void send_popup_color(uint32_t color) {
-  if (color == (g_popup_fading ? g_popup_fade_to : g_popup_shown)) return;
+  if (nearly_same_color(color, g_popup_fading ? g_popup_fade_to : g_popup_shown)) return;
   g_popup_fade_from = g_popup_shown;
   g_popup_fade_to = color;
   g_popup_fade_step = 0;

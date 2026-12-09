@@ -39,10 +39,12 @@ assert.ok(fade.includes('if (pointer_down()) {') && fade.includes('g_popup_color
 assert.ok(fade.includes('g_popup_fade_step >= kPopupFadeSteps') && fade.includes('lv_color_mix(to, from, part)'), 'a fixed number of steps');
 assert.ok(fade.includes('show_popup_color_step(g_popup_fade_to);'), 'the fade ends on the exact color');
 const step = source.slice(source.indexOf('void show_popup_color_step(uint32_t color) {'), source.indexOf('void step_popup_fade(lv_timer_t* timer) {'));
-assert.ok(step.includes('#if defined(DEVICE_ESP32_S3_RGB_480)') && step.includes('if (DeviceImpl::displayBeginAtomicFrame("popup-color")) lv_obj_invalidate(lv_screen_active());'), 'S3 RGB panels show a step as one hidden frame');
+assert.ok(step.includes('#if defined(DEVICE_ESP32_S3_RGB_480)') && step.includes('hidden_frame = DeviceImpl::displayBeginAtomicFrame("popup-color");') && step.includes('if (hidden_frame) lv_obj_invalidate(lv_screen_active());'), 'S3 RGB panels show a step as one hidden frame');
 assert.ok(step.indexOf('paint_popup_color(color);') < step.indexOf('lv_refr_now(nullptr);'), 'a step is drawn before the next');
 assert.ok(!fade.includes('_popup_follow_tile_color('), 'only paint_popup_color reaches the popups');
 assert.ok(source.includes('return popup_opens_with(lv_color_to_u32(value.color) & 0xFFFFFF);'), 'a fade starts from the color the popup opened with');
+assert.ok(source.includes('constexpr uint8_t kPopupFadeSteps = 1;'), 'one step: two were too long on the S3');
+assert.ok(source.includes('if (nearly_same_color(color, g_popup_fading ? g_popup_fade_to : g_popup_shown)) return;') && source.includes('if (!a || !b) return false;'), 'a color one count off does not redraw the popup; the neutral card is not black');
 const paint = source.slice(source.indexOf('void paint_popup_color(uint32_t color) {'));
 assert.ok(paint.slice(0, 400).includes('g_popup_shown = color;') && paint.slice(0, 900).includes('popup_shell_follow_tile_color(color);'));
 assert.match(source, /void remember_popup_source\(lv_obj_t\* obj\) \{\s*g_popup_color_waits = false;/,

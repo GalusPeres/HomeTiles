@@ -84,13 +84,21 @@ void mark(lv_obj_t* card, const lv_area_t& inner) {
   // What was marked before and lies wholly under the card (the pressed head
   // button going back to rest) is part of the pieces below. Left as its own
   // area it is drawn first: a box of the card ahead of the card (S3 video
-  // 2026-12-09). LVGL skips an area flagged as joined and clears the flags
-  // after the refresh.
+  // 2026-12-09). It leaves the list. Only flagged as joined (b718) it stayed
+  // in it, and LVGL drops a new area that lies inside a listed one without
+  // looking at the flag: a card built again in place, the Status card
+  // changing to its Timer tab, marked the old card, then no piece at all, and
+  // nothing was drawn.
   lv_display_t* display = lv_obj_get_display(card);
   if (display && lv_obj_is_visible(card) && lv_display_is_invalidation_enabled(display)) {
+    uint32_t kept = 0;
     for (uint32_t i = 0; i < display->inv_p; ++i) {
-      if (inside(display->inv_areas[i], outer)) display->inv_area_joined[i] = 1;
+      if (inside(display->inv_areas[i], outer)) continue;
+      display->inv_areas[kept] = display->inv_areas[i];
+      display->inv_area_joined[kept] = display->inv_area_joined[i];
+      ++kept;
     }
+    display->inv_p = kept;
   }
   // From the top down, the order the panel shows them in.
   const lv_area_t pieces[] = {

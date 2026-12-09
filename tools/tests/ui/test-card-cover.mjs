@@ -22,7 +22,12 @@ assert.match(cover, /\{outer\.x1, outer\.y1, outer\.x2, inner\.y1 - 1\},\s*inner
 // An area marked before that lies wholly under the card is drawn with the
 // pieces, not ahead of them as a box of its own (S3 video 2026-12-09: the
 // pressed head button).
-assert.match(cover, /for \(uint32_t i = 0; i < display->inv_p; \+\+i\) \{\s*if \(inside\(display->inv_areas\[i\], outer\)\) display->inv_area_joined\[i\] = 1;\s*\}[\s\S]*?const lv_area_t pieces\[\]/);
+// The areas under the card leave the list. Flagged as joined they stayed in
+// it and LVGL dropped every piece lying inside them (lv_inv_area does not
+// look at the flag): the Status card built again for its Timer tab drew
+// nothing (b718-b726).
+assert.doesNotMatch(cover, /inv_area_joined\[i\] = 1/);
+assert.match(cover, /if \(inside\(display->inv_areas\[i\], outer\)\) continue;\s*display->inv_areas\[kept\] = display->inv_areas\[i\];[\s\S]*?display->inv_p = kept;[\s\S]*?const lv_area_t pieces\[\]/);
 // A card deleted without a word takes its cover along; no slot, drawn whole.
 assert.match(cover, /if \(lv_event_get_code\(event\) != LV_EVENT_DELETE\) return;[\s\S]*?release\(slot\);/);
 assert.match(cover, /if \(!slot \|\| !screen \|\| !inner_area\(card, &inner\)\) \{\s*lv_obj_invalidate\(card\);\s*return;\s*\}/);

@@ -35,7 +35,7 @@ inline Sample sample;
 // every block of the body. LVGL draws one object after the other here
 // (LV_OS_NONE, one software draw unit), so a block's time runs from its
 // DRAW_MAIN_BEGIN to the next marked object's or to its band's flush.
-constexpr int kMaxSegments = 64;
+constexpr int kMaxSegments = 96;
 struct Segment {
   lv_obj_t* obj;
   char kind;  // 'u' under the popup, 'v' overlay, 'o' overlay child, 'B' body, 'b' body child, 'd' drawn on closing
@@ -68,6 +68,13 @@ inline void add_mark(lv_obj_t* obj, char kind) {
   lv_obj_add_event_cb(obj, mark_event, LV_EVENT_DRAW_MAIN_BEGIN,
                       reinterpret_cast<void*>(static_cast<intptr_t>(segment_count)));
   ++segment_count;
+}
+inline uint32_t descendants(lv_obj_t* obj) {
+  uint32_t count = 0;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) {
+    count += 1 + descendants(lv_obj_get_child(obj, static_cast<int32_t>(i)));
+  }
+  return count;
 }
 // A card on the top layer (the status card, the pages' overview; S3 b708:
 // 92 and 110 ms for a frame smaller than a popup's, with no split): what is
@@ -102,7 +109,15 @@ inline void mark_popup() {
     add_mark(child, child == body ? 'B' : 'o');
   }
   for (uint32_t i = 0; i < lv_obj_get_child_count(body); ++i) {
-    add_mark(lv_obj_get_child(body, static_cast<int32_t>(i)), 'b');
+    lv_obj_t* block = lv_obj_get_child(body, static_cast<int32_t>(i));
+    add_mark(block, 'b');
+    // A big block is split once more (S3 b708: the Weather popup's card,
+    // 101 objects, took 110 ms of a 212 ms frame as one number).
+    if (lv_obj_is_hidden(block) || descendants(block) < 30) continue;
+    for (uint32_t k = 0; k < lv_obj_get_child_count(block); ++k) {
+      lv_obj_t* part = lv_obj_get_child(block, static_cast<int32_t>(k));
+      if (!lv_obj_is_hidden(part)) add_mark(part, 'c');
+    }
   }
 }
 // Closing (user 2026-10-31: closing a popup over the screensaver redrew
@@ -135,13 +150,6 @@ inline void unmark_popup() {
   open_segment = -1;
   closing_marks = false;
 }
-inline uint32_t descendants(lv_obj_t* obj) {
-  uint32_t count = 0;
-  for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) {
-    count += 1 + descendants(lv_obj_get_child(obj, static_cast<int32_t>(i)));
-  }
-  return count;
-}
 // One line: each part's time in ms (blocks under 0.5 ms left out), its size
 // and how many objects it holds.
 inline void report_segments() {
@@ -152,14 +160,19 @@ inline void report_segments() {
   size_t used = snprintf(line, kLineBytes, closing_marks ? "[CloseDraw] before=%lu.%lu" : "[PopupDraw] under=%lu.%lu",
                          static_cast<unsigned long>(segments[0].us / 1000),
                          static_cast<unsigned long>(segments[0].us / 100 % 10));
-  int overlay_child = 0, body_child = 0;
+  int overlay_child = 0, body_child = 0, block = 0, part = 0;
   for (int i = 1; i < segment_count && used < kLineBytes; ++i) {
     const Segment& s = segments[i];
     char name[12];
     if (s.kind == 'v') snprintf(name, sizeof(name), popup_shell_body() ? "overlay" : "card");
     else if (s.kind == 'B') snprintf(name, sizeof(name), "body");
     else if (s.kind == 'o') snprintf(name, sizeof(name), "o%d", overlay_child++);
-    else snprintf(name, sizeof(name), "b%d", body_child++);
+    else if (s.kind == 'c') snprintf(name, sizeof(name), "b%d.%d", block, part++);
+    else {
+      block = body_child;
+      part = 0;
+      snprintf(name, sizeof(name), "b%d", body_child++);
+    }
     if (s.us < 500) continue;
     if (s.kind == 'd') {
       // Drawn on closing: where it lies tells which tile it is.

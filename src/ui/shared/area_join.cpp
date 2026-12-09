@@ -39,26 +39,12 @@ void report_pressed_frame(lv_display_t* display) {
 void join(lv_event_t* event) {
   lv_display_t* display = static_cast<lv_display_t*>(lv_event_get_target(event));
   if (!display || display->inv_p < 2) return;
-  bool changed = true;
-  while (changed) {
-    changed = false;
-    for (uint32_t into = 0; into < display->inv_p; ++into) {
-      if (display->inv_area_joined[into]) continue;
-      for (uint32_t from = 0; from < display->inv_p; ++from) {
-        if (from == into || display->inv_area_joined[from]) continue;
-        lv_area_t& first = display->inv_areas[into];
-        const lv_area_t& second = display->inv_areas[from];
-        if (!lv_area_is_on(&first, &second)) continue;
-        lv_area_t joined;
-        lv_area_join(&joined, &first, &second);
-        if (!worth_joining(lv_area_get_size(&first), lv_area_get_size(&second),
-                           lv_area_get_size(&joined))) {
-          continue;
-        }
-        first = joined;
-        display->inv_area_joined[from] = 1;
-        changed = true;
-      }
+  for (uint32_t large = 0; large < display->inv_p; ++large) {
+    if (display->inv_area_joined[large]) continue;
+    for (uint32_t small = 0; small < display->inv_p; ++small) {
+      if (small == large || display->inv_area_joined[small]) continue;
+      if (lv_area_get_size(&display->inv_areas[small]) > lv_area_get_size(&display->inv_areas[large])) continue;
+      cut_overlap(display->inv_areas[large], display->inv_areas[small]);
     }
   }
 #if defined(HOMETILES_POPUP_TIMING)

@@ -1,7 +1,8 @@
 // Panels that draw straight into the visible picture show every marked area
 // as it is drawn. A pressed tile sticking out from under an opening popup
-// came up as a box ahead of the popup (V2 log 2026-12-09), because LVGL
-// joins overlapping areas only when that saves pixels (area_join.h).
+// came up as a box, a piece of the popup in it, ahead of the popup (V2 log
+// 2026-12-09). Joining the two cost 14 % more pixels (b722); the smaller
+// area is cut to what the larger one leaves (area_join.h).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -10,20 +11,32 @@ const header = read('src/ui/shared/area_join.h');
 const source = read('src/ui/shared/area_join.cpp');
 const display = read('src/core/display/display_manager.cpp');
 
-// The rule, taken from the header and run on the numbers of the log.
-const rule = header.match(/const uint32_t both = first_size \+ second_size;\s*return joined_size <= both \+ both \/ (\d+);/);
-assert.ok(rule, 'joining rule');
-const worth = (a, b, joined) => joined <= a + b + Math.floor((a + b) / Number(rule[1]));
-// Weather popup 800x800 at x 240 and its pressed tile 404x320 at x 858: one
-// area 1022x800, 6 % more pixels. LVGL alone keeps them apart.
-assert.ok(1022 * 800 >= 800 * 800 + 404 * 320);
-assert.ok(worth(800 * 800, 404 * 320, 1022 * 800));
-// Two small areas in opposite corners of a popup stay apart.
-assert.ok(!worth(100 * 100, 100 * 100, 800 * 800));
+// The rule itself, run as written in the header.
+const body = header.match(/inline bool cut_overlap\(const lv_area_t& large, lv_area_t& small\) \{([\s\S]*?)\n\}/);
+assert.ok(body, 'cut_overlap');
+const cut = new Function('large', 'small', body[1].replace(/const bool/g, 'const'));
+const area = (x, y, w, h) => ({ x1: x, y1: y, x2: x + w - 1, y2: y + h - 1 });
 
-// It runs before LVGL's own joining, on overlapping open areas only, and
-// again until nothing changes.
+// Weather popup 800x800 at x 240 and its pressed tile 404x320 at 858,296:
+// the tile keeps only the strip right of the popup.
+const popup = area(240, 0, 800, 800);
+const tile = area(858, 296, 404, 320);
+assert.equal(cut(popup, tile), true);
+assert.deepEqual(tile, { x1: 1040, y1: 296, x2: 1261, y2: 615 });
+// A tile sticking out on the left.
+const left = area(18, 296, 404, 320);
+assert.equal(cut(popup, left), true);
+assert.deepEqual(left, { x1: 18, y1: 296, x2: 239, y2: 615 });
+// Wholly inside, apart, over a corner (L-shaped rest), or across the whole
+// width: untouched.
+for (const other of [area(300, 100, 50, 50), area(1100, 0, 100, 100), area(1000, 700, 200, 200), area(0, 100, 1280, 50)]) {
+  const before = { ...other };
+  assert.equal(cut(area(240, 0, 800, 700), other), false);
+  assert.deepEqual(other, before);
+}
+
+// It runs before LVGL's own joining and only ever cuts the smaller area.
 assert.match(source, /lv_display_add_event_cb\(display, join, LV_EVENT_REFR_START, nullptr\)/);
-assert.match(source, /if \(from == into \|\| display->inv_area_joined\[from\]\) continue;[\s\S]*?if \(!lv_area_is_on\(&first, &second\)\) continue;[\s\S]*?first = joined;\s*display->inv_area_joined\[from\] = 1;\s*changed = true;/);
+assert.match(source, /if \(lv_area_get_size\(&display->inv_areas\[small\]\) > lv_area_get_size\(&display->inv_areas\[large\]\)\) continue;\s*cut_overlap\(display->inv_areas\[large\], display->inv_areas\[small\]\);/);
 assert.match(display, /area_join::attach\(disp\);/);
 console.log('area join: ok');

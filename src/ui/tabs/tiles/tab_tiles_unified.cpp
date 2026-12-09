@@ -1332,8 +1332,15 @@ static void process_navigation_preload() {
     const uint16_t folder_id =
         g_navigation_preload_targets[g_navigation_preload_cursor];
     FolderCacheEntry* target = find_folder_cache(folder_id);
+    // A grid built before Home Assistant's first icons would fetch them at
+    // its first showing, 83-109 ms before anything is drawn (V2 log
+    // 2026-12-09, pages preloaded during the start). It is built again
+    // here, while nobody waits.
+    const bool before_first_icons =
+        target && g_tiles_first_icon_generation &&
+        target->icon_generation < g_tiles_first_icon_generation;
     if (target && target->grid && target->loaded && target->widgets_valid &&
-        target->grid_loaded && !target->dirty) {
+        target->grid_loaded && !target->dirty && !before_first_icons) {
       ++g_navigation_preload_cursor;
       continue;
     }
@@ -2081,7 +2088,11 @@ void tiles_request_reload_all() {
 void tiles_request_icon_refresh() {
   ++g_tiles_icon_generation;
   if (g_tiles_icon_generation == 0) g_tiles_icon_generation = 1;
-  if (!g_tiles_first_icon_generation) g_tiles_first_icon_generation = g_tiles_icon_generation;
+  if (!g_tiles_first_icon_generation) {
+    g_tiles_first_icon_generation = g_tiles_icon_generation;
+    // The pages preloaded so far are looked at again (process_navigation_preload).
+    g_navigation_preload_cursor = 0;
+  }
   g_tiles_icon_refresh_requested = true;
   // The screensaver's tiles are no grid of their own here.
   image_screensaver_icons_changed();

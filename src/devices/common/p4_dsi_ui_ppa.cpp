@@ -120,8 +120,8 @@ p4_dsi_camera_presenter::PpaRuntime Client::runtime(void (*note_fault)()) const 
 Result Client::rotate(p4_dsi_camera_presenter::Presenter& presenter,
                       int32_t panel_width, int32_t panel_height,
                       int32_t x, int32_t y, int32_t w, int32_t h,
-                      const uint16_t* data, uint8_t rotation) {
-  const Result started = rotateBegin(presenter, panel_width, panel_height, x, y, w, h, data, rotation);
+                      const uint16_t* data, uint8_t rotation, bool upright) {
+  const Result started = rotateBegin(presenter, panel_width, panel_height, x, y, w, h, data, rotation, upright);
   if (started != Result::Drawn) return started;
   return rotateFinish(presenter);
 }
@@ -129,16 +129,19 @@ Result Client::rotate(p4_dsi_camera_presenter::Presenter& presenter,
 Result Client::rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
                            int32_t panel_width, int32_t panel_height,
                            int32_t x, int32_t y, int32_t w, int32_t h,
-                           const uint16_t* data, uint8_t rotation) {
+                           const uint16_t* data, uint8_t rotation, bool upright) {
   // One rotation at a time: a started one is completed first.
   if (pending_.active) rotateFinish(presenter);
   if (reinit_at_ms_ && static_cast<int32_t>(millis() - reinit_at_ms_) >= 0) {
     reinit_at_ms_ = 0;
     reset();
   }
+  // The UI's own size: the panel's, or the panel's turned by a quarter.
+  const int32_t ui_width = upright ? panel_width : panel_height;
+  const int32_t ui_height = upright ? panel_height : panel_width;
   if (!data || w <= 0 || h <= 0 || x < 0 || y < 0 ||
-      w > panel_height || h > panel_width ||
-      x > panel_height - w || y > panel_width - h) {
+      w > ui_width || h > ui_height ||
+      x > ui_width - w || y > ui_height - h) {
     return Result::Failed;
   }
   if (!(handle_ && async_ready_ && !reset_pending_ && !cooldownActive() &&
@@ -161,8 +164,13 @@ Result Client::rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
     return Result::CpuFallback;
   }
 
-  const int32_t dst_x = (rotation & 0x02) ? y : panel_width - y - h;
-  const int32_t dst_y = (rotation & 0x02) ? panel_height - x - w : x;
+  const bool flipped = (rotation & 0x02) != 0;
+  const int32_t dst_w = upright ? w : h;
+  const int32_t dst_h = upright ? h : w;
+  const int32_t dst_x = upright ? (flipped ? panel_width - x - w : x)
+                                : (flipped ? y : panel_width - y - h);
+  const int32_t dst_y = upright ? (flipped ? panel_height - y - h : y)
+                                : (flipped ? panel_height - x - w : x);
   ppa_srm_oper_config_t oper = {};
   oper.in.buffer = data;
   oper.in.pic_w = w;
@@ -178,8 +186,11 @@ Result Client::rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
   oper.out.block_offset_x = dst_x;
   oper.out.block_offset_y = dst_y;
   oper.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-  oper.rotation_angle = (rotation & 0x02) ? PPA_SRM_ROTATION_ANGLE_90
-                                         : PPA_SRM_ROTATION_ANGLE_270;
+  if (upright) {
+    oper.rotation_angle = flipped ? PPA_SRM_ROTATION_ANGLE_180 : PPA_SRM_ROTATION_ANGLE_0;
+  } else {
+    oper.rotation_angle = flipped ? PPA_SRM_ROTATION_ANGLE_90 : PPA_SRM_ROTATION_ANGLE_270;
+  }
   oper.scale_x = 1.0f;
   oper.scale_y = 1.0f;
   oper.mode = PPA_TRANS_MODE_NON_BLOCKING;
@@ -204,6 +215,8 @@ Result Client::rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
   pending_.h = h;
   pending_.dst_x = dst_x;
   pending_.dst_y = dst_y;
+  pending_.dst_w = dst_w;
+  pending_.dst_h = dst_h;
   pending_.rotation = rotation;
   return Result::Drawn;
 }
@@ -227,7 +240,7 @@ Result Client::rotateFinish(p4_dsi_camera_presenter::Presenter& presenter) {
         kPpaRotateTimeoutMs + kPpaPreviewGraceMs);
   }
   noteSuccess();
-  const bool synced = presenter.noteUiWrite(p.dst_x, p.dst_y, p.h, p.w, true);
+  const bool synced = presenter.noteUiWrite(p.dst_x, p.dst_y, p.dst_w, p.dst_h, true);
   if (lease_held) dma2d_arbiter::unlock();
   if (!synced) {
     Serial.printf("[Device/%s] UI framebuffer cache sync failed\n", device_name_);

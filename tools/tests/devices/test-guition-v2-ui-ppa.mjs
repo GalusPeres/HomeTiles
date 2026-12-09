@@ -27,6 +27,13 @@ for (const entry of ['displayPushPixels', 'displayPushPixelsDMA']) {
     entry === 'displayPushPixels' ? /draw_landscape_area\(/ : /draw_landscape_area\(|displayPushPixels\(/,
     `${entry} must use the accelerated path`);
 }
+if (!isV1) {
+  // The V2 sends the upright layout's wide bands through the PPA, also the
+  // bands copied in the background (display_flush_gate.h).
+  assert.match(getFunction('draw_upright_band'), /g_camera_presenter\.upright\(\)[\s\S]*g_ui_ppa\.rotate\([^;]*g_rotation, true\)/);
+  assert.match(getFunction(`${namespace}::displayPushPixels`), /if \(draw_upright_band\(x, y, w, h, data\)\) return;[\s\S]*drawUpright\(/);
+  assert.match(getFunction('async_rotate_begin'), /upright\(\)\) \{\s*return g_ui_ppa\.rotateBegin\([^;]*g_rotation, true\)/);
+}
 assert.match(getFunction('init_display'), /g_ui_ppa\.init\(/);
 assert.match(getFunction(`${namespace}::displayTryFullFramePreview`),
   /g_ui_ppa\.runtime\(note_ppa_fault\)/, 'Camera and UI must share the PPA client and cooldown');
@@ -53,6 +60,8 @@ using esp_err_t = int;
 constexpr int ESP_OK = 0;
 constexpr int PPA_OPERATION_SRM = 1;
 constexpr int PPA_SRM_COLOR_MODE_RGB565 = 2;
+constexpr int PPA_SRM_ROTATION_ANGLE_0 = 0;
+constexpr int PPA_SRM_ROTATION_ANGLE_180 = 180;
 constexpr int PPA_SRM_ROTATION_ANGLE_90 = 90;
 constexpr int PPA_SRM_ROTATION_ANGLE_270 = 270;
 constexpr int PPA_TRANS_MODE_NON_BLOCKING = 3;
@@ -127,8 +136,10 @@ inline int ppa_do_scale_rotate_mirror(ppa_client_handle_t handle, const ppa_srm_
   auto* dst = static_cast<uint16_t*>(op->out.buffer);
   for (int sy = 0; sy < op->in.block_h; ++sy) {
     for (int sx = 0; sx < op->in.block_w; ++sx) {
-      const int dx = op->rotation_angle == 90 ? sy : op->in.block_h - 1 - sy;
-      const int dy = op->rotation_angle == 90 ? op->in.block_w - 1 - sx : sx;
+      int dx = sx, dy = sy;  // angle 0: a plain copy
+      if (op->rotation_angle == 180) { dx = op->in.block_w - 1 - sx; dy = op->in.block_h - 1 - sy; }
+      if (op->rotation_angle == 90) { dx = sy; dy = op->in.block_w - 1 - sx; }
+      if (op->rotation_angle == 270) { dx = op->in.block_h - 1 - sy; dy = sx; }
       const size_t index = (op->out.block_offset_y + dy) * op->out.pic_w + op->out.block_offset_x + dx;
       assert((index + 1) * sizeof(uint16_t) <= op->out.buffer_size);
       dst[index] = src[sy * op->in.pic_w + sx];
@@ -230,8 +241,37 @@ void check_draw(int x, int y, int w, int h, bool ppa) {
   }
   assert(framebuffer == expected);
 }
+// The upright layout: the engine copies a wide band without a quarter turn
+// into the place the CPU copy (copy_into) writes it to.
+void check_upright(int x, int y, int w, int h, bool ppa) {
+  std::fill(framebuffer.begin(), framebuffer.end(), 0xffff);
+  const int before = submitted, mirror_before = mirror_writes;
+  const auto result = g_ui_ppa.rotate(g_camera_presenter, 800, 1280, x, y, w, h, input.data(), g_rotation, true);
+  assert(result == (ppa ? p4_dsi_ui_ppa::Result::Drawn : p4_dsi_ui_ppa::Result::CpuFallback));
+  assert(submitted == before + (ppa ? 1 : 0) && mirror_writes == mirror_before + (ppa ? 1 : 0));
+  assert(!lease_held);
+  if (!ppa) return;
+  std::vector<uint16_t> expected(800 * 1280, 0xffff);
+  p4_dsi_cpu_rotate::copy_into(expected.data(), 800, 800, 1280, x, y, w, h, input.data(), g_rotation == 2);
+  assert(framebuffer == expected);
+}
 int main() {
   for (size_t i = 0; i < input.size(); ++i) input[i] = static_cast<uint16_t>(i % 65534);
+  defaults();
+  for (auto rotation : {0, 2}) {
+    g_rotation = rotation;
+    check_upright(0, 0, 800, 46, true);
+    check_upright(0, 1234, 800, 46, true);
+    check_upright(100, 300, 600, 8, true);
+    check_upright(100, 300, 599, 8, false);
+    check_upright(0, 300, 800, 7, false);
+    check_upright(18, 296, 376, 338, false);
+    assert(g_ui_ppa.rotate(g_camera_presenter, 800, 1280, 0, 1240, 800, 46, input.data(), g_rotation, true) ==
+           p4_dsi_ui_ppa::Result::Failed);
+    assert(g_ui_ppa.rotate(g_camera_presenter, 800, 1280, 1, 0, 800, 46, input.data(), g_rotation, true) ==
+           p4_dsi_ui_ppa::Result::Failed);
+  }
+  g_rotation = 0;
   defaults();
   for (auto rotation : {0, 2}) {
     g_rotation = rotation;

@@ -20,10 +20,13 @@ class Client {
   void noteSuccess() { consecutive_faults_ = 0; }
   p4_dsi_camera_presenter::PpaRuntime runtime(void (*note_fault)()) const;
 
+  // `upright`: the UI is drawn in the panel's own orientation (an upright
+  // layout); the engine then copies the band without a quarter turn (turned by
+  // 180 degrees for a flipped rotation) instead of the CPU copying it.
   Result rotate(p4_dsi_camera_presenter::Presenter& presenter,
                 int32_t panel_width, int32_t panel_height,
                 int32_t x, int32_t y, int32_t w, int32_t h,
-                const uint16_t* data, uint8_t rotation);
+                const uint16_t* data, uint8_t rotation, bool upright = false);
 
   // rotate() in two halves (display_flush_gate.h): rotateBegin() submits the
   // rotation and keeps the DMA2D lease (Drawn = started, finish follows),
@@ -32,7 +35,7 @@ class Client {
   Result rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
                      int32_t panel_width, int32_t panel_height,
                      int32_t x, int32_t y, int32_t w, int32_t h,
-                     const uint16_t* data, uint8_t rotation);
+                     const uint16_t* data, uint8_t rotation, bool upright = false);
   bool rotateDone() const;
   Result rotateFinish(p4_dsi_camera_presenter::Presenter& presenter);
 
@@ -44,7 +47,7 @@ class Client {
   struct Pending {
     bool active = false;
     int32_t x = 0, y = 0, w = 0, h = 0;
-    int32_t dst_x = 0, dst_y = 0;
+    int32_t dst_x = 0, dst_y = 0, dst_w = 0, dst_h = 0;
     uint8_t rotation = 0;
   };
   Pending pending_;

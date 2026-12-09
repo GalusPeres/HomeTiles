@@ -41,13 +41,16 @@ assert.match(store, /--g_state->count;\n\s+\+\+g_generation;/);
 assert.match(store, /networkManager\.mqttEnqueuePublish\(topic, request, false\);/);
 assert.match(store, /mqttTopics\.topic\(TopicKey::MESSAGES_STAT\)/);
 
-// The head: every unseen message is a pill of the pile (head_stack.h) with
+// The head: every message is a pill of the pile (head_stack.h) until it is
+// dismissed (user 2026-12-09: one look at the status card emptied the head) with
 // the red count at its corner; the Web Admin's head bar tab switches it.
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 assert.match(bar, /head_stack::build\(bar, pile_right, nav\.right \+ g\.close \/ 3, g\.center_y, head_base\(\)\);/);
 const ui = read('src/ui/status/head_stack.cpp');
 assert.match(read('src/ui/status/head_stack.h'), /constexpr uint32_t kBadgeRed = 0xE53935;/);
-assert.match(ui, /for \(uint8_t i = 0; config\.head_messages && i < panel_messages::count\(\) && g_count < kMaxItems; \+\+i\) \{\n\s+if \(!panel_messages::seen\(i\)\) g_items\[g_count\+\+\] = \{false, i\};/);
+assert.match(ui, /for \(uint8_t i = 0; config\.head_messages && i < panel_messages::count\(\) && g_count < kMaxItems; \+\+i\) \{\n\s+g_items\[g_count\+\+\] = \{false, i\};/);
+assert.doesNotMatch(ui, /panel_messages::seen\(/, 'a seen message stays in the head');
+assert.match(ui, /if \(shake_every && panel_messages::unseenCount\(\)/, 'seen only ends the shake');
 assert.match(ui, /if \(!bar \|\| !g_count\) return right;/, 'no pile without anything to show');
 assert.match(ui, /lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
 // A message is seen once the card that listed it closes, and stays seen when

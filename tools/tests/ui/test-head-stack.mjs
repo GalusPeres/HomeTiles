@@ -16,15 +16,17 @@ const stack = read('src/ui/status/head_stack.cpp');
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 
 // --- What the pile shows ----------------------------------------------------
-// Unseen messages first, then the running timers, the next to end in front.
-assert.match(stack, /if \(!panel_messages::seen\(i\)\) g_items\[g_count\+\+\] = \{false, i\};/);
+// Every message first, until it is dismissed, then the running timers, the
+// next to end in front.
+assert.match(stack, /\+\+i\) \{\r?\n\s+g_items\[g_count\+\+\] = \{false, i\};/);
 assert.match(stack, /while \(at > first && left\[at - 1\] > left_s\) \{/);
 // A row is a half-height tile of the shown grid with the tile's card and
 // frame line (user 2026-12-09), the circle 4 inside, the rows behind 7 lower
 // and 14 narrower on each side.
 assert.match(stack, /inline int row_height\(\) \{ return \(grid_layout::shown\(\)\.cell_h - GRID_GAP\) \/ 2; \}\s*constexpr int kInset = s\(4\);\s*constexpr int kStepY = s\(7\);\s*constexpr int kStepX = s\(14\);/);
 assert.match(stack, /const uint32_t card = tileDefaultBgColor\(\);/);
-assert.match(stack, /pile->color\[slot\] = item\.timer \? settings_style::from_icon_card\(card, timer_ui::kAmber\) : card;/);
+assert.match(stack, /const bool filled = item\.timer \|\| \(found && message\.fill && message\.has_color\);/);
+assert.match(stack, /pile->color\[slot\] = filled \? settings_style::from_icon_card\(card, \w+\) : card;/);
 assert.match(stack, /ui_surface_style::apply_global_tile_border\(row\);/);
 // A row behind is darker: its line follows, only when the color changed.
 assert.match(stack, /if \(color != pile->shown\[i\]\) \{\s*pile->shown\[i\] = color;\s*lv_obj_set_style_bg_color\(row, lv_color_hex\(color\), 0\);\s*ui_surface_style::refresh_tile_border\(row\);/);

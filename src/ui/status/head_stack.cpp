@@ -129,13 +129,15 @@ lv_obj_t* text_label(lv_obj_t* parent, const lv_font_t* font, uint32_t color, co
   return label;
 }
 
-// What the heads show now: the unseen messages, newest first, then the
-// running timers, the next to end first.
+// What the heads show now: every message, newest first, then the running
+// timers, the next to end first. A message stays until it is dismissed
+// (user 2026-12-09: one look at the status card took them all from the
+// head); seen only ends its shake.
 void collect() {
   g_count = 0;
   const DeviceConfig& config = configManager.getConfig();
   for (uint8_t i = 0; config.head_messages && i < panel_messages::count() && g_count < kMaxItems; ++i) {
-    if (!panel_messages::seen(i)) g_items[g_count++] = {false, i};
+    g_items[g_count++] = {false, i};
   }
   if (!config.head_timers || !voice_timers::supported()) return;
   const uint8_t first = g_count;

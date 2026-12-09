@@ -615,7 +615,10 @@ lv_obj_t* row_list(lv_obj_t* card, int x, int y, int w, int h) {
   lv_obj_t* list = plain(card);
   lv_obj_set_pos(list, x, y);
   lv_obj_set_size(list, w, h);
-  lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+  // Clickable: LVGL finds only clickable objects under a finger, and a
+  // message's row is none, so a drag on it reached the card behind and the
+  // list never scrolled (user 2026-12-09).
+  lv_obj_add_flag(list, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
   lv_obj_remove_flag(list, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_SCROLL_ELASTIC));
@@ -990,7 +993,7 @@ void close() {
   // The Status tab stays, hidden; the Timer tab goes.
   if (listed) set_kept_shown(false);
   else teardown();
-  // Its messages were seen: they leave the head (head_stack.h).
+  // Its messages were seen: their shake ends (head_stack.h).
   if (listed) head_stack::card_closed();
 }
 

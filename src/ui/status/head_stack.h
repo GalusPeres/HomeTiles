@@ -5,14 +5,15 @@
 
 // What goes on, in the head (user 2026-12-08, mockup
 // build/design-mockups/notifications/interactive.html): one pill that is the
-// status card's row without its buttons, for every unseen message and every
+// status card's row without its buttons, for every message and every
 // running voice timer. More than one lie as a pile, the next two peeking out
 // under the front one, with their count in a red badge at the corner. A tap
 // opens the status card (status_menu.h); a drag up or down turns the pile
 // like a carousel, and it goes back to its front a few seconds after the
 // last touch. While a message is unseen the front pill's icon shakes every
-// few seconds. A message is seen once the status card that listed it closes;
-// it then leaves the head and stays on the card.
+// few seconds. A message is seen once the status card that listed it closes:
+// its shake ends, but it stays in the head until it is dismissed on the card
+// or goes by itself.
 //
 // Every cached grid has its own head, so a pile at rest is only its front
 // row and two plain pills behind it; the rows of the others are built for

@@ -73,6 +73,9 @@ assert.match(card, /if \(voice_timers::timerAt\(i, &timer, &left\)\) timer_row\(
 // The list is cut hard: no fade, no rounding (user 2026-12-07).
 const list = card.slice(card.indexOf('lv_obj_t* row_list('), card.indexOf('void build_status('));
 assert.doesNotMatch(list, /radius|grad/);
+// The list takes the finger itself: a message's row is not clickable, so a
+// drag on it went to the card behind and nothing scrolled (user 2026-12-09).
+assert.match(list, /lv_obj_add_flag\(list, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_SCROLLABLE \| LV_OBJ_FLAG_CLICKABLE\)\);/);
 
 // Every popup hide path takes the card away (the Timers popup's paths).
 assert.match(timers, /void hide_popup\(\) \{ status_menu::close\(\); \}/);

@@ -127,7 +127,7 @@ assert.match(bar, /const int time_x_field = grid_layout::screen_w\(\) - GRID_GAP
 assert.match(bar, /void set_nav_base\(const Nav& nav, uint32_t base\) \{[\s\S]*?settings_style::tone\(base, settings_style::kGearColor\);[\s\S]*?lv_obj_get_parent\(nav\.icon\)/);
 {
   const preview = read('src/ui/tabs/tiles/page_preview.cpp');
-  assert.match(preview, /home_bar::set_nav_base\(g_state\.nav, ui_theme::popup_card\(\)\);/);
+  assert.match(preview, /home_bar::set_nav_base\(g_state\.nav, card_color\(\)\);/);
   const menu = read('src/ui/status/status_menu.cpp');
   const head = menu.slice(menu.indexOf('void build_head('), menu.indexOf('// A slider row'));
   assert.doesNotMatch(head, /LV_STATE_PRESSED/, 'The time in the open card shows no press');

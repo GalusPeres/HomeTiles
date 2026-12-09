@@ -210,7 +210,9 @@ assert.match(preview, /lv_obj_set_pos\(cell, margin \+ \(i % cols\) \* \(cell_w 
 // The shown page's cell filled like a pressed one, a pressed one the same;
 // every name in the text color.
 assert.match(preview, /lv_obj_set_style_bg_opa\(cell, i == current \? LV_OPA_COVER : LV_OPA_TRANSP, 0\);\s*lv_obj_set_style_bg_opa\(cell, LV_OPA_COVER, LV_STATE_PRESSED\);/);
-assert.match(preview, /tone_color::pressed_card\(ui_theme::popup_card\(\)\)/);
+assert.match(preview, /tone_color::pressed_card\(card_color\(\)\)/);
+// The overview is a tile's card, like the status card.
+assert.ok(preview.includes('uint32_t card_color() { return tileDefaultBgColor(); }') && !preview.includes('ui_theme::popup_card()'));
 assert.match(preview, /lv_obj_set_style_text_color\(name, lv_color_hex\(ui_theme::text\(\)\), 0\);/);
 // The overview's fixed rules for every panel (user 2026-10-12, mockup
 // build/design-mockups/pages/dots-swipe.html).
@@ -221,7 +223,7 @@ assert.match(rules, /g\.tile_radius = std::max\(2, static_cast<int>\(std::lround
 assert.match(rules, /g\.pic_radius = g\.tile_radius \+ g\.gap;/);
 assert.match(rules, /g\.card_radius = popup_layout::kCardRadius \+ Device::kGridGap;\s*g\.pad = std::max\(g\.gap, g\.card_radius - g\.pic_radius\);/, 'Concentric with the popup corner');
 assert.match(rules, /g\.font = tile_layout::header_title_font\(\);/);
-assert.match(preview, /ui_surface_style::apply_popup_border\(card, lv_color_hex\(ui_theme::text\(\)\),/, 'The popup hairline');
+assert.ok(preview.includes('ui_surface_style::apply_global_tile_border(card);') && !preview.includes('apply_popup_border'), 'the tiles frame line');
 // A tap on a picture shows its page (a finger that moved taps nothing,
 // ui_manager.cpp); any lift beside the pictures closes it (user 2026-10-13:
 // a tap that moved a little did not close it at once).
@@ -235,7 +237,7 @@ assert.match(preview, /tappable\(cell, on_picture, reinterpret_cast<void\*>\(sta
 assert.match(preview, /if \(i == under\) lv_obj_add_state\(g_state\.cells\[i\], LV_STATE_PRESSED\);/);
 assert.match(preview, /void lift_at\(const lv_point_t& point\) \{\s*const int under = cell_at\(point\);\s*point_at\(\{-1, -1\}\);\s*if \(under < 0\) return;\s*close\(\);\s*uiManager\.showPage\(under\);/);
 assert.doesNotMatch(preview, /bar_w|bar_h/, 'No bar under the shown page\'s name');
-assert.match(preview, /g_state\.nav = home_bar::create_nav\(card, g_state\.folders\[current\], card_x \+ card_w - margin, card_x, card_y\);\s*home_bar::set_nav_base\(g_state\.nav, ui_theme::popup_card\(\)\);\s*lv_obj_t\* card_dots = g_state\.nav\.dots;/,
+assert.match(preview, /g_state\.nav = home_bar::create_nav\(card, g_state\.folders\[current\], card_x \+ card_w - margin, card_x, card_y\);\s*home_bar::set_nav_base\(g_state\.nav, card_color\(\)\);\s*lv_obj_t\* card_dots = g_state\.nav\.dots;/,
   'The head and the card build the same circle, name and dots');
 assert.doesNotMatch(preview, /home_bar::create_dots\(/);
 // A page turned under the open card: its icon and name follow.

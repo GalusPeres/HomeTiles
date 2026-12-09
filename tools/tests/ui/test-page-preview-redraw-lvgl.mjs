@@ -83,6 +83,7 @@ inline const Shown& shown() { static const Shown s{6}; return s; }
 inline int shown_rows() { return 4; }
 }`,
   'src/tiles/config/tile_config.h': `#pragma once
+inline unsigned int tileDefaultBgColor() { return 0x1A1A1A; }
 #include <cstdint>
 #define TILES_PER_GRID 64
 struct FolderEntry { char name[32]; };
@@ -128,6 +129,12 @@ inline void apply_popup_border(lv_obj_t* obj, lv_color_t color, lv_opa_t opa) {
   lv_obj_set_style_outline_opa(obj, opa, 0);
 }
 inline lv_color_t frame_line_for(uint32_t) { return lv_color_hex(0xD0D0D0); }
+// The tiles' frame line, here a plain 1 px outline like the popups' was.
+inline void apply_global_tile_border(lv_obj_t* obj) {
+  lv_obj_set_style_outline_width(obj, 1, 0);
+  lv_obj_set_style_outline_color(obj, lv_color_hex(0xF2F2F2), 0);
+  lv_obj_set_style_outline_opa(obj, 30, 0);
+}
 }`,
   'src/ui/shared/tone_color.h': `#pragma once
 #include <cstdint>

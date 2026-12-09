@@ -1011,8 +1011,9 @@ void build(Tab tab, bool hidden) {
   lv_obj_set_style_bg_color(card, lv_color_hex(card_color()), 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(card, head.disc / 2 + p.frame, 0);
-  ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),
-                                       static_cast<lv_opa_t>(popup_layout::kPopupBorderOpa));
+  // A tile's card takes the tiles' frame line (user 2026-12-10: the popups'
+  // lighter line did not match the tiles beside it).
+  ui_surface_style::apply_global_tile_border(card);
   popup_layout::apply_card_shadow(card);
   g_state.card = card;
 

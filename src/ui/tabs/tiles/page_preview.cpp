@@ -270,6 +270,10 @@ void follow(uint16_t folder_id) {
   mark(page);
 }
 
+// The overview is a tile's card like the status card, not the popups'
+// lighter one (user 2026-12-10); in the light theme both are white.
+uint32_t card_color() { return tileDefaultBgColor(); }
+
 void close() {
   if (g_state.idle) lv_timer_delete(g_state.idle);
   g_state.idle = nullptr;
@@ -359,20 +363,21 @@ void open(lv_obj_t* dots) {
   tappable(card, on_close, nullptr, LV_EVENT_RELEASED);
   lv_obj_set_pos(card, card_x, card_y);
   lv_obj_set_size(card, card_w, card_h);
-  lv_obj_set_style_bg_color(card, lv_color_hex(ui_theme::popup_card()), 0);
+  lv_obj_set_style_bg_color(card, lv_color_hex(card_color()), 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(card, head.disc / 2 + places.frame, 0);
-  ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),
-                                       static_cast<lv_opa_t>(popup_layout::kPopupBorderOpa));
+  // A tile's card takes the tiles' frame line (user 2026-12-10: the popups'
+  // lighter line did not match the tiles beside it).
+  ui_surface_style::apply_global_tile_border(card);
   popup_layout::apply_card_shadow(card);
 
   // Its head; a tap on it closes the card again like on its free parts.
   g_state.nav = home_bar::create_nav(card, g_state.folders[current], card_x + card_w - margin, card_x, card_y);
-  home_bar::set_nav_base(g_state.nav, ui_theme::popup_card());
+  home_bar::set_nav_base(g_state.nav, card_color());
   lv_obj_t* card_dots = g_state.nav.dots;
 
   const i18n::Strings& tr = i18n::strings(configManager.getConfig().language);
-  const lv_color_t pressed = lv_color_hex(tone_color::pressed_card(ui_theme::popup_card()));
+  const lv_color_t pressed = lv_color_hex(tone_color::pressed_card(card_color()));
   for (int i = 0; i < count; ++i) {
     // The page's cell: picture and name; a tap anywhere on it goes there.
     lv_obj_t* cell = plain(card);

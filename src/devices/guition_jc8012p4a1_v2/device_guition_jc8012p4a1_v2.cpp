@@ -14,6 +14,7 @@
 #include <esp_cache.h>
 #include <esp_heap_caps.h>
 #include <esp_ldo_regulator.h>
+#include <esp_timer.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_lcd_mipi_dsi.h>
@@ -27,6 +28,7 @@
 #include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
+#include "src/devices/common/p4_dsi_refresh_sync.h"
 #include "src/devices/common/touch_one_euro.h"
 #include "src/devices/guition_jc8012p4a1_v2/vendor/displays_config.h"
 #include "src/devices/guition_jc8012p4a1_v2/vendor/gsl3680_touch.h"
@@ -67,6 +69,10 @@ esp_ldo_channel_handle_t g_mipi_phy_ldo = nullptr;
 p4_dsi_ui_ppa::Client g_ui_ppa("Guition JC8012P4A1 V2");
 SemaphoreHandle_t g_transfer_done = nullptr;
 SemaphoreHandle_t g_refresh_done = nullptr;
+// When the panel finished its last frame and how long one frame takes, both
+// in microseconds (the low 32 bits: one word, read whole from the UI task).
+volatile uint32_t g_last_refresh_us = 0;
+volatile uint32_t g_refresh_period_us = 0;
 
 bool g_pmic_ready = false;
 uint16_t* g_rotate_buf = nullptr;
@@ -126,6 +132,10 @@ bool IRAM_ATTR on_color_trans_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_eve
 }
 
 bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) {
+  const uint32_t now_us = static_cast<uint32_t>(esp_timer_get_time());
+  const uint32_t period_us = now_us - g_last_refresh_us;
+  if (period_us > 10000 && period_us < 30000) g_refresh_period_us = period_us;
+  g_last_refresh_us = now_us;
   if (!g_refresh_done) {
     return false;
   }
@@ -438,6 +448,41 @@ bool write_physical_to_panel(int32_t x, int32_t y, int32_t w, int32_t h, const u
   return true;
 }
 
+#if defined(HOMETILES_ISSUE38_BETA)
+// Trial in local test builds (p4_dsi_refresh_sync.h): a small area turned by
+// the CPU sits in the cache until its write-back, so the write-back waits
+// until the panel's read-out is clear of the area's rows. One line every
+// five seconds of use says how often and how long it waited.
+void wait_for_panel_readout(int32_t first_row, int32_t rows) {
+  constexpr uint32_t kWritebackUsPerRow = 22;
+  constexpr uint32_t kLongestWaitUs = 8000;
+  static uint32_t copies = 0, waits = 0, skipped = 0, waited_us = 0, longest_us = 0, report_ms = 0;
+  const uint32_t period_us = g_refresh_period_us;
+  const uint32_t phase_us = static_cast<uint32_t>(esp_timer_get_time()) - g_last_refresh_us;
+  if (period_us == 0 || phase_us > 2 * period_us || first_row < 0 || rows <= 0) return;
+  const uint32_t wait_us = p4_dsi_refresh_sync::wait_before_copy_us(
+      phase_us, period_us, display_cfg.height, static_cast<uint32_t>(first_row),
+      static_cast<uint32_t>(first_row + rows - 1), static_cast<uint32_t>(rows) * kWritebackUsPerRow);
+  ++copies;
+  if (wait_us > kLongestWaitUs) {
+    ++skipped;
+  } else if (wait_us > 0) {
+    ++waits;
+    waited_us += wait_us;
+    if (wait_us > longest_us) longest_us = wait_us;
+    delayMicroseconds(wait_us);
+  }
+  const uint32_t now_ms = millis();
+  if (now_ms - report_ms < 5000) return;
+  report_ms = now_ms;
+  Serial.printf("[Device/Guition JC8012P4A1 V2] Small writes: %lu, waited %lu (avg %lu us, max %lu us), too long %lu, frame %lu us\n",
+                static_cast<unsigned long>(copies), static_cast<unsigned long>(waits),
+                static_cast<unsigned long>(waits ? waited_us / waits : 0), static_cast<unsigned long>(longest_us),
+                static_cast<unsigned long>(skipped), static_cast<unsigned long>(period_us));
+  copies = waits = skipped = waited_us = longest_us = 0;
+}
+#endif
+
 bool draw_landscape_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
   if (!data || w <= 0 || h <= 0) {
     return false;
@@ -481,6 +526,9 @@ bool draw_landscape_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint1
     if (uint16_t* fb = panel_fb()) {
       p4_dsi_cpu_rotate::rotate_into(fb, display_cfg.width, dst_x, dst_y, w, h,
                                      data, (g_rotation & 0x02) != 0);
+#if defined(HOMETILES_ISSUE38_BETA)
+      wait_for_panel_readout(dst_y, dst_h);
+#endif
       flush_framebuffer_rect(fb, dst_x, dst_y, dst_w, dst_h);
       mark_dirty_rect(dst_x, dst_y, dst_w, dst_h);
       g_camera_presenter.noteUiWrite(dst_x, dst_y, dst_w, dst_h, false);

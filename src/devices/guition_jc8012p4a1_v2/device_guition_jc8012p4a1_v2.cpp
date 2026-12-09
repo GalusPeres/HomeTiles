@@ -450,11 +450,24 @@ bool write_physical_to_panel(int32_t x, int32_t y, int32_t w, int32_t h, const u
 
 #if defined(HOMETILES_ISSUE38_BETA)
 // Trial in local test builds (p4_dsi_refresh_sync.h): a small area turned by
-// the CPU sits in the cache until its write-back, so the write-back waits
-// until the panel's read-out is clear of the area's rows. One line every
-// five seconds of use says how often and how long it waited.
+// the CPU waits until the panel's read-out is clear of its rows, and is then
+// turned and written back at once. The wait comes before the turn: turned
+// pixels lie in the cache, and lines the cache gives up on its own reach the
+// framebuffer early; with the wait behind the turn they showed as short
+// vertical strokes in the dragged brightness bar (b751 on the V2). The time
+// for turn and write-back is measured, not assumed. One line every five
+// seconds of use says how often and how long it waited.
+uint32_t g_small_copy_us_per_row = 40;
+
+void note_small_copy(int32_t rows, uint32_t copy_us) {
+  if (rows <= 0) return;
+  const uint32_t per_row = copy_us / static_cast<uint32_t>(rows) + 1;
+  // Rises at once, falls slowly: a copy that took longer must not be cut short.
+  g_small_copy_us_per_row = per_row > g_small_copy_us_per_row
+      ? per_row : (g_small_copy_us_per_row * 7 + per_row) / 8;
+}
+
 void wait_for_panel_readout(int32_t first_row, int32_t rows) {
-  constexpr uint32_t kWritebackUsPerRow = 22;
   constexpr uint32_t kLongestWaitUs = 8000;
   static uint32_t copies = 0, waits = 0, skipped = 0, waited_us = 0, longest_us = 0, report_ms = 0;
   const uint32_t period_us = g_refresh_period_us;
@@ -462,7 +475,7 @@ void wait_for_panel_readout(int32_t first_row, int32_t rows) {
   if (period_us == 0 || phase_us > 2 * period_us || first_row < 0 || rows <= 0) return;
   const uint32_t wait_us = p4_dsi_refresh_sync::wait_before_copy_us(
       phase_us, period_us, display_cfg.height, static_cast<uint32_t>(first_row),
-      static_cast<uint32_t>(first_row + rows - 1), static_cast<uint32_t>(rows) * kWritebackUsPerRow);
+      static_cast<uint32_t>(first_row + rows - 1), static_cast<uint32_t>(rows) * g_small_copy_us_per_row);
   ++copies;
   if (wait_us > kLongestWaitUs) {
     ++skipped;
@@ -475,10 +488,11 @@ void wait_for_panel_readout(int32_t first_row, int32_t rows) {
   const uint32_t now_ms = millis();
   if (now_ms - report_ms < 5000) return;
   report_ms = now_ms;
-  Serial.printf("[Device/Guition JC8012P4A1 V2] Small writes: %lu, waited %lu (avg %lu us, max %lu us), too long %lu, frame %lu us\n",
+  Serial.printf("[Device/Guition JC8012P4A1 V2] Small writes: %lu, waited %lu (avg %lu us, max %lu us), too long %lu, copy %lu us per row, frame %lu us\n",
                 static_cast<unsigned long>(copies), static_cast<unsigned long>(waits),
                 static_cast<unsigned long>(waits ? waited_us / waits : 0), static_cast<unsigned long>(longest_us),
-                static_cast<unsigned long>(skipped), static_cast<unsigned long>(period_us));
+                static_cast<unsigned long>(skipped), static_cast<unsigned long>(g_small_copy_us_per_row),
+                static_cast<unsigned long>(period_us));
   copies = waits = skipped = waited_us = longest_us = 0;
 }
 #endif
@@ -524,12 +538,16 @@ bool draw_landscape_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint1
   // (p4_dsi_cpu_rotate.h) instead of through the PSRAM rotate buffer.
   if (g_panel_fb_ready) {
     if (uint16_t* fb = panel_fb()) {
-      p4_dsi_cpu_rotate::rotate_into(fb, display_cfg.width, dst_x, dst_y, w, h,
-                                     data, (g_rotation & 0x02) != 0);
 #if defined(HOMETILES_ISSUE38_BETA)
       wait_for_panel_readout(dst_y, dst_h);
+      const uint32_t copy_start_us = static_cast<uint32_t>(esp_timer_get_time());
 #endif
+      p4_dsi_cpu_rotate::rotate_into(fb, display_cfg.width, dst_x, dst_y, w, h,
+                                     data, (g_rotation & 0x02) != 0);
       flush_framebuffer_rect(fb, dst_x, dst_y, dst_w, dst_h);
+#if defined(HOMETILES_ISSUE38_BETA)
+      note_small_copy(dst_h, static_cast<uint32_t>(esp_timer_get_time()) - copy_start_us);
+#endif
       mark_dirty_rect(dst_x, dst_y, dst_w, dst_h);
       g_camera_presenter.noteUiWrite(dst_x, dst_y, dst_w, dst_h, false);
       return true;

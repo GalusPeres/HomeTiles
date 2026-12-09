@@ -37,9 +37,12 @@ assert.equal(wait(at(800) + period, period, rows, ...bar), 0);
 // No frame time known yet: no wait.
 assert.equal(wait(1000, 0, rows, ...bar), 0);
 
-// The V2 measures the frame in its refresh callback and waits between the
-// turn (into the cache) and the write-back, in local test builds only.
+// The V2 measures the frame in its refresh callback and waits before the
+// turn, in local test builds only: turned pixels lie in the cache, and lines
+// the cache gives up early showed as vertical strokes when the wait came
+// between turn and write-back (b751).
 assert.match(device, /on_refresh_done\([^)]*\) \{\s*const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);/);
-assert.match(device, /rotate_into\(fb,[^;]*;\s*#if defined\(HOMETILES_ISSUE38_BETA\)\s*wait_for_panel_readout\(dst_y, dst_h\);\s*#endif\s*flush_framebuffer_rect\(fb, dst_x, dst_y, dst_w, dst_h\);/);
+assert.match(device, /#if defined\(HOMETILES_ISSUE38_BETA\)\s*wait_for_panel_readout\(dst_y, dst_h\);\s*const uint32_t copy_start_us[^;]*;\s*#endif\s*p4_dsi_cpu_rotate::rotate_into\(fb,[^;]*;\s*flush_framebuffer_rect\(fb, dst_x, dst_y, dst_w, dst_h\);\s*#if defined\(HOMETILES_ISSUE38_BETA\)\s*note_small_copy\(/);
+assert.match(device, /rows\) \* g_small_copy_us_per_row\);/, 'the wait uses the measured copy time');
 assert.match(device, /if \(wait_us > kLongestWaitUs\) \{\s*\+\+skipped;/);
 console.log('p4 refresh sync: ok');

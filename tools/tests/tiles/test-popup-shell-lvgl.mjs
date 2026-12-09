@@ -128,8 +128,10 @@ int main(int argc,char**argv){lv_init();auto*d=lv_display_create(SCREEN_WIDTH,SC
    assert(lv_obj_get_local_style_prop(button,LV_STYLE_BG_OPA,&v,LV_STATE_PRESSED)==LV_STYLE_RES_FOUND);opa=static_cast<lv_opa_t>(v.num);};
  auto footer_fill=[&](uint32_t card,uint32_t icon,uint32_t&rgb,lv_opa_t&opa){lv_color_t c;popup_shell_control_fill(card,icon,c,opa);rgb=lv_color_to_u32(c)&0xFFFFFF;};
  // Controls take the circle color whenever it is tinted (user 2026-10-01);
- // only a popup showing the tile color From icon computes it for its own
- // card, every other one for the From icon card (tone_color::g_from_icon_card).
+ // every tinted one computes it for the From icon card of its icon, also a
+ // popup showing that tile color: its own card is the old one while a color
+ // is dragged (S3 b746), so
+ // the card comes from the icon (tone_color::g_from_icon_card).
  // A tile with "From icon" at 40 % passes its strength (the Light popup).
  tone_color::g_from_icon_card=[](uint32_t,bool,uint8_t percent)->uint32_t{return percent==40?0x3A2410:0x2B1A10;};
  struct ControlCase{bool tile,glow,from_icon;uint32_t card,icon;bool tinted,family;const char*what;uint8_t strength=0;};
@@ -137,7 +139,7 @@ int main(int argc,char**argv){lv_init();auto*d=lv_display_create(SCREEN_WIDTH,SC
      {false,true,false,0x482F10,0xEF8402,true,true,"no tile"},
      {true,true,false,0x1B1B1B,0xC62828,true,true,"Global with the circle color"},
      {true,true,false,0x3E1717,0xC62828,true,true,"Custom in the icon's hue"},
-     {true,true,true,0x482F10,0xEF8402,true,false,"From icon with the circle color"},
+     {true,true,true,0x482F10,0xEF8402,true,true,"From icon with the circle color"},
      {true,false,true,0x482F10,0xEF8402,false,false,"From icon without the circle color"},
      {true,true,false,0x1B1B1B,0xEF8402,true,true,"Global card, From icon tile at 40 %",40}}){
    if(c.tile)popup_shell_use_tile_disc(false,false,c.glow,c.from_icon,c.strength);

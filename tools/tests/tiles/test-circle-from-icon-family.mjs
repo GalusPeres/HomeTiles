@@ -64,7 +64,7 @@ assert.ok(disc.includes('if (!tinted || see_through_card || !tone_color::g_from_
 assert.ok(disc.includes('return tone_color::fill(circle_card(host, card, rgb, tinted, pressed, see_through_card), rgb, tinted,'));
 assert.ok(source.includes('const bool g_from_icon_card_registered = (tone_color::g_from_icon_card = &from_icon_card, true);'));
 const shell = read('src/ui/popups/popup_shell.cpp');
-assert.ok(shell.includes('const uint32_t circle_card = tinted && !options.from_icon && tone_color::g_from_icon_card') &&
+assert.ok(shell.includes('const uint32_t circle_card = tinted && tone_color::g_from_icon_card') &&
           shell.includes('? tone_color::g_from_icon_card(rgb, false, options.tile_tint)'));
 const preview = read('src/web/admin/tiles/grid-preview.js');
 assert.ok(preview.includes('if (tinted && !(fill > 0) && !seeThrough && typeof tileTintBackground === \'function\') {') &&

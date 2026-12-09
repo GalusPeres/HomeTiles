@@ -468,11 +468,14 @@ tone_color::Fill header_fill(const HeaderDisc& options, uint32_t card, uint32_t 
     return tone_color::tile_fill(card, over, tinted, ui_surface_style::icon_glow_percent());
   }
   // The circle of the tile color "From icon" like on the tiles
-  // (tile_icon_disc::circle_card): only a popup that shows that tile color
-  // computes it for its own card; every other one for the card "From icon"
-  // gives at the opening tile's strength (its default for another tile
-  // color), exactly the tile's circle.
-  const uint32_t circle_card = tinted && !options.from_icon && tone_color::g_from_icon_card
+  // (tile_icon_disc::circle_card): computed for the card "From icon" gives
+  // this icon at the opening tile's strength (its default for another tile
+  // color), exactly the tile's circle. A popup that shows that tile color
+  // has this card at rest; while a color is dragged its card still is the
+  // old one, and a circle computed for that one had the old card's
+  // lightness until the release (S3 log b746: red on the green card 8d251c,
+  // on its own card 6f0000).
+  const uint32_t circle_card = tinted && tone_color::g_from_icon_card
                                    ? tone_color::g_from_icon_card(rgb, false, options.tile_tint)
                                    : card;
   return tone_color::fill(circle_card, rgb, tinted, ui_surface_style::icon_glow_percent());
@@ -528,30 +531,6 @@ void apply_header_disc_tint(lv_obj_t* disc, lv_obj_t* icon, lv_obj_t* source) {
   }
   const lv_color_t color = lv_color_hex(fill.disc_color);
   const lv_opa_t opa = shown ? fill.disc_opa : static_cast<lv_opa_t>(LV_OPA_TRANSP);
-  // MEASUREMENT (b746): the Light popup's header circle shows another color
-  // while a color is dragged and the right one at the release (user
-  // 2026-12-09). One line per input change: what the circle is computed from
-  // and which rule gave it. Goes again with the answer.
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  {
-    static uint32_t seen_rgb = 0xFFFFFFFFu, seen_card = 0xFFFFFFFFu;
-    static uint8_t lines = 0;
-    if (lv_obj_has_flag(disc, LV_OBJ_FLAG_HIDDEN)) lines = 0;
-    if ((rgb != seen_rgb || card != seen_card) && lines < 60) {
-      seen_rgb = rgb;
-      seen_card = card;
-      ++lines;
-      const bool tile_rule = options.from_tile && on_tile_card && tile_circle == fill.disc_color;
-      Serial.printf("[HeadDisc] icon %06lx card %06lx -> circle %06lx control %06lx rule=%s glow=%d from_icon=%d tint=%u surface=%d\n",
-                    static_cast<unsigned long>(rgb), static_cast<unsigned long>(card),
-                    static_cast<unsigned long>(fill.disc_color & 0xFFFFFFu),
-                    static_cast<unsigned long>(fill.control_color & 0xFFFFFFu),
-                    tile_rule ? "tile" : ui_theme::light() ? "light" : "header", options.glow ? 1 : 0,
-                    options.from_icon ? 1 : 0, static_cast<unsigned>(options.tile_tint),
-                    static_cast<int>(popup_surface::g_open_surface));
-    }
-  }
-#endif
   if (!lv_color_eq(lv_obj_get_style_bg_color(disc, LV_PART_MAIN), color))
     lv_obj_set_style_bg_color(disc, color, 0);
   if (lv_obj_get_style_bg_opa(disc, LV_PART_MAIN) != opa) lv_obj_set_style_bg_opa(disc, opa, 0);

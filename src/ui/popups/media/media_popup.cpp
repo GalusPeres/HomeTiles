@@ -24,6 +24,7 @@
 #include "src/core/config/config_manager.h"
 #include "src/core/config/tile_radius.h"
 #include "src/core/i18n/i18n.h"
+#include "src/devices/device.h"
 #include "src/fonts/ui_fonts.h"
 #include "src/network/mqtt/mqtt_handlers.h"
 #include "src/tiles/icons/mdi_icons.h"
@@ -2258,6 +2259,19 @@ static void on_overlay_delete(lv_event_t* e) {
 }
 
 // ---- Applying the tile's state ---------------------------------------------------
+// Another cover or other colors redraw the whole open popup. The S3 RGB
+// panels draw that frame hidden and show it at once, like the popups that
+// take their tile's color (tile_icon_source show_popup_color_step): drawn
+// into the shown frame it came up band by band (user 2026-12-09, S3 log
+// b746: a screen-sized area of 77-92 ms after every cover).
+static void draw_next_frame_hidden(const MediaPopupContext* ctx) {
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  if (!popup_visible(ctx)) return;
+  if (DeviceImpl::displayBeginAtomicFrame("media-popup")) lv_obj_invalidate(lv_screen_active());
+#else
+  (void)ctx;
+#endif
+}
 static void apply_init_to_context(MediaPopupContext* ctx, const MediaPopupInit& init) {
   if (!ctx) return;
   const ui_theme::SurfaceScope popup_scope = body_scope(ctx);
@@ -2267,6 +2281,8 @@ static void apply_init_to_context(MediaPopupContext* ctx, const MediaPopupInit& 
     ctx->seek_dragging = false;
     ctx->volume_dragging = false;
   }
+  const uint32_t bg_before = ctx->bg_color;
+  const uint32_t colors_before = ctx->built_colors;
   ctx->bg_color = init.bg_color ? init.bg_color : ui_theme::popup_card();
   ctx->icon_color = init.icon_color;
   String title = init.title;
@@ -2290,6 +2306,10 @@ static void apply_init_to_context(MediaPopupContext* ctx, const MediaPopupInit& 
   if (!ctx->player || ctx->centered != init.cover_centered || ctx->built_colors != colors_key(ctx->colors)) {
     build_player(ctx, init.cover_centered);
     if (ctx->view != MediaView::Player) rebuild_list(ctx, true);
+  }
+  if (bg_before != ctx->bg_color || colors_before != colors_key(ctx->colors) ||
+      (init.cover_dsc && init.cover_hash != ctx->cover_hash)) {
+    draw_next_frame_hidden(ctx);
   }
   if (ctx->fallback_icon) lv_label_set_text(ctx->fallback_icon, ctx->icon_char.c_str());
 
@@ -2542,6 +2562,7 @@ void update_media_popup_cover(const char* entity_id, const lv_image_dsc_t* cover
   if (!g_media_popup_ctx->entity_id.equalsIgnoreCase(entity_id)) return;
   if (lv_obj_has_flag(g_media_popup_ctx->card, LV_OBJ_FLAG_HIDDEN)) return;
   const ui_theme::SurfaceScope popup_scope = body_scope(g_media_popup_ctx);
+  if (cover_dsc && cover_hash != g_media_popup_ctx->cover_hash) draw_next_frame_hidden(g_media_popup_ctx);
   update_cover(g_media_popup_ctx, cover_dsc, cover_hash);
 }
 

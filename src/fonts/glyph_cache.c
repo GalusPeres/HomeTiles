@@ -5,6 +5,7 @@
 
 #if defined(ESP_PLATFORM)
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <sdkconfig.h>
 #else
 #include <stdlib.h>
@@ -142,6 +143,86 @@ const void* glyph_cache_bitmap(lv_font_glyph_dsc_t* g_dsc, lv_draw_buf_t* draw_b
     s_stats.misses++;
   }
   return out;
+}
+
+// Glyph measures, direct mapped: a letter pair that lands on a taken place
+// replaces it.
+#define GLYPH_DSC_PLACES 1024u
+typedef struct {
+  const lv_font_t* font;
+  uint32_t letter;
+  uint32_t next;
+  uint32_t gid;
+  uint16_t adv_w;
+  uint16_t box_w;
+  uint16_t box_h;
+  uint16_t stride;
+  int16_t ofs_x;
+  int16_t ofs_y;
+  uint8_t format;
+  uint8_t state;  // 0 free, 1 found, 2 not in this font
+} glyph_measure_t;
+static glyph_measure_t* s_measures;
+static bool s_measures_off;
+
+static uint32_t now_us(void) {
+#if defined(ESP_PLATFORM)
+  return (uint32_t)esp_timer_get_time();
+#else
+  return 0;
+#endif
+}
+
+bool glyph_cache_dsc(const lv_font_t* font, lv_font_glyph_dsc_t* dsc_out, uint32_t letter, uint32_t letter_next) {
+  if (!s_measures && !s_measures_off) {
+    const size_t bytes = sizeof(glyph_measure_t) * GLYPH_DSC_PLACES;
+#if defined(ESP_PLATFORM)
+    s_measures = (glyph_measure_t*)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+    s_measures = (glyph_measure_t*)malloc(bytes);
+#endif
+    if (s_measures) memset(s_measures, 0, bytes);
+    else s_measures_off = true;
+  }
+  if (!s_measures) return lv_font_get_glyph_dsc_fmt_txt(font, dsc_out, letter, letter_next);
+  uint32_t h = (uint32_t)(uintptr_t)font ^ (letter * 0x9E3779B1u) ^ (letter_next * 0x85EBCA6Bu);
+  h ^= h >> 15;
+  h *= 0x2C1B3C6Du;
+  h ^= h >> 12;
+  glyph_measure_t* m = &s_measures[h & (GLYPH_DSC_PLACES - 1u)];
+  if (m->state && m->font == font && m->letter == letter && m->next == letter_next) {
+    s_stats.dsc_hits++;
+    if (m->state == 2) return false;
+    dsc_out->adv_w = m->adv_w;
+    dsc_out->box_w = m->box_w;
+    dsc_out->box_h = m->box_h;
+    dsc_out->stride = m->stride;
+    dsc_out->ofs_x = m->ofs_x;
+    dsc_out->ofs_y = m->ofs_y;
+    dsc_out->format = m->format;
+    dsc_out->is_placeholder = false;
+    dsc_out->gid.index = m->gid;
+    return true;
+  }
+  const uint32_t started = now_us();
+  const bool found = lv_font_get_glyph_dsc_fmt_txt(font, dsc_out, letter, letter_next);
+  s_stats.dsc_miss_us += now_us() - started;
+  s_stats.dsc_misses++;
+  m->font = font;
+  m->letter = letter;
+  m->next = letter_next;
+  m->state = found ? 1 : 2;
+  if (found) {
+    m->gid = dsc_out->gid.index;
+    m->adv_w = dsc_out->adv_w;
+    m->box_w = dsc_out->box_w;
+    m->box_h = dsc_out->box_h;
+    m->stride = dsc_out->stride;
+    m->ofs_x = dsc_out->ofs_x;
+    m->ofs_y = dsc_out->ofs_y;
+    m->format = (uint8_t)dsc_out->format;
+  }
+  return found;
 }
 
 void glyph_cache_clear(void) {

@@ -36,14 +36,17 @@ inline Sample sample;
 // cache, unpacked anew, and how often the full cache started over.
 inline glyph_cache_stats_t glyphs_at_start = {};
 inline const char* glyphs_text() {
-  static char text[112];
+  static char text[176];
   const glyph_cache_stats_t now = glyph_cache_stats();
-  snprintf(text, sizeof(text), " glyph_hits=%lu glyph_unpacked=%lu glyph_clears=%lu glyphs_kept=%lu glyph_kb=%lu clears_since_boot=%lu%s",
+  snprintf(text, sizeof(text), " glyph_hits=%lu glyph_unpacked=%lu glyph_clears=%lu glyphs_kept=%lu glyph_kb=%lu clears_since_boot=%lu%s dsc_hits=%lu dsc_lookups=%lu dsc_lookup_us=%lu",
            static_cast<unsigned long>(now.hits - glyphs_at_start.hits),
            static_cast<unsigned long>(now.misses - glyphs_at_start.misses),
            static_cast<unsigned long>(now.clears - glyphs_at_start.clears),
            static_cast<unsigned long>(now.glyphs), static_cast<unsigned long>(now.bytes / 1024),
-           static_cast<unsigned long>(now.clears), now.off ? " off" : "");
+           static_cast<unsigned long>(now.clears), now.off ? " off" : "",
+           static_cast<unsigned long>(now.dsc_hits - glyphs_at_start.dsc_hits),
+           static_cast<unsigned long>(now.dsc_misses - glyphs_at_start.dsc_misses),
+           static_cast<unsigned long>(now.dsc_miss_us - glyphs_at_start.dsc_miss_us));
   return text;
 }
 

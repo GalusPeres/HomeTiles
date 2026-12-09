@@ -44,6 +44,8 @@ function postProcess(source, size) {
   replace(/^(#endif)\r?\n\r?\n(#ifndef UI_FONT_CYRILLIC_)/m, '$1\n\n#include "src/fonts/glyph_cache.h"\n\n$2');
   replace(/\.get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,.*$/m,
     '.get_glyph_bitmap = glyph_cache_bitmap,    /*Unpacked once, src/fonts/glyph_cache.c*/');
+  replace(/\.get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt,.*$/m,
+    '.get_glyph_dsc = glyph_cache_dsc,    /*Measures kept, src/fonts/glyph_cache.c*/');
   return source.replace(/\r\n/g, '\n').trimEnd() + '\n';
 }
 

@@ -279,6 +279,8 @@ function postProcess(source, {size, layout}) {
   // Each glyph is unpacked once, not for every draw band (src/fonts/glyph_cache.c).
   replace(/\.get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,.*$/m,
     '.get_glyph_bitmap = glyph_cache_bitmap,    /*Unpacked once, src/fonts/glyph_cache.c*/');
+  replace(/\.get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt,.*$/m,
+    '.get_glyph_dsc = glyph_cache_dsc,    /*Measures kept, src/fonts/glyph_cache.c*/');
   return source.replace(/\r\n/g, '\n').trimEnd() + '\n';
 }
 

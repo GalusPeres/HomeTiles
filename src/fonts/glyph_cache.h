@@ -25,12 +25,23 @@ typedef struct glyph_cache_stats_t {
   uint32_t glyphs;  // glyphs kept now
   uint32_t bytes;   // bytes kept now
   uint32_t off;     // 1 when the cache memory could not be allocated
+  uint32_t dsc_hits;     // glyph measures taken from the cache
+  uint32_t dsc_misses;   // glyph measures looked up in the font tables
+  uint32_t dsc_miss_us;  // time those lookups took
 } glyph_cache_stats_t;
 
 // LVGL get_glyph_bitmap for fmt_txt fonts: the same A8 bitmap as
 // lv_font_get_bitmap_fmt_txt, from the cache when the glyph was unpacked
 // before (then in a buffer of the cache, valid until the next glyph).
 const void* glyph_cache_bitmap(lv_font_glyph_dsc_t* g_dsc, lv_draw_buf_t* draw_buf);
+
+// LVGL get_glyph_dsc for fmt_txt fonts: the same measures as
+// lv_font_get_glyph_dsc_fmt_txt. LVGL asks for them three times per letter and
+// draw (line break, line width, drawing), and each asking searches the font's
+// character ranges and kerning tables in flash (S3 b713: a text cost 1.5-3 ms,
+// a Weather day column of eleven texts 13 ms). The answers are kept per font
+// and letter pair.
+bool glyph_cache_dsc(const lv_font_t* font, lv_font_glyph_dsc_t* dsc_out, uint32_t letter, uint32_t letter_next);
 
 // Drops every kept glyph (the icon file changed).
 void glyph_cache_clear(void);

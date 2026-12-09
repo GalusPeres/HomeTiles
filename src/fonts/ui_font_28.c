@@ -8774,7 +8774,7 @@ const lv_font_t ui_font_28 = {
 #else
 lv_font_t ui_font_28 = {
 #endif
-    .get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt,    /*Function pointer to get glyph's data*/
+    .get_glyph_dsc = glyph_cache_dsc,    /*Measures kept, src/fonts/glyph_cache.c*/
     .get_glyph_bitmap = glyph_cache_bitmap,    /*Unpacked once, src/fonts/glyph_cache.c*/
     .line_height = 37,          /*The maximum line height required by the font*/
     .base_line = 8,             /*Baseline measured from the bottom of the line*/

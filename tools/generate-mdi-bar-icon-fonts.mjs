@@ -60,6 +60,8 @@ function postProcess(source, size, range) {
   // the PIN lock mark draws its glyph 25 times per band (icon_lock_mark.h).
   replace(/\.get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,.*$/m,
     '.get_glyph_bitmap = glyph_cache_bitmap,    /*Unpacked once, src/fonts/glyph_cache.c*/');
+  replace(/\.get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt,.*$/m,
+    '.get_glyph_dsc = glyph_cache_dsc,    /*Measures kept, src/fonts/glyph_cache.c*/');
   return source.replace(/\r\n/g, '\n').trimEnd() + '\n';
 }
 

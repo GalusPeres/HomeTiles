@@ -37,5 +37,11 @@ int width(int room);
 void service();
 // The status card closed: its messages are seen.
 void card_closed();
+// Whether `object` is a pile or sits in one: a touch there turns the pile and
+// arms no edge swipe (ui_manager.cpp).
+bool contains(lv_obj_t* object);
+// The input was taken from a touched pile (a swipe reset it, so no release
+// comes): the pile comes to rest as if the finger had let go.
+void cancel_touch();
 
 }  // namespace head_stack

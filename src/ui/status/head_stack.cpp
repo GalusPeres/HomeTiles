@@ -97,22 +97,19 @@ Pile* g_piles[kMaxPiles] = {};
 Pile* g_live = nullptr;
 float g_front = 0;
 bool g_dragging = false;
-int32_t g_drag_y = 0;
-uint32_t g_drag_ms = 0;
-float g_drag_speed = 0;
 // The furthest the finger got from where it came down: within half a row it
 // is a tap (user 2026-12-08: a third of the tap slop turned the pile under
 // every tap; 2026-12-09: the tap slop itself was still too touchy, a tap
 // that rolled 29 px did nothing).
 int32_t g_drag_moved = 0;
 int32_t g_drag_from_y = 0;
-// The row in front when the finger came down: one touch turns the pile one
-// row at most (user 2026-12-09: a small move ran through several messages).
+// The row in front when the finger came down: the pile's way is counted
+// from it.
 float g_drag_front0 = 0;
 // Further than this from where it came down a touch is no tap and the pile
 // follows the finger (simulator 2026-12-09: with a whole row a 45 px drag
-// counted as a tap and opened the status card). Whether it then turns is
-// head_stack_math::rest_one's.
+// counted as a tap and opened the status card). Where it then rests is
+// head_stack_math::rest_dragged's.
 inline int turn_start() { return s(12); }
 uint32_t g_touched_ms = 0;
 struct Glide {
@@ -418,7 +415,22 @@ void press_deleted(lv_event_t* event) {
   }
 }
 
-// A tap opens the status card; a drag turns the pile and lets it run on.
+// The finger is off a turned pile: it comes to rest where the finger carried
+// it (head_stack_math::rest_dragged); no flick runs on (user 2026-12-10,
+// b774: still far too touchy).
+void let_go(Pile* pile) {
+  g_dragging = false;
+  show_press(pile, false);
+  if (!pile || g_live != pile) return;
+  g_touched_ms = lv_tick_get();
+  const float to = head_stack_math::rest_dragged(g_drag_front0, g_front);
+  const float way = fabsf(to - g_front);
+  // A calm turn (user 2026-12-09: 140-230 ms went by too fast): a whole row
+  // takes half a second.
+  glide(to, 240 + static_cast<uint32_t>(way > 1 ? 260 : way * 260), false);
+}
+
+// A tap opens the status card; a drag turns the pile.
 void box_event(lv_event_t* event) {
   lv_obj_t* box = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
   const lv_event_code_t code = lv_event_get_code(event);
@@ -446,10 +458,7 @@ void box_event(lv_event_t* event) {
     // Another pile was turned (on a page left since): it rests first.
     if (g_live && g_live != pile) come_to_rest();
     g_dragging = true;
-    g_drag_y = now.y;
     g_drag_from_y = now.y;
-    g_drag_ms = lv_tick_get();
-    g_drag_speed = 0;
     g_drag_moved = 0;
     g_drag_front0 = g_live == pile ? roundf(g_front) : 0;
     show_press(pile, true);
@@ -457,17 +466,12 @@ void box_event(lv_event_t* event) {
   }
   if (!g_dragging) return;
   if (code == LV_EVENT_PRESSING) {
-    const int32_t dy = g_drag_y - now.y;
-    if (dy == 0) return;
-    const uint32_t tick = lv_tick_get();
-    const float rows = static_cast<float>(dy) / leave_y();
-    const uint32_t elapsed = tick - g_drag_ms;
-    g_drag_speed = rows / static_cast<float>(elapsed ? elapsed : 1) * 0.6f + g_drag_speed * 0.4f;
     const int32_t away = now.y > g_drag_from_y ? now.y - g_drag_from_y : g_drag_from_y - now.y;
     if (away > g_drag_moved) g_drag_moved = away;
-    g_drag_y = now.y;
-    g_drag_ms = tick;
     if (g_count < 2 || g_drag_moved < turn_start()) return;
+    // A turning pile is no press any more (user 2026-12-10: the press pill
+    // stayed behind the moving cards).
+    show_press(pile, false);
     if (g_live != pile) {
       g_live = pile;
       g_front = 0;
@@ -493,16 +497,7 @@ void box_event(lv_event_t* event) {
     status_menu::open(status_menu::Tab::Status);
     return;
   }
-  if (g_live != pile) return;
-  g_touched_ms = lv_tick_get();
-  if (lv_tick_elaps(g_drag_ms) > 90) g_drag_speed = 0;
-  // On the row nearest to where the finger let go; no flick runs on (user
-  // 2026-12-10, b774: still far too touchy).
-  const float to = head_stack_math::rest_near(g_front, 0);
-  const float way = fabsf(to - g_front);
-  // A calm turn (user 2026-12-09: 140-230 ms went by too fast): a whole row
-  // takes half a second.
-  glide(to, 240 + static_cast<uint32_t>(way > 1 ? 260 : way * 260), false);
+  let_go(pile);
 }
 
 // The mockup's shake: the icon swings out and back within 0.9 s.
@@ -675,5 +670,22 @@ void service() {
 }
 
 void card_closed() { panel_messages::markAllSeen(); }
+
+bool contains(lv_obj_t* object) {
+  for (; object; object = lv_obj_get_parent(object)) {
+    for (Pile* pile : g_piles) {
+      if (pile && pile->box == object) return true;
+    }
+  }
+  return false;
+}
+
+void cancel_touch() {
+  if (!g_dragging) return;
+  for (Pile* pile : g_piles) {
+    if (pile) show_press(pile, false);
+  }
+  let_go(g_live);
+}
 
 }  // namespace head_stack

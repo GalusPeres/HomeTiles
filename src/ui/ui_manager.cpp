@@ -4,6 +4,7 @@
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/page_preview.h"
+#include "src/ui/status/head_stack.h"
 #include "src/ui/status/status_menu.h"
 #include "src/core/diagnostics/popup_timing.h"
 #include "src/ui/tabs/settings/tab_settings.h"
@@ -1229,8 +1230,10 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
         edge = candidate;
       }
     }
-    // No edge's own action from over the status card.
-    if (over_status) edge = swipe_gestures::kEdgeOff;
+    // No edge's own action from over the status card, nor from a head pile,
+    // which lies in the top edge's zone and turns up and down itself (user
+    // 2026-12-10, b776: turning it opened Settings and left it half turned).
+    if (over_status || head_stack::contains(pressed_object)) edge = swipe_gestures::kEdgeOff;
     // A control that drags itself keeps its gestures and its taps (the level
     // bar of a dimmer or a cover: level_bar.h). Up to the tab, or the top
     // layer under the overview (a root has no gesture bubbling of its own).

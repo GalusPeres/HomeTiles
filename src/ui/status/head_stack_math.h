@@ -35,21 +35,16 @@ inline float content_shown(float d) {
   return shown < 0 ? 0 : shown;
 }
 
-// Where a released pile comes to rest: on a whole row, at most three rows on
-// from where the finger let go. `rows_per_ms` is the drag's last speed.
-inline float rest_after(float front, float rows_per_ms) {
-  float run = rows_per_ms * 160.0f;
-  run = run > 3 ? 3 : (run < -3 ? -3 : run);
-  return roundf(front + run);
-}
-
-// Where a pile the finger moved comes to rest: on the row nearest to where
-// it was let go, a clear flick takes it one row further at most (user
-// 2026-12-09: "ich moechte es ja verschieben koennen").
-inline float rest_near(float front, float rows_per_ms) {
-  float run = rows_per_ms * 120.0f;
-  run = run > 1 ? 1 : (run < -1 ? -1 : run);
-  return roundf(front + run);
+// Where a dragged pile comes to rest: the whole rows the finger carried it
+// from `from`, and one more once it is a quarter of a row into the next
+// (user 2026-12-10, b776: with the nearest row a short swipe fell back, half
+// a card's way was needed; with a flick a small move ran a row too far).
+inline float rest_dragged(float from, float front) {
+  const float way = front - from;
+  const float whole = way < 0 ? -floorf(-way) : floorf(way);
+  const float rest = way - whole;
+  const float step = rest >= 0.25f ? 1.0f : (rest <= -0.25f ? -1.0f : 0.0f);
+  return roundf(from) + whole + step;
 }
 
 // The finger's way in rows once it is no tap any more: the way up to `slop`
@@ -69,18 +64,6 @@ inline uint32_t press_tint(uint32_t rest, uint32_t icon) {
     out |= ((a * 31 + b * 224 + 127) / 255) << shift;
   }
   return out;
-}
-
-// Where a pile comes to rest that one touch turned (user 2026-12-09: a small
-// flick turned it, it was not dependable): the next row only once the finger
-// took the front row a good third of the way, or a quarter with a clear
-// flick the same way; else back to `from`, the row that was in front.
-inline float rest_one(float from, float front, float rows_per_ms) {
-  const float way = front - from;
-  const float far = way < 0 ? -way : way;
-  const bool flick = far >= 0.25f && way * rows_per_ms > 0 && (rows_per_ms > 0.002f || rows_per_ms < -0.002f);
-  if (far < 0.38f && !flick) return from;
-  return from + (way > 0 ? 1.0f : -1.0f);
 }
 
 // One touch turns the pile one row at most: `front` kept within a row of

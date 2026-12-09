@@ -639,6 +639,7 @@ void set_nav_page(const Nav& nav, uint16_t folder_id) {
 
 void cancel_press() {
   if (g_press_dots) release_press(g_press_dots);
+  head_stack::cancel_touch();
 }
 
 void rebuild(lv_obj_t* grid, uint16_t folder_id) {

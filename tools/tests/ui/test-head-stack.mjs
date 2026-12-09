@@ -59,9 +59,19 @@ assert.match(stack, /if \(code == LV_EVENT_RELEASED && g_drag_moved < turn_start
 assert.match(stack, /g_drag_front0 = g_live == pile \? roundf\(g_front\) : 0;/);
 // A row of the finger's way is the way the leaving card goes: the card stays under the finger.
 assert.ok(stack.includes('g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), leave_y());'));
-assert.ok(stack.includes('const float rows = static_cast<float>(dy) / leave_y();'));
 assert.ok(stack.includes('const int y = d < 0 ? static_cast<int>(lroundf(d * leave_y()))'));
-assert.ok(stack.includes('const float to = head_stack_math::rest_near(g_front, 0);'), 'no flick runs on');
+assert.ok(stack.includes('const float to = head_stack_math::rest_dragged(g_drag_front0, g_front);'), 'no flick runs on');
+// b776 on the V2: turning the pile downwards armed the top edge's swipe (Settings), which reset the
+// input; no release came, the pile stayed half turned with its press pill. No edge swipe starts on a
+// pile, a taken touch lets it rest, and a turning pile shows no press.
+{
+  const manager = read('src/ui/ui_manager.cpp');
+  assert.ok(manager.includes('if (over_status || head_stack::contains(pressed_object)) edge = swipe_gestures::kEdgeOff;'));
+  assert.match(bar, /void cancel_press\(\) \{\n  if \(g_press_dots\) release_press\(g_press_dots\);\n  head_stack::cancel_touch\(\);\n\}/);
+  assert.match(stack, /void cancel_touch\(\) \{\n  if \(!g_dragging\) return;[\s\S]*?let_go\(g_live\);\n\}/);
+  assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < turn_start\(\)\) return;\n[\s\S]{0,200}show_press\(pile, false\);\n    if \(g_live != pile\) \{/);
+  assert.ok(stack.includes('if (!pile || g_live != pile) return;'));
+}
 // The front row's text runs at the Media title's pace; the disc is concentric with the row's corner.
 assert.ok(stack.includes('ui_text_scroll::apply_paced(name_label, item.timer ? title : message.text, font, text_w > 1 ? text_w : 1);'));
 {
@@ -153,23 +163,15 @@ int main() {
   assert(near(step(-0.5f), 0) && near(step(1.5f), 1.5f) && near(step(2.6f), 2));
   assert(near(content_shown(0), 1) && near(content_shown(-0.3f), 1) && near(content_shown(0.5f), 0.2f) &&
          near(content_shown(1), 0));
-  // A release: on a whole row, at most three on.
-  assert(near(rest_after(0.4f, 0), 0) && near(rest_after(0.6f, 0), 1));
-  assert(near(rest_after(1.0f, 0.01f), 3) && near(rest_after(1.0f, 1.0f), 4) && near(rest_after(1.0f, -1.0f), -2));
   // One touch: a row at most either way.
   assert(near(one_row(2, 2.4f), 2.4f) && near(one_row(2, 5), 3) && near(one_row(2, -4), 1) && near(one_row(0, -0.5f), -0.5f));
-  // A moved pile rests on the nearest row, a flick takes it one further at most.
-  assert(near(rest_near(2.4f, 0), 2) && near(rest_near(2.6f, 0), 3) && near(rest_near(4.2f, 0), 4));
-  assert(near(rest_near(2.2f, 0.005f), 3) && near(rest_near(2.2f, 1.0f), 3) && near(rest_near(2.2f, -1.0f), 1));
+  // A quarter of a row is a turn, less falls back; whole rows the finger carried stay.
+  assert(near(rest_dragged(2, 2.2f), 2) && near(rest_dragged(2, 2.3f), 3) && near(rest_dragged(2, 1.7f), 1) && near(rest_dragged(2, 1.8f), 2));
+  assert(near(rest_dragged(0, 2.1f), 2) && near(rest_dragged(0, 2.3f), 3) && near(rest_dragged(0, -1.1f), -1) && near(rest_dragged(0, -1.4f), -2));
   // The way up to the slop does not count.
   assert(near(dragged_rows(10, 12, 68), 0) && near(dragged_rows(80, 12, 68), 1) && near(dragged_rows(-148, 12, 68), -2));
   // The press pill: the icon color at 31/255 over the row.
   assert(press_tint(0x000000, 0xFFFFFF) == 0x1F1F1F && press_tint(0x1A1A1A, 0xFFFFFF) == 0x363636);
-  // Where one touch rests: the next row from a good third of the way or a
-  // quarter with a flick the same way, else back.
-  assert(near(rest_one(0, -0.3f, -0.01f), -1) && near(rest_one(0, -0.1f, 0), 0));
-  assert(near(rest_one(2, 2.2f, 0), 2) && near(rest_one(2, 2.4f, 0), 3) && near(rest_one(2, 1.5f, 0), 1));
-  assert(near(rest_one(2, 2.3f, 0.01f), 3) && near(rest_one(2, 2.3f, -0.01f), 2) && near(rest_one(2, 2.1f, 0.05f), 2));
   // The front's index and the way home.
   assert(front_index(0, 3) == 0 && front_index(4.2f, 3) == 1 && front_index(-1, 3) == 2 && front_index(2, 0) == 0);
   assert(near(home(4, 3), 3) && near(home(-1, 3), 0) && near(home(5, 3), 6) && near(home(1, 2), 2));

@@ -37,6 +37,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "src/ui/shared/ui_theme.h"
+#include "src/ui/shared/chart_line_picture.h"
 
 namespace {
 
@@ -3368,6 +3369,9 @@ static void build_popup_ui(WeatherPopupContext* ctx, const WeatherPopupInit& ini
   lv_chart_set_point_count(temp_chart, kForecastTempPointCount);
   ctx->forecast_temp_series =
       lv_chart_add_series(temp_chart, lv_color_hex(ui_theme::text()), LV_CHART_AXIS_PRIMARY_Y);
+  // The curve is a kept picture: LVGL worked its polyline out again in every
+  // draw band (chart_line_picture.h).
+  chart_line_picture::attach(temp_chart);
 
   for (int i = 1; i < kCols; ++i) {
     lv_obj_t* divider = lv_obj_create(forecast_row);

@@ -4187,7 +4187,6 @@ select.setup-from:hover { background-color:#333333; }
    live preview while it is edited); a click unfolds the editor in the same
    card. The corners follow the pill inside (28 + 4 inset) and, unfolded, the
    fields at the bottom (12 + 14 padding). */
-#notifyRules { max-width:660px; }
 .rule-card { background:#1d1d1d; border:1px solid #2c2c2c; border-radius:33px; overflow:hidden; }
 .rule-card.open { border-radius:33px 33px 26px 26px; overflow:visible; }
 .rule-head { display:flex; align-items:center; gap:14px; padding:4px 8px 4px 4px; cursor:pointer; }

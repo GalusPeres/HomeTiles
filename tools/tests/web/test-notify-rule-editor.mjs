@@ -94,6 +94,9 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  const cards=()=>[...document.querySelectorAll('#notifyRules .rule-card')];
  check(cards().length===3&&cards()[0].classList.contains('open')&&!cards()[1].classList.contains('open'),'the first card is unfolded');
  check(cards()[0].contains($('notifyRuleEdit'))&&!$('notifyRuleEdit').hidden,'the editor sits in its card');
+ // The cards use the section's whole width (user 2026-12-09: a third of it stood empty).
+ {const outer=$('notifyRules').parentElement;const pad=parseFloat(getComputedStyle(outer).paddingLeft)+parseFloat(getComputedStyle(outer).paddingRight);
+ check(Math.abs(cards()[0].getBoundingClientRect().width-(outer.getBoundingClientRect().width-pad))<3,'a card is as wide as its section: '+cards()[0].getBoundingClientRect().width+' in '+(outer.getBoundingClientRect().width-pad));}
  // Two named parts, each one line.
  const box=id=>$(id).getBoundingClientRect();
  const groups=[...document.querySelectorAll('#notifyRuleEdit .tile-settings-group')];

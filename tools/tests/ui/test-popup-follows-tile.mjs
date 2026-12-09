@@ -86,3 +86,12 @@ assert.match(read('src/types/value/value_control.cpp'),
 // The shell body setter for the other popups.
 assert.ok(read('src/ui/popups/popup_shell.cpp').includes('void popup_shell_follow_tile_color(uint32_t color) {'));
 console.log('Open popups follow their tile color');
+
+// The shell frame takes the color in the same call as the body; one loop later
+// (sync_popup_shell) the whole popup was drawn a second time (S3 b742).
+{
+  const shellSource = read('src/ui/popups/popup_shell.cpp');
+  const follow = shellSource.slice(shellSource.indexOf('void popup_shell_follow_tile_color'), shellSource.indexOf('void popup_shell_delete_popups'));
+  assert.ok(follow.includes('lv_obj_set_style_bg_color(shell.active->body, value, 0);') &&
+    follow.includes('lv_obj_set_style_bg_color(shell.frame, value, 0);'), 'body and frame change color together');
+}

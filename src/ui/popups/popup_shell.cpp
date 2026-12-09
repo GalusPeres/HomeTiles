@@ -871,11 +871,13 @@ void popup_shell_follow_tile_color(uint32_t color) {
   const lv_color_t value = lv_color_hex(color);
   if (lv_color_eq(lv_obj_get_style_bg_color(shell.active->body, LV_PART_MAIN), value)) return;
   lv_obj_set_style_bg_color(shell.active->body, value, 0);
-  // The tile behind the popup was recolored and marked first, and the frame
-  // takes the color only on the next sync. Drawn in that order, the tile's
-  // part under the popup showed a flat square in the new color until the
-  // popup's bands reached it (V2 video, cover change). As on opening, the
-  // frame is marked now and drawn first (cut_at_popup).
+  // The frame takes the color with the body, not on the next sync: left to
+  // the sync, the frame changed one loop later and the whole popup was drawn
+  // a second time, on the S3 visibly band by band right after the hidden
+  // color frame (S3 log b742: two screen-sized areas from sync_popup_shell
+  // after every color step). Setting it also marks the frame, which is drawn
+  // first (cut_at_popup), so the recolored tile behind never shows through.
+  lv_obj_set_style_bg_color(shell.frame, value, 0);
   lv_obj_invalidate(shell.frame);
 }
 

@@ -14,7 +14,7 @@ const display = read('src/core/display/display_manager.cpp');
 // The rule itself, run as written in the header.
 const body = header.match(/inline bool cut_overlap\(const lv_area_t& large, lv_area_t& small\) \{([\s\S]*?)\n\}/);
 assert.ok(body, 'cut_overlap');
-const cut = new Function('large', 'small', body[1].replace(/const bool/g, 'const'));
+const cut = new Function('large', 'small', body[1].replace(/const (?:bool|int32_t)/g, 'const'));
 const area = (x, y, w, h) => ({ x1: x, y1: y, x2: x + w - 1, y2: y + h - 1 });
 
 // Weather popup 800x800 at x 240 and its pressed tile 404x320 at 858,296:
@@ -34,6 +34,14 @@ for (const other of [area(300, 100, 50, 50), area(1100, 0, 100, 100), area(1000,
   assert.equal(cut(area(240, 0, 800, 700), other), false);
   assert.deepEqual(other, before);
 }
+
+// A dragged brightness bar marked twice in one frame (V2 log 2026-12-09):
+// LVGL joins the two, 160x122 instead of 186 rows. Cut, the smaller kept a
+// 16-row strip that was drawn alone, ahead of the bar.
+const bar = area(560, 369, 160, 106);
+const step = area(560, 411, 160, 80);
+assert.equal(cut(bar, step), false, 'areas LVGL joins itself are not cut apart');
+assert.deepEqual(step, area(560, 411, 160, 80));
 
 // It runs before LVGL's own joining and only ever cuts the smaller area.
 assert.match(source, /lv_display_add_event_cb\(display, join, LV_EVENT_REFR_START, nullptr\)/);

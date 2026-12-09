@@ -385,21 +385,31 @@
   // A closed field learns area and device of its entity from the Bridge,
   // once per entity; the first page often has it already.
   function entityPickerLookup(input) {
-    const list = input?.dataset?.entityPicker || '';
-    const value = input?.value || '';
+    entityPickerLearn(input?.dataset?.entityPicker || '', input?.value || '');
+  }
+
+  // The same for an entity that is in no field right now (a message rule in
+  // its list); `learned` runs once name and icon are known.
+  function entityPickerLearn(list, value, learned) {
     if (!value || !entityRemoteSupported || !ENTITY_REMOTE_LISTS.has(list) || entityRemoteAsked.has(value)) {
       return;
     }
     entityRemoteAsked.add(value);
     entityRemoteInBackground(async () => {
-      if (entityRemoteInfo.has(value)) return;
+      // An open list's page may have brought it meanwhile.
+      if (entityRemoteInfo.has(value)) {
+        if (learned) learned();
+        return;
+      }
       if (entityPickerOpen) {
         entityRemoteAsked.delete(value);
         return;
       }
       const answer = await entityRemoteSearch(list, value, ++entityRemoteGeneration, 0);
       const item = answer && (answer.r || []).find(entry => entry.v === value);
-      if (item) entityPickerShowRemote([item]);
+      if (!item) return;
+      entityPickerShowRemote([item]);
+      if (learned) learned();
     });
   }
 

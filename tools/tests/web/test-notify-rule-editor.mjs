@@ -20,7 +20,8 @@ for (const part of body.matchAll(/R"html\(([\s\S]*?)\)html"|appendHtmlEscaped\(h
   markup += part[1] !== undefined ? part[1] : part[2];
 }
 assert.match(markup, /id="notifyRuleIcon_button"/);
-assert.match(markup, /id="notifyRuleColorModes"/);
+assert.match(markup, /id="notifyRuleSwatch"/);
+assert.match(markup, /id="notifyRuleFill"/);
 
 const page = `<!doctype html><html lang="en"><head>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
@@ -38,16 +39,21 @@ const OPTIONS={success:true,media:[{v:'media_player.tv',t:'Living room TV',i:'md
 const STATE={settings:{panel:true,ha:true,rules_on:true,sound:true,chime:0,volume:50,quiet_from:-1,quiet_to:-1,
   shake:true,shake_s:10,wake:true,rules:[
     {entity:'media_player.tv',when:'is',value:'playing',for:0,text:'TV is playing',icon:'',sound:true},
-    {entity:'cover.garage',when:'is',value:'open',for:300,text:'Garage is open',icon:'garage-open',color:'F59E0B',sound:false}]},
+    {entity:'cover.garage',when:'is',value:'open',for:300,text:'Garage is open',icon:'garage-open',color:'F59E0B',sound:false},
+    {entity:'lock.door',when:'is',value:'unlocked',for:0,text:'Door unlocked',icon:'',sound:true}]},
   messages:[]};
-let posted=null;
+let posted=null;const searches=[];
 window.fetch=async(url,options)=>{
   if(String(url).startsWith('/api/notifications')){
     if(options&&options.method==='POST'){posted=JSON.parse(options.body);STATE.settings=posted;}
     return {ok:true,json:async()=>Object.assign({success:true},STATE)};
   }
   if(String(url).startsWith('/api/mdi_icons'))return {ok:true,text:async()=>'bell\\ngarage-open\\ntelevision\\nwindow-open'};
-  if(String(url).startsWith('/api/entity_search'))return {ok:true,json:async()=>({bridge:false})};
+  // The Bridge's search: an entity of no tile is known there only.
+  if(String(url).startsWith('/api/entity_search')){
+    if(options&&options.method==='POST'){searches.push(String(options.body));return {ok:true,json:async()=>({bridge:true,id:7})};}
+    return {ok:true,json:async()=>({ready:true,full:true,more:false,r:[{v:'lock.door',t:'Front door',i:'mdi:door-closed-lock',a:'Hall'}]})};
+  }
   return {ok:true,json:async()=>OPTIONS,text:async()=>''};
 };
 ${inlineScriptSafe(readAdminDeliverySource())}
@@ -60,7 +66,13 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  await loadNotifications();
  // The list: the entity's own icon without one of the rule, the rule's icon in its color.
  const discs=[...document.querySelectorAll('#notifyRules .msg-disc')];
- check(discs.length===2,'two rules listed');
+ check(discs.length===3,'three rules listed');
+ // An entity the panel has no tile for: its icon comes from the Bridge
+ // once, then the row shows it (user screenshot 2026-12-09: the bell stood
+ // there after a reload while the panel showed the entity's icon).
+ for(let i=0;i<40&&document.querySelectorAll('#notifyRules .msg-disc')[2].firstElementChild.className!=='mdi mdi-door-closed-lock';i++)await wait(50);
+ check(document.querySelectorAll('#notifyRules .msg-disc')[2].firstElementChild.className==='mdi mdi-door-closed-lock','the Bridge told the icon: '+document.querySelectorAll('#notifyRules .msg-disc')[2].firstElementChild.className);
+ check(searches.some(body=>body.includes('list=any')&&body.includes('lock.door')),'asked in the list of every entity: '+searches.join(' | '));
  check(discs[0].firstElementChild.className==='mdi mdi-television','a rule without an icon shows the entity\\'s: '+discs[0].firstElementChild.className);
  check(discs[1].firstElementChild.className==='mdi mdi-garage-open','the rule\\'s own icon');
  check(discs[1].style.color!==''&&discs[0].style.color==='','only the colored rule is colored');
@@ -70,8 +82,18 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  check(!document.querySelector('#notifyRuleEdit input[type="text"]#notifyRuleIcon'),'no typed icon name');
  check(button.firstElementChild.className==='mdi mdi-television','the button shows the entity\\'s icon: '+button.firstElementChild.className);
  check(button.dataset.iconAuto==='television','Automatic is the entity\\'s icon');
- check($('notifyRuleColorRow').hidden,'no color field while Automatic');
- check(document.querySelector('[data-notify-color="auto"]').classList.contains('active'),'Automatic is chosen');
+ // Seen, not only flagged (user screenshot 2026-12-09: a color stood under
+ // Automatic): the square shows the palette, no dot and no reset.
+ const shown=selector=>getComputedStyle(document.querySelector('#notifyRuleSwatch '+selector)).display!=='none';
+ const colorShown=()=>shown('.rule-swatch-dot')&&shown('.rule-swatch-reset')&&!shown('.mdi-palette-outline');
+ check(!shown('.rule-swatch-dot')&&!shown('.rule-swatch-reset')&&shown('.mdi-palette-outline'),'the palette while Automatic');
+ check($('notifyRuleFill').disabled&&!$('notifyRuleFill').checked,'nothing to fill without a color');
+ // Two columns: the condition beside the entity, the look beside the text.
+ const box=id=>$(id).getBoundingClientRect();
+ check(box('notifyRuleWhen').left>box('notifyRuleEntity_picker').right&&Math.abs(box('notifyRuleWhen').bottom-box('notifyRuleEntity_picker').bottom)<2,'entity and condition in one line');
+ check(box('notifyRuleIcon_button').left>box('notifyRuleText').right&&box('notifyRuleSwatch').left>box('notifyRuleIcon_button').right&&box('notifyRuleDelay').left>box('notifyRuleSwatch').right,'text, icon, color, delay in one line');
+ check(Math.abs(box('notifyRuleSwatch').width-box('notifyRuleIcon_button').width)<1&&Math.abs(box('notifyRuleSwatch').top-box('notifyRuleIcon_button').top)<1,'the color square is the icon button\\'s size'+': '+JSON.stringify([box('notifyRuleSwatch'),box('notifyRuleIcon_button')]));
+ check(box('notifyRuleSave').top===box('notifyRuleDelete').top&&box('notifyRuleSave').left>box('notifyRuleFill').right,'the buttons in one line right of the options');
  // The tile head's icon picker, without "No icon".
  button.click();
  await wait(50);
@@ -84,23 +106,32 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  check($('notifyRuleIcon').value==='window-open','the chosen icon is kept: '+$('notifyRuleIcon').value);
  check(button.firstElementChild.className==='mdi mdi-window-open','and shown');
  // An own color.
- document.querySelector('[data-notify-color="own"]').click();
- check(!$('notifyRuleColorRow').hidden,'the color field shows');
  $('notifyRuleColor').value='#ef4444';
  $('notifyRuleColor').dispatchEvent(new Event('input',{bubbles:true}));
+ check(colorShown(),'the square shows the color\\'s dot and its reset');
  check(button.style.color!=='','the button shows the icon in the color');
+ check(!$('notifyRuleFill').disabled,'a color can fill');
+ $('notifyRuleFill').click();
  $('notifyRuleSave').click();
  await wait(50);
- check(posted&&posted.rules[0].icon==='window-open'&&posted.rules[0].color==='EF4444','saved with icon and color: '+JSON.stringify(posted&&posted.rules[0]));
- check(posted.rules[1].color==='F59E0B','the other rule keeps its color');
+ check(posted&&posted.rules[0].icon==='window-open'&&posted.rules[0].color==='EF4444'&&posted.rules[0].fill===true,'saved with icon, color and fill: '+JSON.stringify(posted&&posted.rules[0]));
+ // The list shows the message as the panel does: a filled pill, the condition beside it.
+ const rows=[...document.querySelectorAll('#notifyRules .rule-row')];
+ check(rows[0].querySelector('.msg-pill').style.background!==''&&rows[1].querySelector('.msg-pill').style.background==='','only the filled rule\\'s pill is filled');
+ check(/media_player\.tv/.test(rows[0].querySelector('.rule-when').textContent)&&!/media_player/.test(rows[0].querySelector('.msg-pill').textContent),'the condition stands beside the pill');
+ check(rows[0].querySelector('.rule-when').getBoundingClientRect().left>rows[0].querySelector('.msg-pill').getBoundingClientRect().right,'beside, not under');
+ check(posted.rules[1].color==='F59E0B'&&!posted.rules[1].fill,'the other rule keeps its color, unfilled');
  // The colored rule opens with its color; back to Automatic clears it.
  openNotifyRule(1);
- check($('notifyRuleColor').value==='#f59e0b'&&!$('notifyRuleColorRow').hidden,'the stored color is shown');
+ check($('notifyRuleColor').value==='#f59e0b'&&colorShown(),'the stored color is shown');
  check(button.firstElementChild.className==='mdi mdi-garage-open','its icon');
- document.querySelector('[data-notify-color="auto"]').click();
+ $('notifyRuleFill').click();
+ $('notifyRuleColorReset').click();
+ check(!shown('.rule-swatch-dot')&&shown('.mdi-palette-outline'),'the reset brings Automatic back');
+ check($('notifyRuleFill').disabled&&!$('notifyRuleFill').checked,'and takes the fill along');
  $('notifyRuleSave').click();
  await wait(50);
- check(posted.rules[1].color===''&&posted.rules[1].icon==='garage-open','Automatic saves no color: '+JSON.stringify(posted.rules[1]));
+ check(posted.rules[1].color===''&&posted.rules[1].fill===false&&posted.rules[1].icon==='garage-open','Automatic saves no color and no fill: '+JSON.stringify(posted.rules[1]));
  // Another entity: another automatic icon.
  openNotifyRule(0);
  $('notifyRuleIcon').value='';
@@ -111,6 +142,16 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  $('notifyRuleEntity').value='media_player.tv';
  $('notifyRuleEntity').dispatchEvent(new Event('change',{bubbles:true}));
  check(button.firstElementChild.className==='mdi mdi-television','the entity\\'s icon again');
+ // The entity's icon learned after the button was drawn (its list was
+ // opened): the button and Automatic show it when the icon list opens.
+ $('notifyRuleEntity').value='cover.garage';
+ $('notifyRuleEntity').dispatchEvent(new Event('change',{bubbles:true}));
+ check(button.dataset.iconAuto==='bell','still unknown');
+ entityPickerFromRemote({v:'cover.garage',t:'Garage',i:'mdi:garage'});
+ button.click();
+ await wait(50);
+ check(button.firstElementChild.className==='mdi mdi-garage','the button follows: '+button.firstElementChild.className);
+ check(document.querySelector('.icon-picker-popover.open .icon-picker-choice .mdi').className==='mdi mdi-garage','and Automatic in the list');
  document.body.dataset.result='pass';
 }catch(error){document.body.dataset.result='fail';document.getElementById('result').textContent=error.stack;}})();
 </script></body></html>`;

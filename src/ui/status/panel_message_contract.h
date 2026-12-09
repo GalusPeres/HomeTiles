@@ -90,6 +90,8 @@ struct Message {
   Source source;
   // Asked for no sound.
   bool quiet;
+  // Its row filled with its color like a filled tile; never without a color.
+  bool fill;
 };
 
 // One of the panel's own rules (message_settings.h).
@@ -105,6 +107,8 @@ struct Rule {
   When when;
   uint32_t delay_s;
   bool sound;
+  // The message's row filled with `color`; nothing without a color.
+  bool fill;
 };
 
 inline Source parseSource(const char* name) {
@@ -296,6 +300,11 @@ inline size_t buildRuleRequest(size_t index, const Rule& rule, char* out, size_t
   if (!key("text") || !appendJsonString(out, size, &at, rule.text)) return 0;
   if (rule.icon[0] && (!key("icon") || !appendJsonString(out, size, &at, rule.icon))) return 0;
   if (rule.color[0] && (!key("color") || !appendJsonString(out, size, &at, rule.color))) return 0;
+  if (rule.fill && rule.color[0]) {
+    if (!key("fill") || at + 5 > size) return 0;
+    memcpy(out + at, "true", 4);
+    at += 4;
+  }
   if (at + 2 > size) return 0;
   out[at++] = '}';
   out[at] = '\0';

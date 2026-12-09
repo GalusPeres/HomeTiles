@@ -73,6 +73,7 @@ bool readMessage(JsonVariantConst entry, Message* out) {
   }
   out->source = panel_message::parseSource(entry["src"].is<const char*>() ? entry["src"].as<const char*>() : nullptr);
   out->quiet = entry["quiet"].is<bool>() && entry["quiet"].as<bool>();
+  out->fill = out->has_color && entry["fill"].is<bool>() && entry["fill"].as<bool>();
   return true;
 }
 

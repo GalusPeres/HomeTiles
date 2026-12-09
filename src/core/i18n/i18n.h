@@ -62,6 +62,7 @@ struct Strings {
   const char* notify_rule_text;
   const char* notify_rule_icon;
   const char* notify_rule_color;
+  const char* notify_rule_fill;
   const char* notify_rule_delay;
   const char* notify_delay_now;
   // %d = a number above one.

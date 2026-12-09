@@ -100,6 +100,8 @@ bool read_rule(JsonVariantConst entry, Rule* out) {
   if (!read_int(object, "for", 0, static_cast<long>(panel_message::kMaxRuleDelaySeconds), &delay)) return false;
   out->sound = true;
   if (!read_bool(object, "sound", &out->sound)) return false;
+  // Rules stored before b762 have none.
+  if (!read_bool(object, "fill", &out->fill)) return false;
   // Leading and trailing blanks never belong to a state.
   while (*value == ' ') ++value;
   strcpy(out->entity, entity);
@@ -357,6 +359,8 @@ void appendJson(String& out) {
     append_json_string(out, rule.color);
     out += ",\"sound\":";
     out += rule.sound ? "true" : "false";
+    out += ",\"fill\":";
+    out += rule.fill ? "true" : "false";
     out += '}';
   }
   out += "]}";

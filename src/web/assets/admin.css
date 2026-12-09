@@ -4185,6 +4185,37 @@ select.setup-from:hover { background-color:#333333; }
 .msg-note { margin-top:12px; }
 .rule-edit { margin-top:12px; padding:16px; border-radius:16px; border:1px solid var(--accent); background:#161d1c; }
 .rule-edit .is-invalid { border-color:#EF4444; }
+/* The rule editor in two columns: entity and text left, the condition and
+   the look (icon, color, delay) right. */
+.rule-edit .rule-two { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px 16px; align-items:end; }
+.rule-edit .rule-pair { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:8px; align-items:end; }
+.rule-edit .rule-look { display:grid; grid-template-columns:44px 44px minmax(0, 1fr); gap:8px; align-items:end; }
+.rule-edit .rule-two label { white-space:nowrap; }
+.rule-edit .rule-two select, .rule-edit .rule-two input[type="text"] { height:44px; margin:0; }
+.rule-edit .rule-look .tile-icon-picker { width:44px; height:44px; margin:0; }
+.rule-swatch { position:relative; box-sizing:border-box; width:44px; height:44px; border-radius:12px; border:1px solid #333; background:#0f0f0f; display:grid; place-items:center; }
+.rule-swatch > .mdi { font-size:22px; color:#777; }
+.rule-swatch-dot { display:none; width:22px; height:22px; border-radius:50%; }
+.rule-swatch.own > .mdi { display:none; }
+.rule-swatch.own .rule-swatch-dot { display:block; }
+.rule-swatch input[type="color"] { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; border:0; opacity:0; cursor:pointer; }
+.rule-swatch:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-ring); }
+.rule-swatch-reset { display:none; position:absolute; top:-7px; right:-7px; width:18px; height:18px; border-radius:50%; border:0; padding:0; background:#3a3a3a; color:#fff; font-size:12px; place-items:center; cursor:pointer; }
+.rule-swatch.own .rule-swatch-reset { display:grid; }
+.rule-foot { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; margin-top:14px; }
+.rule-foot .settings-checkbox { margin:0; }
+.rule-foot .settings-checkbox:has(input:disabled) { opacity:0.45; }
+.rule-foot-gap { flex:1; }
+.rule-foot .btn { flex:none; width:auto; margin:0; white-space:nowrap; }
+/* A rule in its list: the message as the panel shows it, its condition beside. */
+.msg-row.rule-row { background:none; padding:0; gap:14px; flex-wrap:wrap; }
+.msg-pill { display:flex; align-items:center; gap:12px; flex:0 1 330px; min-width:0; background:#1b1b1b; border:1px solid #343434; border-radius:28px; padding:4px 22px 4px 4px; }
+.rule-when { flex:1 1 160px; min-width:0; color:#9a9a9a; font-size:13px; line-height:1.35; }
+@media (max-width:640px) {
+  .rule-edit .rule-two { grid-template-columns:minmax(0, 1fr); }
+  .msg-pill { flex:1 1 220px; }
+  .rule-when { flex:1 1 100%; order:3; padding-left:16px; }
+}
 .sound-row { display:flex; gap:10px; align-items:center; }
 .sound-row select, .sound-row input[type="range"], .sound-row input[type="text"] { flex:1; min-width:0; }
 .sound-row input[type="range"] { accent-color:var(--accent); margin:0; }

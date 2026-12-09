@@ -213,7 +213,9 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   const uint32_t accent = item.timer ? timer_ui::kAmber : message.color;
   const bool tinted = item.timer || message.has_color;
   const settings_style::Tone tone = settings_style::tone(card, accent);
-  pile->color[slot] = item.timer ? settings_style::from_icon_card(card, timer_ui::kAmber) : card;
+  // A timer's row and a filled message's: the card "From icon" gives the color.
+  const bool filled = item.timer || (found && message.fill && message.has_color);
+  pile->color[slot] = filled ? settings_style::from_icon_card(card, accent) : card;
   pile->shown[slot] = pile->color[slot];
 
   lv_obj_t* row = plain(pile->box);

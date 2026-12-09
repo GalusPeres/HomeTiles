@@ -81,9 +81,12 @@ assert.match(html, /<input type="hidden" id="notifyRuleEntity" data-entity-picke
 // for the color. The typed icon name is gone (user 2026-12-09: a wrong name
 // left an empty circle).
 assert.match(html, /<input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell"/);
-assert.match(html, /<div class="tile-head-row" data-tab="notifyRule">/);
+assert.match(html, /<div class="rule-two tile-head-row" data-tab="notifyRule">/);
+// One square beside the icon for the color, and Fill beside the sound.
+assert.match(html, /<div class="rule-swatch" id="notifyRuleSwatch">/);
+assert.match(html, /id="notifyRuleFill"><span>\)html";\n\s+appendHtmlEscaped\(html, tr\.notify_rule_fill\);/);
+assert.doesNotMatch(html, /notifyRuleColorModes/);
 assert.doesNotMatch(html, /<input type="text" id="notifyRuleIcon"/);
-assert.match(html, /id="notifyRuleColorModes"><button type="button" data-notify-color="auto">\)html";\n\s+appendHtmlEscaped\(html, tr\.tile_icon_color_auto\);/);
 assert.match(html, /<input type="color" id="notifyRuleColor"/);
 assert.match(read('src/web/admin/tiles/tile-head.js'), /open\.button\?\.dataset\.iconAlways \|\|/, 'no "No icon" for a message');
 // The rule is stored and read with its color; an older file has none.
@@ -123,7 +126,7 @@ const fields = [...header.slice(header.indexOf('struct Strings {'), header.index
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
 const first = fields.indexOf('notify_title');
 const last = fields.indexOf('notify_remove');
-assert.ok(first > 0 && last - first === 49, 'the page\'s 50 texts are one block');
+assert.ok(first > 0 && last - first === 50, 'the page\'s 51 texts are one block');
 for (const label of labels) assert.ok(header.includes(`const char* ${label};`), `${label} is a Strings field`);
 const source = read('src/core/i18n/i18n.cpp');
 const starts = [...source.matchAll(/static const Strings kStrings(\w+) = \{\n/g)];
@@ -137,7 +140,7 @@ for (const start of starts) {
   let match;
   while (values.length <= last && (match = literal.exec(body))) values.push(match[1]);
   const block = values.slice(first, last + 1);
-  assert.equal(block.length, 50, start[1]);
+  assert.equal(block.length, 51, start[1]);
   for (const value of block) assert.ok(value.length > 0, `${start[1]}: an empty text`);
   const at = (name) => block[fields.indexOf(name) - first];
   // The numbers keep their place, the settings labels their colon.
@@ -213,6 +216,17 @@ int main() {
   copyText(garage.color, sizeof(garage.color), "F59E0B");
   assert(buildRuleRequest(0, garage, out, sizeof(out)) > 0);
   assert(strstr(out, "\"icon\":\"garage-open\",\"color\":\"F59E0B\"}") != nullptr);
+  // Fill (user 2026-12-09: "ich möchte gerne eine fill option auch haben")
+  // is named only when asked for, and never without a color.
+  assert(strstr(out, "fill") == nullptr);
+  garage.fill = true;
+  assert(buildRuleRequest(0, garage, out, sizeof(out)) > 0);
+  assert(strstr(out, ",\"color\":\"F59E0B\",\"fill\":true}") != nullptr);
+  Rule plain = garage;
+  plain.color[0] = '\0';
+  assert(buildRuleRequest(0, plain, out, sizeof(out)) > 0);
+  assert(strstr(out, "fill") == nullptr);
+  garage.fill = false;
   Rule pale = garage;
   copyText(pale.color, sizeof(pale.color), "F59E0");
   assert(buildRuleRequest(0, pale, out, sizeof(out)) == 0);

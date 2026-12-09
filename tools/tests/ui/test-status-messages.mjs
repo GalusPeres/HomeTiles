@@ -58,6 +58,13 @@ assert.match(store, /void markAllSeen\(\) \{\n  if \(!unseenCount\(\)\) return;\
 // The card: the messages are rows under the timers with an X, and a changed
 // list builds it again with no finger down.
 const card = read('src/ui/status/status_menu.cpp');
+// A filled message (user 2026-12-09: "ich möchte gerne eine fill option auch
+// haben"): its pill in the head and its row in the card take the card "From
+// icon" gives its color, like a timer's; never without a color.
+assert.match(store, /out->fill = out->has_color && entry\["fill"\]\.is<bool>\(\) && entry\["fill"\]\.as<bool>\(\);/);
+assert.match(ui, /const bool filled = item\.timer \|\| \(found && message\.fill && message\.has_color\);\n\s+pile->color\[slot\] = filled \? settings_style::from_icon_card\(card, accent\) : card;/);
+assert.match(card, /const bool filled = message\.fill && message\.has_color;\n\s+lv_obj_set_style_bg_color\(\n\s+box, lv_color_hex\(filled \? settings_style::from_icon_card\(c\.card, message\.color\) : c\.group\), 0\);/);
+assert.match(card, /press_area\(box, button, button, filled \? tone\.control : c\.button, on_message_dismiss,/);
 assert.match(card, /if \(!is_open\(\)\) return;\s*const bool listed = g_state\.tab == Tab::Status;[\s\S]*?if \(listed\) set_kept_shown\(false\);\s*else teardown\(\);[\s\S]*?if \(listed\) head_stack::card_closed\(\);/);
 // The Status tab stays built while closed (user 2026-12-09: the card opened
 // slowly): an opening shows the kept card when it still fits, else builds;
@@ -83,13 +90,13 @@ for (const field of ['message_age_now', 'message_age_minutes', 'message_age_hour
 const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
-assert.deepEqual(fields.slice(75), ['message_age_now', 'message_age_minutes', 'message_age_hours', 'message_age_days']);
-const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){79})/g)];
+assert.deepEqual(fields.slice(76), ['message_age_now', 'message_age_minutes', 'message_age_hours', 'message_age_days']);
+const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){80})/g)];
 assert.equal(tables.length, 9, 'all nine languages');
 const ages = {};
 for (const [, lang, block] of tables) {
   const values = [...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1]);
-  const [now, minutes, hours, days] = values.slice(75);
+  const [now, minutes, hours, days] = values.slice(76);
   assert.ok(now && !now.includes('%'), `${lang}: now`);
   for (const text of [minutes, hours, days]) {
     assert.equal((text.match(/%d/g) || []).length, 1, `${lang}: "${text}" has its number once`);

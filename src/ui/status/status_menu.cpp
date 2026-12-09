@@ -572,7 +572,10 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   lv_obj_t* box = plain(list);
   lv_obj_set_size(box, width, height);
   lv_obj_set_style_radius(box, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(box, lv_color_hex(c.group), 0);
+  // Filled like the timer's and the camera's row.
+  const bool filled = message.fill && message.has_color;
+  lv_obj_set_style_bg_color(
+      box, lv_color_hex(filled ? settings_style::from_icon_card(c.card, message.color) : c.group), 0);
   lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
 
   lv_obj_t* disc = plain(box);
@@ -585,7 +588,8 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   const char* icon = message.icon[0] && getMdiChar(message.icon).length() ? message.icon : "bell";
   lv_obj_center(icon_label(disc, icon, message.has_color ? tone.icon : ui_theme::text()));
 
-  lv_obj_t* dismiss = press_area(box, button, button, c.button, on_message_dismiss, reinterpret_cast<void*>(index));
+  lv_obj_t* dismiss = press_area(box, button, button, filled ? tone.control : c.button, on_message_dismiss,
+                                 reinterpret_cast<void*>(index));
   lv_obj_set_pos(dismiss, width - inset - button, inset);
   lv_obj_center(icon_label(dismiss, "close", ui_theme::text()));
 

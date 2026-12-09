@@ -615,19 +615,33 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   lv_obj_set_pos(row.age, text_x, height / 2);
 }
 
+// The list's scrollbar: the Media popup's library list's (media_popup.cpp),
+// thin and round, in the margin right of the rows.
+int list_bar_width() { return s(5); }
+int list_bar_gap() { return s(5); }
+
 // A column of rows that scrolls in itself, cut hard at its end (user
-// 2026-12-07: no fade, no rounding).
+// 2026-12-07: no fade, no rounding). It scrolls like the Media popup's
+// library list (user 2026-12-09): a thin scrollbar while it is longer than
+// its box, past its ends like a rubber band, with momentum. `w` is the rows'
+// width; the scrollbar stands right of them.
 lv_obj_t* row_list(lv_obj_t* card, int x, int y, int w, int h) {
   lv_obj_t* list = plain(card);
   lv_obj_set_pos(list, x, y);
-  lv_obj_set_size(list, w, h);
+  lv_obj_set_size(list, w + list_bar_gap() + list_bar_width(), h);
+  lv_obj_set_style_width(list, list_bar_width(), LV_PART_SCROLLBAR);
+  lv_obj_set_style_pad_right(list, 0, LV_PART_SCROLLBAR);
+  lv_obj_set_style_radius(list, LV_RADIUS_CIRCLE, LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_color(list, lv_color_hex(ui_theme::text()), LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_opa(list, LV_OPA_50, LV_PART_SCROLLBAR);
   // Clickable: LVGL finds only clickable objects under a finger, and a
   // message's row is none, so a drag on it reached the card behind and the
   // list never scrolled (user 2026-12-09).
   lv_obj_add_flag(list, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_remove_flag(list, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_SCROLL_ELASTIC));
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_remove_flag(list, LV_OBJ_FLAG_SCROLL_CHAIN);
+  lv_obj_add_flag(list, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM));
   lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(list, s(12), 0);
   return list;

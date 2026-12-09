@@ -72,12 +72,19 @@ assert.match(card, /for \(uint8_t i = 0; p\.timers && i < voice_timers::count\(\
 assert.match(card, /if \(voice_timers::timerAt\(i, &timer, &left\)\) timer_row\(list, list_w, timer, left, true\);/);
 // The list is cut hard: no fade, no rounding (user 2026-12-07).
 const list = card.slice(card.indexOf('lv_obj_t* row_list('), card.indexOf('void build_status('));
-assert.doesNotMatch(list, /radius|grad/);
+assert.doesNotMatch(list, /grad|lv_obj_set_style_radius\(list, [^,]+, 0\)/);
 // The icons stand in by the same step as the list's rows on both sides, so
 // a row's circle stays under the slider icons (user 2026-12-09).
 assert.match(card, /int row_inset\(\) \{ return s\(4\); \}/);
 assert.match(card, /lv_obj_set_pos\(icon, side \+ row_inset\(\), /);
 assert.match(card, /const int list_x = p\.pad \+ row_inset\(\);\s+const int list_w = p\.card_w - 2 \* list_x;\s+lv_obj_t\* list = row_list\(card, list_x, y, list_w, s\(264\)\);/);
+// It scrolls like the Media popup's library list (user 2026-12-09): a thin
+// round scrollbar right of the rows, a rubber band at its ends, momentum.
+assert.ok(list.includes('lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);'));
+assert.ok(list.includes('LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM));'));
+assert.ok(!list.includes('LV_SCROLLBAR_MODE_OFF'));
+assert.ok(list.includes('lv_obj_set_size(list, w + list_bar_gap() + list_bar_width(), h);'));
+assert.ok(list.includes('lv_obj_set_style_radius(list, LV_RADIUS_CIRCLE, LV_PART_SCROLLBAR);'));
 // The list takes the finger itself: a message's row is not clickable, so a
 // drag on it went to the card behind and nothing scrolled (user 2026-12-09).
 assert.match(list, /lv_obj_add_flag\(list, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_SCROLLABLE \| LV_OBJ_FLAG_CLICKABLE\)\);/);

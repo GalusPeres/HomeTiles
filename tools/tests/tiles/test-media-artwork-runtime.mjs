@@ -14,6 +14,11 @@ const fn = name => {
   const matches = cppFunctionDefinitions(runtime).filter(f => f.name === name);
   assert(matches.length, name); return matches.map(f => f.source).join('\n');
 };
+// A shown tile's new cover is drawn in the hidden frame on the S3 RGB panels:
+// every place that sets the cover asks for it first (S3 b746: bands on the tile).
+assert.equal(runtime.split('draw_cover_frame_hidden(widgets.cover_image);').length - 1, 3);
+assert.ok(fn('draw_cover_frame_hidden').includes('if (!cover_image || !lv_obj_is_visible(cover_image)) return;') &&
+  fn('draw_cover_frame_hidden').includes('if (DeviceImpl::displayBeginAtomicFrame("media-cover")) lv_obj_invalidate(lv_screen_active());'));
 const host = await lvglHost(root);
 if (!host) { console.log('SKIP: Media artwork regression needs LVGL and a C++ compiler'); process.exit(0); }
 const out = path.join(root, 'build/tests/media-artwork-runtime'); fs.mkdirSync(out, {recursive: true});
@@ -77,6 +82,7 @@ ${fn('find_decoded_media_cover_sibling')}
 // "From cover": every cover change reports its color to the card.
 namespace tile_icon_source{int cover_reports=0;void set_cover_color(lv_obj_t*,bool,uint32_t){++cover_reports;}}
 ${fn('report_media_cover_color')}
+${fn('draw_cover_frame_hidden')}
 ${fn('set_media_cover_visible')}
 ${fn('media_cover_has_hidden_ancestor')}
 // Only decoding/network I/O are injected. Use actual layout and the exact

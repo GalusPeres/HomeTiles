@@ -9,6 +9,7 @@
 #include "src/types/media/renderer.h"
 #include "src/types/media/state_icon.h"
 #include "src/tiles/runtime/tile_renderer.h"
+#include "src/devices/device.h"
 #include "src/core/json_scan.h"
 #include "src/network/bridge/ha_bridge_config.h"
 #include "src/network/bridge/bridge_images.h"
@@ -4092,6 +4093,20 @@ static void queue_media_cover_request(GridType grid_type,
   ref->requested_url_hash = hash;
 }
 
+// Another cover on a tile that is shown: the S3 RGB panels draw that frame
+// hidden and show it at once (like the popups' color step, tile_icon_source
+// show_popup_color_step). Drawn into the shown frame the tile came up in
+// bands (user 2026-12-09; S3 log b746: 458x254 in 5 flushes). A tile of a
+// page kept in the background is not visible and draws nothing.
+static void draw_cover_frame_hidden(lv_obj_t* cover_image) {
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  if (!cover_image || !lv_obj_is_visible(cover_image)) return;
+  if (DeviceImpl::displayBeginAtomicFrame("media-cover")) lv_obj_invalidate(lv_screen_active());
+#else
+  (void)cover_image;
+#endif
+}
+
 static void process_media_cover_results() {
   if (!g_media_cover_result_queue) return;
 
@@ -4131,6 +4146,7 @@ static void process_media_cover_results() {
     lv_image_dsc_t* old = ref->dsc;
     lv_image_dsc_t* old_popup = ref->popup_dsc;
     lv_image_dsc_t* tile_dsc = make_media_tile_cover_dsc(result.dsc, lv_obj_get_style_width(widgets.cover_clip, LV_PART_MAIN));
+    draw_cover_frame_hidden(widgets.cover_image);
     lv_image_set_src(widgets.cover_image, tile_dsc ? tile_dsc : result.dsc);
     const bool cover_visibility_changed = set_media_cover_visible(widgets, true);
     if (widgets.icon_label) lv_obj_clear_flag(widgets.icon_label, LV_OBJ_FLAG_HIDDEN);
@@ -4227,6 +4243,7 @@ static void update_media_cover(GridType grid_type,
     if (cloned) {
       lv_image_dsc_t* old = ref->dsc;
       lv_image_dsc_t* old_popup = ref->popup_dsc;
+      draw_cover_frame_hidden(widgets.cover_image);
       lv_image_set_src(widgets.cover_image, cloned);
       const bool cover_visibility_changed = set_media_cover_visible(widgets, true);
       if (widgets.icon_label) lv_obj_clear_flag(widgets.icon_label, LV_OBJ_FLAG_HIDDEN);
@@ -4332,6 +4349,7 @@ static bool show_media_cover_pixels(MediaTileWidgets& widgets, uint32_t hash,
 
   lv_image_dsc_t* old = ref->dsc;
   lv_image_dsc_t* old_popup = ref->popup_dsc;
+  draw_cover_frame_hidden(widgets.cover_image);
   lv_image_set_src(widgets.cover_image, dsc);
   const bool cover_visibility_changed = set_media_cover_visible(widgets, true);
   if (widgets.icon_label) lv_obj_clear_flag(widgets.icon_label, LV_OBJ_FLAG_HIDDEN);

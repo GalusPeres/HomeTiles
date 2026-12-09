@@ -749,6 +749,31 @@ void log_elements() {
   Serial.println(line);
 }
 
+// LVGL lays the screens out between REFR_START and the first band; its walk
+// visits every object of the screen, hidden ones too (lv_obj_pos.c
+// layout_update_core). Done here it is timed; LVGL then finds nothing left.
+uint32_t g_layout_us = 0;
+bool g_layout_pending = false;
+
+uint32_t count_objects(const lv_obj_t* obj) {
+  uint32_t count = 1;
+  const uint32_t children = lv_obj_get_child_count(obj);
+  for (uint32_t i = 0; i < children; ++i) count += count_objects(lv_obj_get_child(obj, static_cast<int32_t>(i)));
+  return count;
+}
+
+void log_layout() {
+  lv_obj_t* screen = lv_display_get_screen_active(g_display);
+  const uint32_t started = micros();
+  const uint32_t on_screen = screen ? count_objects(screen) : 0;
+  const uint32_t walk_us = micros() - started;
+  const uint32_t on_top = count_objects(lv_display_get_layer_top(g_display));
+  Serial.printf("[FrameProbe] layout before the first band %.1f ms (screen %s) | objects: screen %lu, top layer %lu | "
+       "one plain walk over the screen %.1f ms\n",
+       g_layout_us / 1000.0f, g_layout_pending ? "had changes" : "unchanged", static_cast<unsigned long>(on_screen),
+       static_cast<unsigned long>(on_top), walk_us / 1000.0f);
+}
+
 // A frame is measured when its dirty areas cover at least kFrameSharePercent
 // of the screen (a page turn, a popup closing, a theme change).
 void display_cb(lv_event_t* e) {
@@ -788,6 +813,15 @@ void display_cb(lv_event_t* e) {
     g_flush_us = 0;
     g_flushes = 0;
     g_frame_start_us = micros();
+    {
+      lv_obj_t* screen = lv_display_get_screen_active(g_display);
+      g_layout_pending = screen && screen->scr_layout_inv;
+      if (screen) lv_obj_update_layout(screen);
+      lv_obj_update_layout(lv_display_get_layer_bottom(g_display));
+      lv_obj_update_layout(lv_display_get_layer_top(g_display));
+      lv_obj_update_layout(lv_display_get_layer_sys(g_display));
+      g_layout_us = micros() - g_frame_start_us;
+    }
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
     g_frame_areas = g_display->inv_p;
 #endif
@@ -821,6 +855,7 @@ void display_cb(lv_event_t* e) {
     log_frame(frame_us);
     log_tasks(frame_us);
     log_walk(frame_us);
+    log_layout();
     log_rest();
     log_elements();
 #if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S3)

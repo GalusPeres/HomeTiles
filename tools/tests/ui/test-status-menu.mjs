@@ -73,6 +73,11 @@ assert.match(card, /if \(voice_timers::timerAt\(i, &timer, &left\)\) timer_row\(
 // The list is cut hard: no fade, no rounding (user 2026-12-07).
 const list = card.slice(card.indexOf('lv_obj_t* row_list('), card.indexOf('void build_status('));
 assert.doesNotMatch(list, /radius|grad/);
+// The icons stand in by the same step as the list's rows on both sides, so
+// a row's circle stays under the slider icons (user 2026-12-09).
+assert.match(card, /int row_inset\(\) \{ return s\(4\); \}/);
+assert.match(card, /lv_obj_set_pos\(icon, side \+ row_inset\(\), /);
+assert.match(card, /const int list_x = p\.pad \+ row_inset\(\);\s+const int list_w = p\.card_w - 2 \* list_x;\s+lv_obj_t\* list = row_list\(card, list_x, y, list_w, s\(264\)\);/);
 // The list takes the finger itself: a message's row is not clickable, so a
 // drag on it went to the card behind and nothing scrolled (user 2026-12-09).
 assert.match(list, /lv_obj_add_flag\(list, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_SCROLLABLE \| LV_OBJ_FLAG_CLICKABLE\)\);/);

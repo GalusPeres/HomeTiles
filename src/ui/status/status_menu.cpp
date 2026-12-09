@@ -400,6 +400,12 @@ void build_head(lv_obj_t* card, const Places& p, Tab tab) {
   hairline(card, s(8), p.band, p.card_w - 2 * s(8));
 }
 
+// How far the slider rows' icons and the list's rows stand in from the
+// body's margin (user 2026-12-09: the icon as far from its slider as the
+// value is, the rows' circles under the icons, the rows as far in on the
+// right).
+int row_inset() { return s(4); }
+
 // A slider row: the grey icon, the Settings' slider, the value.
 lv_obj_t* slider_row(lv_obj_t* card, const Places& p, int y, const char* icon_name, int32_t min, int32_t max,
                      int32_t value, settings_parts::SliderCallback on_change, lv_obj_t** value_out) {
@@ -412,7 +418,7 @@ lv_obj_t* slider_row(lv_obj_t* card, const Places& p, int y, const char* icon_na
   if (!ui_theme::light()) lv_obj_set_style_text_opa(icon, 153, 0);
   lv_obj_update_layout(icon);
   const int icon_w = settings_parts::icon_width();
-  lv_obj_set_pos(icon, side, y + (row_h - lv_obj_get_height(icon)) / 2);
+  lv_obj_set_pos(icon, side + row_inset(), y + (row_h - lv_obj_get_height(icon)) / 2);
 
   const lv_font_t* font = popup_layout::font24();
   const int value_w = s(76);
@@ -644,8 +650,9 @@ void build_status(lv_obj_t* card, const Places& p) {
 
   // What goes on: the timers, then the messages, newest first; from the
   // fourth row on the list scrolls.
-  const int list_w = p.card_w - 2 * p.pad;
-  lv_obj_t* list = row_list(card, p.pad, y, list_w, s(264));
+  const int list_x = p.pad + row_inset();
+  const int list_w = p.card_w - 2 * list_x;
+  lv_obj_t* list = row_list(card, list_x, y, list_w, s(264));
   g_state.list = list;
   // First what records: the microphone, the built-in camera.
   if (g_state.live & 1) {
@@ -671,7 +678,7 @@ void build_status(lv_obj_t* card, const Places& p) {
     lv_obj_t* empty = text_label(card, font, ui_theme::text(), tr().status_empty);
     lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_width(empty, list_w);
-    lv_obj_set_pos(empty, p.pad, y + s(70));
+    lv_obj_set_pos(empty, list_x, y + s(70));
   }
 }
 

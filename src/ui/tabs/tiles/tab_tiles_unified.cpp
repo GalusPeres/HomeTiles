@@ -1478,6 +1478,9 @@ static lv_obj_t* create_tiles_grid(lv_obj_t* parent) {
   lv_obj_t* grid = lv_obj_create(parent);
   lv_obj_set_style_bg_color(grid, lv_color_hex(ui_theme::screen()), 0);
   lv_obj_set_style_bg_opa(grid, LV_OPA_COVER, 0);
+  // Square, so the grid answers LVGL's cover search for every band and the
+  // backgrounds under it are left out (UIManager::buildUI).
+  lv_obj_set_style_radius(grid, 0, 0);
   lv_obj_set_style_border_width(grid, 0, 0);
   lv_obj_set_style_pad_left(grid, GRID_PAD_LEFT, 0);
   lv_obj_set_style_pad_right(grid, GRID_PAD_RIGHT, 0);

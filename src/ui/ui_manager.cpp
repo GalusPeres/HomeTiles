@@ -148,6 +148,11 @@ void UIManager::buildUI(scene_publish_cb_t scene_cb, hotspot_start_cb_t hotspot_
   tab_content_container = lv_obj_create(scr);
   lv_obj_set_style_bg_color(tab_content_container, lv_color_hex(ui_theme::screen()), 0);
   lv_obj_set_style_bg_opa(tab_content_container, LV_OPA_COVER, 0);
+  // Square: with the theme's 7 px corner radius LVGL's cover search gave up
+  // in every band that touches the screen's top or bottom edge and drew each
+  // screen-wide background under the grid (S3 log 2026-12-09: three fills of
+  // 8 ms per full frame). Same color as what lies under it: no visible change.
+  lv_obj_set_style_radius(tab_content_container, 0, 0);
   lv_obj_set_style_border_width(tab_content_container, 0, 0);
   lv_obj_set_style_pad_all(tab_content_container, 0, 0);
   lv_obj_clear_flag(tab_content_container, LV_OBJ_FLAG_SCROLLABLE);
@@ -418,6 +423,8 @@ lv_obj_t* UIManager::createTabPanel(lv_obj_t *parent) {
   lv_obj_set_size(panel, LV_PCT(100), LV_PCT(100));
   lv_obj_set_style_bg_color(panel, lv_color_hex(ui_theme::screen()), 0);
   lv_obj_set_style_bg_opa(panel, LV_OPA_TRANSP, 0);
+  // Square like the container (see there): a panel made opaque later covers.
+  lv_obj_set_style_radius(panel, 0, 0);
   lv_obj_set_style_border_width(panel, 0, 0);
   lv_obj_set_style_pad_all(panel, 0, 0);
   return panel;

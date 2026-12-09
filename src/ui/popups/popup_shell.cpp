@@ -869,8 +869,12 @@ void popup_shell_control_raised_fill(uint32_t card_rgb, uint32_t icon_rgb, lv_co
 void popup_shell_follow_tile_color(uint32_t color) {
   if (!shell.active || !shell.active->body) return;
   const lv_color_t value = lv_color_hex(color);
-  if (lv_color_eq(lv_obj_get_style_bg_color(shell.active->body, LV_PART_MAIN), value)) return;
-  lv_obj_set_style_bg_color(shell.active->body, value, 0);
+  // Body and frame are checked apart: the Light and Climate popups color
+  // their body themselves just before this call, and a return on "the body
+  // has it already" left the frame to the next sync (S3 log b743).
+  if (!lv_color_eq(lv_obj_get_style_bg_color(shell.active->body, LV_PART_MAIN), value))
+    lv_obj_set_style_bg_color(shell.active->body, value, 0);
+  if (lv_color_eq(lv_obj_get_style_bg_color(shell.frame, LV_PART_MAIN), value)) return;
   // The frame takes the color with the body, not on the next sync: left to
   // the sync, the frame changed one loop later and the whole popup was drawn
   // a second time, on the S3 visibly band by band right after the hidden

@@ -94,4 +94,10 @@ console.log('Open popups follow their tile color');
   const follow = shellSource.slice(shellSource.indexOf('void popup_shell_follow_tile_color'), shellSource.indexOf('void popup_shell_delete_popups'));
   assert.ok(follow.includes('lv_obj_set_style_bg_color(shell.active->body, value, 0);') &&
     follow.includes('lv_obj_set_style_bg_color(shell.frame, value, 0);'), 'body and frame change color together');
+  // A popup that colored its own body first must not end the call before
+  // the frame: that return kept the second redraw alive (S3 b743).
+  assert.ok(!/lv_color_eq\(lv_obj_get_style_bg_color\(shell\.active->body, LV_PART_MAIN\), value\)\) return;/.test(follow),
+    'no return on the body color alone');
+  assert.ok(follow.includes('if (lv_color_eq(lv_obj_get_style_bg_color(shell.frame, LV_PART_MAIN), value)) return;'),
+    'the frame is checked on its own');
 }

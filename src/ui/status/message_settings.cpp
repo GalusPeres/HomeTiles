@@ -86,12 +86,15 @@ bool read_rule(JsonVariantConst entry, Rule* out) {
   const char* value = text_of(object["value"]);
   const char* text = text_of(object["text"]);
   const char* icon = text_of(object["icon"]);
+  // Rules stored before b761 have none.
+  const char* color = text_of(object["color"]);
   const char* when = text_of(object["when"]);
   memset(out, 0, sizeof(*out));
   if (!fits(entity, sizeof(out->entity)) || !fits(value, sizeof(out->value)) || !fits(text, sizeof(out->text))) {
     return false;
   }
   if (icon && !fits(icon, sizeof(out->icon))) return false;
+  if (color && !fits(color, sizeof(out->color))) return false;
   if (!panel_message::parseWhen(when, &out->when)) return false;
   long delay = 0;
   if (!read_int(object, "for", 0, static_cast<long>(panel_message::kMaxRuleDelaySeconds), &delay)) return false;
@@ -104,6 +107,7 @@ bool read_rule(JsonVariantConst entry, Rule* out) {
   for (size_t n = strlen(out->value); n && out->value[n - 1] == ' '; --n) out->value[n - 1] = '\0';
   strcpy(out->text, text);
   if (icon) strcpy(out->icon, icon);
+  if (color) strcpy(out->color, color);
   out->delay_s = static_cast<uint32_t>(delay);
   return panel_message::validRule(*out);
 }
@@ -349,6 +353,8 @@ void appendJson(String& out) {
     append_json_string(out, rule.text);
     out += ",\"icon\":";
     append_json_string(out, rule.icon);
+    out += ",\"color\":";
+    append_json_string(out, rule.color);
     out += ",\"sound\":";
     out += rule.sound ? "true" : "false";
     out += '}';

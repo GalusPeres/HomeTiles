@@ -1772,12 +1772,21 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
 <div><label for="notifyRuleValue">)html";
   appendHtmlEscaped(html, tr.notify_rule_value);
   html += R"html(</label><input type="text" id="notifyRuleValue" maxlength="32" autocapitalize="off" spellcheck="false"></div>
-<div class="settings-full"><label for="notifyRuleText">)html";
+<div class="settings-full"><div class="tile-head-row" data-tab="notifyRule"><div><label for="notifyRuleText">)html";
   appendHtmlEscaped(html, tr.notify_rule_text);
-  html += R"html(</label><input type="text" id="notifyRuleText" maxlength="120"></div>
-<div><label for="notifyRuleIcon">)html";
+  // The icon button is the tile head's (tiles/tile-head.js data-icon-input):
+  // empty keeps the entity's own icon, and a message always has one.
+  html += R"html(</label><input type="text" id="notifyRuleText" maxlength="120"></div><div><label for="notifyRuleIcon_button">)html";
   appendHtmlEscaped(html, tr.notify_rule_icon);
-  html += R"html(</label><div class="sound-row"><span class="msg-disc" id="notifyRuleIconPreview"><i class="mdi mdi-bell"></i></span><input type="text" id="notifyRuleIcon" maxlength="48" placeholder="bell" autocapitalize="off" spellcheck="false"></div></div>
+  html += R"html(</label><input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell" aria-haspopup="listbox"><i class="mdi mdi-bell"></i></button></div></div></div>
+<div><label>)html";
+  appendHtmlEscaped(html, tr.notify_rule_color);
+  // The choice row of a tile's icon color: Automatic or an own color.
+  html += R"html(</label><div class="icon-color-segmented choice-row rule-color-modes" role="group" id="notifyRuleColorModes"><button type="button" data-notify-color="auto">)html";
+  appendHtmlEscaped(html, tr.tile_icon_color_auto);
+  html += R"html(</button><button type="button" data-notify-color="own">)html";
+  appendHtmlEscaped(html, tr.tile_color_mode_custom);
+  html += R"html(</button></div><div class="tile-color-row no-reset" id="notifyRuleColorRow" hidden><input type="color" id="notifyRuleColor" value="#4DA3FF"></div></div>
 <div><label for="notifyRuleDelay">)html";
   appendHtmlEscaped(html, tr.notify_rule_delay);
   html += R"html(</label><select id="notifyRuleDelay"><option value="0">)html";

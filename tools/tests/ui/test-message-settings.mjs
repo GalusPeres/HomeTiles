@@ -76,6 +76,20 @@ assert.match(html, /if \(speaker::supported\(\)\) \{\n\s+html \+= R"html\(\n<div
 // Every entity: the Bridge watches a rule's entity, whatever its kind (user
 // 2026-12-09: the field listed only the released sensors, lights and covers).
 assert.match(html, /<input type="hidden" id="notifyRuleEntity" data-entity-picker="any">/);
+// Icon and color like a tile's head: the shared icon picker for the hidden
+// field (no "No icon": a message always has one) and the tile's choice row
+// for the color. The typed icon name is gone (user 2026-12-09: a wrong name
+// left an empty circle).
+assert.match(html, /<input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell"/);
+assert.match(html, /<div class="tile-head-row" data-tab="notifyRule">/);
+assert.doesNotMatch(html, /<input type="text" id="notifyRuleIcon"/);
+assert.match(html, /id="notifyRuleColorModes"><button type="button" data-notify-color="auto">\)html";\n\s+appendHtmlEscaped\(html, tr\.tile_icon_color_auto\);/);
+assert.match(html, /<input type="color" id="notifyRuleColor"/);
+assert.match(read('src/web/admin/tiles/tile-head.js'), /open\.button\?\.dataset\.iconAlways \|\|/, 'no "No icon" for a message');
+// The rule is stored and read with its color; an older file has none.
+assert.match(settings, /const char\* color = text_of\(object\["color"\]\);/);
+assert.match(settings, /if \(color\) strcpy\(out->color, color\);/);
+assert.match(settings, /out \+= ",\\"color\\":";\n\s+append_json_string\(out, rule\.color\);/);
 // No display text in the page's markup or script: labels come from Strings.
 const page = html.slice(html.indexOf('static void appendNotificationSettingsHtml'), html.indexOf('// One entry of the Settings list'));
 const labels = [...page.matchAll(/appendHtmlEscaped\(html, tr\.(\w+)\);/g)].map((m) => m[1]);
@@ -90,6 +104,11 @@ assert.match(script, /setupEntityPickers\(notifyEl\('notifyRuleEdit'\)\);/);
 // Texts reach the list through textContent, never through markup.
 assert.doesNotMatch(script, /innerHTML/);
 assert.match(script, /first\.textContent = title;/);
+// The rule's list row and the editor's button show the rule's icon, else the
+// entity's own, in the rule's color; the saved rule carries the color.
+assert.match(script, /notifyRow\(rule\.icon \|\| notifyEntityIcon\(rule\.entity\), rule\.color, rule\.text,/);
+assert.match(script, /icon: notifyIconName\(notifyEl\('notifyRuleIcon'\)\.value\),\n\s+color: notifyRuleColor\(\),/);
+assert.match(script, /notifyEl\('notifyRuleEntity'\)\.addEventListener\('change', updateNotifyIconButton\);/);
 const scripts = read('src/web/server/render/web_admin_scripts.cpp');
 for (const key of [...new Set([...script.matchAll(/\bt\('(\w+)'\)/g)].map((m) => m[1]))]) {
   assert.match(scripts, new RegExp(`appendJsEntry\\("${key}", tr\\.\\w+\\);`), `${key} is exported`);
@@ -104,7 +123,7 @@ const fields = [...header.slice(header.indexOf('struct Strings {'), header.index
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
 const first = fields.indexOf('notify_title');
 const last = fields.indexOf('notify_remove');
-assert.ok(first > 0 && last - first === 48, 'the page\'s 49 texts are one block');
+assert.ok(first > 0 && last - first === 49, 'the page\'s 50 texts are one block');
 for (const label of labels) assert.ok(header.includes(`const char* ${label};`), `${label} is a Strings field`);
 const source = read('src/core/i18n/i18n.cpp');
 const starts = [...source.matchAll(/static const Strings kStrings(\w+) = \{\n/g)];
@@ -118,13 +137,13 @@ for (const start of starts) {
   let match;
   while (values.length <= last && (match = literal.exec(body))) values.push(match[1]);
   const block = values.slice(first, last + 1);
-  assert.equal(block.length, 49, start[1]);
+  assert.equal(block.length, 50, start[1]);
   for (const value of block) assert.ok(value.length > 0, `${start[1]}: an empty text`);
   const at = (name) => block[fields.indexOf(name) - first];
   // The numbers keep their place, the settings labels their colon.
   assert.match(at('notify_minutes'), /^%d \S/, start[1]);
   assert.match(at('notify_seconds'), /^%d \S/, start[1]);
-  for (const name of ['notify_rule_entity', 'notify_rule_when', 'notify_rule_value', 'notify_rule_text', 'notify_rule_icon',
+  for (const name of ['notify_rule_entity', 'notify_rule_when', 'notify_rule_value', 'notify_rule_text', 'notify_rule_icon', 'notify_rule_color',
                       'notify_rule_delay', 'notify_chime', 'notify_volume', 'notify_quiet_from', 'notify_quiet_to',
                       'notify_shake_every']) {
     assert.match(at(name), /:$/, `${start[1]} ${name}`);
@@ -188,6 +207,18 @@ int main() {
   assert(strstr(out, "\"n\":7,\"when\":\"below\",\"for\":0,\"quiet\":true,") != nullptr);
   assert(strstr(out, "\"text\":\"Battery \\\"low\\\" \\\\ now\"}") != nullptr);
   assert(strstr(out, "\"icon\"") == nullptr);
+  // A rule's own color (user 2026-12-09: a rule had neither an icon picker
+  // nor a color); without one the request has no "color".
+  assert(strstr(out, "\"color\"") == nullptr);
+  copyText(garage.color, sizeof(garage.color), "F59E0B");
+  assert(buildRuleRequest(0, garage, out, sizeof(out)) > 0);
+  assert(strstr(out, "\"icon\":\"garage-open\",\"color\":\"F59E0B\"}") != nullptr);
+  Rule pale = garage;
+  copyText(pale.color, sizeof(pale.color), "F59E0");
+  assert(buildRuleRequest(0, pale, out, sizeof(out)) == 0);
+  copyText(pale.color, sizeof(pale.color), "GGGGGG");
+  assert(buildRuleRequest(0, pale, out, sizeof(out)) == 0);
+  garage.color[0] = '\0';
   // The longest rule fits the Bridge's 640 bytes.
   Rule longest = rule("sensor.a", When::Not, "x", "t");
   memset(longest.entity, 'a', kMaxEntityChars);
@@ -195,6 +226,7 @@ int main() {
   memset(longest.value, '"', kMaxRuleValueChars);
   memset(longest.text, '"', kMaxTextBytes);
   memset(longest.icon, 'a', kMaxIconChars);
+  copyText(longest.color, sizeof(longest.color), "FFFFFF");
   longest.delay_s = kMaxRuleDelaySeconds;
   const size_t length = buildRuleRequest(kMaxRules - 1, longest, out, sizeof(out));
   assert(length > 0 && length < 640);

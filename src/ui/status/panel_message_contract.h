@@ -97,8 +97,11 @@ struct Rule {
   char entity[kMaxEntityChars + 1];
   char value[kMaxRuleValueChars + 1];
   char text[kMaxTextBytes + 1];
-  // An MDI name; empty: the bell.
+  // An MDI name; empty: the entity's own icon (the Bridge fills it in), and
+  // the bell without one.
   char icon[kMaxIconChars + 1];
+  // "RRGGBB"; empty: the message's usual color.
+  char color[7];
   When when;
   uint32_t delay_s;
   bool sound;
@@ -205,9 +208,21 @@ inline bool validNumber(const char* text) {
   return digits > 0;
 }
 
+// "RRGGBB" as a rule keeps it.
+inline bool validRuleColor(const char* color) {
+  if (!color) return false;
+  size_t length = 0;
+  for (const char* p = color; *p; ++p, ++length) {
+    const bool hex = (*p >= '0' && *p <= '9') || (*p >= 'A' && *p <= 'F') || (*p >= 'a' && *p <= 'f');
+    if (!hex || length >= 6) return false;
+  }
+  return length == 6;
+}
+
 inline bool validRule(const Rule& rule) {
   if (!validEntityId(rule.entity) || !rule.value[0] || !rule.text[0]) return false;
   if (rule.icon[0] && !validIcon(rule.icon)) return false;
+  if (rule.color[0] && !validRuleColor(rule.color)) return false;
   if (rule.when >= When::Count || rule.delay_s > kMaxRuleDelaySeconds) return false;
   if ((rule.when == When::Above || rule.when == When::Below) && !validNumber(rule.value)) return false;
   return true;
@@ -280,6 +295,7 @@ inline size_t buildRuleRequest(size_t index, const Rule& rule, char* out, size_t
   if (!key("value") || !appendJsonString(out, size, &at, rule.value)) return 0;
   if (!key("text") || !appendJsonString(out, size, &at, rule.text)) return 0;
   if (rule.icon[0] && (!key("icon") || !appendJsonString(out, size, &at, rule.icon))) return 0;
+  if (rule.color[0] && (!key("color") || !appendJsonString(out, size, &at, rule.color))) return 0;
   if (at + 2 > size) return 0;
   out[at++] = '}';
   out[at] = '\0';

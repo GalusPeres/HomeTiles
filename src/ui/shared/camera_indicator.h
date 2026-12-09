@@ -24,8 +24,9 @@
 // head and the first tile row: a circle with the webcam icon in every head
 // takes its place (home_bar.cpp, user 2026-10-08), part of the head like the
 // time, so popups lie over it (user 2026-10-14); a tap ends the stream the
-// same way. Here only the stripe; the heads are built again when the circle
-// comes or goes.
+// same way. The circle is the indicator there: no stripe with it (user
+// 2026-12-09), the stripe alone stays for the style without the pill. The
+// heads are built again when the circle comes or goes.
 // The stripe and fillets lie above the pill. The stripe lies above every
 // screen, popup and the screensaver. The pill belongs to the tile grids: it
 // hides on the Settings tab and while a popup, the PIN pad or the screensaver
@@ -115,6 +116,7 @@ struct Objects {
   bool border = false;
   bool head = false;         // The heads' circle instead of the pill.
   bool head_circle = false;  // The heads were built with the circle.
+  bool stripe = false;       // The stripe is shown.
   bool visible = false;    // Stripe shown.
   bool with_pill = false;  // Pill, fillets and border shown as well.
 };
@@ -363,18 +365,20 @@ inline void setShown(lv_obj_t* obj, bool shown) {
 }
 
 // visible: the stripe; with_pill: the pill, its fillets and border as well.
-inline void setVisible(Objects& ui, bool visible, bool with_pill) {
+inline void setVisible(Objects& ui, bool visible, bool with_pill, bool with_stripe) {
   with_pill = visible && with_pill;
-  if (visible == ui.visible && with_pill == ui.with_pill) return;
+  with_stripe = visible && with_stripe;
+  if (visible == ui.visible && with_pill == ui.with_pill && with_stripe == ui.stripe) return;
   ui.visible = visible;
   ui.with_pill = with_pill;
+  ui.stripe = with_stripe;
   if (with_pill && !ui.head) {
     // The language may have changed since the last capture.
     const auto& strings = i18n::strings(configManager.getConfig().language);
     lv_label_set_text(ui.title, strings.local_camera_indicator_active);
     lv_label_set_text(ui.hint, strings.local_camera_indicator_end);
   }
-  for (lv_obj_t* part : {ui.bar, ui.left, ui.right}) setShown(part, visible);
+  for (lv_obj_t* part : {ui.bar, ui.left, ui.right}) setShown(part, with_stripe);
   for (lv_obj_t* part : {ui.pill, ui.frame_clip, ui.fillet_left, ui.fillet_right}) {
     setShown(part, with_pill);
   }
@@ -419,8 +423,9 @@ inline void refresh(Objects& ui) {
     if (!visible) return;
     create(ui);
   }
-  setVisible(ui, visible, style == local_camera::IndicatorStyle::Pill && pillAllowed());
   const bool circle = ui.head && visible && style == local_camera::IndicatorStyle::Pill;
+  // With the heads' circle the circle alone says it; no stripe above it.
+  setVisible(ui, visible, style == local_camera::IndicatorStyle::Pill && pillAllowed(), !circle);
   if (circle != ui.head_circle) {
     ui.head_circle = circle;
     tiles_rebuild_heads(false);

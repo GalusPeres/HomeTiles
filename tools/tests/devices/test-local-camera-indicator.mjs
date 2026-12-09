@@ -111,8 +111,12 @@ assert.match(indicator, /if \(!visible\) return;[\s\S]{0,320}?\s*updateShape\(ui
 // Style (Web Admin, experimental): none hides everything, line keeps only the
 // stripe, pill adds the pill, its fillets and border.
 assert.match(indicator, /const local_camera::IndicatorStyle style = local_camera::indicatorStyle\(\);\s*const bool visible =\s*style != local_camera::IndicatorStyle::None && local_camera::indicatorActive\(\);/);
-assert.match(indicator, /setVisible\(ui, visible, style == local_camera::IndicatorStyle::Pill && pillAllowed\(\)\);/);
-assert.match(indicator, /for \(lv_obj_t\* part : \{ui\.bar, ui\.left, ui\.right\}\) setShown\(part, visible\);/);
+assert.match(indicator, /setVisible\(ui, visible, style == local_camera::IndicatorStyle::Pill && pillAllowed\(\), !circle\);/);
+// With the head bar the heads' circle is the indicator: no stripe above it
+// (user 2026-12-09); the style without the pill keeps the stripe.
+assert.match(indicator, /const bool circle = ui\.head && visible && style == local_camera::IndicatorStyle::Pill;\s+\/\/[^\n]*\n\s+setVisible\(/);
+assert.match(indicator, /for \(lv_obj_t\* part : \{ui\.bar, ui\.left, ui\.right\}\) setShown\(part, with_stripe\);/);
+assert.match(indicator, /if \(visible == ui\.visible && with_pill == ui\.with_pill && with_stripe == ui\.stripe\) return;/);
 assert.match(indicator, /for \(lv_obj_t\* part : \{ui\.pill, ui\.frame_clip, ui\.fillet_left, ui\.fillet_right\}\) \{\s*setShown\(part, with_pill\);/);
 assert.match(indicator, /if \(radius == ui\.radius && fillet == ui\.fillet && border == ui\.border\) return;/);
 assert.match(indicator, /lv_obj_set_pos\(canvas, x, kStripeHeight\);/);
@@ -182,7 +186,7 @@ assert.match(headBranch, /return;\s*\}\s*$/, 'No pill parts with the circle');
 assert.match(indicator, /if \(ui\.head\) return;  \/\/ The circle has no fillets or border\./);
 assert.match(indicator, /if \(with_pill && !ui\.head\) \{/, 'No pill texts on the circle');
 // The heads are built again when the circle comes or goes.
-assert.match(indicator, /const bool circle = ui\.head && visible && style == local_camera::IndicatorStyle::Pill;\s*if \(circle != ui\.head_circle\) \{\s*ui\.head_circle = circle;\s*tiles_rebuild_heads\(false\);/);
+assert.match(indicator, /const bool circle = ui\.head && visible && style == local_camera::IndicatorStyle::Pill;[\s\S]{0,260}?if \(circle != ui\.head_circle\) \{\s*ui\.head_circle = circle;\s*tiles_rebuild_heads\(false\);/);
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
 // The circle became a small green dot right before the time (user
 // 2026-12-08: the circle was too loud, a dot like a phone's is enough); the

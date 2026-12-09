@@ -112,7 +112,7 @@
       const parts = [rule.entity + ' ' + notifyWhenText(rule.when) + ' ' + rule.value];
       if (rule.for > 0) parts.push(notifyDelayText(rule.for));
       if (rule.sound) parts.push(t('notifyRuleSound'));
-      list.appendChild(notifyRow(rule.icon, '', rule.text, parts.filter(Boolean).join(' · '),
+      list.appendChild(notifyRow(rule.icon || notifyEntityIcon(rule.entity), rule.color, rule.text, parts.filter(Boolean).join(' · '),
         'pencil-outline', t('notifyRuleEdit'), () => openNotifyRule(index)));
     });
     list.hidden = rules.length === 0;
@@ -267,17 +267,48 @@
     }
   }
 
-  function updateNotifyIconPreview() {
-    const preview = notifyEl('notifyRuleIconPreview');
+  // The entity's own icon as the picker knows it; '' without one.
+  function notifyEntityIcon(entity) {
+    const input = notifyEl('notifyRuleEntity');
+    const entry = entity && input && typeof entityPickerEntryFor === 'function' ? entityPickerEntryFor(input, entity) : null;
+    return notifyIconName(entry?.icon);
+  }
+
+  // '' (automatic) or "RRGGBB".
+  function notifyRuleColor() {
+    const own = notifyEl('notifyRuleColorModes')?.querySelector('[data-notify-color="own"]');
+    return own?.classList.contains('active') ? notifyEl('notifyRuleColor').value.replace('#', '').toUpperCase() : '';
+  }
+
+  function setNotifyRuleColor(color) {
+    const own = /^[0-9a-fA-F]{6}$/.test(String(color || ''));
+    notifyEl('notifyRuleColorModes').querySelectorAll('[data-notify-color]').forEach(button => {
+      const active = (button.dataset.notifyColor === 'own') === own;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (own) notifyEl('notifyRuleColor').value = '#' + color.toLowerCase();
+    notifyEl('notifyRuleColorRow').hidden = !own;
+    updateNotifyIconButton();
+  }
+
+  // The icon button shows what the message will: the rule's icon or the
+  // entity's own (the bell without one), in the rule's color.
+  function updateNotifyIconButton() {
+    const button = notifyEl('notifyRuleIcon_button');
     const input = notifyEl('notifyRuleIcon');
-    if (!preview || !input) return;
-    preview.firstElementChild.className = 'mdi mdi-' + (notifyIconName(input.value) || 'bell');
+    if (!button || !input) return;
+    const auto = notifyEntityIcon(notifyEl('notifyRuleEntity').value) || 'bell';
+    button.dataset.iconAuto = auto;
+    button.firstElementChild.className = 'mdi mdi-' + (notifyIconName(input.value) || auto);
+    const color = notifyRuleColor();
+    button.style.color = color ? '#' + color : '';
   }
 
   function openNotifyRule(index) {
     if (!notifyState) return;
     const rules = notifyState.settings.rules;
-    const rule = rules[index] || {entity: '', when: 'is', value: '', for: 0, text: '', icon: '', sound: true};
+    const rule = rules[index] || {entity: '', when: 'is', value: '', for: 0, text: '', icon: '', color: '', sound: true};
     notifyEditing = index;
     notifyEl('notifyRuleEntity').value = rule.entity;
     notifyEl('notifyRuleWhen').value = rule.when;
@@ -290,7 +321,7 @@
     notifyEl('notifyRuleSound').checked = !!rule.sound;
     notifyEl('notifyRuleDelete').hidden = index >= rules.length;
     notifyEl('notifyRuleEdit').hidden = false;
-    updateNotifyIconPreview();
+    setNotifyRuleColor(rule.color);
     renderNotifyRules();
     notifyEl('notifyRuleEdit').scrollIntoView({block: 'nearest', behavior: 'smooth'});
   }
@@ -306,8 +337,7 @@
     const fields = {
       entity: notifyEl('notifyRuleEntity'),
       value: notifyEl('notifyRuleValue'),
-      text: notifyEl('notifyRuleText'),
-      icon: notifyEl('notifyRuleIcon')
+      text: notifyEl('notifyRuleText')
     };
     const when = notifyEl('notifyRuleWhen').value;
     const rule = {
@@ -316,15 +346,15 @@
       value: fields.value.value.trim(),
       for: Number(notifyEl('notifyRuleDelay').value) || 0,
       text: fields.text.value.trim(),
-      icon: notifyIconName(fields.icon.value),
+      icon: notifyIconName(notifyEl('notifyRuleIcon').value),
+      color: notifyRuleColor(),
       sound: notifyEl('notifyRuleSound').checked
     };
     const numeric = when === 'above' || when === 'below';
     const bad = {
       entity: !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(rule.entity),
       value: !rule.value || (numeric && !/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(rule.value)),
-      text: !rule.text,
-      icon: fields.icon.value.trim() !== '' && !rule.icon
+      text: !rule.text
     };
     let first = null;
     Object.keys(fields).forEach(key => {
@@ -377,7 +407,16 @@
     notifyEl('notifyRuleSave').addEventListener('click', saveNotifyRule);
     notifyEl('notifyRuleCancel').addEventListener('click', closeNotifyRule);
     notifyEl('notifyRuleDelete').addEventListener('click', deleteNotifyRule);
-    notifyEl('notifyRuleIcon').addEventListener('input', updateNotifyIconPreview);
+    notifyEl('notifyRuleIcon').addEventListener('input', updateNotifyIconButton);
+    // Another entity: another automatic icon.
+    notifyEl('notifyRuleEntity').addEventListener('change', updateNotifyIconButton);
+    notifyEl('notifyRuleColor').addEventListener('input', updateNotifyIconButton);
+    notifyEl('notifyRuleColorModes').addEventListener('click', event => {
+      const button = event.target.closest('[data-notify-color]');
+      if (!button) return;
+      const current = notifyEl('notifyRuleColor').value.replace('#', '');
+      setNotifyRuleColor(button.dataset.notifyColor === 'own' ? current : '');
+    });
     notifyEl('notifyTest').addEventListener('click', () => notifyAction('action=test'));
     notifyEl('notifyClear').addEventListener('click', () => notifyAction('action=clear'));
     const listen = notifyEl('notifyListen');

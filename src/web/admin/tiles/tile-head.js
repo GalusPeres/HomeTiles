@@ -186,7 +186,9 @@
     // Home's head always shows its circle: no "No icon" there, nor for a
     // rule, whose Automatic keeps the tile's own icon.
     // A Camera tile's entry has both, like a tile (types/camera/admin.js).
-    const none = (open.rule && !open.entry) || (!open.entry && document.getElementById(open.tab + '_tile_icon')?.dataset.autoIcon)
+    // A message rule's icon (data-icon-always): Automatic or an icon, like Home.
+    const none = (open.rule && !open.entry) || open.button?.dataset.iconAlways ||
+      (!open.entry && document.getElementById(open.tab + '_tile_icon')?.dataset.autoIcon)
       ? '' : choice('none', 'cancel', t('iconPickerNone'), t('iconPickerNoneHint'));
     let html = open.query ? '' : '<div class="icon-picker-choices' + (none ? '' : ' single') + '">' +
       choice('', open.entry ? open.button.dataset.iconAuto : tileAutomaticIcon(open.tab), t('iconPickerAuto'),

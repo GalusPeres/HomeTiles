@@ -276,10 +276,60 @@ inline void scroll_display_event(lv_event_code_t code, lv_event_t* event, uint32
   }
 }
 
+// A swipe that turned the page (user 2026-12-09: swiping must get faster on
+// the P4 and the S3; the log had the switch's steps but no frame): from the
+// finger coming down to the swipe being recognised, the switch itself, the
+// wait for the frame and the first frame that draws.
+struct SwipeSample {
+  uint32_t pressed = 0, recognised = 0, switched = 0;
+  uint32_t frame_started = 0, flush_started = 0, flush_us = 0, flushes = 0, pixels = 0;
+  bool armed = false, in_frame = false;
+};
+inline SwipeSample swipe;
+inline void swipe_recognised() {
+  swipe = {};
+  swipe.armed = true;
+  swipe.recognised = micros();
+  swipe.pressed = sample.active ? sample.pressed : swipe.recognised;
+}
+inline void swipe_switched() {
+  if (swipe.armed) swipe.switched = micros();
+}
+inline void swipe_display_event(lv_event_code_t code, lv_event_t* event, uint32_t now) {
+  if (!swipe.armed || !swipe.switched) return;
+  if (code == LV_EVENT_REFR_START) {
+    swipe.frame_started = now;
+    swipe.flush_us = swipe.flushes = swipe.pixels = 0;
+    swipe.in_frame = true;
+  } else if (!swipe.in_frame) {
+    return;
+  } else if (code == LV_EVENT_FLUSH_START) {
+    swipe.flush_started = now;
+    ++swipe.flushes;
+    const auto* area = static_cast<const lv_area_t*>(lv_event_get_param(event));
+    if (area) swipe.pixels += lv_area_get_size(area);
+  } else if (code == LV_EVENT_FLUSH_FINISH) {
+    swipe.flush_us += now - swipe.flush_started;
+  } else if (code == LV_EVENT_REFR_READY) {
+    swipe.in_frame = false;
+    if (!swipe.flushes) return;
+    swipe.armed = false;
+    Serial.printf("[SwipePerf] press_to_swipe_us=%lu switch_us=%lu wait_us=%lu frame_us=%lu flush_us=%lu flushes=%lu "
+                  "pixels=%lu total_us=%lu\n",
+                  static_cast<unsigned long>(swipe.recognised - swipe.pressed),
+                  static_cast<unsigned long>(swipe.switched - swipe.recognised),
+                  static_cast<unsigned long>(swipe.frame_started - swipe.switched),
+                  static_cast<unsigned long>(now - swipe.frame_started), static_cast<unsigned long>(swipe.flush_us),
+                  static_cast<unsigned long>(swipe.flushes), static_cast<unsigned long>(swipe.pixels),
+                  static_cast<unsigned long>(now - swipe.pressed));
+  }
+}
+
 inline void display_event(lv_event_t* event) {
   const auto code = lv_event_get_code(event);
   const uint32_t now = micros();
   scroll_display_event(code, event, now);
+  swipe_display_event(code, event, now);
   if (!sample.active) return;
   if (code == LV_EVENT_REFR_START) {
     sample.frame_started = now;

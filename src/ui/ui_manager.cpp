@@ -5,6 +5,7 @@
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/page_preview.h"
 #include "src/ui/status/status_menu.h"
+#include "src/core/diagnostics/popup_timing.h"
 #include "src/ui/tabs/settings/tab_settings.h"
 #include "src/ui/popups/light/light_popup.h"
 #include "src/ui/popups/sensor/sensor_popup.h"
@@ -741,12 +742,18 @@ void UIManager::processPageSwipeMotion(lv_indev_t* input, bool released) {
   access_gesture_eligible = false;
   detachSettingsGesturePressedObject();
   home_bar::cancel_press();
+#if defined(HOMETILES_POPUP_TIMING)
+  popup_timing::swipe_recognised();
+#endif
   // No tap on the tile the swipe started on.
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);
   // Over the pages' overview it stays open and marks the new page (user
   // 2026-10-13: swiping turns, tapping decides; page_preview::follow).
   turnPage(dx < 0 ? 1 : -1);
+#if defined(HOMETILES_POPUP_TIMING)
+  popup_timing::swipe_switched();
+#endif
 }
 
 // A swipe down that starts in the head pulls its card open (user

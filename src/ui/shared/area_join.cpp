@@ -6,7 +6,9 @@
 namespace area_join {
 namespace {
 
-#if defined(HOMETILES_POPUP_TIMING)
+// The same builds as popup_timing.h: b724 asked for a define that only that
+// header sets, and never logged.
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
 // Measurement: what a frame is made of, as marked and before anything is
 // cut: frames under the finger (a dragged slider comes up in boxes, V2
 // 2026-12-09) and large ones (an opening popup). One line at most every 400 ms.
@@ -43,7 +45,7 @@ void report_frame(lv_display_t* display) {
 void join(lv_event_t* event) {
   lv_display_t* display = static_cast<lv_display_t*>(lv_event_get_target(event));
   if (!display || display->inv_p < 2) return;
-#if defined(HOMETILES_POPUP_TIMING)
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
   report_frame(display);
 #endif
   for (uint32_t large = 0; large < display->inv_p; ++large) {

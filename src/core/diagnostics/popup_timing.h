@@ -359,6 +359,13 @@ inline void swipe_display_event(lv_event_code_t code, lv_event_t* event, uint32_
   }
 }
 
+// When each band of the measured frame went to the panel, since the frame's
+// start: the head strip of an opening popup stood alone for some 40 ms before
+// the rest followed (V2 video 2026-12-09).
+inline uint16_t band_at_tenths[40];
+inline int16_t band_y[40];
+inline int16_t band_x[40];
+
 inline void display_event(lv_event_t* event) {
   const auto code = lv_event_get_code(event);
   const uint32_t now = micros();
@@ -384,6 +391,12 @@ inline void display_event(lv_event_t* event) {
     ++sample.flushes;
     const auto* area = static_cast<const lv_area_t*>(lv_event_get_param(event));
     if (area) sample.pixels += lv_area_get_size(area);
+    if (sample.flushes <= 40) {
+      const uint32_t tenths = (now - sample.frame_started) / 100;
+      band_at_tenths[sample.flushes - 1] = tenths > 65535 ? 65535 : static_cast<uint16_t>(tenths);
+      band_y[sample.flushes - 1] = area ? static_cast<int16_t>(area->y1) : -1;
+      band_x[sample.flushes - 1] = area ? static_cast<int16_t>(area->x1) : -1;
+    }
   } else if (sample.in_frame && code == LV_EVENT_FLUSH_FINISH) {
     sample.flush_us += now - sample.flush_started;
     if (segment_count) open_segment_at(0, now);
@@ -421,6 +434,15 @@ inline void display_event(lv_event_t* event) {
         static_cast<unsigned long>(sample.press_frame_us),
         static_cast<unsigned long>(sample.press_flush_us),
         static_cast<unsigned long>(sample.press_frame_max_us), sample.press_layout ? 1u : 0u, glyphs_text());
+    if (sample.flushes > 8) {
+      char line[420];
+      int used = snprintf(line, sizeof(line), "[PopupBands] flush start ms@x,y:");
+      for (uint32_t i = 0; i < sample.flushes && i < 40 && used < static_cast<int>(sizeof(line)) - 20; ++i) {
+        used += snprintf(line + used, sizeof(line) - used, " %u.%u@%d,%d", band_at_tenths[i] / 10,
+                         band_at_tenths[i] % 10, band_x[i], band_y[i]);
+      }
+      Serial.printf("%s\n", line);
+    }
     if (segment_count) {
       report_segments();
       unmark_popup();

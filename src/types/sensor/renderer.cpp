@@ -15,6 +15,7 @@
 #include <Arduino.h>
 #include <lvgl_private.h>
 #include "src/tiles/runtime/tile_graph_box.h"
+#include "src/tiles/runtime/tile_graph_days.h"
 #include "src/tiles/runtime/tile_header.h"
 #include "src/types/climate/layout.h"
 #include "src/types/value/value_control.h"
@@ -691,6 +692,9 @@ lv_obj_set_style_bg_grad_dir(card, LV_GRAD_DIR_NONE, LV_PART_MAIN | LV_STATE_PRE
 
   // A new graph asks for its day through tile_graph_service_periodic, one
   // tile after another instead of every graph of a page at once.
+  // Its entity is noted, so its day is also asked for while its page is
+  // prepared ahead and not shown (tile_graph_days.h).
+  if (graph_enabled && tile.sensor_entity.length()) tile_graph_days::want(tile.sensor_entity.c_str(), millis());
   if (graph_enabled && tile.sensor_entity.length()) tile_graph_request_soon();
 
   return card;

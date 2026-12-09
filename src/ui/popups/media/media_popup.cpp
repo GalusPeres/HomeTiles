@@ -2481,6 +2481,13 @@ static void prepare_media_popup_open(const MediaPopupInit& init) {
     const lv_image_dsc_t* cover = tile_renderer_find_media_cover(init.entity_id, cover_hash);
     update_cover(ctx, cover, cover_hash);
     apply_media_text(ctx, init);
+    // The same for what moves while the popup is closed: the first frame
+    // showed the position, times, volume and play symbol of the last
+    // closing, and they jumped a frame later (user 2026-12-09). The tile
+    // knows them at the press.
+    set_icon(ctx->play_pause_label, init.is_playing ? "pause" : "play");
+    update_seek(ctx, init);
+    update_volume(ctx, init);
   }
   // The state line is known before the body: the header keeps its shape.
   lv_label_set_text(ctx->value_label, media_state_text(extras_of(init.entity_id).state));

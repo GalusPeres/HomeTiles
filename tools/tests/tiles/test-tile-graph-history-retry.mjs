@@ -31,6 +31,7 @@ const harness = String.raw`
 #include <cstring>
 #include <string>
 #include <vector>
+#include "src/tiles/runtime/tile_graph_days.h"
 
 // The few Arduino String members the queue uses.
 struct String {
@@ -74,6 +75,7 @@ ${fn('process_tile_graph_queue')}
 ${slice('constexpr uint32_t kTileGraphRefreshMs', 'static bool g_tile_graph_page_shown = false;')}
 ${fn('tile_graph_slot')}
 ${fn('tile_graph_request_soon')}
+${fn('tile_graph_show_kept_days')}
 ${fn('tile_graph_service_periodic')}
 
 int main() {
@@ -183,6 +185,50 @@ int main() {
   now_ms += 20000;
   tile_graph_service_periodic();
   std::printf("closed %zu\n", requests.size());
+  // A graph without its day takes the kept one at once (a page shown for
+  // the first time or built again, user 2026-12-09) and does not ask while
+  // that day is fresh.
+  const char* day = R"({"entity_id":"sensor.hauslast","hours":24,"values":[1,2]})";
+  tile_graph_days::keep("sensor.hauslast", day, now_ms);
+  sensors[0].day = false;
+  applied.clear();
+  requests.clear();
+  tile_graph_show_kept_days();
+  std::printf("filled %zu %d\n", applied.size(), !applied.empty() && applied[0] == day ? 1 : 0);
+  sensors[0].day = true;
+  tile_graph_show_kept_days();
+  now_ms += 1000;
+  tile_graph_request_soon();
+  tile_graph_service_periodic();
+  std::printf("fresh %zu %zu\n", applied.size(), requests.size());
+  // The graph of a page that is built but not shown: its day is asked for
+  // ahead, once, and not again once it is kept.
+  tile_graph_days::want("sensor.ahead", now_ms);
+  now_ms += 1000;
+  tile_graph_service_periodic();
+  now_ms += 2000;
+  tile_graph_service_periodic();
+  std::printf("ahead %zu %s\n", requests.size(), requests.empty() ? "" : requests.back().c_str());
+  tile_graph_days::keep("sensor.ahead", R"({"entity_id":"sensor.ahead","hours":24,"values":[3]})", now_ms);
+  now_ms += 61000;
+  tile_graph_service_periodic();
+  size_t ahead = 0;
+  for (const std::string& asked : requests) ahead += asked == "sensor.ahead";
+  std::printf("had %zu\n", ahead);
+  // Without its day it is asked for again a minute later.
+  tile_graph_days::want("sensor.late", now_ms);
+  now_ms += 1000;
+  tile_graph_service_periodic();
+  now_ms += 30000;
+  tile_graph_service_periodic();
+  size_t late_asked = 0;
+  for (const std::string& asked : requests) late_asked += asked == "sensor.late";
+  now_ms += 31000;
+  tile_graph_service_periodic();
+  size_t late_again = 0;
+  for (const std::string& asked : requests) late_again += asked == "sensor.late";
+  std::printf("again %zu %zu\n", late_asked, late_again);
+  applied.clear();
   // Two answers in one loop pass: both applied, oldest first; then empty.
   queue_tile_graph_history("sensor.a", "first", 5);
   queue_tile_graph_history("sensor.b", "second", 6);
@@ -226,6 +272,20 @@ if (output !== null) {
     'only tiles without their day (or a late round) catch up');
   assert.ok(readRepoFile('src/ui/tabs/tiles/tab_tiles_unified.cpp').includes('tile_graph_request_soon();'),
     'a shown cached page asks for missing days');
+  assert.deepEqual(rows.filled, ['1', '1'], 'a graph without its day takes the kept one');
+  assert.deepEqual(rows.fresh, ['1', '0'], 'a graph with its day is left alone, a fresh kept day is not asked for');
+  assert.deepEqual(rows.ahead, ['1', 'sensor.ahead'], 'a graph on a page not shown is asked for ahead, once');
+  assert.deepEqual(rows.had, ['1'], 'not again once its day is kept');
+  assert.deepEqual(rows.again, ['1', '2'], 'without its day again a minute later, not before');
+  assert.ok(renderer.includes('if (age_ms >= kTileGraphRefreshMs) g_tile_graph_due[i] = kTileGraphMissing;'),
+    'a kept day older than a round is asked for again at once');
+  const switched = readRepoFile('src/ui/tabs/tiles/tab_tiles_unified.cpp');
+  assert.ok(switched.indexOf('tile_graph_show_kept_days();') > 0 &&
+    switched.indexOf('tile_graph_show_kept_days();') < switched.indexOf('tile_graph_request_soon();'),
+    'a shown cached page takes its kept days before its first frame');
+  assert.ok(readRepoFile('src/types/sensor/renderer.cpp').includes(
+    'if (graph_enabled && tile.sensor_entity.length()) tile_graph_days::want(tile.sensor_entity.c_str(), millis());'),
+    'every built graph tile notes its entity, shown or prepared');
   assert.deepEqual(rows.applied, ['2', 'first', 'second'], 'two answers in one pass: both, oldest first');
   assert.deepEqual(rows.bounded, ['4', '2', '5'], 'bounded queue: the newest four, oldest first');
 }

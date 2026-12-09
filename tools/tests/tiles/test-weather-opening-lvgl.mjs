@@ -134,6 +134,9 @@ bool tileTypeIsEditableValue(int){return false;}
 struct EditableValue{String state,unit,kind;};EditableValue parse_editable_value(const String&){return {};}
 bool sensor_popup_should_use_state_history(const String&,const String&){return false;}
 void show_sensor_popup(const SensorPopupInit&){++sensor_opens;}void sensor_popup_prefetch_history(const String&){}void request_tile_graph_history(const char*){}void tile_graph_request_soon(){}
+// A built graph tile notes its entity (tile_graph_days.h).
+namespace tile_graph_days{void want(const char*,uint32_t){}}
+uint32_t millis(){return 0;}
 // The graph tile's header and area (types/sensor/renderer.cpp).
 ${strip(read('src/tiles/runtime/tile_header.h'))}
 ${strip(read('src/tiles/runtime/tile_graph_box.h'))}

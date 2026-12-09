@@ -24,6 +24,14 @@ assert.ok(same >= 0 && same < lookup && lookup < cover && cover < text && text <
 assert.match(prepare, /if \(same_entity\) \{[\s\S]*?update_cover\(ctx, cover, cover_hash\);[\s\S]*?\}/);
 assert.match(prepare, /finish_media_popup_open,\s*same_entity\)\)/, 'the body stays visible only for the same player');
 
+// What moves while the popup is closed is set before the first frame too:
+// the kept body showed the last closing's position, times, volume and play
+// symbol for a frame and then jumped (user 2026-12-09, V2).
+for (const call of ['set_icon(ctx->play_pause_label, init.is_playing ? "pause" : "play");', 'update_seek(ctx, init);',
+  'update_volume(ctx, init);']) {
+  assert.ok(prepare.indexOf(call) > text && prepare.indexOf(call) < defer, `${call} runs for the kept body before the first frame`);
+}
+
 // The body applies the same text through the same helper, so both paths agree.
 assert.match(fn('apply_init_to_context'), /apply_media_text\(ctx, init\);/);
 const mediaText = fn('apply_media_text');

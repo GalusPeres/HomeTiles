@@ -31,6 +31,10 @@ const harness = String.raw`
 // Linux libstdc++ puts it in the global namespace only through <math.h>.
 #include <math.h>
 #include "src/core/json_scan.h"
+#include "src/tiles/runtime/tile_graph_days.h"
+
+uint32_t now_ms = 1000;
+uint32_t millis() { return now_ms; }
 
 // The few Arduino String members the renderer's helpers use.
 struct String {
@@ -106,6 +110,33 @@ int main() {
   std::printf("other %d %zu\n", chart.refreshes, chart.points.size());
   apply_tile_graph_history(nullptr, R"({"entity_id":"sensor.usage","values":[4,5,6,7,8]})");
   std::printf("legacy %d %zu\n", chart.refreshes, chart.points.size());
+  // Every day answer is kept per entity (tile_graph_days.h): the newest day
+  // and its age, never the popup's 6H or 7D, also for an entity whose page
+  // is not the shown one (user 2026-12-09: the answer came after the page
+  // was left and was dropped); an empty answer leaves the kept day.
+  now_ms += 5000;
+  uint32_t age = 0;
+  const char* kept = tile_graph_days::day("sensor.usage", now_ms, age);
+  std::printf("kept %d %u\n", kept && std::strstr(kept, "[4,5,6,7,8]") ? 1 : 0, static_cast<unsigned>(age));
+  apply_tile_graph_history(nullptr, R"({"entity_id":"sensor.elsewhere","hours":24,"values":[9,9]})");
+  apply_tile_graph_history(nullptr, R"({"entity_id":"sensor.elsewhere","hours":24,"values":[]})");
+  const char* other = tile_graph_days::day("SENSOR.Elsewhere", now_ms, age);
+  std::printf("elsewhere %d %d\n", other && std::strstr(other, "[9,9]") ? 1 : 0, chart.refreshes);
+  // The kept answer applied again (a graph filled from it) keeps its age.
+  now_ms += 1000;
+  apply_tile_graph_history(nullptr, tile_graph_days::day("sensor.usage", now_ms, age));
+  tile_graph_days::day("sensor.usage", now_ms, age);
+  std::printf("again %d %u\n", chart.refreshes, static_cast<unsigned>(age));
+  // Bounded: more entities than slots, the one unused for longest makes room.
+  for (size_t i = 0; i < tile_graph_days::kSlots; ++i) {
+    now_ms += 10;
+    const std::string entity = "sensor.more_" + std::to_string(i);
+    tile_graph_days::keep(entity.c_str(), R"({"hours":24,"values":[1]})", now_ms);
+  }
+  const bool oldest_gone = !tile_graph_days::day("sensor.elsewhere", now_ms, age);
+  const std::string newest = "sensor.more_" + std::to_string(tile_graph_days::kSlots - 1);
+  const bool newest_kept = tile_graph_days::day(newest.c_str(), now_ms, age) != nullptr;
+  std::printf("bounded %d %d\n", oldest_gone ? 1 : 0, newest_kept ? 1 : 0);
   return 0;
 }
 `;
@@ -118,5 +149,9 @@ if (output !== null) {
   assert.deepEqual(rows.day, ['1', '3'], 'a day answer is drawn');
   assert.deepEqual(rows.other, ['1', '3'], '6H and 7D answers leave the tile\'s day alone');
   assert.deepEqual(rows.legacy, ['2', '5'], 'an answer without hours counts as the day');
+  assert.deepEqual(rows.kept, ['1', '5000'], 'the newest day is kept with its age, not the 6H or 7D answer');
+  assert.deepEqual(rows.elsewhere, ['1', '2'], 'a day for an entity without a tile on this page is kept, an empty answer leaves it');
+  assert.deepEqual(rows.again, ['3', '6000'], 'the kept day applied again draws the graph and keeps its age');
+  assert.deepEqual(rows.bounded, ['1', '1'], 'bounded: the entity unused for longest makes room');
 }
 console.log('tile graph: only the day reaches the tile, the popup\'s 6H and 7D stay in the popup');

@@ -694,6 +694,17 @@ void log_rest() {
                      static_cast<long>(lv_area_get_height(&area)), static_cast<long>(area.x1),
                      static_cast<long>(area.y1), layer, depth, static_cast<unsigned>(rest.tasks),
                      static_cast<unsigned>(rest.fills), rest.cycles / cycles_per_ms);
+    // A screen-wide background under the grid: what LVGL's cover search
+    // reads from it (lv_refr_get_top_obj), to see why it is drawn at all.
+    if (depth <= 3 && root != lv_layer_top() && root != lv_layer_sys() && used < static_cast<int>(sizeof(line))) {
+      used += snprintf(line + used, sizeof(line) - used, " [r%ld bg%u opa%u clip%u lay%u kids%lu]",
+                       static_cast<long>(lv_obj_get_style_radius(rest.obj, LV_PART_MAIN)),
+                       static_cast<unsigned>(lv_obj_get_style_bg_opa(rest.obj, LV_PART_MAIN)),
+                       static_cast<unsigned>(lv_obj_get_style_opa(rest.obj, LV_PART_MAIN)),
+                       static_cast<unsigned>(lv_obj_get_style_clip_corner(rest.obj, LV_PART_MAIN)),
+                       static_cast<unsigned>(lv_obj_get_layer_type(rest.obj)),
+                       static_cast<unsigned long>(lv_obj_get_child_count(rest.obj)));
+    }
   }
   Serial.println(line);
 }

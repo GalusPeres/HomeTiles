@@ -528,6 +528,30 @@ void apply_header_disc_tint(lv_obj_t* disc, lv_obj_t* icon, lv_obj_t* source) {
   }
   const lv_color_t color = lv_color_hex(fill.disc_color);
   const lv_opa_t opa = shown ? fill.disc_opa : static_cast<lv_opa_t>(LV_OPA_TRANSP);
+  // MEASUREMENT (b746): the Light popup's header circle shows another color
+  // while a color is dragged and the right one at the release (user
+  // 2026-12-09). One line per input change: what the circle is computed from
+  // and which rule gave it. Goes again with the answer.
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  {
+    static uint32_t seen_rgb = 0xFFFFFFFFu, seen_card = 0xFFFFFFFFu;
+    static uint8_t lines = 0;
+    if (lv_obj_has_flag(disc, LV_OBJ_FLAG_HIDDEN)) lines = 0;
+    if ((rgb != seen_rgb || card != seen_card) && lines < 60) {
+      seen_rgb = rgb;
+      seen_card = card;
+      ++lines;
+      const bool tile_rule = options.from_tile && on_tile_card && tile_circle == fill.disc_color;
+      Serial.printf("[HeadDisc] icon %06lx card %06lx -> circle %06lx control %06lx rule=%s glow=%d from_icon=%d tint=%u surface=%d\n",
+                    static_cast<unsigned long>(rgb), static_cast<unsigned long>(card),
+                    static_cast<unsigned long>(fill.disc_color & 0xFFFFFFu),
+                    static_cast<unsigned long>(fill.control_color & 0xFFFFFFu),
+                    tile_rule ? "tile" : ui_theme::light() ? "light" : "header", options.glow ? 1 : 0,
+                    options.from_icon ? 1 : 0, static_cast<unsigned>(options.tile_tint),
+                    static_cast<int>(popup_surface::g_open_surface));
+    }
+  }
+#endif
   if (!lv_color_eq(lv_obj_get_style_bg_color(disc, LV_PART_MAIN), color))
     lv_obj_set_style_bg_color(disc, color, 0);
   if (lv_obj_get_style_bg_opa(disc, LV_PART_MAIN) != opa) lv_obj_set_style_bg_opa(disc, opa, 0);

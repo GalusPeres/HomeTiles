@@ -16,6 +16,7 @@
 #include "src/ui/shared/icon_lock_mark.h"
 #include "src/ui/shared/tabular_digits.h"
 #include "src/ui/shared/ui_surface_style.h"
+#include "src/ui/shared/card_cover.h"
 #include "src/ui/shared/ui_theme.h"
 #include "src/audio/speaker.h"
 #include "src/ui/status/head_stack.h"
@@ -836,6 +837,7 @@ void on_tick(lv_timer_t*) {
 // rest of the screen.
 void teardown() {
   if (g_state.catcher) {
+    card_cover::gone(g_state.card);
     if (g_state.card) lv_obj_invalidate(g_state.card);
     lv_display_t* display = lv_obj_get_display(g_state.catcher);
     if (display) lv_display_enable_invalidation(display, false);
@@ -928,14 +930,18 @@ void build(Tab tab, bool hidden) {
   if (hidden) lv_obj_add_flag(g_state.catcher, LV_OBJ_FLAG_HIDDEN);
   if (display) lv_display_enable_invalidation(display, true);
   g_state.shown = !hidden;
-  if (!hidden) lv_obj_invalidate(card);
+  // Marked in pieces, the tiles under it left out (card_cover.h).
+  if (!hidden) card_cover::shown(card);
 }
 
 // The kept card comes and goes like the built one: only its own area is
 // drawn again, never the whole screen under the catcher.
 void set_kept_shown(bool shown) {
   if (!g_state.catcher || g_state.shown == shown) return;
-  if (!shown) lv_obj_invalidate(g_state.card);
+  if (!shown) {
+    card_cover::gone(g_state.card);
+    lv_obj_invalidate(g_state.card);
+  }
   lv_display_t* display = lv_obj_get_display(g_state.catcher);
   if (display) lv_display_enable_invalidation(display, false);
   if (shown) {
@@ -946,7 +952,7 @@ void set_kept_shown(bool shown) {
   }
   if (display) lv_display_enable_invalidation(display, true);
   g_state.shown = shown;
-  if (shown) lv_obj_invalidate(g_state.card);
+  if (shown) card_cover::shown(g_state.card);
 }
 
 // Once a second while the card is closed: a kept card that went stale (a

@@ -16,6 +16,7 @@
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/tone_color.h"
+#include "src/ui/shared/card_cover.h"
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -274,6 +275,7 @@ void close() {
   g_state.idle = nullptr;
   if (g_state.catcher) {
     // The card's area is redrawn; the catcher goes without marking the rest.
+    card_cover::gone(g_state.card);
     if (g_state.card) lv_obj_invalidate(g_state.card);
     lv_display_t* display = lv_obj_get_display(g_state.catcher);
     if (display) lv_display_enable_invalidation(display, false);
@@ -406,7 +408,8 @@ void open(lv_obj_t* dots) {
   // catcher's whole area after all: placed now, while nothing is marked.
   lv_obj_update_layout(g_state.catcher);
   if (display) lv_display_enable_invalidation(display, true);
-  lv_obj_invalidate(card);
+  // Marked in pieces, the tiles under it left out (card_cover.h).
+  card_cover::shown(card);
 
   g_state.card = card;
   g_state.count = count;

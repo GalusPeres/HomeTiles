@@ -751,7 +751,8 @@ void UIManager::processPageSwipeMotion(lv_indev_t* input, bool released) {
 
 // A swipe down that starts in the head pulls its card open (user
 // 2026-12-08): the pages' overview from the left half, the status card from
-// the right half, as a tap there does. It comes before the top edge's own
+// the right half, as a tap there does. The same pull over the open card
+// closes it again (user 2026-12-09). It comes before the top edge's own
 // action (swipe_gestures.h): Settings are in the status card. Sideways the
 // same touch still turns the page.
 void UIManager::processHeadPullMotion(lv_indev_t* input, bool released) {
@@ -781,11 +782,13 @@ void UIManager::processHeadPullMotion(lv_indev_t* input, bool released) {
   if (access_gesture_start.x < grid_layout::screen_w() / 2) {
     Serial.println("[Swipe] head -> pages");
     status_menu::close();
-    if (configManager.getConfig().head_overview && !page_preview::is_open()) page_preview::open(nullptr);
+    if (page_preview::is_open()) page_preview::close();
+    else if (configManager.getConfig().head_overview) page_preview::open(nullptr);
   } else {
     Serial.println("[Swipe] head -> status");
     page_preview::close();
-    status_menu::open(status_menu::Tab::Status);
+    if (status_menu::is_open()) status_menu::close();
+    else status_menu::open(status_menu::Tab::Status);
   }
 }
 
@@ -1184,10 +1187,14 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
     // a sideways swipe that starts on it still works and closes it (user
     // 2026-10-12, 2026-10-13); its taps stay its own.
     const bool over_preview = tab == 0 && page_preview::contains(pressed_object);
-    if (!started_on_home && !over_preview) return;
+    // The status card over the tiles: only the head's pull works on it, and
+    // closes it (user 2026-12-09); its sliders, rows and taps stay its own.
+    const bool over_status = tab == 0 && status_menu::contains(pressed_object);
+    if (!started_on_home && !over_preview && !over_status) return;
 
     lv_point_t point{};
     lv_indev_get_point(input, &point);
+    if (over_status && !home_bar::in_head(point.y)) return;
     // The nearest edge with an action within the capture zone
     // (swipe_gestures.h: one action per edge).
     uint8_t actions[swipe_gestures::kEdgeCount];
@@ -1208,6 +1215,8 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
         edge = candidate;
       }
     }
+    // No edge's own action from over the status card.
+    if (over_status) edge = swipe_gestures::kEdgeOff;
     // A control that drags itself keeps its gestures and its taps (the level
     // bar of a dimmer or a cover: level_bar.h). Up to the tab, or the top
     // layer under the overview (a root has no gesture bubbling of its own).
@@ -1225,7 +1234,7 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
     // too (b697 HW), from anywhere but a slider, which drags itself.
     const uint16_t shown_folder = tileConfig.getActiveFolderId();
     const bool page_swipe =
-        !drags_itself &&
+        !drags_itself && !over_status &&
         (tab == kSettingsTab ||
          (grid_layout::head_bar() &&
           (tile_layouts::page_number(shown_folder) >= 0 || shown_folder != tileConfig.rootFolderId())));

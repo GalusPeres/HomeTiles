@@ -29,7 +29,7 @@ const fn = name => {
 // area after all), the card marks its own area, the switch goes back on.
 const open = fn('open');
 assert.ok(open.indexOf('lv_display_enable_invalidation(display, false);') < open.indexOf('g_state.catcher = plain(lv_layer_top());'));
-const placed = open.indexOf('lv_obj_update_layout(g_state.catcher);\n  if (display) lv_display_enable_invalidation(display, true);\n  lv_obj_invalidate(card);');
+const placed = open.indexOf('lv_obj_update_layout(g_state.catcher);\n  if (display) lv_display_enable_invalidation(display, true);\n  // Marked in pieces, the tiles under it left out (card_cover.h).\n  card_cover::shown(card);');
 assert.ok(placed > open.lastIndexOf('lv_label_set_text(name,'), 'placed while nothing is marked, then the card marks its area');
 const close = fn('close');
 assert.match(close, /if \(g_state\.card\) lv_obj_invalidate\(g_state\.card\);\s*lv_display_t\* display = lv_obj_get_display\(g_state\.catcher\);\s*if \(display\) lv_display_enable_invalidation\(display, false\);\s*lv_obj_delete\(g_state\.catcher\);\s*if \(display\) lv_display_enable_invalidation\(display, true\);/);
@@ -291,7 +291,8 @@ const source = path.join(out, 'test.cpp');
 fs.writeFileSync(source, cpp);
 const binary = path.join(out, process.platform === 'win32' ? 'test.exe' : 'test');
 let result = spawnSync(host.cxx, ['-I', stub, ...host.flags, '-std=c++17', '-O1', '-w', source,
-  path.join(root, 'src/ui/tabs/tiles/page_preview.cpp'), host.archive, '-o', binary], {encoding: 'utf8'});
+  path.join(root, 'src/ui/tabs/tiles/page_preview.cpp'),
+  path.join(root, 'src/ui/shared/card_cover.cpp'), host.archive, '-o', binary], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);
 result = spawnSync(binary, [], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);

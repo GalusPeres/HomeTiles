@@ -155,7 +155,14 @@ static size_t g_folder_only_invalidation_count = 0;
 static TileWidgetCache* g_cache_build_saved_widgets = nullptr;
 static bool g_folder_switch_pending = false;
 static uint16_t g_pending_folder_id = kInvalidFolderId;
-static uint16_t g_navigation_preload_targets[kMaxNavigationPreloadTargets] = {};
+// After the direct targets the plan takes the folders behind them while the
+// panel rests and a slot is free (V2 log 2026-12-09: a folder on the page
+// beside Home was built at its tap, with its pictures; Home's plan held the
+// pages only).
+static constexpr size_t kMaxNavigationFurtherTargets = 4;
+static constexpr size_t kNavigationPlanSlots = kMaxNavigationPreloadTargets + kMaxNavigationFurtherTargets;
+static uint16_t g_navigation_preload_targets[kNavigationPlanSlots] = {};
+static bool g_navigation_further_closed = false;
 static size_t g_navigation_preload_target_count = 0;
 static size_t g_navigation_preload_cursor = 0;
 static uint32_t g_navigation_preload_not_before_ms = 0;
@@ -281,9 +288,10 @@ static void switch_steps_log(uint16_t folder_id) {
 }
 
 static void clear_navigation_preload_plan() {
-  for (size_t i = 0; i < kMaxNavigationPreloadTargets; ++i) {
+  for (size_t i = 0; i < kNavigationPlanSlots; ++i) {
     g_navigation_preload_targets[i] = kInvalidFolderId;
   }
+  g_navigation_further_closed = false;
   g_navigation_preload_target_count = 0;
   g_navigation_preload_cursor = 0;
   g_navigation_preload_not_before_ms = 0;
@@ -332,7 +340,7 @@ static size_t navigation_preload_priority(uint16_t folder_id) {
   for (size_t i = 0; i < g_navigation_preload_target_count; ++i) {
     if (g_navigation_preload_targets[i] == folder_id) return i;
   }
-  return kMaxNavigationPreloadTargets;
+  return kNavigationPlanSlots;
 }
 
 static bool navigation_folder_is_parent(uint16_t folder_id) {
@@ -1308,8 +1316,41 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
   entry.last_used_ms = millis();
 }
 
+// The next folder behind a prepared target: a Folder tile of its grid that
+// is not prepared yet. Only into a free slot; nothing is given up for it.
+static bool add_further_navigation_target() {
+  if (g_navigation_preload_target_count >= kNavigationPlanSlots) return false;
+  if (resident_folder_cache_count() >= g_folder_cache_slot_count) return false;
+#if !defined(CONFIG_IDF_TARGET_ESP32P4)
+  if (resident_folder_cache_count() >= kMaxPreloadResidentGrids) return false;
+#endif
+  const uint16_t source = g_active_cache ? g_active_cache->folder_id : kInvalidFolderId;
+  for (size_t i = 0; i < g_navigation_preload_target_count; ++i) {
+    const FolderCacheEntry* from = find_folder_cache(g_navigation_preload_targets[i]);
+    if (!from || !from->grid || !from->grid_loaded || from->dirty) continue;
+    for (uint8_t t = 0; t < TILES_PER_GRID; ++t) {
+      const Tile& tile = from->grid_config.tiles[t];
+      if (tile.type != TILE_FOLDER) continue;
+      const uint16_t folder_id = navigation_folder_id_from_tile(tile);
+      if (folder_id == kInvalidFolderId || folder_id == source || !tileConfig.folderExists(folder_id) ||
+          navigation_preload_priority(folder_id) < g_navigation_preload_target_count) {
+        continue;
+      }
+      const FolderCacheEntry* have = find_folder_cache(folder_id);
+      if (have && have->grid && have->loaded && have->widgets_valid && !have->dirty) continue;
+      if (folder_cache_requires_eviction_before_build()) return false;
+      g_navigation_preload_targets[g_navigation_preload_target_count++] = folder_id;
+      Serial.printf("[Tiles] nav-preload further folder=%u behind folder=%u\n", static_cast<unsigned>(folder_id),
+                    static_cast<unsigned>(from->folder_id));
+      return true;
+    }
+  }
+  return false;
+}
+
 static void process_navigation_preload() {
-  if (g_navigation_preload_cursor >= g_navigation_preload_target_count ||
+  const bool plan_done = g_navigation_preload_cursor >= g_navigation_preload_target_count;
+  if ((plan_done && g_navigation_further_closed) ||
       g_folder_switch_pending || powerManager.isInSleep() ||
       is_image_screensaver_visible()) {
     return;
@@ -1325,6 +1366,10 @@ static void process_navigation_preload() {
   // A hidden grid build blocks the loop (S3: 200-450 ms). During a burst of
   // Bridge messages (start, snapshot) the inbound queue would overflow.
   if (mqttInboundBusy(kNavigationPreloadQuietMs)) {
+    return;
+  }
+  if (plan_done && !add_further_navigation_target()) {
+    g_navigation_further_closed = true;
     return;
   }
 

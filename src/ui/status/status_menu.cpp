@@ -179,7 +179,11 @@ lv_obj_t* text_label(lv_obj_t* parent, const lv_font_t* font, uint32_t color, co
   return label;
 }
 
-settings_style::Colors colors() { return settings_style::colors(ui_theme::popup_card()); }
+// The status card is a tile's card, not the popups' lighter one (user
+// 2026-12-10, mockup build/design-mockups/status-live/gesamt-dunkel.png);
+// in the light theme the two are the same white.
+uint32_t card_color() { return tileDefaultBgColor(); }
+settings_style::Colors colors() { return settings_style::colors(card_color()); }
 
 // A row of the list is the head's pill (head_stack.cpp): the tile's card, its
 // frame line, the same circle and fill (user 2026-12-09: a message was a
@@ -290,7 +294,7 @@ void gear_lock_event(lv_event_t* event) {
   }
   if (lv_event_get_code(event) != LV_EVENT_DRAW_POST) return;
   icon_lock_mark::draw(lv_event_get_layer(event), icon,
-                       icon_lock_mark::behind(lv_obj_get_parent(icon), lv_color_hex(ui_theme::popup_card())));
+                       icon_lock_mark::behind(lv_obj_get_parent(icon), lv_color_hex(card_color())));
 }
 
 void on_tab(lv_event_t* event) {
@@ -437,23 +441,24 @@ void build_head(lv_obj_t* card, const Places& p, Tab tab) {
     right -= head.disc / 5;
   }
 
-  // What records now, small before the time (user 2026-12-09: as rows they
-  // took the list's first places all the time): a circle in the head dot's
-  // color. The microphone's leads to Settings, the camera's ends its stream.
+  // What records now, before the time (user 2026-12-09: as rows they took
+  // the list's first places all the time): the icon in the head dot's color,
+  // a circle only under a finger like the card's other buttons, in the head
+  // dots' order (camera, then microphone; user 2026-12-10). The microphone's
+  // leads to Settings, the camera's ends its stream.
   if (tab == Tab::Status) {
     const uint8_t live = live_rows();
-    const int size = s(44);
+    const int size = s(60);
     const auto mark = [&](uint32_t color, const char* icon, lv_event_cb_t on_click) {
       const settings_style::Tone live_tone = settings_style::tone(c.card, color);
       lv_obj_t* disc = press_area(card, size, size, live_tone.control, on_click, nullptr);
-      lv_obj_set_style_bg_color(disc, lv_color_hex(live_tone.disc), 0);
-      lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
       lv_obj_set_pos(disc, right - size, mid - size / 2);
-      lv_obj_center(icon_label(disc, icon, live_tone.icon));
-      right -= size + s(8);
+      lv_obj_center(icon_label(disc, icon, color));
+      right -= size;
     };
-    if (live & 2) mark(home_bar::kCameraDot, "webcam", on_camera_end);
+    // Placed from the time leftwards: the microphone next to it.
     if (live & 1) mark(home_bar::kMicDot, "microphone", on_settings);
+    if (live & 2) mark(home_bar::kCameraDot, "webcam", on_camera_end);
   }
 
   const int title_x = p.frame + head.disc + popup_layout::kHeaderIconDiscGap;
@@ -960,7 +965,7 @@ bool kept_fresh() {
   const bool hours = p.timers && voice_timers::nextTimer(&next, &next_left) && next_left >= 3600;
   return g_state.generation == voice_timers::generation() &&
          g_state.message_generation == panel_messages::generation() && g_state.live == live_rows() &&
-         g_state.hours == hours && g_state.kept_card == ui_theme::popup_card() &&
+         g_state.hours == hours && g_state.kept_card == card_color() &&
          g_state.kept_text == ui_theme::text() && g_state.kept_strings == &tr() &&
          g_state.kept_brightness == brightness_now() && g_state.kept_volume == volume_now(p) &&
          g_state.kept_place[0] == p.card_x && g_state.kept_place[1] == p.card_y &&
@@ -978,7 +983,7 @@ void build(Tab tab, bool hidden) {
   Timer next;
   uint32_t next_left = 0;
   g_state.hours = p.timers && voice_timers::nextTimer(&next, &next_left) && next_left >= 3600;
-  g_state.kept_card = ui_theme::popup_card();
+  g_state.kept_card = card_color();
   g_state.kept_text = ui_theme::text();
   g_state.kept_strings = &tr();
   g_state.kept_brightness = brightness_now();
@@ -1003,7 +1008,7 @@ void build(Tab tab, bool hidden) {
   lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_pos(card, p.card_x, p.card_y);
   lv_obj_set_size(card, p.card_w, p.card_h);
-  lv_obj_set_style_bg_color(card, lv_color_hex(ui_theme::popup_card()), 0);
+  lv_obj_set_style_bg_color(card, lv_color_hex(card_color()), 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(card, head.disc / 2 + p.frame, 0);
   ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),

@@ -35,7 +35,8 @@ inline void apply(lv_obj_t* label) {
 // (lv_anim_speed_clamped keeps 0..10230 ms), so a text 400 px too long ran
 // at 40 px/s; here the run's time comes from how far the text stands over.
 // `width` is the label's, set by the caller.
-constexpr int32_t kPacePxPerSecond = 20;
+// 20 px/s was still too fast on the panel (user 2026-12-10, b774).
+constexpr int32_t kPacePxPerSecond = 12;
 
 inline void apply_paced(lv_obj_t* label, const char* text, const lv_font_t* font, int32_t width) {
   if (!label) return;

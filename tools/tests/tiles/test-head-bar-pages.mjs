@@ -251,7 +251,7 @@ const nav = slice(bar, 'Nav create_nav(lv_obj_t* parent, uint16_t folder_id, int
 assert.match(nav, /const int two_line_y = places\.name_base - \(line - font->base_line\);\s*if \(count >= 2\) \{\s*nav\.dots = create_dots\(parent, count, page, g\.title_x - ox, places\.dots_y - oy\);\s*title_y = two_line_y;/);
 assert.match(bar, /places\.dots_y = back\.back_y \+ popup_layout::scale\(11\) - d\.dot \/ 2;/);
 assert.match(build, /lv_obj_set_pos\(press, left, g\.center_y - g\.close \/ 2\);\s*lv_obj_set_size\(press, nav\.right \+ g\.close \/ 3 - left, g\.close\);/);
-assert.match(build, /lv_obj_set_style_bg_opa\(press, 31, LV_STATE_USER_1\);/);
+assert.ok(build.includes('lv_obj_set_style_bg_color(press, lv_color_hex(tileDefaultBgColor()), LV_STATE_USER_1);') && build.includes('lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);'), 'the pages press pill is the tile card');
 assert.match(build, /lv_obj_set_user_data\(press, &g_nav_marker\);/);
 assert.match(bar, /bool is_dots\(const lv_obj_t\* obj\) \{ return obj && lv_obj_get_user_data\(const_cast<lv_obj_t\*>\(obj\)\) == &g_nav_marker; \}/,
   'The pressed area is the head\'s own touch');

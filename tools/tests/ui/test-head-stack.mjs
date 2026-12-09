@@ -26,7 +26,7 @@ assert.ok(stack.includes('status_order::collect(items, static_cast<uint8_t>(kMax
 assert.match(stack, /inline int row_height\(\) \{ return \(grid_layout::shown\(\)\.cell_h - GRID_GAP\) \/ 2; \}\s*constexpr int kInset = s\(4\);\s*constexpr int kStepY = s\(7\);\s*constexpr int kStepX = s\(14\);/);
 assert.match(stack, /const uint32_t card = tileDefaultBgColor\(\);/);
 assert.match(stack, /const bool filled = item\.timer \|\| \(found && message\.fill && message\.has_color\);/);
-assert.match(stack, /pile->color\[slot\] = filled \? settings_style::from_icon_card\(card, \w+\) : card;/);
+assert.ok(stack.includes('pile->color[slot] = filled ? settings_style::from_icon_card(card, accent) : c.group;'), 'a plain message is a step lighter than the card');
 assert.match(stack, /ui_surface_style::apply_global_tile_border\(row\);/);
 // A row behind is darker: its line follows, only when the color changed.
 assert.match(stack, /if \(color != pile->shown\[i\]\) \{\s*pile->shown\[i\] = color;\s*lv_obj_set_style_bg_color\(row, lv_color_hex\(color\), 0\);\s*ui_surface_style::refresh_tile_border\(row\);/);
@@ -61,20 +61,20 @@ assert.match(stack, /g_drag_front0 = g_live == pile \? roundf\(g_front\) : 0;/);
 assert.ok(stack.includes('g_front = g_drag_front0 + head_stack_math::dragged_rows(g_drag_from_y - now.y, turn_start(), leave_y());'));
 assert.ok(stack.includes('const float rows = static_cast<float>(dy) / leave_y();'));
 assert.ok(stack.includes('const int y = d < 0 ? static_cast<int>(lroundf(d * leave_y()))'));
-assert.ok(stack.includes('const float to = head_stack_math::rest_near(g_front, g_drag_speed);'));
+assert.ok(stack.includes('const float to = head_stack_math::rest_near(g_front, 0);'), 'no flick runs on');
 // The front row's text runs at the Media title's pace; the disc is concentric with the row's corner.
 assert.ok(stack.includes('ui_text_scroll::apply_paced(name_label, item.timer ? title : message.text, font, text_w > 1 ? text_w : 1);'));
 {
   const scroll = read('src/ui/shared/text_scroll.h');
   // One pace for every length: the run's time comes from the overhang, not from LVGL's capped speed form.
-  assert.ok(scroll.includes('constexpr int32_t kPacePxPerSecond = 20;'));
+  assert.ok(scroll.includes('constexpr int32_t kPacePxPerSecond = 12;'));
   assert.ok(scroll.includes('const uint32_t run_ms = over > 0 ? static_cast<uint32_t>(over) * 1000U / kPacePxPerSecond : 1000U;'));
 }
 assert.ok(stack.includes('lv_obj_set_style_radius(disc, tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), kInset), 0);'));
 // The row is the tiles' corner and shows a finger in its pressed control's color.
-assert.ok(stack.includes('const uint32_t color = on ? pile->pressed[slot] : rest;'));
+assert.ok(stack.includes('if (on) lv_obj_remove_flag(pile->press, LV_OBJ_FLAG_HIDDEN);'));
 assert.ok(stack.includes('lv_obj_set_style_radius(row, ui_surface_style::radius(tile_radius::kMinimum), 0);'));
-assert.ok(stack.includes('pile->pressed[slot] = head_stack_math::press_tint(pile->color[slot], ui_theme::icon());'));
+assert.ok(stack.includes('lv_obj_set_size(pile->press, pile_w + 2 * around, close);') && stack.includes('lv_obj_set_style_bg_color(pile->press, lv_color_hex(tileDefaultBgColor()), 0);') && stack.includes('if (pile && pile->press == press) pile->press = nullptr;'));
 // A pile deleted under a turn takes the turn with it.
 assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \{\s*stop_glide\(\);\s*g_live = nullptr;/);
 // The heads are never built again under a finger.

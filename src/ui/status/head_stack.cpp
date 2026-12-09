@@ -12,6 +12,7 @@
 #include "src/core/config/config_manager.h"
 #include "src/core/config/tile_radius.h"
 #include "src/ui/shared/text_scroll.h"
+#include "src/ui/tabs/tiles/home_bar.h"
 #include "src/core/i18n/i18n.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
@@ -81,8 +82,8 @@ struct Pile {
   uint32_t color[kMaxItems];
   // The color a row shows now: a row behind is darker, its line follows.
   uint32_t shown[kMaxItems];
-  // Under a finger: the color of a pressed control on that row.
-  uint32_t pressed[kMaxItems];
+  // The press pill around the pile, shown under a finger.
+  lv_obj_t* press;
   uint32_t base;
   int width;
   // The front row's top inside the box.
@@ -211,9 +212,10 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   const settings_style::Tone tone = settings_style::tone(card, accent);
   // A timer's row and a filled message's: the card "From icon" gives the color.
   const bool filled = item.timer || (found && message.fill && message.has_color);
-  pile->color[slot] = filled ? settings_style::from_icon_card(card, accent) : card;
+  // A message without Fill: a step lighter than the tile's card, the status
+  // card's rows (user 2026-12-10: the card's own color was too dark here).
+  pile->color[slot] = filled ? settings_style::from_icon_card(card, accent) : c.group;
   pile->shown[slot] = pile->color[slot];
-  pile->pressed[slot] = head_stack_math::press_tint(pile->color[slot], ui_theme::icon());
 
   lv_obj_t* row = plain(pile->box);
   lv_obj_set_size(row, pile->width, row_height());
@@ -403,16 +405,17 @@ Pile* pile_of(lv_obj_t* box) {
 // lighter was too faint). A turning pile
 // lays its colors out again by itself.
 void show_press(Pile* pile, bool on) {
-  if (!pile || !g_count) return;
-  const int n = g_count;
-  const int slot = g_live == pile ? ((static_cast<int>(lroundf(g_front)) % n) + n) % n : 0;
-  if (slot >= pile->built || !pile->rows[slot]) return;
-  const uint32_t rest = pile->color[slot];
-  const uint32_t color = on ? pile->pressed[slot] : rest;
-  if (color == pile->shown[slot]) return;
-  pile->shown[slot] = color;
-  lv_obj_set_style_bg_color(pile->rows[slot], lv_color_hex(color), 0);
-  ui_surface_style::refresh_tile_border(pile->rows[slot]);
+  if (!pile || !pile->press) return;
+  if (on) lv_obj_remove_flag(pile->press, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(pile->press, LV_OBJ_FLAG_HIDDEN);
+}
+
+// The press pill went with its head: no pile keeps it.
+void press_deleted(lv_event_t* event) {
+  lv_obj_t* press = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
+  for (Pile* pile : g_piles) {
+    if (pile && pile->press == press) pile->press = nullptr;
+  }
 }
 
 // A tap opens the status card; a drag turns the pile and lets it run on.
@@ -493,7 +496,9 @@ void box_event(lv_event_t* event) {
   if (g_live != pile) return;
   g_touched_ms = lv_tick_get();
   if (lv_tick_elaps(g_drag_ms) > 90) g_drag_speed = 0;
-  const float to = head_stack_math::rest_near(g_front, g_drag_speed);
+  // On the row nearest to where the finger let go; no flick runs on (user
+  // 2026-12-10, b774: still far too touchy).
+  const float to = head_stack_math::rest_near(g_front, 0);
   const float way = fabsf(to - g_front);
   // A calm turn (user 2026-12-09: 140-230 ms went by too fast): a whole row
   // takes half a second.
@@ -586,6 +591,18 @@ int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base) {
   pile->width = pile_w;
   // From the screen's top, so a row that leaves upwards is seen leaving.
   pile->top = top;
+  // The head bar's press pill (home_bar.cpp): as high as the X's box, the
+  // tile's card, around the whole pile and under it.
+  const int close = home_bar::geometry().close;
+  const int around = s(14);
+  pile->press = plain(bar);
+  lv_obj_set_pos(pile->press, x - around, center_y - close / 2);
+  lv_obj_set_size(pile->press, pile_w + 2 * around, close);
+  lv_obj_set_style_radius(pile->press, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(pile->press, lv_color_hex(tileDefaultBgColor()), 0);
+  lv_obj_set_style_bg_opa(pile->press, LV_OPA_COVER, 0);
+  lv_obj_add_flag(pile->press, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_event_cb(pile->press, press_deleted, LV_EVENT_DELETE, nullptr);
   pile->box = plain(bar);
   lv_obj_set_pos(pile->box, x, 0);
   lv_obj_set_size(pile->box, pile_w, top + row_height() + peek);

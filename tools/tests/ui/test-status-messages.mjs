@@ -65,7 +65,7 @@ const card = read('src/ui/status/status_menu.cpp');
 // haben"): its pill in the head and its row in the card take the card "From
 // icon" gives its color, like a timer's; never without a color.
 assert.match(store, /out->fill = out->has_color && entry\["fill"\]\.is<bool>\(\) && entry\["fill"\]\.as<bool>\(\);/);
-assert.match(ui, /const bool filled = item\.timer \|\| \(found && message\.fill && message\.has_color\);\n\s+pile->color\[slot\] = filled \? settings_style::from_icon_card\(card, accent\) : card;/);
+assert.ok(ui.includes('pile->color[slot] = filled ? settings_style::from_icon_card(card, accent) : c.group;'));
 assert.ok(card.includes("const bool filled = message.fill && message.has_color;"));
 assert.match(card, /press_area\(box, button, button, filled \? tone\.control : c\.button, on_message_dismiss,/);
 assert.match(card, /if \(!is_open\(\)\) return;\s*const bool listed = g_state\.tab == Tab::Status;[\s\S]*?if \(listed\) set_kept_shown\(false\);\s*else teardown\(\);[\s\S]*?if \(listed\) head_stack::card_closed\(\);/);
@@ -74,7 +74,7 @@ assert.match(card, /if \(!is_open\(\)\) return;\s*const bool listed = g_state\.t
 // a stale one is built again hidden, never under or right after a touch.
 assert.match(card, /bool is_open\(\) \{ return g_state\.catcher != nullptr && g_state\.shown; \}/);
 assert.match(card, /const bool kept = !was_open && tab == Tab::Status && kept_fresh\(\);\s*if \(kept\) \{\s*set_kept_shown\(true\);[\s\S]*?refresh\(\);\s*\} else \{\s*build\(tab\);/);
-assert.match(card, /g_state\.generation == voice_timers::generation\(\) &&\s*g_state\.message_generation == panel_messages::generation\(\) && g_state\.live == live_rows\(\) &&\s*g_state\.hours == hours && g_state\.kept_card == ui_theme::popup_card\(\) &&\s*g_state\.kept_text == ui_theme::text\(\) && g_state\.kept_strings == &tr\(\) &&/);
+assert.match(card, /g_state\.generation == voice_timers::generation\(\) &&\s*g_state\.message_generation == panel_messages::generation\(\) && g_state\.live == live_rows\(\) &&\s*g_state\.hours == hours && g_state\.kept_card == card_color\(\) &&\s*g_state\.kept_text == ui_theme::text\(\) && g_state\.kept_strings == &tr\(\) &&/);
 assert.match(card, /if \(g_state\.shown \|\| finger_down\(\) \|\| lv_display_get_inactive_time\(nullptr\) < kKeepQuietMs\) return;\s*if \(!kept_fresh\(\)\) build\(Tab::Status, true\);/);
 // Shown and hidden without a whole-screen redraw under the catcher.
 assert.match(card, /if \(display\) lv_display_enable_invalidation\(display, false\);\s*if \(shown\) \{\s*lv_obj_remove_flag\(g_state\.catcher, LV_OBJ_FLAG_HIDDEN\);/);

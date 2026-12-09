@@ -456,8 +456,10 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
     lv_obj_set_pos(status, left, g.center_y - g.close / 2);
     lv_obj_set_size(status, right - left, g.close);
     lv_obj_set_style_radius(status, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(status, lv_color_hex(ui_theme::icon()), LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(status, 31, LV_STATE_PRESSED);
+    // The tile's card, under the content it stands behind (user 2026-12-10).
+    lv_obj_set_style_bg_color(status, lv_color_hex(tileDefaultBgColor()), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(status, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_move_background(status);
     lv_obj_add_flag(status, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(status, on_status, LV_EVENT_CLICKED, nullptr);
   }
@@ -476,8 +478,10 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
   if (count >= 2 && config.head_overview) {
     press = plain(bar);
     lv_obj_set_style_radius(press, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(press, lv_color_hex(ui_theme::icon()), LV_STATE_USER_1);
-    lv_obj_set_style_bg_opa(press, 31, LV_STATE_USER_1);
+    // The tile's card, under the content it stands behind (user 2026-12-10).
+    lv_obj_set_style_bg_color(press, lv_color_hex(tileDefaultBgColor()), LV_STATE_USER_1);
+    lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);
+    lv_obj_move_background(press);
     lv_obj_set_user_data(press, &g_nav_marker);
     lv_obj_add_flag(press, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(press, dots_event, LV_EVENT_PRESSED, nullptr);
@@ -493,8 +497,10 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
     // pages'); a swipe to the right does the same (ui_manager.cpp).
     press = plain(bar);
     lv_obj_set_style_radius(press, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(press, lv_color_hex(ui_theme::icon()), LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(press, 31, LV_STATE_PRESSED);
+    // The tile's card, under the content it stands behind (user 2026-12-10).
+    lv_obj_set_style_bg_color(press, lv_color_hex(tileDefaultBgColor()), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_move_background(press);
     lv_obj_add_flag(press, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(press, on_back, LV_EVENT_CLICKED,
                         reinterpret_cast<void*>(static_cast<uintptr_t>(folder_id)));

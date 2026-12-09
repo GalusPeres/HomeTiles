@@ -5,6 +5,7 @@
 
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
+#include "src/devices/device.h"
 #include "src/network/bridge/ha_bridge_config.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/tiles/config/tile_icon_colors.h"
@@ -173,9 +174,37 @@ constexpr uint32_t kPopupPreviewHoldMs = 3000;
 uint32_t g_popup_preview_ms = 0;
 bool g_popup_preview_held = false;
 
+// An open popup changes its card color in two steps instead of one jump:
+// half way, then the color (user 2026-12-09: steps look good, but 400 ms were
+// too long). A panel that draws straight into the visible frame shows a
+// full-screen recolor as stripes; there each step is drawn in the hidden
+// frame and shown at once (show_popup_color_step).
+constexpr uint8_t kPopupFadeSteps = 2;
+constexpr uint32_t kPopupFadeTickMs = 20;
+lv_timer_t* g_popup_fade_timer = nullptr;
+uint32_t g_popup_fade_from = 0;
+uint32_t g_popup_fade_to = 0;
+uint8_t g_popup_fade_step = 0;
+bool g_popup_fading = false;
+// The card color the open popup shows now (0 = the theme's neutral card).
+uint32_t g_popup_shown = 0;
+
+void stop_popup_fade() {
+  g_popup_fading = false;
+  if (g_popup_fade_timer) lv_timer_pause(g_popup_fade_timer);
+}
+
+// The color a popup opens with: later changes fade from it.
+uint32_t popup_opens_with(uint32_t rgb) {
+  stop_popup_fade();
+  g_popup_shown = rgb;
+  return rgb;
+}
+
 void remember_popup_source(lv_obj_t* obj) {
   g_popup_color_waits = false;
   g_popup_preview_held = false;
+  stop_popup_fade();
   for (int i = 0; i < kPopupSourceDepth; ++i) {
     g_popup_source[i] = obj;
     obj = obj ? lv_obj_get_parent(obj) : nullptr;
@@ -392,7 +421,68 @@ void watch_waiting_popup_color() {
   if (g_popup_color_timer) lv_timer_resume(g_popup_color_timer);
 }
 
+void paint_popup_color(uint32_t color);
+
+// One step of the way, drawn before the next one is due. The S3 RGB panels
+// draw it whole in the hidden frame and show it at once, like a screensaver
+// slide: no bands of old and new color (user 2026-12-09, photo of the stripes).
+void show_popup_color_step(uint32_t color) {
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  if (DeviceImpl::displayBeginAtomicFrame("popup-color")) lv_obj_invalidate(lv_screen_active());
+#endif
+  paint_popup_color(color);
+  lv_refr_now(nullptr);
+}
+
+void step_popup_fade(lv_timer_t* timer) {
+  (void)timer;
+  if (!g_popup_fading) return;
+  if (!popup_shell_active()) {
+    stop_popup_fade();
+    return;
+  }
+  // A finger comes first: the rest of the way waits for its release
+  // (follow_open_popup's rule), and goes on from the color shown now.
+  if (pointer_down()) {
+    stop_popup_fade();
+    g_popup_color_waits = true;
+    g_popup_color_waiting = g_popup_fade_to;
+    watch_waiting_popup_color();
+    return;
+  }
+  ++g_popup_fade_step;
+  if (g_popup_fade_step >= kPopupFadeSteps) {
+    stop_popup_fade();
+    show_popup_color_step(g_popup_fade_to);
+    return;
+  }
+  const ui_theme::SurfaceScope popup_scope = popup_surface::theme_scope();
+  const lv_color_t from = lv_color_hex(popup_surface::card_or_default(g_popup_fade_from));
+  const lv_color_t to = lv_color_hex(popup_surface::card_or_default(g_popup_fade_to));
+  const uint8_t part = static_cast<uint8_t>(g_popup_fade_step * 255U / kPopupFadeSteps);
+  const uint32_t mixed = lv_color_to_u32(lv_color_mix(to, from, part)) & 0xFFFFFF;
+  // 0 means the neutral card to the popups; black one step away is the same to the eye.
+  show_popup_color_step(mixed ? mixed : 0x000001);
+}
+
+// The open popup goes to this card color in steps (kPopupFadeSteps).
 void send_popup_color(uint32_t color) {
+  if (color == (g_popup_fading ? g_popup_fade_to : g_popup_shown)) return;
+  g_popup_fade_from = g_popup_shown;
+  g_popup_fade_to = color;
+  g_popup_fade_step = 0;
+  g_popup_fading = true;
+  if (!g_popup_fade_timer) g_popup_fade_timer = lv_timer_create(step_popup_fade, kPopupFadeTickMs, nullptr);
+  if (!g_popup_fade_timer) {
+    stop_popup_fade();
+    paint_popup_color(color);
+    return;
+  }
+  lv_timer_resume(g_popup_fade_timer);
+}
+
+void paint_popup_color(uint32_t color) {
+  g_popup_shown = color;
   climate_popup_follow_tile_color(color);
   light_popup_follow_tile_color(color);
   cover_popup_follow_tile_color(color);
@@ -812,18 +902,18 @@ uint32_t popup_background(lv_obj_t* obj, uint32_t fallback) {
   const uint8_t tile_side = tile_surface::find(obj);
   const int8_t surface = tile_surface::theme_of(tile_side);
   if (tile_side != tile_surface::kJewel && surface >= 0 && (surface == 1) != ui_theme::theme_light()) {
-    return ui_theme::popup_card();
+    return popup_opens_with(ui_theme::popup_card());
   }
   for (int depth = 0; obj && depth < 4; ++depth, obj = lv_obj_get_parent(obj)) {
     lv_style_value_t value;
     if (lv_obj_get_local_style_prop(obj, LV_STYLE_BG_COLOR, &value, kTintStore) != LV_STYLE_RES_FOUND) continue;
     if (lv_obj_get_local_style_prop(obj, LV_STYLE_BG_COLOR, &value, LV_PART_MAIN | LV_STATE_DEFAULT) !=
         LV_STYLE_RES_FOUND) {
-      return fallback;
+      return popup_opens_with(fallback);
     }
-    return lv_color_to_u32(value.color) & 0xFFFFFF;
+    return popup_opens_with(lv_color_to_u32(value.color) & 0xFFFFFF);
   }
-  return fallback;
+  return popup_opens_with(fallback);
 }
 
 namespace {

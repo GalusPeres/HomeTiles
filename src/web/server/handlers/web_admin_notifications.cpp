@@ -87,14 +87,31 @@ void WebAdminServer::handleNotifications() {
   send_state(server);
 }
 
-// POST action=test shows the test message, action=clear removes every
+// POST action=test shows the test message; with text=<text> it is a rule's
+// message as its fields stand (icon=<mdi>, color=<RRGGBB>, fill=1, quiet=1),
+// action=clear removes every
 // message, action=dismiss&id=<id> one, action=preview&chime=<n>&volume=<0-100>
 // plays a sound once.
 void WebAdminServer::handleNotificationAction() {
   webAdminMarkActivity();
   const String action = server.arg("action");
   if (action == "test") {
-    panel_messages::showTest(i18n::strings(configManager.getConfig().language).notify_test_text);
+    const String text = server.arg("text");
+    const String icon = server.arg("icon");
+    const String color = server.arg("color");
+    if (text.length() > panel_message::kMaxTextBytes || (icon.length() && !panel_message::validIcon(icon.c_str()))) {
+      web_admin_handlers::sendJsonError(server, 400, "Invalid test message");
+      return;
+    }
+    uint32_t rgb = 0;
+    const bool has_color = panel_message::parseColor(color.c_str(), &rgb);
+    if (color.length() && !has_color) {
+      web_admin_handlers::sendJsonError(server, 400, "Invalid test message");
+      return;
+    }
+    panel_messages::showTest(
+        text.length() ? text.c_str() : i18n::strings(configManager.getConfig().language).notify_test_text,
+        icon.c_str(), has_color, rgb, has_color && server.arg("fill") == "1", server.arg("quiet") == "1");
   } else if (action == "clear") {
     panel_messages::clearAll();
   } else if (action == "dismiss") {

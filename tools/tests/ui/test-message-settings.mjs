@@ -57,7 +57,11 @@ assert.match(routes, /server\.on\("\/api\/notifications", HTTP_POST,\n\s+guarded
 assert.match(routes, /server\.on\("\/api\/notifications\/action", HTTP_POST,\n\s+guarded\(\[this\]\(\) \{ this->handleNotificationAction\(\); \}\)\);/);
 const handler = read('src/web/server/handlers/web_admin_notifications.cpp');
 assert.match(handler, /message_settings::applyJson\(body\.c_str\(\), body\.length\(\), &error\)/);
-assert.match(handler, /panel_messages::showTest\(i18n::strings\(configManager\.getConfig\(\)\.language\)\.notify_test_text\);/);
+// The test message; from a rule's Test button with the rule's look, checked.
+assert.ok(handler.includes('text.length() ? text.c_str() : i18n::strings(configManager.getConfig().language).notify_test_text,'));
+assert.ok(handler.includes('(icon.length() && !panel_message::validIcon(icon.c_str()))'));
+assert.ok(handler.includes('has_color && server.arg("fill") == "1"'));
+assert.ok(!read('src/web/server/render/web_admin_html.cpp').includes('notifyCurrent') && read('src/web/server/render/web_admin_html.cpp').includes('id="notifyRuleTest"'));
 assert.match(handler, /if \(!panel_message::validId\(id\.c_str\(\)\)\) \{/);
 assert.match(handler, /web_admin_handlers::appendJsonEscaped\(json, String\(message\.text\)\);/);
 
@@ -131,7 +135,7 @@ const fields = [...header.slice(header.indexOf('struct Strings {'), header.index
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
 const first = fields.indexOf('notify_title');
 const last = fields.indexOf('notify_remove');
-assert.ok(first > 0 && last - first === 52, 'the page\'s 53 texts are one block');
+assert.ok(first > 0 && last - first === 53, 'the page\'s 54 texts are one block');
 for (const label of labels) assert.ok(header.includes(`const char* ${label};`), `${label} is a Strings field`);
 const source = read('src/core/i18n/i18n.cpp');
 const starts = [...source.matchAll(/static const Strings kStrings(\w+) = \{\n/g)];
@@ -145,7 +149,7 @@ for (const start of starts) {
   let match;
   while (values.length <= last && (match = literal.exec(body))) values.push(match[1]);
   const block = values.slice(first, last + 1);
-  assert.equal(block.length, 53, start[1]);
+  assert.equal(block.length, 54, start[1]);
   for (const value of block) assert.ok(value.length > 0, `${start[1]}: an empty text`);
   const at = (name) => block[fields.indexOf(name) - first];
   // The numbers keep their place, the settings labels their colon.

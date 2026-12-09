@@ -1813,7 +1813,10 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   html += R"html(</label></div></div>
 <div class="rule-foot"><label class="inline-checkbox"><input type="checkbox" id="notifyRuleSound"> )html";
   appendHtmlEscaped(html, tr.notify_rule_sound);
-  html += R"html(</label><span class="rule-foot-gap"></span><button class="btn btn-danger" type="button" id="notifyRuleDelete">)html";
+  html += R"html(</label><span class="rule-foot-gap"></span><button class="btn btn-secondary" type="button" id="notifyRuleTest">)html";
+  // Shows the message on the panel as the fields stand, once.
+  appendHtmlEscaped(html, tr.notify_rule_test);
+  html += R"html(</button><button class="btn btn-danger" type="button" id="notifyRuleDelete">)html";
   appendHtmlEscaped(html, tr.admin_delete);
   html += R"html(</button><button class="btn btn-secondary" type="button" id="notifyRuleCancel">)html";
   appendHtmlEscaped(html, tr.security_cancel);
@@ -1899,17 +1902,6 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   html += R"html(</span></label>
 </div>
 </div>
-</div>
-<div class="settings-section" id="notifyCurrent">
-<div class="section-title">)html";
-  appendHtmlEscaped(html, tr.notify_current_title);
-  html += R"html(</div>
-<div id="notifyMessages" class="msg-list"></div>
-<div class="msg-buttons"><button class="btn" type="button" id="notifyTest">)html";
-  appendHtmlEscaped(html, tr.notify_test);
-  html += R"html(</button><button class="btn btn-secondary" type="button" id="notifyClear">)html";
-  appendHtmlEscaped(html, tr.notify_clear);
-  html += R"html(</button></div>
 </div>)html";
 }
 

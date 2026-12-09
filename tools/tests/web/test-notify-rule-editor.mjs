@@ -43,9 +43,10 @@ const STATE={settings:{panel:true,ha:true,rules_on:true,sound:true,chime:0,volum
     {entity:'cover.garage',when:'is',value:'open',for:300,text:'Garage is open',icon:'garage-open',color:'F59E0B',sound:false},
     {entity:'lock.door',when:'is',value:'unlocked',for:0,text:'Door unlocked',icon:'',sound:true}]},
   messages:[]};
-let posted=null;const searches=[];
+let posted=null;const searches=[];const actions=[];
 window.fetch=async(url,options)=>{
   if(String(url).startsWith('/api/notifications')){
+    if(String(url).startsWith('/api/notifications/action')){actions.push(String(options.body));return {ok:true,json:async()=>Object.assign({success:true},STATE)};}
     if(options&&options.method==='POST'){posted=JSON.parse(options.body);STATE.settings=posted;}
     return {ok:true,json:async()=>Object.assign({success:true},STATE)};
   }
@@ -97,6 +98,8 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  // The cards use the section's whole width (user 2026-12-09: a third of it stood empty).
  {const outer=$('notifyRules').parentElement;const pad=parseFloat(getComputedStyle(outer).paddingLeft)+parseFloat(getComputedStyle(outer).paddingRight);
  check(Math.abs(cards()[0].getBoundingClientRect().width-(outer.getBoundingClientRect().width-pad))<3,'a card is as wide as its section: '+cards()[0].getBoundingClientRect().width+' in '+(outer.getBoundingClientRect().width-pad));}
+ // The age under the text in the panel's soft text color, not grey (user 2026-12-09).
+ check(getComputedStyle(cards()[0].querySelector('.msg-pill .msg-text span')).color==='rgb(216, 216, 216)','the age like on the panel: '+getComputedStyle(cards()[0].querySelector('.msg-pill .msg-text span')).color);
  // Two named parts, each one line.
  const box=id=>$(id).getBoundingClientRect();
  const groups=[...document.querySelectorAll('#notifyRuleEdit .tile-settings-group')];
@@ -132,6 +135,13 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  $('notifyRuleText').value='TV is playing';
  $('notifyRuleText').dispatchEvent(new Event('input',{bubbles:true}));
  check(!auto.classList.contains('on'),'typing ends Auto');
+ // Test shows the message on the panel as the fields stand, unsaved: the
+ // text, the shown icon (here the entity's), no color, with its sound.
+ check(!document.getElementById('notifyCurrent')&&!document.getElementById('notifyTest'),'no list of current messages under the rules');
+ $('notifyRuleTest').click();
+ await wait(30);
+ check(actions.length===1&&actions[0]==='action=test&text=TV%20is%20playing&icon=television&color=','Test sends the look: '+actions.join(' | '));
+ check(posted===null,'and saves nothing');
  // A field keeps its cursor while the list is drawn again around it.
  $('notifyRuleText').focus();
  renderNotifyRules();
@@ -141,6 +151,9 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  await wait(50);
  const pop=document.querySelector('.icon-picker-popover.open');
  check(pop,'the icon picker opens');
+ // Not across the whole card (user 2026-12-09): the tile panel's width, ending at its button.
+ {const pr=pop.getBoundingClientRect();const br=button.getBoundingClientRect();
+ check(pr.width<=442&&Math.abs(pr.right-br.right)<3&&pr.left>=$('notifyRuleText').getBoundingClientRect().left-1,'the icon list is narrow and ends at its button: '+JSON.stringify([pr.left,pr.width,br.right]));}
  check(pop.querySelectorAll('.icon-picker-choice').length===1,'Automatic only, no "No icon": '+pop.querySelectorAll('.icon-picker-choice').length);
  check(pop.querySelector('.icon-picker-choice .mdi').className==='mdi mdi-television','Automatic shows the entity\\'s icon');
  window.__shot&&await window.__shot('picker');

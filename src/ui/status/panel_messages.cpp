@@ -202,7 +202,7 @@ bool takeNew(Message* out) {
   return true;
 }
 
-void showTest(const char* text) {
+void showTest(const char* text, const char* icon, bool has_color, uint32_t color, bool fill, bool quiet) {
   State* s = state();
   if (!s || !text || !*text) return;
   // An earlier test message goes first.
@@ -210,6 +210,11 @@ void showTest(const char* text) {
   memset(&s->test, 0, sizeof(s->test));
   panel_message::copyText(s->test.id, sizeof(s->test.id), kTestId);
   panel_message::copyText(s->test.text, sizeof(s->test.text), text);
+  if (icon && panel_message::validIcon(icon)) panel_message::copyText(s->test.icon, sizeof(s->test.icon), icon);
+  s->test.has_color = has_color;
+  s->test.color = has_color ? color : 0;
+  s->test.fill = has_color && fill;
+  s->test.quiet = quiet;
   s->has_test = true;
   s->test_ms = millis();
   insertTest(s);

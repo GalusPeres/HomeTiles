@@ -66,6 +66,7 @@ struct Strings {
   // The rule editor's two parts: what makes the message come, how it looks.
   const char* notify_rule_group_when;
   const char* notify_rule_group_message;
+  const char* notify_rule_test;
   const char* notify_rule_delay;
   const char* notify_delay_now;
   // %d = a number above one.

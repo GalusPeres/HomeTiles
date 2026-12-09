@@ -4191,6 +4191,8 @@ select.setup-from:hover { background-color:#333333; }
 .rule-card.open { border-radius:33px 33px 26px 26px; overflow:visible; }
 .rule-head { display:flex; align-items:center; gap:14px; padding:4px 8px 4px 4px; cursor:pointer; }
 .msg-pill { display:flex; align-items:center; gap:12px; flex:0 1 300px; min-width:0; background:#111; border:1px solid #343434; border-radius:28px; padding:4px 20px 4px 4px; }
+/* The age in the panel's soft text color (ui_theme text_soft, dark). */
+.msg-pill .msg-text span { color:#D8D8D8; }
 .rule-when { flex:1 1 160px; min-width:0; color:#9a9a9a; font-size:13px; line-height:1.35; }
 .rule-head .msg-x { transition:transform 0.18s; }
 .rule-card.open .rule-head .msg-x { transform:rotate(180deg); }

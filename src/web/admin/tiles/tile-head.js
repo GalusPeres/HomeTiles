@@ -279,7 +279,13 @@
     pop.classList.remove('sheet');
     const across = row.getBoundingClientRect();
     const own = open.rule && !open.entry ? open.button.getBoundingClientRect() : across;
-    const rect = { left: across.left, width: across.width, top: own.top, bottom: own.bottom };
+    // Never wider than the tile panel's list (user 2026-12-09: across a
+    // whole settings card it was far too wide): in a wider row it ends at
+    // its button's right edge.
+    const width = Math.min(across.width, 440);
+    const edge = open.button ? open.button.getBoundingClientRect().right : across.right;
+    const left = width < across.width ? Math.max(across.left, Math.min(edge, across.right) - width) : across.left;
+    const rect = { left, width, top: own.top, bottom: own.bottom };
     const below = window.innerHeight - rect.bottom - 12;
     const above = rect.top - 12;
     const up = below < 300 && above > below;

@@ -39,6 +39,8 @@ void dismiss(const char* id);
 void clearAll();
 // The Web Admin's test message: the panel's own, shown like any other until
 // it is dismissed.
-void showTest(const char* text);
+// `icon`: an MDI name or empty for the bell; `fill` only with a color.
+void showTest(const char* text, const char* icon = nullptr, bool has_color = false, uint32_t color = 0,
+              bool fill = false, bool quiet = false);
 
 }  // namespace panel_messages

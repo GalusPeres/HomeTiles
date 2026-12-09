@@ -211,23 +211,6 @@
     if (card && notifyEditing >= 0) paintNotifyHead(card, notifyRuleDraft());
   }
 
-  function renderNotifyMessages() {
-    const list = notifyEl('notifyMessages');
-    if (!list || !notifyState) return;
-    const messages = Array.isArray(notifyState.messages) ? notifyState.messages : [];
-    list.textContent = '';
-    const sources = [t('notifySourcePanel'), 'Home Assistant', t('notifySourceRule')];
-    messages.forEach(message => {
-      const source = sources[Number(message.src)] || sources[0];
-      list.appendChild(notifyRow(message.icon, message.color, message.text,
-        source + ' · ' + notifyAgeText(message.age), 'close', t('notifyRemove'),
-        () => notifyAction('action=dismiss&id=' + encodeURIComponent(message.id))));
-    });
-    if (!messages.length) notifyEmptyRow(list);
-    const clear = notifyEl('notifyClear');
-    if (clear) clear.disabled = messages.length === 0;
-  }
-
   function applyNotifyState(state) {
     if (!state || typeof state !== 'object' || !state.settings) return;
     if (!Array.isArray(state.settings.rules)) state.settings.rules = [];
@@ -251,7 +234,6 @@
     }
     updateNotifyDependents();
     renderNotifyRules();
-    renderNotifyMessages();
   }
 
   // What a switched-off option greys out, and the volume's number.
@@ -294,10 +276,7 @@
       const state = await response.json();
       // A change being typed or saved is newer than this answer.
       if (notifySaveTimer || notifyEditing >= 0) {
-        if (notifyState) {
-          notifyState.messages = state.messages;
-          renderNotifyMessages();
-        }
+        if (notifyState) notifyState.messages = state.messages;
       } else {
         applyNotifyState(state);
       }
@@ -348,10 +327,7 @@
       });
       const state = await response.json().catch(() => ({}));
       if (!response.ok || !state.success) throw new Error('HTTP ' + response.status);
-      if (notifyState) {
-        notifyState.messages = state.messages;
-        renderNotifyMessages();
-      }
+      if (notifyState) notifyState.messages = state.messages;
     } catch (error) {
       console.error('Notifications: action failed', error);
       showNotification(t('saveFailed'), false);
@@ -568,8 +544,17 @@
       setNotifyRuleColor(event.target.value.replace('#', ''));
     });
     notifyEl('notifyRuleColorReset').addEventListener('click', () => setNotifyRuleColor(''));
-    notifyEl('notifyTest').addEventListener('click', () => notifyAction('action=test'));
-    notifyEl('notifyClear').addEventListener('click', () => notifyAction('action=clear'));
+    // The message on the panel as the fields stand, without saving: text,
+    // the shown icon (the entity's without an own one), color and fill.
+    notifyEl('notifyRuleTest').addEventListener('click', () => {
+      const rule = notifyRuleDraft();
+      const icon = notifyIconName(rule.icon) || notifyEntityIcon(rule.entity) || '';
+      const text = rule.text || notifyAutoText();
+      if (!text) return;
+      notifyAction('action=test&text=' + encodeURIComponent(text) + '&icon=' + encodeURIComponent(icon) +
+        '&color=' + encodeURIComponent(rule.color || '') + (rule.fill && rule.color ? '&fill=1' : '') +
+        (rule.sound ? '' : '&quiet=1'));
+    });
     const listen = notifyEl('notifyListen');
     if (listen) {
       listen.addEventListener('click', () => notifyAction('action=preview&chime=' +

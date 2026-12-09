@@ -2,6 +2,9 @@
 #include "src/ui/shared/tone_color.h"
 
 #include <ArduinoJson.h>
+#if defined(DEVICE_ESP32_S3_RGB_480)
+#include <esp_debug_helpers.h>
+#endif
 
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
@@ -437,19 +440,60 @@ void paint_popup_color(uint32_t color);
 // One step of the way, drawn before the next one is due. The S3 RGB panels
 // draw it whole in the hidden frame and show it at once, like a screensaver
 // slide: no bands of old and new color (user 2026-12-09, photo of the stripes).
+// MEASUREMENT (S3 b742): after a hidden color step the log shows a second,
+// visible full frame (65 ms, flush 21 ms) that no step asked for. The first
+// few screen-sized areas marked outside a step print who marked them; the
+// addresses decode with the build's ELF. Goes again with the answer.
+#if defined(DEVICE_ESP32_S3_RGB_480)
+bool g_popup_step_draws = false;
+uint8_t g_popup_big_area_logs = 0;
+
+void log_big_area_outside_step(lv_event_t* event) {
+  if (g_popup_step_draws || g_popup_big_area_logs >= 12 || !popup_shell_active()) return;
+  const lv_area_t* area = static_cast<const lv_area_t*>(lv_event_get_param(event));
+  if (!area || lv_area_get_size(area) < 480U * 480U * 6U / 10U) return;
+  ++g_popup_big_area_logs;
+  char line[200];
+  int used = snprintf(line, sizeof(line), "[PopupColor] big area %dx%d@%d,%d outside a step, from",
+                      static_cast<int>(lv_area_get_width(area)), static_cast<int>(lv_area_get_height(area)),
+                      static_cast<int>(area->x1), static_cast<int>(area->y1));
+  esp_backtrace_frame_t frame = {};
+  esp_backtrace_get_start(&frame.pc, &frame.sp, &frame.next_pc);
+  for (int depth = 0; depth < 14 && used > 0 && used < static_cast<int>(sizeof(line)) - 12; ++depth) {
+    // Xtensa return addresses carry the call's window size in the top bits.
+    uint32_t pc = frame.pc;
+    if (pc & 0x80000000U) pc = (pc & 0x3FFFFFFFU) | 0x40000000U;
+    used += snprintf(line + used, sizeof(line) - used, " %08lx", static_cast<unsigned long>(pc - 3));
+    if (!esp_backtrace_get_next_frame(&frame)) break;
+  }
+  Serial.println(line);
+}
+
+void watch_big_areas() {
+  static bool watching = false;
+  if (watching || !lv_display_get_default()) return;
+  watching = true;
+  lv_display_add_event_cb(lv_display_get_default(), log_big_area_outside_step, LV_EVENT_INVALIDATE_AREA, nullptr);
+}
+#endif
+
 void show_popup_color_step(uint32_t color) {
   bool hidden_frame = false;
 #if defined(DEVICE_ESP32_S3_RGB_480)
+  g_popup_step_draws = true;
   hidden_frame = DeviceImpl::displayBeginAtomicFrame("popup-color");
   if (hidden_frame) lv_obj_invalidate(lv_screen_active());
 #endif
-  const uint32_t started = lv_tick_get();
+  const uint32_t started = millis();
   paint_popup_color(color);
   lv_refr_now(nullptr);
   // One line per step (a few per color choice): which full frames are steps,
   // and whether they were drawn hidden.
   Serial.printf("[PopupColor] step %06lx hidden=%d in %lu ms\n", static_cast<unsigned long>(color),
-                hidden_frame ? 1 : 0, static_cast<unsigned long>(lv_tick_elaps(started)));
+                hidden_frame ? 1 : 0, static_cast<unsigned long>(millis() - started));
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  g_popup_step_draws = false;
+#endif
 }
 
 void step_popup_fade(lv_timer_t* timer) {
@@ -486,6 +530,9 @@ void step_popup_fade(lv_timer_t* timer) {
 // The open popup goes to this card color in steps (kPopupFadeSteps).
 void send_popup_color(uint32_t color) {
   if (nearly_same_color(color, g_popup_fading ? g_popup_fade_to : g_popup_shown)) return;
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  watch_big_areas();
+#endif
   g_popup_fade_from = g_popup_shown;
   g_popup_fade_to = color;
   g_popup_fade_step = 0;

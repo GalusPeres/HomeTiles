@@ -588,7 +588,10 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   MessageRow& row = g_state.messages[g_state.message_count++];
   memcpy(row.id, message.id, sizeof(row.id));
 
-  const settings_style::Colors c = pill_colors();
+  // A message without Fill takes the status card's own group color, a step
+  // lighter than the card (user 2026-12-09: the tile's card was darker than
+  // the status card and looked wrong on it).
+  const settings_style::Colors c = colors();
   const settings_style::Tone tone = settings_style::tone(c.card, message.color);
   const int height = s(68);
   const int inset = s(4);
@@ -597,7 +600,7 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   lv_obj_set_size(box, width, height);
   // Filled like the timer's row.
   const bool filled = message.fill && message.has_color;
-  pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.card);
+  pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.group);
 
   lv_obj_t* disc = plain(box);
   lv_obj_set_size(disc, button, button);

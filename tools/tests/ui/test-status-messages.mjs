@@ -89,6 +89,9 @@ assert.ok(card.includes('if (scrolled > 0 && reach > 0) lv_obj_scroll_to_y(list,
 // A row is the head's pill: the tile's card and corner, pressed like the head bar's press pill.
 assert.ok(card.includes('settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }'));
 assert.ok(card.includes('const uint32_t pressed = head_stack_math::press_tint(rest, ui_theme::icon());'));
+// A message without Fill takes the status card's group color, lighter than the card.
+assert.ok(card.includes('pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.group);'));
+assert.match(card, /lifted than the card|lighter than the card/);
 assert.ok(card.includes('lv_obj_set_style_radius(dismiss, pill_inner_radius(inset), 0);'));
 assert.ok(card.includes('ui_text_scroll::apply_paced(text, message.text, font, text_w > 1 ? text_w : 1);'));
 assert.ok(card.includes('lv_obj_set_style_bg_color(box, lv_color_hex(pressed), LV_STATE_PRESSED);'));

@@ -4194,8 +4194,8 @@ select.setup-from:hover { background-color:#333333; }
    corner 31 and the disc's 27, icon 40, both lines font 20, text 12 from the disc
    and 20 from the end), in the status card's colors: a message's row is the
    card's group color, its disc the button color (status_menu.cpp message_row). */
-.msg-pill { display:flex; align-items:center; gap:10px; flex:0 1 300px; min-width:0; box-sizing:border-box; height:54px; background:#323232; border:1px solid #3c3c3c; border-radius:25px; padding:2px 16px 2px 2px; }
-.msg-pill .msg-disc { width:48px; height:48px; border-radius:22px; font-size:32px; background:#393939; }
+.msg-pill { display:flex; align-items:center; gap:10px; flex:0 1 300px; min-width:0; box-sizing:border-box; height:54px; background:#393939; border:1px solid #444; border-radius:25px; padding:2px 16px 2px 2px; }
+.msg-pill .msg-disc { width:48px; height:48px; border-radius:22px; font-size:32px; background:#494949; }
 .msg-pill .msg-text b, .msg-pill .msg-text span { font-size:16px; line-height:20px; }
 /* The age in the panel's soft text color (ui_theme text_soft, dark). */
 .msg-pill .msg-text span { color:#D8D8D8; }

@@ -20,7 +20,7 @@ assert.ok(stale.indexOf('g_tiles_icon_refresh_requested = true;') < stale.indexO
   'only a grid without them refreshes before its frame');
 
 const request = slice('void tiles_request_icon_refresh() {', '\n}\n');
-assert.match(request, /if \(!g_tiles_first_icon_generation\) g_tiles_first_icon_generation = g_tiles_icon_generation;/,
+assert.match(request, /if \(!g_tiles_first_icon_generation\) \{\s*g_tiles_first_icon_generation = g_tiles_icon_generation;/,
   'the first icons are remembered');
 
 // b589 rebuilt the hidden grids made before the first icons in the

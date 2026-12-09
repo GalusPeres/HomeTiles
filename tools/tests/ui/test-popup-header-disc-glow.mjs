@@ -36,18 +36,19 @@ for (const marker of [
 ]) assert.ok(tint.includes(marker), `header tint: ${marker}`);
 // A newly shown popup takes the options its tile passed (or the default).
 assert.match(shell, /if \(shell\.active != binding \|\| g_next_disc\.from_tile\) shell\.disc = g_next_disc;\s*g_next_disc = \{\};/);
-// Every opener passes its tile's disc: popup_background() and, for Climate,
-// Light and Cover (global background), forget_popup_source(card).
+// Every opener passes its tile's disc through popup_background(); an opener
+// that keeps the global background would use forget_popup_source(card).
 const source = read('src/tiles/runtime/tile_icon_source.cpp');
 assert.match(source, /void forget_popup_source\(lv_obj_t\* obj\) \{[^}]*?popup_surface::g_open_surface = ui_theme::kThemeSurface;\s*popup_surface::g_open_screen = tile_screen::of\(obj\);\s*popup_follow_screen\(\);\s*remember_popup_source\(nullptr\);\s*pass_popup_disc\(obj, false\);/);
 assert.match(source, /uint32_t popup_background\(lv_obj_t\* obj, uint32_t fallback\) \{\s*set_open_popup_surface\(obj\);\s*remember_popup_source\(obj\);\s*pass_popup_disc\(obj, true\);/);
 // A popup that shows the tile color "From icon" computes the circle for its
 // own card; every other one gets the tile's From icon strength, so its circle
-// is the tile's (Climate, Light and Cover keep the global card).
+// is the tile's.
 assert.match(source, /const uint8_t from_icon = tile_color_from_icon\(obj\);\s*popup_shell_use_tile_disc\(mode == tile_icon_disc::Mode::Off, mode == tile_icon_disc::Mode::Global,\s*tile_icon_disc::glow_of\(disc\), popup_shows_tile_color && from_icon > 0,\s*from_icon\);/);
 for (const [file, event] of [['src/types/climate/renderer.cpp', 'event'], ['src/types/cover/renderer.cpp', 'event'],
   ['src/types/switch/renderer.cpp', 'e']]) {
-  assert.ok(read(file).includes(`tile_icon_source::forget_popup_source(static_cast<lv_obj_t*>(lv_event_get_current_target(${event})));`),
+  assert.ok(read(file).replace(/\s+/g, ' ').includes(
+    `tile_icon_source::popup_background( static_cast<lv_obj_t*>(lv_event_get_current_target(${event})), init.bg_color);`),
     `${file} passes its tile card`);
 }
 // The shell takes the source icon's color on every sync; the header icon

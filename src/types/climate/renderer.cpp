@@ -1022,8 +1022,8 @@ ClimatePopupInit popup_init_for(const ClimateEventData* data) {
   init.has_target_temperature = state.has_target_temperature;
   init.has_target_humidity = state.has_target_humidity;
   init.has_target_range = state.has_target_range;
-  // By design the Climate popup keeps the global tile color (see
-  // tile_icon_source::forget_popup_source); updates ignore the tile's.
+  // The global tile color; the opener swaps in the tile's background and
+  // updates ignore it.
   init.bg_color = tileDefaultBgColor();
   return init;
 }
@@ -1557,9 +1557,10 @@ lv_obj_t* render_climate_tile(lv_obj_t* parent,
               tile_screen::scope(static_cast<lv_obj_t*>(lv_event_get_current_target(event)));
           ClimatePopupInit init = popup_init_for(data);
           if (!init.entity_id.length()) return;
-          // By design the popup keeps the global tile color and does not follow
-          // the tile (tile_icon_source::forget_popup_source); icon and circle match it.
-          tile_icon_source::forget_popup_source(static_cast<lv_obj_t*>(lv_event_get_current_target(event)));
+          // The popup inherits the tile background, including a rules tint, and
+          // follows it while open (between touches, tile_icon_source).
+          init.bg_color = tile_icon_source::popup_background(
+              static_cast<lv_obj_t*>(lv_event_get_current_target(event)), init.bg_color);
           finish_press_before_popup(event);
           show_climate_popup(init);
         },

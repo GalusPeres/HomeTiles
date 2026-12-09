@@ -87,11 +87,11 @@ void refresh_controls(lv_obj_t* card);
 // disc takes the tile's circle options (popup_shell_use_tile_disc).
 uint32_t popup_background(lv_obj_t* obj, uint32_t fallback);
 
-// Openers of popups that keep the global tile color call this with their tile
-// card, so no earlier opener makes them follow a tile. Climate, Light and
-// Cover keep it by design (following a light color while it is dragged
-// restyled the popup on every step). Their header disc still takes the
-// tile's circle options.
+// An opener of a popup that keeps the global tile color calls this with its
+// tile card, so no earlier opener makes it follow a tile; its header disc
+// still takes the tile's circle options. No tile type uses it since b736:
+// Climate, Light and Cover inherit their tile's color again, and a color that
+// changes under a finger waits for the release.
 void forget_popup_source(lv_obj_t* obj);
 
 // A popup no tile opened (Settings): forgets the last opener, so a color

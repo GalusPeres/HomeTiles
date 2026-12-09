@@ -160,7 +160,14 @@ constexpr lv_style_selector_t kCoverStore = tile_icon_disc::kCardCoverStore;
 constexpr int kPopupSourceDepth = 5;
 lv_obj_t* g_popup_source[kPopupSourceDepth] = {};
 
+// A tile color that changed while a finger was down: the open popup takes it
+// at the release (follow_open_popup).
+bool g_popup_color_waits = false;
+uint32_t g_popup_color_waiting = 0;
+lv_timer_t* g_popup_color_timer = nullptr;
+
 void remember_popup_source(lv_obj_t* obj) {
+  g_popup_color_waits = false;
   for (int i = 0; i < kPopupSourceDepth; ++i) {
     g_popup_source[i] = obj;
     obj = obj ? lv_obj_get_parent(obj) : nullptr;
@@ -289,6 +296,24 @@ void show_fill(lv_obj_t* card, lv_obj_t* disc) {
 }
 
 void follow_open_popup(lv_obj_t* card);
+void send_popup_color(uint32_t color);
+
+bool pointer_down() {
+  for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev; indev = lv_indev_get_next(indev)) {
+    if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void send_waiting_popup_color(lv_timer_t* timer) {
+  if (pointer_down()) return;
+  lv_timer_pause(timer);
+  if (!g_popup_color_waits) return;
+  g_popup_color_waits = false;
+  if (popup_shell_active()) send_popup_color(g_popup_color_waiting);
+}
 
 // Disc opacity and glow follow the (tinted) background, and so do the
 // card-colored cut-outs (the Media play glyph, tile_icon_disc::mark_cutout):
@@ -330,6 +355,21 @@ void follow_open_popup(lv_obj_t* card) {
   for (lv_obj_t* source : g_popup_source) opened_here = opened_here || source == card;
   if (!opened_here) return;
   const uint32_t color = lv_color_to_u32(lv_obj_get_style_bg_color(card, LV_PART_MAIN)) & 0xFFFFFF;
+  // Recoloring the card redraws the whole popup. Under a finger (a slider
+  // dragged in the popup changes its light's color on every step) that would
+  // stall the drag, so the newest color waits for the release.
+  if (pointer_down()) {
+    g_popup_color_waits = true;
+    g_popup_color_waiting = color;
+    if (!g_popup_color_timer) g_popup_color_timer = lv_timer_create(send_waiting_popup_color, 30, nullptr);
+    lv_timer_resume(g_popup_color_timer);
+    return;
+  }
+  g_popup_color_waits = false;
+  send_popup_color(color);
+}
+
+void send_popup_color(uint32_t color) {
   climate_popup_follow_tile_color(color);
   light_popup_follow_tile_color(color);
   cover_popup_follow_tile_color(color);

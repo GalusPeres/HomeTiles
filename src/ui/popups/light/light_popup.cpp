@@ -854,8 +854,7 @@ static void update_brightness_fill(LightPopupContext* ctx) {
 }
 
 // The brightness handle line: the popup card's color, like the handle line
-// of the tile without "Ausfuellen" (its card). The popup is never filled, so
-// it shows that tile's colors, not a filled tile's (#130, user 2026-10-26).
+// of the tile on its card.
 static lv_color_t brightness_dash_color(const LightPopupContext* ctx) { return popup_surface::card(ctx->card_bg); }
 
 static void on_brightness_slider_draw(lv_event_t* e) {

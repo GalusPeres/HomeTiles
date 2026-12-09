@@ -67,14 +67,14 @@ for (const [file, marker] of [
   ['src/types/weather/renderer.cpp', 'init.bg_color = tile_icon_source::popup_background('],
   ['src/types/navigate/renderer.cpp', 'const uint32_t popup_color = tile_icon_source::popup_background('],
 ]) assert.ok(read(file).includes(marker), `${file} inherits the tile tint`);
-// Climate, Light and Cover keep the global tile color for now and never follow
-// a tile (a light color dragged in its popup restyled it on every step); they
-// still pass their tile card for the header circle.
+// Climate, Light and Cover inherit it too (a light color dragged in its popup
+// once restyled it on every step: a color changed under a finger now waits
+// for the release, test-popup-follows-tile).
 for (const file of ['src/types/climate/renderer.cpp', 'src/types/cover/renderer.cpp', 'src/types/switch/renderer.cpp']) {
   const source = read(file);
-  assert.ok(source.includes('tile_icon_source::forget_popup_source(static_cast<lv_obj_t*>(lv_event_get_current_target(') &&
-    !source.includes('popup_background('),
-    `${file} keeps the global tile color`);
+  assert.ok(source.includes('init.bg_color = tile_icon_source::popup_background(') &&
+    !source.includes('forget_popup_source('),
+    `${file} inherits the tile tint`);
 }
 assert.ok(read('src/types/climate/renderer.cpp').includes('init.bg_color = tileDefaultBgColor();'));
 assert.match(read('src/tiles/runtime/tile_icon_source.cpp'), /void forget_popup_source\(lv_obj_t\* obj\) \{[^}]*?popup_surface::g_open_surface = ui_theme::kThemeSurface;\s*popup_surface::g_open_screen = tile_screen::of\(obj\);\s*popup_follow_screen\(\);\s*remember_popup_source\(nullptr\);/);

@@ -849,12 +849,13 @@ lv_obj_t* render_switch_tile(lv_obj_t* parent, int col, int row, const Tile& til
             const ui_theme::SurfaceScope screen =
                 tile_screen::scope(static_cast<lv_obj_t*>(lv_event_get_current_target(e)));
             LightPopupInit init = build_light_popup_init(data);
-            // For now the popup keeps the global tile color and does not follow
-            // the tile: following a light color dragged in the popup restyled it
-            // on every step (tile_icon_source::forget_popup_source). Icon and
-            // circle still match the tile.
+            // The popup inherits the tile background, including a rules tint,
+            // and follows it while open. A color that changes under a finger (a
+            // light dragged in the popup) waits for the release, so no drag
+            // step restyles the popup (tile_icon_source follow_open_popup).
             init.bg_color = tileDefaultBgColor();
-            tile_icon_source::forget_popup_source(static_cast<lv_obj_t*>(lv_event_get_current_target(e)));
+            init.bg_color = tile_icon_source::popup_background(
+                static_cast<lv_obj_t*>(lv_event_get_current_target(e)), init.bg_color);
             finish_press_before_popup(e);
             show_light_popup(init);
           },

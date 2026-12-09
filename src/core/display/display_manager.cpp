@@ -171,7 +171,17 @@ static void tab5_note_flush(uint32_t pixels, uint32_t flush_us, uint32_t push_us
 // so a second buffer would bring no render/flush overlap anyway. If internal RAM
 // is too scarce we fall back to the previous PSRAM double buffer, so behaviour
 // is never worse than before.
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(HOMETILES_TEST_BETA)
+// S3 test builds link about 42 KB of LVGL code into internal RAM
+// (tools/s3-lvgl-iram, b717). With the full reserve no SRAM band of 16 rows
+// fitted any more and the UI silently drew into the PSRAM double buffer
+// (b720 log: 4 bands per full frame, internal heap 98 KB free instead of the
+// expected 46 KB, PSRAM misses per frame doubled). The smaller reserve gives
+// the band about 32 KB of SRAM back.
+static constexpr size_t kInternalDrawReserveBytes = 128 * 1024;
+#else
 static constexpr size_t kInternalDrawReserveBytes = 150 * 1024;  // keep free for WiFi/SDIO/lwIP
+#endif
 // 72 KB on every board. The V2 with 100 KB (b588/b589, 40 rows) hung its PPA
 // rotation on a 614x71 piece of a wide tile drawn alone (crash log, user
 // 2026-10-28); with 72 KB that tile's pieces stay at most 58 rows.

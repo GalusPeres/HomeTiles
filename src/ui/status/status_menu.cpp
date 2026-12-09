@@ -6,6 +6,7 @@
 
 #include "src/audio/voice_timer_contract.h"
 #include "src/core/config/config_manager.h"
+#include "src/core/config/tile_radius.h"
 #include "src/core/i18n/i18n.h"
 #include "src/core/power/power_manager.h"
 #include "src/tiles/config/grid_layout.h"
@@ -101,7 +102,9 @@ struct State {
   int kept_volume = 0;
   int kept_place[4] = {};
   lv_obj_t* list = nullptr;
-  // The list's rows' width and its "nothing going on" line.
+  // The list's place, its rows' width and its "nothing going on" line.
+  int list_x = 0;
+  int list_y = 0;
   int list_w = 0;
   lv_obj_t* empty = nullptr;
   lv_timer_t* keeper = nullptr;
@@ -181,14 +184,15 @@ settings_style::Colors colors() { return settings_style::colors(ui_theme::popup_
 // different grey here than in the head).
 settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }
 
-// A row shows a finger: a step lighter while pressed (user 2026-12-09: a tap
-// on a message showed nothing). Not press-locked, so a drag scrolls the list.
-void pill_surface(lv_obj_t* box, uint32_t rest) {
-  lv_obj_set_style_radius(box, LV_RADIUS_CIRCLE, 0);
+// A row shows a finger: the whole row in `pressed`, the color of its X's
+// pressed circle (user 2026-12-09: a tap on a message showed nothing, a step
+// lighter was too faint). Not press-locked, so a drag scrolls the list. Its
+// corner is the tiles'.
+void pill_surface(lv_obj_t* box, uint32_t rest, uint32_t pressed) {
+  lv_obj_set_style_radius(box, ui_surface_style::radius(tile_radius::kMinimum), 0);
   lv_obj_set_style_bg_color(box, lv_color_hex(rest), 0);
   lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(
-      box, lv_color_hex(tone_color::lifted(rest, rest, false, settings_style::control_step())), LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(box, lv_color_hex(pressed), LV_STATE_PRESSED);
   ui_surface_style::apply_global_tile_border(box);
   lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
 }
@@ -509,7 +513,7 @@ void timer_row(lv_obj_t* list, int width, const Timer& timer, uint32_t left_s, b
   const int button = height - 2 * inset;
   lv_obj_t* box = plain(list);
   lv_obj_set_size(box, width, height);
-  pill_surface(box, settings_style::from_icon_card(c.card, timer_ui::kAmber));
+  pill_surface(box, settings_style::from_icon_card(c.card, timer_ui::kAmber), tone.control);
 
   lv_obj_t* disc = plain(box);
   lv_obj_set_size(disc, button, button);
@@ -584,7 +588,8 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   lv_obj_set_size(box, width, height);
   // Filled like the timer's row.
   const bool filled = message.fill && message.has_color;
-  pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.card);
+  pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.card,
+               filled ? tone.control : c.button);
 
   lv_obj_t* disc = plain(box);
   lv_obj_set_size(disc, button, button);
@@ -691,7 +696,7 @@ void fill_list() {
     lv_obj_t* empty = text_label(lv_obj_get_parent(list), font, ui_theme::text(), tr().status_empty);
     lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_width(empty, list_w);
-    lv_obj_set_pos(empty, lv_obj_get_x(list), lv_obj_get_y(list) + s(70));
+    lv_obj_set_pos(empty, g_state.list_x, g_state.list_y + s(70));
     g_state.empty = empty;
   }
   // Where it stood, as far as the rows still reach.
@@ -731,6 +736,8 @@ void build_status(lv_obj_t* card, const Places& p) {
   const int list_w = p.card_w - 2 * list_x;
   lv_obj_t* list = row_list(card, list_x, y, list_w, s(264));
   g_state.list = list;
+  g_state.list_x = list_x;
+  g_state.list_y = y;
   g_state.list_w = list_w;
   fill_list();
 }

@@ -42,6 +42,18 @@ inline float rest_after(float front, float rows_per_ms) {
   return roundf(front + run);
 }
 
+// Where a pile comes to rest that one touch turned (user 2026-12-09: a small
+// flick turned it, it was not dependable): the next row only once the finger
+// took the front row a good third of the way, or a quarter with a clear
+// flick the same way; else back to `from`, the row that was in front.
+inline float rest_one(float from, float front, float rows_per_ms) {
+  const float way = front - from;
+  const float far = way < 0 ? -way : way;
+  const bool flick = far >= 0.25f && way * rows_per_ms > 0 && (rows_per_ms > 0.002f || rows_per_ms < -0.002f);
+  if (far < 0.38f && !flick) return from;
+  return from + (way > 0 ? 1.0f : -1.0f);
+}
+
 // One touch turns the pile one row at most: `front` kept within a row of
 // `from`, the row that was in front when the finger came down.
 inline float one_row(float from, float front) {

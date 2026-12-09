@@ -64,7 +64,7 @@ assert.match(read('src/ui/navigation/view_navigation.cpp'),
 const homeBar = read('src/ui/tabs/tiles/home_bar.cpp');
 // A running timer is a pill of the head's pile (head_stack.h).
 assert.match(homeBar, /head_stack::build\(bar, pile_right, nav\.right \+ g\.close \/ 3, g\.center_y, head_base\(\)\);/);
-assert.match(read('src/ui/status/head_stack.cpp'), /if \(!config\.head_timers \|\| !voice_timers::supported\(\)\) return;/);
+assert.ok(read('src/ui/status/head_stack.cpp').includes('config.head_timers && voice_timers::supported());'));
 
 // Every visible text of the timer UI comes from the central Strings: the
 // pill and the alert card (timer_ui.cpp) and the status card's Timer tab,

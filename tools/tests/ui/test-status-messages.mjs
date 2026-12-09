@@ -86,10 +86,13 @@ assert.ok(read('src/ui/status/panel_messages.cpp').includes('while (at < keep &&
 // A dismissed row goes at once and the list keeps its scroll position.
 assert.ok(card.includes('lv_async_call(on_list_changed, nullptr);'));
 assert.ok(card.includes('if (scrolled > 0 && reach > 0) lv_obj_scroll_to_y(list, scrolled < reach ? scrolled : reach, LV_ANIM_OFF);'));
-// A row is the head's pill: the tile's card, pressed a step lighter.
+// A row is the head's pill: the tile's card and corner, pressed in its X's pressed color.
 assert.ok(card.includes('settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }'));
-assert.ok(card.includes('pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.card);'));
-assert.ok(card.includes('LV_STATE_PRESSED);'));
+assert.ok(card.includes('filled ? tone.control : c.button);'));
+assert.ok(card.includes('lv_obj_set_style_bg_color(box, lv_color_hex(pressed), LV_STATE_PRESSED);'));
+// The empty text sits in the list's place, which is known before the layout runs.
+assert.ok(card.includes('lv_obj_set_pos(empty, g_state.list_x, g_state.list_y + s(70));'));
+assert.ok(card.includes('lv_obj_set_style_radius(box, ui_surface_style::radius(tile_radius::kMinimum), 0);'));
 assert.ok(card.includes('if (!g_state.row_count && !g_state.message_count) {'), 'the empty text only without rows');
 assert.match(card, /panel_messages::dismiss\(g_state\.messages\[index\]\.id\);/);
 assert.ok(card.includes('if (panel_messages::generation() != g_state.message_generation) {'));

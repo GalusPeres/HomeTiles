@@ -10,6 +10,7 @@
 #include "src/audio/speaker.h"
 #include "src/audio/voice_timer_contract.h"
 #include "src/core/config/config_manager.h"
+#include "src/core/config/tile_radius.h"
 #include "src/core/i18n/i18n.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
@@ -79,6 +80,8 @@ struct Pile {
   uint32_t color[kMaxItems];
   // The color a row shows now: a row behind is darker, its line follows.
   uint32_t shown[kMaxItems];
+  // Under a finger: the color of a pressed control on that row.
+  uint32_t pressed[kMaxItems];
   uint32_t base;
   int width;
   // The front row's top inside the box.
@@ -104,9 +107,11 @@ int32_t g_drag_from_y = 0;
 // The row in front when the finger came down: one touch turns the pile one
 // row at most (user 2026-12-09: a small move ran through several messages).
 float g_drag_front0 = 0;
-// A whole row under the finger before the pile turns (user 2026-12-09: at
-// half a row a tap that slipped turned it).
-inline int turn_start() { return row_height(); }
+// Further than this from where it came down a touch is no tap and the pile
+// follows the finger (simulator 2026-12-09: with a whole row a 45 px drag
+// counted as a tap and opened the status card). Whether it then turns is
+// head_stack_math::rest_one's.
+inline int turn_start() { return s(20); }
 uint32_t g_touched_ms = 0;
 struct Glide {
   float from;
@@ -207,10 +212,13 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   const bool filled = item.timer || (found && message.fill && message.has_color);
   pile->color[slot] = filled ? settings_style::from_icon_card(card, accent) : card;
   pile->shown[slot] = pile->color[slot];
+  pile->pressed[slot] = filled ? tone.control : c.button;
 
   lv_obj_t* row = plain(pile->box);
   lv_obj_set_size(row, pile->width, row_height());
-  lv_obj_set_style_radius(row, LV_RADIUS_CIRCLE, 0);
+  // The tiles' corner (user 2026-12-09: a full circle was rounder than the
+  // half tile beside it).
+  lv_obj_set_style_radius(row, ui_surface_style::radius(tile_radius::kMinimum), 0);
   lv_obj_set_style_bg_color(row, lv_color_hex(pile->color[slot]), 0);
   lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
   // The tiles' frame line and its option (Tile borders).
@@ -383,8 +391,9 @@ Pile* pile_of(lv_obj_t* box) {
   return nullptr;
 }
 
-// The front row under a finger: a step lighter, like a pressed tile's
-// control (user 2026-12-09: a tap on a pill showed nothing). A turning pile
+// The front row under a finger: the whole row in the color of the status
+// card's pressed X (user 2026-12-09: a tap on a pill showed nothing, a step
+// lighter was too faint). A turning pile
 // lays its colors out again by itself.
 void show_press(Pile* pile, bool on) {
   if (!pile || !g_count) return;
@@ -392,7 +401,7 @@ void show_press(Pile* pile, bool on) {
   const int slot = g_live == pile ? ((static_cast<int>(lroundf(g_front)) % n) + n) % n : 0;
   if (slot >= pile->built || !pile->rows[slot]) return;
   const uint32_t rest = pile->color[slot];
-  const uint32_t color = on ? tone_color::lifted(rest, rest, false, settings_style::control_step()) : rest;
+  const uint32_t color = on ? pile->pressed[slot] : rest;
   if (color == pile->shown[slot]) return;
   pile->shown[slot] = color;
   lv_obj_set_style_bg_color(pile->rows[slot], lv_color_hex(color), 0);
@@ -454,7 +463,10 @@ void box_event(lv_event_t* event) {
       g_front = 0;
       fill(pile, true);
     }
-    g_front = head_stack_math::one_row(g_drag_front0, g_front + rows);
+    // The whole way from where the finger came down (simulator 2026-12-09:
+    // the way up to turn_start() was dropped, so a 40 px drag turned nothing).
+    g_front = head_stack_math::one_row(
+        g_drag_front0, g_drag_front0 + static_cast<float>(g_drag_from_y - now.y) / row_height());
     lay_out(pile, g_front);
     return;
   }
@@ -473,7 +485,7 @@ void box_event(lv_event_t* event) {
   if (g_live != pile) return;
   g_touched_ms = lv_tick_get();
   if (lv_tick_elaps(g_drag_ms) > 90) g_drag_speed = 0;
-  const float to = head_stack_math::one_row(g_drag_front0, head_stack_math::rest_after(g_front, g_drag_speed));
+  const float to = head_stack_math::rest_one(g_drag_front0, g_front, g_drag_speed);
   const float way = fabsf(to - g_front);
   // A calm turn (user 2026-12-09: 140-230 ms went by too fast): a whole row
   // takes half a second.

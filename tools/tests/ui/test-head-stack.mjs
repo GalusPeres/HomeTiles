@@ -153,3 +153,8 @@ try {
   fs.rmSync(dir, {recursive: true, force: true});
 }
 console.log('head pile: items, rows at rest, touch, dots, switches and the turn on the host');
+
+// A released pile turns calmly (user 2026-12-09: 140-230 ms was too fast):
+// 240 ms plus up to 260 ms for a whole row.
+assert.match(stack,
+  /glide\(to, 240 \+ static_cast<uint32_t>\(way > 1 \? 260 : way \* 260\), false\);/);

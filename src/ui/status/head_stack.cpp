@@ -469,7 +469,9 @@ void box_event(lv_event_t* event) {
   if (lv_tick_elaps(g_drag_ms) > 90) g_drag_speed = 0;
   const float to = head_stack_math::one_row(g_drag_front0, head_stack_math::rest_after(g_front, g_drag_speed));
   const float way = fabsf(to - g_front);
-  glide(to, 140 + static_cast<uint32_t>(way * 90 > 500 ? 500 : way * 90), false);
+  // A calm turn (user 2026-12-09: 140-230 ms went by too fast): a whole row
+  // takes half a second.
+  glide(to, 240 + static_cast<uint32_t>(way > 1 ? 260 : way * 260), false);
 }
 
 // The mockup's shake: the icon swings out and back within 0.9 s.

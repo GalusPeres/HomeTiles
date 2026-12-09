@@ -71,8 +71,8 @@ const p4Slots = p4Factor ? Number(p4Factor[1]) * p4Targets : Number(p4SlotsText)
 if (!(p4Targets >= 5) || !(p4Slots >= 1 + p4Targets + (p4Targets - 1))) {
   throw new Error(`P4 folder-cache slots (${p4Slots}) must hold two neighbouring working sets of ${p4Targets} targets`);
 }
-if (constant(slotBlock[2], 'kMaxResidentFolderUiCaches') !== '4') {
-  throw new Error('non-P4 must retain four folder-cache slots');
+if (constant(slotBlock[2], 'kMaxResidentFolderUiCaches') !== '8') {
+  throw new Error('non-P4 keeps eight folder-cache slots (b709: six pages on four slots were built anew on every tour)');
 }
 // The slots are admitted by measured reserves, never by the number alone.
 for (const marker of [

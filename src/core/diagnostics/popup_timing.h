@@ -12,6 +12,7 @@
 #include <lvgl_private.h>
 #include <stdlib.h>
 #include "src/ui/popups/popup_shell.h"
+#include "src/ui/shared/card_cover.h"
 
 // Diagnostic builds only: one current touch, no history, buffers or timers.
 // Report after the first refresh following a click, outside the measured work.
@@ -68,13 +69,32 @@ inline void add_mark(lv_obj_t* obj, char kind) {
                       reinterpret_cast<void*>(static_cast<intptr_t>(segment_count)));
   ++segment_count;
 }
+// A card on the top layer (the status card, the pages' overview; S3 b708:
+// 92 and 110 ms for a frame smaller than a popup's, with no split): what is
+// drawn before it, the card, its children and their children.
+inline void mark_card(lv_obj_t* card) {
+  segments[segment_count++] = {nullptr, 'u', 0};
+  add_mark(card, 'v');
+  for (uint32_t i = 0; i < lv_obj_get_child_count(card); ++i) {
+    lv_obj_t* child = lv_obj_get_child(card, static_cast<int32_t>(i));
+    if (lv_obj_is_hidden(child)) continue;
+    add_mark(child, 'o');
+    for (uint32_t k = 0; k < lv_obj_get_child_count(child); ++k) {
+      lv_obj_t* inner = lv_obj_get_child(child, static_cast<int32_t>(k));
+      if (!lv_obj_is_hidden(inner)) add_mark(inner, 'b');
+    }
+  }
+}
 inline void mark_popup() {
   segment_count = unmarked = 0;
   open_segment = -1;
   closing_marks = false;
   lv_obj_t* body = popup_shell_body();
   lv_obj_t* overlay = body ? lv_obj_get_parent(body) : nullptr;
-  if (!overlay) return;
+  if (!overlay) {
+    if (lv_obj_t* card = card_cover::shown_card()) mark_card(card);
+    return;
+  }
   segments[segment_count++] = {nullptr, 'u', 0};
   add_mark(overlay, 'v');
   for (uint32_t i = 0; i < lv_obj_get_child_count(overlay); ++i) {
@@ -136,7 +156,7 @@ inline void report_segments() {
   for (int i = 1; i < segment_count && used < kLineBytes; ++i) {
     const Segment& s = segments[i];
     char name[12];
-    if (s.kind == 'v') snprintf(name, sizeof(name), "overlay");
+    if (s.kind == 'v') snprintf(name, sizeof(name), popup_shell_body() ? "overlay" : "card");
     else if (s.kind == 'B') snprintf(name, sizeof(name), "body");
     else if (s.kind == 'o') snprintf(name, sizeof(name), "o%d", overlay_child++);
     else snprintf(name, sizeof(name), "b%d", body_child++);

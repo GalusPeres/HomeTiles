@@ -133,6 +133,13 @@ void shown(lv_obj_t* card) {
   mark(card, inner);
 }
 
+lv_obj_t* shown_card() {
+  for (const Slot& slot : g_slots) {
+    if (slot.card && lv_obj_is_visible(slot.card)) return slot.card;
+  }
+  return nullptr;
+}
+
 void gone(lv_obj_t* card) {
   Slot* slot = card ? slot_of(card) : nullptr;
   if (!slot) return;

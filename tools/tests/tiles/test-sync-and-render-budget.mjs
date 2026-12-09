@@ -48,7 +48,7 @@ assert.match(read('src/ui/popups/popup_shell.cpp'), /popup_layout::shadow_width_
 // the S3 waits longer and never builds during a burst of Bridge messages.
 const folders = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');
 assert.ok(!folders.includes('can_preload_more_folders'), 'the 384 KB boot gate never passed on the S3');
-assert.match(folders, /#else\nstatic constexpr size_t kMaxResidentFolderUiCaches = 4;[\s\S]*?kMaxNavigationPreloadTargets = 3;[\s\S]*?kNavigationPreloadIdleMs = 1500;[\s\S]*?kNavigationPreloadQuietMs = 300;/);
+assert.match(folders, /#else\n(?:\/\/[^\n]*\n)*static constexpr size_t kMaxResidentFolderUiCaches = 8;[\s\S]*?kMaxNavigationPreloadTargets = 3;[\s\S]*?kNavigationPreloadIdleMs = 1500;[\s\S]*?kNavigationPreloadQuietMs = 300;/);
 const preload = fn(folders, 'process_navigation_preload');
 assert.match(preload, /mqttInboundBusy\(kNavigationPreloadQuietMs\)/);
 assert.ok(!/#if defined\(CONFIG_IDF_TARGET_ESP32P4\)\nstatic void process_navigation_preload/.test(folders),
@@ -120,7 +120,7 @@ assert.match(sketch, /if \(!hold_tile_updates\) process_tile_update_queues<TileU
 // gives a hidden grid back under memory pressure.
 assert.match(folders, /kFolderCachePreloadMinInternalAfterBuild = 40UL \* 1024UL;/);
 assert.match(folders, /kFolderCachePreloadMinLargestInternalAfterBuild = 16UL \* 1024UL;/);
-assert.match(folders, /kMaxPreloadResidentGrids = 3;/);
+assert.match(folders, /kMaxPreloadResidentGrids = 6;/);
 assert.match(preloadAfter(), /resident_folder_cache_count\(\) >= kMaxPreloadResidentGrids/);
 assert.match(preloadAfter(), /!folder_cache_post_build_reserve_ok\(folder_cache_memory_snapshot\(\)\)/);
 assert.match(fn(folders, 'release_folder_cache_under_pressure'), /kFolderCachePressureInternalBytes[\s\S]*evict_folder_cache_before_build\(kInvalidFolderId, false\)/);

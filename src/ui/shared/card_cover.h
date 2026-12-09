@@ -24,5 +24,7 @@ namespace card_cover {
 void shown(lv_obj_t* card);
 // The card goes, hidden or deleted: the screen under it is drawn again.
 void gone(lv_obj_t* card);
+// The card that is on screen now, or none (diagnostics: popup_timing.h).
+lv_obj_t* shown_card();
 
 }  // namespace card_cover

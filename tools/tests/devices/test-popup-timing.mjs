@@ -71,6 +71,6 @@ int main(){lv_init();auto*d=lv_display_create(480,480);auto*i=lv_indev_create();
  lv_deinit();}
 `;
 const source=path.join(out,'test.cpp'),binary=path.join(out,process.platform==='win32'?'test.exe':'test');fs.writeFileSync(source,cpp);
-let r=spawnSync(host.cxx,[...host.flags,'-std=c++17','-I',out,source,host.archive,'-o',binary],{encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);
+let r=spawnSync(host.cxx,[...host.flags,'-std=c++17','-I',out,source,path.join(root,'src/ui/shared/card_cover.cpp'),host.archive,'-o',binary],{encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);
 r=spawnSync(binary,[],{encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);
 console.log('Popup timing: correct phase/flush aggregation, empty frames, one report per touch, long-press handling, the draw time of each popup part and of each object a closing redraws');

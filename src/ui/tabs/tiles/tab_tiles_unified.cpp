@@ -86,7 +86,11 @@ static constexpr uint32_t kFolderCacheMinDmaAfterBuild = 48UL * 1024UL;
 static constexpr uint32_t kFolderCacheMinLargestDmaBlock = 24UL * 1024UL;
 static constexpr uint32_t kFolderCacheInitialEstimatedCost = 8UL * 1024UL;
 #else
-static constexpr size_t kMaxResidentFolderUiCaches = 4;
+// Eight since b709 (S3 b708 log: six pages on four slots, turning through
+// them built three anew at 286-365 ms each, with 87 KB internal RAM free and
+// a grid costing none of it). The reserves below still decide every slot
+// beyond the first three, and the pressure check gives hidden grids back.
+static constexpr size_t kMaxResidentFolderUiCaches = 8;
 // The S3 warms the same navigation targets as the P4 (Back first, then the
 // visible Folder tiles), but a hidden grid build blocks its loop for
 // 200-450 ms. Wait for a longer idle pause, let the network finish its start
@@ -111,8 +115,9 @@ static constexpr uint32_t kFolderCacheGrowMinLargestInternalBytes = 16UL * 1024U
 // and Wi-Fi/Web Admin got slow (user log 2026-10-07).
 static constexpr uint32_t kFolderCachePreloadMinInternalAfterBuild = 40UL * 1024UL;
 static constexpr uint32_t kFolderCachePreloadMinLargestInternalAfterBuild = 16UL * 1024UL;
-// The background fills at most three grids; a fourth only comes from a tap.
-static constexpr size_t kMaxPreloadResidentGrids = 3;
+// The background fills at most six grids (three until b708, when a grid's
+// memory was still counted in internal RAM); further ones come from a tap.
+static constexpr size_t kMaxPreloadResidentGrids = 6;
 // Below this the S3 releases one hidden grid (checked every 2 s).
 static constexpr uint32_t kFolderCachePressureInternalBytes = 32UL * 1024UL;
 static constexpr uint32_t kFolderCachePressureLargestBytes = 12UL * 1024UL;

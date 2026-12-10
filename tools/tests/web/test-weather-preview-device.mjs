@@ -174,6 +174,8 @@ ${fn(read('src/tiles/runtime/tile_renderer_shared.h'),'place_tile_card')}
 ${strip(read('src/tiles/runtime/tile_icon_disc.h'))}
 ${strip(read('src/tiles/runtime/compact_sensor_layout.h'))}
 void show_weather_popup(const WeatherPopupInit&){}
+// The location beside the disc (tile_header::corner_title).
+${strip(read('src/tiles/runtime/tile_header.h'))}
 ${strip(read('src/types/weather/renderer.cpp'))}
 ${runtimeFns}
 #include "src/types/climate/layout.h"
@@ -219,7 +221,7 @@ int main(int argc,char**argv){
   lv_obj_update_layout(card);
   auto&w=widgets[0];std::ostringstream o;bool first=true;
   o<<"{\"spanW\":"<<span_w<<",\"spanH\":"<<span_h<<",\"cardW\":"<<lv_obj_get_width(card)<<",\"cardH\":"<<lv_obj_get_height(card)<<",\"boxes\":{";
-  box(o,"icon",w.icon_label,card,first);box(o,"condition",w.condition_label,card,first);
+  box(o,"location",w.location_label,card,first);box(o,"icon",w.icon_label,card,first);box(o,"condition",w.condition_label,card,first);
   box(o,"separator",w.condition_sep_label,card,first);box(o,"temp",w.temp_label,card,first);
   for(int i=0;i<WEATHER_FORECAST_MAX;++i){auto&f=w.forecast[i];std::string p="f"+std::to_string(i)+"-";
    box(o,(p+"day").c_str(),f.day_label,card,first);box(o,(p+"icon").c_str(),f.icon_label,card,first);
@@ -299,7 +301,9 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
     // it in a wrong size, then give it its grid size.
     el.style.width = '120px';
     el.style.height = '60px';
-    el.innerHTML = '<i class="mdi mdi-weather-cloudy tile-icon"></i><div class="tile-title">Weather<br>Munich</div>';
+    // The title in tileTitleHtml's markup: two lines, like the device's.
+    el.innerHTML = '<i class="mdi mdi-weather-cloudy tile-icon"></i><div class="tile-title"><span class="tile-title-lines">' +
+      '<span class="tile-title-line">Weather</span><span class="tile-title-line">Munich</span></span></div>';
     document.getElementById('host').replaceChildren(el);
     const tile = {col: 0, span_w: device.spanW, span_h: device.spanH, sensor_display_mode: 0};
     applyWeatherPreview(el, parseWeatherPreviewPayload(${JSON.stringify(payload)}), tile, 'weather-cloudy', '');
@@ -323,6 +327,9 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
       }
       boxes[name] = {x: r.left - card.left, y: r.top - card.top, w: r.width, h: r.height, textW, baseline};
     };
+    // The location left beside the disc (tile_header::corner_title, #156/#169):
+    // its first line, both lines centred on the disc.
+    rect('location', el.querySelector(':scope > .tile-title .tile-title-line'));
     const row = el.querySelector('.weather-preview-row');
     rect('condition', row.querySelector('.weather-preview-condition'));
     rect('separator', row.querySelector('.weather-preview-separator'));

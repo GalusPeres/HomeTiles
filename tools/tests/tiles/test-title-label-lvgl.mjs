@@ -8,8 +8,13 @@ import {lvglHost} from '../../lib/lvgl-host.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 const host=await lvglHost(root);
 if(!host){console.log('SKIP: Title layout requires native LVGL');process.exit(0);}
+// Every renderer makes its title through the title label, directly or through
+// the shared header beside the disc (tile_header.h corner_title / create).
+const titleMakers=['hometiles_title::tile(','tile_header::corner_title(','tile_header::create('];
 for(const type of ['sensor','binary_sensor','cover','climate','weather','energy','media','camera','navigate','scene','clock','pixelanim','text','switch'])
-  assert(fs.readFileSync(path.join(root,`src/types/${type}/renderer.cpp`),'utf8').includes('hometiles_title::tile('),type);
+  assert(titleMakers.some(maker=>fs.readFileSync(path.join(root,`src/types/${type}/renderer.cpp`),'utf8').includes(maker)),type);
+const tileHeader=fs.readFileSync(path.join(root,'src/tiles/runtime/tile_header.h'),'utf8');
+assert(tileHeader.includes('hometiles_title::tile(title, text, true);')&&tileHeader.includes('hometiles_title::tile(header.title, tile.title.c_str(), true);'),'tile_header');
 const out=path.join(root,'build/tests/title-label-lvgl');fs.mkdirSync(out,{recursive:true});
 const source=String.raw`
 #include "src/ui/shared/title_label.h"

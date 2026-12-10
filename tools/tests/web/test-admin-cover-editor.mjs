@@ -341,7 +341,7 @@ const coverRenderer = readText(
 for (const marker of [
   'tile_layout::scale_480(-8)',
   'tile_layout::header_title_font()',
-  'lv_obj_set_width(widget.title_label, LV_PCT(70))',
+  'widget.title_label = tile_header::corner_title(card, tile, tile.title.c_str())',
   'lv_obj_set_style_text_line_space(widget.value_label, 8, 0)',
   'tile_layout::scale(28)',
   'resolve("blinds-horizontal", "blinds-horizontal-closed"',

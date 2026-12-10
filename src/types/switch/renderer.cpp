@@ -769,8 +769,8 @@ lv_obj_t* render_switch_tile(lv_obj_t* parent, int col, int row, const Tile& til
     view->bar_kind = static_cast<uint8_t>(switch_layout::bar_for(layout, compact, light));
 
     // The shared header (tile_header.h): one row high, title and state
-    // left-aligned beside the corner disc; from 1.5 rows the Sensor tile's
-    // title top right and the state centered between the disc and the bar.
+    // left-aligned beside the corner disc; from 1.5 rows the title alone
+    // beside the disc and the state centered between the disc and the bar.
     if (icon_lbl) {
       lv_obj_align(icon_lbl, LV_ALIGN_TOP_LEFT, tile_layout::scale_480(-8), tile_layout::scale_480(-8));
     }

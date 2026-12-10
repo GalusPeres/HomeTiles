@@ -635,7 +635,7 @@ lv_obj_t* render_cover_tile(lv_obj_t* parent, int col, int row,
 
   if (header) {
     // The shared header (tile_header.h) like the Switch tile: title and
-    // state beside the disc; from 1.5 rows the title top right and the state
+    // state beside the disc; from 1.5 rows the title alone beside it and the state
     // at the chosen Sensor value size centered between the disc and the bar.
     const bool tall = !compact && tile.span_h > 1.0f;
     const tile_header::Header text = tile_header::create(card, tile, tall, level_bar::box(tile).top);
@@ -668,18 +668,7 @@ lv_obj_t* render_cover_tile(lv_obj_t* parent, int col, int row,
     }
   }
 
-  if (!header && tile.title.length()) {
-    widget.title_label = lv_label_create(card);
-    set_label_style(widget.title_label, lv_color_hex(ui_theme::text()),
-                    tile_layout::header_title_font());
-    lv_obj_set_width(widget.title_label, LV_PCT(70));
-    lv_obj_set_style_text_align(widget.title_label, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_label_set_long_mode(widget.title_label, LV_LABEL_LONG_DOT);
-    hometiles_title::tile(widget.title_label, tile.title.c_str(), true);
-    lv_obj_align(widget.title_label, LV_ALIGN_TOP_RIGHT,
-                 tile_layout::scale_480(4),
-                 tile_layout::scale_480(4));
-  }
+  if (!header && tile.title.length()) widget.title_label = tile_header::corner_title(card, tile, tile.title.c_str());
   if (!header) {
     // After the title exists, so the disc can lift the whole header.
     if (widget.icon_label) tile_icon_disc::add_round(card, widget.icon_label);

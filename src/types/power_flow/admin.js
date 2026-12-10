@@ -423,11 +423,12 @@
     if (bits & 1) {
       node(l.ring, l.ring, POWER_FLOW_COLORS.header,
         normalizeMdiIconName(tile?.icon_name || '') || 'lightning-bolt');
+      // The title left beside the header circle (renderer.cpp, #156/#169).
       if (tile?.title) {
         const right = width - L.titleRight;
         const left = r(l.ring * 2) + L.valueGap;
         html += '<div style="position:absolute;left:' + r(left) + 'px;top:' + r(L.titleTop) + 'px;width:' +
-          r(right - left) + 'px;line-height:' + L.valueLine + 'px;font-size:' + L.valuePx + 'px;text-align:right;color:' +
+          r(right - left) + 'px;line-height:' + L.valueLine + 'px;font-size:' + L.valuePx + 'px;text-align:left;color:' +
           text + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escapeHtml(tile.title) + '</div>';
       }
     }

@@ -86,7 +86,7 @@ Last reviewed: 2026-12-10
 - One color rule (b378): color always from the icon; per tile only "Ausfuellen" (`tileFills`); own color only Clock/Text/Pixelanim; Light/Climate/Cover popups take the tile card and surface (b736/b789); light theme: filled tile kJewel, frame line per `frame_line`.
 - Radius fixed (b378): `tile_radius::kDefault`, circle 25 %, card per theme (dark `#1A1A1A`). Colors from `tone_color.h` (OKLCH); presses without theme recolor.
 - Half-grid: Sensor/Binary/Energy/Switch height 0.5, width >= 1 by 0.5; V7 size unchanged. Open: cross-grid import clamps whole tiles (HTTP 400), value fonts 32/40 clip in half tiles.
-- Titles: two centred/ellipsized lines, 255 bytes in `/_tile_titles`.
+- Titles: left beside the icon (#156/#169, b798), two lines, 255 bytes in `/_tile_titles`.
 - HW pending (evidence in `build/`): radius reboot, screensaver child-click, Energy compact slots, Clock/Text border.
 - Layouts (`grid_layout.h`): classic, head bar landscape, upright; NVS `layout`; places `/_tile_grids/layouts.json`; folder entries (`grid_slots.h`, max 64), full storage blocks Save (`layoutStorageFull`); backups hold all three, import checks classic places, a start keeps the choice (b509/b510).
 - One look (b300): popup card margin 0, tiles one grid gap from the edge; popup header follows the head bar rule (`popup_layout.h`); card shadow width follows the radius (LVGL shadow cache, `shadow_width_for`, max 28 px).

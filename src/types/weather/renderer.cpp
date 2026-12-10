@@ -6,6 +6,7 @@
 #include "src/tiles/runtime/tile_renderer_shared.h"
 #include "src/ui/shared/tone_color.h"
 #include "src/tiles/runtime/tile_renderer_fonts.h"
+#include "src/tiles/runtime/tile_header.h"
 #include "src/tiles/runtime/tile_icon_disc.h"
 #include "src/tiles/icons/mdi_icons.h"
 #include "src/types/types_registry.h"
@@ -116,16 +117,7 @@ lv_obj_t* render_weather_tile(lv_obj_t* parent, int col, int row, const Tile& ti
                tile_layout::scale_480(-8),
                tile_layout::scale_480(-8));
 
-  lv_obj_t* location_label = lv_label_create(card);
-  set_label_style(location_label, lv_color_hex(ui_theme::text()),
-                  tile_layout::header_title_font());
-  lv_label_set_long_mode(location_label, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(location_label, LV_PCT(70));
-  lv_obj_set_style_text_align(location_label, LV_TEXT_ALIGN_RIGHT, 0);
-  hometiles_title::tile(location_label, location.c_str(), true);
-  lv_obj_align(location_label, LV_ALIGN_TOP_RIGHT,
-               tile_layout::scale_480(4),
-               tile_layout::scale_480(4));
+  lv_obj_t* location_label = tile_header::corner_title(card, tile, location.c_str());
 
   String icon_name = tile.icon_name;
   bool icon_disabled = isMdiIconDisabled(icon_name);

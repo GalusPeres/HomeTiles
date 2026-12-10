@@ -329,7 +329,7 @@ lv_obj_t* render_vacuum_tile(lv_obj_t* parent, int col, int row, const Tile& til
   const level_bar::BarBox box = level_bar::box(tile);
   // One row: title and state beside the disc. From 1.5 rows the state
   // centred like the Lock/Alarm/Fan tiles' (device_tile.cpp). Map: the
-  // Media tile's title top right, the state beside the map (below).
+  // title alone beside the disc, the state beside the map (below).
   const bool tall = view->layout == Layout::Map || tile.span_h > 1.0f;
   const tile_header::Header header = tile_header::create(card, tile, tall, box.top);
   view->state_label = header.state;

@@ -95,7 +95,7 @@ assert.ok(editorJs.includes("bindLive(gaugeMinInput, 'input', 'sensorGaugeMin', 
 // a change, drawn recolored, freed with the object.
 const renderer = read('src/types/sensor/renderer.cpp');
 assert.ok(renderer.includes('look = sensor_look_view::create(card, tile, icon_lbl, box, gauge_min, gauge_max);') &&
-  renderer.includes('title_label = create_title_head(card, tile);') &&
+  renderer.includes('if (tile.title.length()) title_label = tile_header::corner_title(card, tile, tile.title.c_str());') &&
   renderer.includes('tile.span_h > 1 ? tile_layout::content_font_24() : tile_layout::content_font_20()') &&
   renderer.includes('target[index].look = look;'), 'renderer: the look, its head and its value');
 // A value inside an arc or ring takes the chosen value size; its Default is

@@ -362,20 +362,7 @@ lv_obj_t* render_energy_tile(lv_obj_t* parent,
     title_label = header.title;
     value_label = header.state;
   } else {
-    if (title_text.length() > 0) {
-      title_label = lv_label_create(card);
-      if (title_label) {
-        set_label_style(title_label, lv_color_hex(ui_theme::text()),
-                        tile_layout::header_title_font());
-        lv_label_set_long_mode(title_label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(title_label, LV_PCT(70));
-        lv_obj_set_style_text_align(title_label, LV_TEXT_ALIGN_RIGHT, 0);
-        hometiles_title::tile(title_label, title_text.c_str(), true);
-        lv_obj_align(title_label, LV_ALIGN_TOP_RIGHT,
-                     tile_layout::scale_480(4),
-                     tile_layout::scale_480(4));
-      }
-    }
+    if (title_text.length() > 0) title_label = tile_header::corner_title(card, tile, title_text.c_str());
 
     value_label = lv_label_create(card);
     if (!value_label) {

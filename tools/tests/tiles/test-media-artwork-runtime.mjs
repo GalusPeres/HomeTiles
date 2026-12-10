@@ -118,7 +118,7 @@ void update_media_popup_cover(const char*,const lv_image_dsc_t*d,uint32_t){popup
 void media_popup_note_state(const String&,const char*){}
 ${fn('process_media_cover_results')}
 ${['extract_json_string_field_cstr','extract_json_number_field_cstr','extract_json_bool_field_cstr','decode_basic_json_escapes','media_first_non_empty','media_text_same','sanitize_media_display_text','set_label_text_if_changed','set_label_long_mode_if_changed','restart_visible_media_text_scroll','media_icon_for_state'].map(fn).join('\n')}
-String media_empty_title_label(const String&){return "No playback";}String getMdiChar(const String&s){return s;}
+String media_empty_title_label(const String&){return "No playback";}namespace media_state_label{const char*text(const String&s){static String last;last=s;return last.c_str();}}String getMdiChar(const String&s){return s;}
 int popup_refreshes=0;
 void update_media_popup_from_widgets(GridType,uint8_t,MediaTileWidgets&,const String& =String()){++popup_refreshes;}
 // The Bridge's pictures (bridge_images.h) and the link switch.

@@ -73,6 +73,7 @@ void append_media_scripts(String& html) {
   append_i18n("idle", tr.media_state_idle);
   append_i18n("standby", tr.media_state_standby);
   append_i18n("off", tr.media_state_off);
+  append_i18n("on", tr.light_on);
   append_i18n("noPlayback", tr.media_no_playback);
   append_i18n("unavailable", i18n::entity_state_label(language, "unavailable"));
   append_i18n("unknown", i18n::entity_state_label(language, "unknown"));

@@ -35,6 +35,7 @@
 #include "src/types/media/controls.h"
 #include "src/types/media/playing_bars.h"
 #include "src/types/media/state_icon.h"
+#include "src/types/media/state_label.h"
 #include "src/ui/navigation/view_navigation.h"
 #include "src/ui/popups/camera/camera_popup.h"
 #include "src/ui/popups/climate/climate_popup.h"
@@ -250,22 +251,6 @@ static bool popup_text_same(String a, String b) {
 }
 
 const i18n::Strings& texts() { return i18n::strings(configManager.getConfig().language); }
-
-// The player's state on the value line under the title (empty: the classic
-// header).
-const char* media_state_text(const String& raw_state) {
-  String state = raw_state;
-  state.trim();
-  state.toLowerCase();
-  const auto& tr = texts();
-  if (state == "playing") return tr.media_state_playing;
-  if (state == "paused") return tr.media_state_paused;
-  if (state == "idle") return tr.media_state_idle;
-  if (state == "standby") return tr.media_state_standby;
-  if (state == "off") return tr.media_state_off;
-  if (state == "on") return tr.light_on;
-  return i18n::entity_state_label(configManager.getConfig().language, state);
-}
 
 // ---- Colors (the popup control rule, popup_nav_style.h) ----------------------
 struct MediaColors {
@@ -1283,7 +1268,7 @@ static void show_head(MediaPopupContext* ctx) {
   hometiles_title::set(ctx->title_label, ctx->title.c_str());
   lv_label_set_text(ctx->icon_label, head_icon(ctx, extras_of(ctx->entity_id).state).c_str());
   lv_obj_set_style_text_color(ctx->icon_label, lv_color_hex(ctx->icon_color), 0);
-  lv_label_set_text(ctx->value_label, media_state_text(extras_of(ctx->entity_id).state));
+  lv_label_set_text(ctx->value_label, media_state_label::text(extras_of(ctx->entity_id).state));
   popup_layout::alignHeader(ctx->card, ctx->title_label, ctx->icon_label);
   apply_extras(ctx);
   if (popup_visible(ctx)) sync_popup_shell();
@@ -1588,7 +1573,7 @@ void build_group(MediaPopupContext* ctx) {
   const bool playing = x.state.equalsIgnoreCase("playing");
   const bool paused = x.state.equalsIgnoreCase("paused");
   // What the group plays: its state and, playing or paused, the song.
-  String now = media_state_text(x.state);
+  String now = media_state_label::text(x.state);
   if ((playing || paused) && ctx->shown_title.length()) {
     now += now.length() ? " \xC2\xB7 " : "";
     now += ctx->shown_title;
@@ -1601,7 +1586,7 @@ void build_group(MediaPopupContext* ctx) {
     const MediaGroupCandidate& candidate = x.candidates[i];
     const bool joined = contains(x.members, candidate.entity_id);
     group_row(ctx, joined ? group_icon : "speaker", candidate.name.c_str(),
-              joined ? now : String(media_state_text(candidate.state)), joined, false, static_cast<intptr_t>(i));
+              joined ? now : String(media_state_label::text(candidate.state)), joined, false, static_cast<intptr_t>(i));
   }
 }
 
@@ -2490,7 +2475,7 @@ static void prepare_media_popup_open(const MediaPopupInit& init) {
     update_volume(ctx, init);
   }
   // The state line is known before the body: the header keeps its shape.
-  lv_label_set_text(ctx->value_label, media_state_text(extras_of(init.entity_id).state));
+  lv_label_set_text(ctx->value_label, media_state_label::text(extras_of(init.entity_id).state));
   MediaPopupInit pending = init;
   pending.cover_dsc = nullptr;
   if (!defer_popup_body(ctx->card, ctx->title_label, ctx->icon_label,

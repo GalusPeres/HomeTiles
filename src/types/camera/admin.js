@@ -161,15 +161,14 @@
   }
 
   // The head over the picture (camera_picture_layout::head): the circle in
-  // the corner, the title on a pill mirrored into the other corner, or one
-  // shared pill when less than a grid gap would stay free between them or the
-  // title does not fit its pill.
+  // the corner, the title on a pill one grid gap beside it, or one shared
+  // pill when that pill would not fit up to the head's right inset.
   function cameraPictureHead(cardW, inset, disc, shrink, pad, gap, text) {
     text = Math.max(0, text);
     const boxW = text + 2 * (pad + shrink);
-    const pillX = cardW - inset - boxW;
     const circleRight = inset + disc - shrink;
-    if (pillX + shrink - circleRight >= gap) {
+    const pillX = circleRight + gap - shrink;
+    if (pillX + boxW <= cardW - inset) {
       return {shared: false, pillX, pillW: boxW, textX: pillX + shrink + pad, textW: text};
     }
     const textX = inset + disc;

@@ -51,10 +51,16 @@ try {
   fixture.style.cssText='width:'+width*scale+'px;height:'+height*scale+'px;'+
    '--fs20:'+20*scale+'px;--icon-size:'+48*scale+'px;--tile-pad-h:'+20*scale+'px;'+
    '--tile-header-title-top:'+28*scale+'px;--tile-header-title-right:'+16*scale+'px;'+
-   '--tile-header-icon-top:'+16*scale+'px;--tile-header-icon-left:'+12*scale+'px;';
+   '--tile-header-icon-top:'+16*scale+'px;--tile-header-icon-left:'+12*scale+'px;'+
+   '--compact-inset:'+6*scale+'px;--icon-disc-corner:'+60*scale+'px;'+
+   '--compact-title-font:'+20*scale+'px;--compact-title-line:'+27*scale+'px;'+
+   '--compact-value-font:'+20*scale+'px;--compact-value-line:'+27*scale+'px;';
+  // The title left beside the disc (tile_header::corner_title, #156/#169):
+  // two insets after the disc, one or two lines centred on it.
+  const textLeft=(3*6+60)*scale, discCenter=(6+30)*scale;
   for(const mode of ['cached','live'])for(const title of ['Weather','Weather\\nHome']) {
    let reference;
-   for(const type of [8,12,15]) {
+   for(const type of [8,12]) {
     document.querySelector('#fixture_tile_title').value=title;
     document.querySelector('#fixture_tile_type').value=String(type);
     if(mode==='live') updateTilePreview('fixture');
@@ -62,11 +68,12 @@ try {
     const tile=fixture.getBoundingClientRect();
     const label=fixture.querySelector('.tile-title-lines').getBoundingClientRect();
     const icon=fixture.querySelector('.tile-icon').getBoundingClientRect();
-    const geometry=[label.top-tile.top,label.right-tile.left,icon.top-tile.top,icon.left-tile.left];
+    const geometry=[label.top-tile.top,label.left-tile.left,icon.top-tile.top,icon.left-tile.left];
     if(reference) check(geometry.every((value,index)=>Math.abs(value-reference[index])<.1),mode+' headers must match Sensor');
     else reference=geometry;
     const center=label.top-tile.top+label.height/2;
-    check(Math.abs(center-(28+13.5)*scale)<.1,mode+' title must use the device anchor for one/two lines');
+    check(Math.abs(center-discCenter)<.1,mode+' title must be centred on the disc for one/two lines');
+    check(Math.abs(label.left-tile.left-textLeft)<.1,mode+' title must start beside the disc');
     check(Math.abs(icon.top-tile.top-16*scale)<.1,mode+' icon must use the device inset');
     check(label.top>tile.top+6*scale,mode+' two-line title must clear the top edge');
     ++cases;
@@ -74,13 +81,14 @@ try {
   }
   // Every type using the Sensor-style header must consume the same CSS rule.
   for(const type of ['sensor','binary_sensor','number','select','datetime',
-                     'cover','energy','weather','media','climate']) {
+                     'cover','energy','weather','climate','calendar']) {
    fixture.className='tile '+type;
    fixture.innerHTML='<i class="mdi tile-icon"></i><div class="tile-title">'+tileTitleHtml('Room\\nHome')+'</div>';
    const tile=fixture.getBoundingClientRect();
    const label=fixture.querySelector('.tile-title-lines').getBoundingClientRect();
    const icon=fixture.querySelector('.tile-icon').getBoundingClientRect();
-   check(Math.abs(label.top-tile.top+label.height/2-41.5*scale)<.1,type+' title anchor');
+   check(Math.abs(label.top-tile.top+label.height/2-discCenter)<.1,type+' title anchor');
+   check(Math.abs(label.left-tile.left-textLeft)<.1,type+' title beside the disc');
    check(Math.abs(icon.top-tile.top-16*scale)<.1,type+' icon inset');
   }
  }

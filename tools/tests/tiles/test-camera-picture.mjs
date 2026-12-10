@@ -99,8 +99,9 @@ if (output !== null) {
   assert.equal(hostLines.pop(), 'ok');
   assert.deepEqual(hostLines.map(line => line.split(' ')[0]),
     ['split', 'shared', 'shared', 'split', 'split', 'shared', 'shared']);
-  // Split: the pill mirrored into the right corner, as wide as the title.
-  assert.equal(hostLines[0], 'split 86 104 100 76');
+  // Split: the pill one grid gap beside the circle (#156/#169), as wide as
+  // the title.
+  assert.equal(hostLines[0], 'split 80 104 94 76');
   // Shared: across the head, the title right of the circle box up to the pad.
   assert.equal(hostLines[1], 'shared 4 186 68 108');
   assert.equal(hostLines[2], 'shared 4 186 68 108');

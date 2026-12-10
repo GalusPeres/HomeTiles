@@ -11,6 +11,7 @@
 #include "src/tiles/runtime/tile_icon_disc.h"
 #include "src/tiles/runtime/tile_renderer_fonts.h"
 #include "src/tiles/runtime/tile_renderer_shared.h"
+#include "src/tiles/runtime/tile_header.h"
 #include "src/types/calendar/calendar_model.h"
 #include "src/types/calendar/calendar_store.h"
 #include "src/types/calendar/calendar_text.h"
@@ -681,15 +682,9 @@ lv_obj_t* render_calendar_tile(lv_obj_t* parent, int col, int row, const Tile& t
     compact_sensor_layout::apply(card, view->icon, view->when, view->what, tile);
   } else {
     if (view->icon) tile_icon_disc::add_round(card, view->icon);
-    // The Sensor tile's tall header: the title top right.
+    // The Sensor tile's header: the title beside the disc.
     if (tile.title.length() || view->layout == Layout::Month || view->layout == Layout::Countdown) {
-      view->title_label = lv_label_create(card);
-      set_label_style(view->title_label, lv_color_hex(ui_theme::text()), tile_layout::header_title_font());
-      lv_label_set_long_mode(view->title_label, LV_LABEL_LONG_DOT);
-      lv_obj_set_width(view->title_label, LV_PCT(70));
-      lv_obj_set_style_text_align(view->title_label, LV_TEXT_ALIGN_RIGHT, 0);
-      hometiles_title::tile(view->title_label, tile.title.c_str(), true);
-      lv_obj_align(view->title_label, LV_ALIGN_TOP_RIGHT, tile_layout::scale_480(4), tile_layout::scale_480(4));
+      view->title_label = tile_header::corner_title(card, tile, tile.title.c_str());
     }
     // The content below the header row, in the card's content box.
     const int header = tile_icon_disc::row_height();

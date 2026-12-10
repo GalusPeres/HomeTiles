@@ -1450,7 +1450,7 @@ lv_obj_t* render_climate_tile(lv_obj_t* parent,
   // Half height (user 2026-10-01): the Sensor compact layout with the value
   // pair. Layout "with value" (or half height): title and "Cooling · 20.5 °C"
   // left beside the corner disc like the Switch header; the mini fields stay
-  // below. Layout "title only": the title top right.
+  // below. Layout "title only": the title alone beside the disc.
   const bool compact = tile_geometry::compact_climate(tile.type, tile.span_w, tile.span_h);
   const bool with_value = compact || climateTileShowsValue(tile);
   lv_obj_t* title = nullptr;
@@ -1471,18 +1471,7 @@ lv_obj_t* render_climate_tile(lv_obj_t* parent,
       tile_icon_disc::add_round(card, icon_label);
     }
   } else {
-    if (tile.title.length()) {
-      title = lv_label_create(card);
-      set_label_style(title, lv_color_hex(ui_theme::text()),
-                      tile_layout::header_title_font());
-      lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-      lv_obj_set_width(title, LV_PCT(70));
-      lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_RIGHT, 0);
-      hometiles_title::tile(title, tile.title.c_str(), true);
-      lv_obj_align(
-          title, LV_ALIGN_TOP_RIGHT,
-          4, 4);
-    }
+    if (tile.title.length()) title = tile_header::corner_title(card, tile, tile.title.c_str());
     // After the title exists, so the disc can lift the whole header.
     if (icon_label) tile_icon_disc::add_round(card, icon_label);
   }

@@ -198,10 +198,10 @@ void build_head(PictureTile& tile) {
   if (tile.title) {
     if (title_state) title_state->single_line = true;
     // Split: centered across the whole visible pill, so kerning never cuts
-    // the title its metric made room for. Shared: right-aligned where it was.
+    // the title its metric made room for. Shared: left-aligned after the icon.
     const int text_x = head.shared ? head.text_x : head.pill_x + shrink;
     const int text_w = head.shared ? head.text_w : head.pill_w - 2 * shrink;
-    lv_obj_set_style_text_align(tile.title, head.shared ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_align(tile.title, head.shared ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_width(tile.title, std::max(1, text_w));
     const int line_h = lv_font_get_line_height(lv_obj_get_style_text_font(tile.title, LV_PART_MAIN));
     place(card, tile.title, text_x, inset + disc / 2 - line_h / 2);

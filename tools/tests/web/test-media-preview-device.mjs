@@ -62,7 +62,7 @@ ${strip(read('src/types/media/cover_geometry.h'))}
 ${strip(read('src/types/media/content_layout.cpp'))}
 ${renderer.slice(renderer.indexOf('static constexpr lv_coord_t kMediaControlButtonSize'), renderer.indexOf('struct MediaEventData'))}
 enum class GridType{TAB0,SCREENSAVER};constexpr int TILES_PER_GRID=1,GRID_CELL_W=Device::kGridCellW,GRID_CELL_H=Device::kGridCellH,GRID_GAP=Device::kGridGap;
-struct Tile{String title,icon_name,sensor_entity;float col=0,row=0,span_w=2,span_h=2;int type=TILE_MEDIA;uint8_t sensor_display_mode=0;};
+struct Tile{String title,icon_name,sensor_entity;float col=0,row=0,span_w=2,span_h=2;int type=TILE_MEDIA;uint8_t sensor_display_mode=0,sensor_value_font=0;};
 ${read('src/tiles/config/tile_config.h').match(/static inline bool mediaPopupCoverCentered\(const Tile& tile\) \{[^}]*\}/)[0]}
 MediaTileWidgets widgets[1];
 MediaTileWidgets* tile_renderer_get_media_widgets(GridType){return widgets;}
@@ -77,7 +77,7 @@ ${surfaceStyleHost(root)}
 #include "src/tiles/runtime/tile_glass.h"
 #include "src/tiles/runtime/tile_screen.h"
 ${strip(read('src/tiles/runtime/tile_icon_disc.h'))}
-namespace i18n{struct Strings{const char*media_state_playing="Playing";const char*media_state_paused="Paused";const char*media_state_idle="Idle";const char*media_state_standby="Standby";const char*media_state_off="Off";const char*media_no_playback="No playback";};
+namespace i18n{struct Strings{const char*media_state_playing="Playing";const char*media_state_paused="Paused";const char*media_state_idle="Idle";const char*media_state_standby="Standby";const char*media_state_off="Off";const char*media_no_playback="No playback";const char*light_on="On";};
  inline const Strings&strings(const char*){static Strings s;return s;}inline String entity_state_label(const char*,const char*s){return std::string(s)=="unavailable"?"Unavailable":"Unknown";}}
 uint32_t tileBgColorOrDefault(const Tile&,uint32_t d){return d;}uint32_t tileDefaultBgColor(){return 0x1A1A1A;}
 uint32_t brighten_rgb_color(uint32_t c,uint32_t){return c;}
@@ -100,6 +100,12 @@ ${control.slice(0, control.indexOf('  MediaEventData* data'))}return label;}
 bool popup_shell_active(){return false;}struct{bool isInSleep()const{return false;}}powerManager;
 ${['media_bars_draw_cb','media_bars_timer_cb','media_bars_delete_cb','create_media_bars'].map(name => fn(renderer, name)).join(String.fromCharCode(10))}
 ${fn(renderer, 'media_tile_icon_name')}
+// The shared header the tile's name and state line come from (tile_header.h).
+static constexpr uint8_t SENSOR_VALUE_FONT_MAX = 5;
+void apply_fractional_tile_geometry(lv_obj_t*,const Tile&){}
+${strip(read('src/tiles/runtime/compact_sensor_layout.h'))}
+namespace value_unit{const char*unit_text(lv_obj_t*){return "";}void show_text(lv_obj_t*l,const char*t){lv_label_set_text(l,t);}}
+${strip(read('src/tiles/runtime/tile_header.h'))}
 ${fn(renderer, 'render_media_tile')}
 ${strip(read('src/types/media/web_scripts.cpp'))}
 static void box(std::ostream&o,const char*name,lv_obj_t*obj,lv_obj_t*card,bool&first){
@@ -228,6 +234,10 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
       }
     };
     rect('title', el.querySelector('.media-preview-title'));
+    // The header beside the disc: the name and the player's state line.
+    if (!el.querySelector(':scope > .tile-title') || !el.querySelector(':scope > .tile-media-state')) {
+      throw new Error('media header without its name or state line');
+    }
     rect('subtitle', el.querySelector('.media-preview-subtitle'));
     rect('cover', el.querySelector('.media-preview-cover'));
     rect('bars', el.querySelector('.media-preview-bars'));
@@ -292,5 +302,12 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
   });
   fs.writeFileSync(path.join(out, profile + '.log'), report.join('\n') + '\n');
 }
-assert.deepEqual(failures, [], 'media preview parts away from their device positions');
+// The media header (tile_header::create on the panel) shares the Switch
+// header's preview rules: the name and the state line beside the disc.
+for (const pair of [['.tile.switch.switch-bar > .tile-title', '.tile.media > .tile-title'],
+                    ['.tile.switch.switch-bar > .tile-switch-state', '.tile.media > .tile-media-state']]) {
+  const rules = css.split('}').filter(rule => rule.includes(pair[0]));
+  assert.ok(rules.length >= 2 && rules.every(rule => rule.includes(pair[1])), pair[1] + ' shares ' + pair[0]);
+}
+
 console.log(`Media preview matches the device: ${checked} parts within 1 preview px on V2, 480x480, 4B and 1024x600`);

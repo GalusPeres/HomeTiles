@@ -192,32 +192,6 @@ static void sensor_graph_delete_cb(lv_event_t* e) {
 // (sensor_look::value_inside, lab B/G): the title alone beside the corner
 // disc, right-aligned like the Switch tile's tall title, up to two lines
 // centred on the disc.
-static lv_obj_t* create_title_head(lv_obj_t* card, const Tile& tile) {
-  if (!tile.title.length()) return nullptr;
-  const int card_w = tile_geometry::extent(tile.col, std::max(1.0f, tile.span_w), GRID_CELL_W, GRID_GAP);
-  const int inset = tile_icon_disc::inset();
-  const int icon_width =
-      FONT_MDI_ICONS ? lv_font_get_glyph_width(FONT_MDI_ICONS, tile_icon_disc::kMdiReferenceGlyph, 0) : 0;
-  const int disc = tile_icon_disc::header_diameter(icon_width);
-  const int text_x = inset + disc + 2 * inset;
-  const int pad_x = lv_obj_get_style_pad_left(card, LV_PART_MAIN);
-  const int pad_y = lv_obj_get_style_pad_top(card, LV_PART_MAIN);
-  // The right edge of the Switch tall title (tile_header.h).
-  const int right = pad_x - tile_layout::scale_480(4);
-  const lv_font_t* font = tile_layout::header_title_font();
-  lv_obj_t* title = lv_label_create(card);
-  if (!title) return nullptr;
-  set_label_style(title, lv_color_hex(ui_theme::text()), font);
-  lv_obj_set_width(title, std::max(1, card_w - text_x - right));
-  lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_RIGHT, 0);
-  // Top-aligned titles grow upwards by half a line for their second line,
-  // so one or two lines stay centred on the disc.
-  hometiles_title::tile(title, tile.title.c_str(), true);
-  lv_obj_set_pos(title, text_x - pad_x, inset + disc / 2 - lv_font_get_line_height(font) / 2 - pad_y);
-  lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
-  return title;
-}
-
 struct SensorEventData {
   String entity_id;
   String title;
@@ -404,21 +378,11 @@ lv_obj_set_style_bg_grad_dir(card, LV_GRAD_DIR_NONE, LV_PART_MAIN | LV_STATE_PRE
   }
 
   lv_obj_t* title_label = nullptr;
-  // Right-aligned title label, shown only when a title is set. The graph
-  // tile's header (tile_header) and the looks make their own.
+  // The title beside the disc (tile_header::corner_title), shown only when a
+  // title is set. The graph tile's header (tile_header) and the looks make
+  // their own.
   if (tile.title.length() > 0 && !graph_enabled && !look_enabled) {
-    title_label = lv_label_create(card);
-    if (title_label) {
-      set_label_style(title_label, lv_color_hex(ui_theme::text()),
-                      tile_layout::header_title_font());
-      lv_label_set_long_mode(title_label, LV_LABEL_LONG_DOT);
-      lv_obj_set_width(title_label, LV_PCT(70));
-      lv_obj_set_style_text_align(title_label, LV_TEXT_ALIGN_RIGHT, 0);
-      hometiles_title::tile(title_label, tile.title.c_str(), true);
-      lv_obj_align(title_label, LV_ALIGN_TOP_RIGHT,
-                   tile_layout::scale_480(4),
-                   tile_layout::scale_480(4));
-    }
+    title_label = tile_header::corner_title(card, tile, tile.title.c_str());
   }
 
   // At half-step heights the arc and its value stay together: they share the
@@ -563,7 +527,7 @@ lv_obj_set_style_bg_grad_dir(card, LV_GRAD_DIR_NONE, LV_PART_MAIN | LV_STATE_PRE
     const lv_area_t box = sensor_graph_box(tile);
     look = sensor_look_view::create(card, tile, icon_lbl, box, gauge_min, gauge_max);
     if (sensor_look::value_inside(display_mode)) {
-      title_label = create_title_head(card, tile);
+      if (tile.title.length()) title_label = tile_header::corner_title(card, tile, tile.title.c_str());
       const lv_font_t* standard = tile.span_h > 1 ? tile_layout::content_font_24() : tile_layout::content_font_20();
       const lv_font_t* font = tile_layout::value_font_for_choice(tile.sensor_value_font, standard);
       v = lv_label_create(card);

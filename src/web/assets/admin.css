@@ -1876,14 +1876,22 @@
     .tile.device { display:grid; grid-template-rows:auto 1fr; grid-template-columns:1fr; }
     /* These renderers share the Sensor header on the device. Scale its
        coordinates once and compensate the preview's 3 px selection border. */
+    /* The title left beside the corner disc, one or two lines centred on it
+       (tile_header::corner_title; every tile's title, #156/#169). */
     .tile:is(.sensor, .binary_sensor, .number, .select, .datetime,
              .cover, .device, .energy, .weather, .media, .climate, .switch-bar, .calendar) > .tile-title {
       position:absolute;
-      top:calc(var(--tile-header-title-top, 14px) - 3px);
+      left:calc(3 * var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) - 3px);
       right:calc(var(--tile-header-title-right, 8px) - 3px);
-      width:calc((100% + 6px - 2 * var(--tile-pad-h, 10px)) * .7);
+      /* The panel's line top (--corner-title-top, else centred on the disc),
+         on the LVGL baseline like the half-height title (--compact-title-dy);
+         a second line grows half a line up and down (.tile-title-lines). */
+      top:calc(var(--corner-title-top, calc(var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) / 2 - 0.675em))
+        - 3px + var(--compact-title-dy, 0px));
+      transform:none;
+      width:auto;
       max-width:none;
-      text-align:right;
+      text-align:left;
     }
     .tile:is(.sensor, .binary_sensor, .number, .select, .datetime,
              .cover, .device, .energy, .weather, .media, .climate, .switch-bar, .calendar) > .tile-icon {
@@ -1959,6 +1967,7 @@
     .tile.media > .media-preview-bars > i { display:block; flex:none; background:var(--media-bars, var(--pv-icon, #fff)); }
     .tile.media > :is(.media-preview-title, .media-preview-subtitle) { white-space:nowrap; overflow:hidden; text-overflow:clip; }
     .tile.media > .media-preview-title { color:var(--pv-text, #fff); }
+    .tile.media > .tile-media-state { color:var(--pv-text, #fff); }
     .tile.media > .media-preview-title.media-preview-state { text-overflow:ellipsis; }
     .tile.media > .media-preview-subtitle { color:var(--pv-text-secondary, #D8DEE9); }
     .tile.media > .media-preview-control { border-radius:50%; color:var(--pv-icon, #fff); }
@@ -2049,7 +2058,8 @@
     .tile.climate.climate-header,
     .tile.energy.sensor-graph,
     .tile.sensor.sensor-graph,
-    .tile.sensor.sensor-look-head {
+    .tile.sensor.sensor-look-head,
+    .tile.media {
       --switch-text-left:calc(3 * var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) - 3px);
       --switch-text-top:calc(var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) / 2 - 3px
         - (var(--compact-title-line, 12px) + var(--compact-value-line, 12px)) / 2);
@@ -2067,9 +2077,11 @@
     .tile.energy.sensor-graph > .tile-title,
     .tile.sensor.sensor-graph > .tile-title,
     .tile.sensor.sensor-look-head > .tile-title,
+    .tile.media > .tile-title,
     .tile.energy.sensor-graph > .tile-value,
     .tile.sensor.sensor-graph > .tile-value,
-    .tile.sensor.sensor-look-head > .tile-value {
+    .tile.sensor.sensor-look-head > .tile-value,
+    .tile.media > .tile-media-state {
       position:absolute;
       left:var(--switch-text-left);
       right:calc(2 * var(--compact-inset, 3px) - 3px);
@@ -2090,7 +2102,8 @@
     .tile.climate.climate-header > .tile-title,
     .tile.energy.sensor-graph > .tile-title,
     .tile.sensor.sensor-graph > .tile-title,
-    .tile.sensor.sensor-look-head > .tile-title {
+    .tile.sensor.sensor-look-head > .tile-title,
+    .tile.media > .tile-title {
       /* On the LVGL baseline like the half-height tiles (--compact-*-dy). */
       top:calc(var(--switch-text-top) + var(--compact-title-dy, 0px));
       font-size:var(--compact-title-font, 10px);
@@ -2103,7 +2116,8 @@
     .tile.climate.climate-header > .tile-switch-state,
     .tile.energy.sensor-graph > .tile-value,
     .tile.sensor.sensor-graph > .tile-value,
-    .tile.sensor.sensor-look-head > .tile-value {
+    .tile.sensor.sensor-look-head > .tile-value,
+    .tile.media > .tile-media-state {
       top:calc(var(--switch-text-top) + var(--compact-title-line, 12px) + var(--compact-value-dy, 0px));
       bottom:auto;
       font-size:var(--compact-value-font, 10px);
@@ -2140,9 +2154,9 @@
     }
     /* Sensor looks (types/sensor/sensor_look.h, admin-look.js): the SVG over
        the whole card in panel pixels; with the value inside the arc or ring
-       the title alone right-aligned and centred on the disc like the panel's
-       (sensor renderer create_title_head), the value's em box placed by the
-       script (line height 1, the panel's top). */
+       the title alone beside the disc and centred on it like the panel's
+       (tile_header::corner_title), the value's em box placed by the script
+       (line height 1, the panel's top). */
     .tile.sensor.sensor-look-inside { display:block; }
     .tile.sensor.sensor-look-inside > .tile-icon { margin:0; }
     .tile.sensor > .sensor-look-svg {
@@ -2153,12 +2167,16 @@
       position:absolute;
       left:calc(3 * var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) - 3px);
       right:calc(var(--tile-header-title-right, 8px) - 3px);
-      top:calc(var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) / 2 - 3px);
-      transform:translateY(-50%);
+      /* The panel's line top (--corner-title-top, else centred on the disc),
+         on the LVGL baseline like the half-height title (--compact-title-dy);
+         a second line grows half a line up and down (.tile-title-lines). */
+      top:calc(var(--corner-title-top, calc(var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) / 2 - 0.675em))
+        - 3px + var(--compact-title-dy, 0px));
+      transform:none;
       width:auto; max-width:none; margin:0; padding:0;
       font-size:var(--fs20, 10px);
       line-height:1.35;
-      text-align:right;
+      text-align:left;
       white-space:pre-line;
       overflow:hidden;
     }
@@ -2167,9 +2185,9 @@
       bottom:auto; transform:none; line-height:1; text-align:center; white-space:nowrap;
       overflow:hidden; text-overflow:ellipsis;
     }
-    /* From 1.5 rows (switch_layout::sensor_look): the Sensor title top
-       right, the state at a Sensor value size centered between the disc and
-       the bar, the bar a third of the extra height higher. */
+    /* From 1.5 rows (switch_layout::sensor_look): the title alone beside
+       the disc, the state at a Sensor value size centered between the disc
+       and the bar, the bar a third of the extra height higher. */
     .tile.switch.switch-bar.switch-tall,
     .tile.cover.switch-bar.switch-tall,
     .tile.device.switch-bar.switch-tall {
@@ -2191,13 +2209,14 @@
     .tile.switch.switch-bar.switch-tall > .tile-title,
     .tile.cover.switch-bar.switch-tall > .tile-title,
     .tile.device.switch-bar.switch-tall > .tile-title {
-      left:auto;
-      top:calc(var(--tile-header-title-top, 14px) - 3px);
+      left:calc(3 * var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) - 3px);
+      top:calc(var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) / 2 - 3px);
       right:calc(var(--tile-header-title-right, 8px) - 3px);
-      width:calc((100% + 6px - 2 * var(--tile-pad-h, 10px)) * .7);
+      transform:translateY(-50%);
+      width:auto;
       font-size:var(--fs20, 10px);
       line-height:1.35;
-      text-align:right;
+      text-align:left;
       overflow:visible;
     }
     .tile.switch.switch-bar.switch-tall > .tile-switch-state,
@@ -2350,8 +2369,7 @@
 
 .tile.media { position:relative; }
     .tile.media .tile-media-title,
-    .tile.media .tile-media-subtitle,
-    .tile.media .tile-media-state {
+    .tile.media .tile-media-subtitle {
       display:none;
     }
 
@@ -3442,7 +3460,9 @@
 .tile.camera-picture > .tile-title {
   position:absolute; z-index:0; margin:0; width:auto; max-width:none;
   top:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
-  right:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
+  /* One grid gap after the circle (camera_picture_layout::head). */
+  left:calc(var(--compact-inset, 2px) + var(--icon-disc-corner, var(--icon-disc-round, 30px))
+    - var(--corner-disc-shrink, 0px) + var(--preview-gap, 10px) - 3px);
   height:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - 2 * var(--corner-disc-shrink, 0px));
   line-height:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - 2 * var(--corner-disc-shrink, 0px));
   padding:0 var(--camera-title-pad, 12px); box-sizing:border-box;
@@ -3455,8 +3475,9 @@
 }
 .tile.camera-picture.camera-head-shared > .tile-title {
   left:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
+  right:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
   padding-left:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - var(--corner-disc-shrink, 0px));
-  text-align:right;
+  text-align:left;
 }
 /* A PIN-protected Folder or Settings: the lock in the icon (icon_lock_mark.h):
    46 % of the icon, its right and bottom edge at 0.9 of the icon's box like

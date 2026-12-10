@@ -21,12 +21,12 @@
 // value"): one row high, title and state left-aligned beside the corner disc
 // like the half-height tiles (compact_sensor_layout: two insets from the
 // disc, the block centered on it, no gap between the lines), the state at the
-// half-height Sensor value size. From 1.5 rows (`tall`) the Sensor tile's
-// title top right and the state at a Sensor value size centered between the
-// disc and the bar below. A longer state steps its font down instead of being
-// shortened. Labels sit at explicit positions in the card's content box (its
-// paddings), so the corner disc (add_round) does not move them; a half-height
-// tile moves them with compact_sensor_layout::apply.
+// half-height Sensor value size. From 1.5 rows (`tall`) the title alone beside
+// the disc (corner_title) and the state at a Sensor value size centered
+// between the disc and the bar below. A longer state steps its font down
+// instead of being shortened. Labels sit at explicit positions in the card's
+// content box (its paddings), so the corner disc (add_round) does not move
+// them; a half-height tile moves them with compact_sensor_layout::apply.
 namespace tile_header {
 
 struct Header {
@@ -61,6 +61,39 @@ inline const lv_font_t* fitting_font(const char* text, int width, const lv_font_
     if (size.x <= width) return font;
   }
   return last;
+}
+
+// The title of a tile without a state line beside its corner disc (Sensor,
+// Weather, Media's name above its state, tall headers, ...): every tile's
+// title stands left beside its icon (issues #156/#169, user 2026-12-10), two
+// insets after the disc like the header with a state, up to where the
+// top-right title used to end (4 px into the right padding), one or two lines
+// centred on the disc. An empty text still makes the label (the Calendar
+// fills in its month or event later); callers skip it for an untitled tile.
+inline lv_obj_t* corner_title(lv_obj_t* card, const Tile& tile, const char* text) {
+  if (!card || !text) return nullptr;
+  const int card_w = tile_geometry::extent(tile.col, std::max(1.0f, tile.span_w), GRID_CELL_W, GRID_GAP);
+  const int inset = tile_icon_disc::inset();
+  const int icon_width =
+      FONT_MDI_ICONS ? lv_font_get_glyph_width(FONT_MDI_ICONS, tile_icon_disc::kMdiReferenceGlyph, 0) : 0;
+  const int disc = tile_icon_disc::header_diameter(icon_width);
+  const int text_x = inset + disc + 2 * inset;
+  const int pad_x = lv_obj_get_style_pad_left(card, LV_PART_MAIN);
+  const int pad_y = lv_obj_get_style_pad_top(card, LV_PART_MAIN);
+  const int right = pad_x - tile_layout::scale_480(4);
+  const lv_font_t* font = tile_layout::header_title_font();
+  lv_obj_t* title = lv_label_create(card);
+  if (!title) return nullptr;
+  set_label_style(title, lv_color_hex(ui_theme::text()), font);
+  lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(title, std::max(1, card_w - text_x - right));
+  lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_LEFT, 0);
+  // Top-aligned titles grow upwards by half a line for their second line,
+  // so one or two lines stay centred on the disc.
+  hometiles_title::tile(title, text, true);
+  lv_obj_set_pos(title, text_x - pad_x, inset + disc / 2 - lv_font_get_line_height(font) / 2 - pad_y);
+  lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
+  return title;
 }
 
 // Sets a state line. Translated states never shorten: with `largest` the font
@@ -105,15 +138,7 @@ inline Header create(lv_obj_t* card, const Tile& tile, bool tall, int bar_top) {
   const int pad_x = lv_obj_get_style_pad_left(card, LV_PART_MAIN);
   const int pad_y = lv_obj_get_style_pad_top(card, LV_PART_MAIN);
   if (tall) {
-    if (has_title) {
-      header.title = lv_label_create(card);
-      set_label_style(header.title, lv_color_hex(ui_theme::text()), tile_layout::header_title_font());
-      lv_label_set_long_mode(header.title, LV_LABEL_LONG_DOT);
-      lv_obj_set_width(header.title, LV_PCT(70));
-      lv_obj_set_style_text_align(header.title, LV_TEXT_ALIGN_RIGHT, 0);
-      hometiles_title::tile(header.title, tile.title.c_str(), true);
-      lv_obj_align(header.title, LV_ALIGN_TOP_RIGHT, tile_layout::scale_480(4), tile_layout::scale_480(4));
-    }
+    if (has_title) header.title = corner_title(card, tile, tile.title.c_str());
     const int content_w = std::max(1, card_w - 2 * pad_x);
     header.state_center = static_cast<int16_t>((inset + disc + bar_top) / 2 - pad_y);
     header.state = lv_label_create(card);

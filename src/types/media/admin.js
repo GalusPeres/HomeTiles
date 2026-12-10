@@ -122,6 +122,14 @@ function maybeFillTitleFromMedia(tab) {
     return MEDIA_I18N[labels[key]] || MEDIA_I18N.noPlayback;
   }
 
+  // media_state_label::text(): the player's state on the header's state line
+  // in the panel's words; an unknown state leaves the line empty.
+  function mediaPreviewStateLine(state) {
+    const key = String(state || '').trim().toLowerCase();
+    const known = ['playing', 'paused', 'idle', 'standby', 'off', 'on', 'unavailable', 'unknown'];
+    return known.includes(key) ? (MEDIA_I18N[key] || '') : '';
+  }
+
   // Positions the title and subtitle like set_media_cover_text_layout().
   // The playing bars stand over the title in the same centred block.
   function mediaPreviewTextLayout(L, width, height, large, coverVisible, hasSubtitle, hasBars = false) {
@@ -203,6 +211,14 @@ function maybeFillTitleFromMedia(tab) {
       if (icon) icon.insertAdjacentHTML('afterend', title);
       else el.insertAdjacentHTML('afterbegin', title);
     }
+    // The name and the player's state beside the disc like the panel's
+    // shared header (tile_header.h): "--" until a state is known.
+    el.querySelectorAll(':scope > .tile-media-state').forEach(node => node.remove());
+    const stateHtml = '<div class="tile-media-state">' +
+      escapeHtml(state ? mediaPreviewStateLine(state.state) : '--') + '</div>';
+    const titleNode = el.querySelector(':scope > .tile-title');
+    if (titleNode) titleNode.insertAdjacentHTML('afterend', stateHtml);
+    else el.insertAdjacentHTML('afterbegin', stateHtml);
 
     const spanW = Math.max(1, Number(tile?.span_w) || 1);
     const spanH = Math.max(1, Number(tile?.span_h) || 1);

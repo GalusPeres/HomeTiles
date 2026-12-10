@@ -10,6 +10,7 @@
 #include "src/tiles/runtime/tile_graph_days.h"
 #include "src/types/media/renderer.h"
 #include "src/types/media/state_icon.h"
+#include "src/types/media/state_label.h"
 #include "src/tiles/runtime/tile_renderer.h"
 #include "src/devices/device.h"
 #include "src/core/json_scan.h"
@@ -4699,10 +4700,8 @@ void update_media_tile_state(GridType grid_type, uint8_t grid_index, const char*
   }
   if (title_text_changed) restart_visible_media_text_scroll(widgets.media_title_label);
   if (subtitle_text_changed) restart_visible_media_text_scroll(widgets.media_subtitle_label);
-  if (widgets.state_label) {
-    set_label_text_if_changed(widgets.state_label, "");
-    lv_obj_add_flag(widgets.state_label, LV_OBJ_FLAG_HIDDEN);
-  }
+  // The header's state line beside the disc (renderer.cpp, tile_header.h).
+  if (widgets.state_label) set_label_text_if_changed(widgets.state_label, media_state_label::text(state));
 
   String image_key;
   if (should_update_cover && bridge_pictures_enabled() &&

@@ -1480,7 +1480,8 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
       const int right = round_px(width) - title_right();
       const int left = round_px(l.ring * 2.0f) + value_gap();
       lv_obj_set_width(title, right - left > 1 ? right - left : 1);
-      lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_RIGHT, 0);
+      // Left beside the header circle like every tile title (#156/#169).
+      lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_LEFT, 0);
       hometiles_title::tile(title, tile.title.c_str(), true);
       const int top = title_baseline() - (lv_font_get_line_height(font) - font->base_line);
       lv_obj_set_pos(title, left - pad_left, top - pad_top);

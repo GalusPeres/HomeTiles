@@ -349,6 +349,11 @@ void appendPreviewScaleVars(String& html, const char* selector = ":root", bool p
   emit_exact("tile-header-title-top",
              tile_layout::scale_480(24) + tile_layout::scale_480(4) + header.shift);
   emit_exact("tile-header-title-right", tile_layout::scale_480(20) - tile_layout::scale_480(4));
+  // The title beside the corner disc (tile_header::corner_title): the top of
+  // its single line with the panel's whole-pixel halves, so the preview's
+  // baseline lands where the panel's does.
+  emit_scaled("corner-title-top", tile_icon_disc::inset() + header.disc / 2 -
+                                      lv_font_get_line_height(tile_layout::header_title_font()) / 2);
   emit_scaled("tile-header-icon-top", tile_layout::scale_480(24) + header.icon_top);
   emit_scaled("tile-header-icon-left", tile_layout::scale_480(20) + header.icon_side);
   // The title's distance to the end of its pill over a Camera tile's picture

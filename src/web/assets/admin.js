@@ -18583,11 +18583,12 @@ function maybeFillTitleFromEnergy(tab) {
     if (bits & 1) {
       node(l.ring, l.ring, POWER_FLOW_COLORS.header,
         normalizeMdiIconName(tile?.icon_name || '') || 'lightning-bolt');
+      // The title left beside the header circle (renderer.cpp, #156/#169).
       if (tile?.title) {
         const right = width - L.titleRight;
         const left = r(l.ring * 2) + L.valueGap;
         html += '<div style="position:absolute;left:' + r(left) + 'px;top:' + r(L.titleTop) + 'px;width:' +
-          r(right - left) + 'px;line-height:' + L.valueLine + 'px;font-size:' + L.valuePx + 'px;text-align:right;color:' +
+          r(right - left) + 'px;line-height:' + L.valueLine + 'px;font-size:' + L.valuePx + 'px;text-align:left;color:' +
           text + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escapeHtml(tile.title) + '</div>';
       }
     }
@@ -21152,6 +21153,14 @@ function maybeFillTitleFromMedia(tab) {
     return MEDIA_I18N[labels[key]] || MEDIA_I18N.noPlayback;
   }
 
+  // media_state_label::text(): the player's state on the header's state line
+  // in the panel's words; an unknown state leaves the line empty.
+  function mediaPreviewStateLine(state) {
+    const key = String(state || '').trim().toLowerCase();
+    const known = ['playing', 'paused', 'idle', 'standby', 'off', 'on', 'unavailable', 'unknown'];
+    return known.includes(key) ? (MEDIA_I18N[key] || '') : '';
+  }
+
   // Positions the title and subtitle like set_media_cover_text_layout().
   // The playing bars stand over the title in the same centred block.
   function mediaPreviewTextLayout(L, width, height, large, coverVisible, hasSubtitle, hasBars = false) {
@@ -21233,6 +21242,14 @@ function maybeFillTitleFromMedia(tab) {
       if (icon) icon.insertAdjacentHTML('afterend', title);
       else el.insertAdjacentHTML('afterbegin', title);
     }
+    // The name and the player's state beside the disc like the panel's
+    // shared header (tile_header.h): "--" until a state is known.
+    el.querySelectorAll(':scope > .tile-media-state').forEach(node => node.remove());
+    const stateHtml = '<div class="tile-media-state">' +
+      escapeHtml(state ? mediaPreviewStateLine(state.state) : '--') + '</div>';
+    const titleNode = el.querySelector(':scope > .tile-title');
+    if (titleNode) titleNode.insertAdjacentHTML('afterend', stateHtml);
+    else el.insertAdjacentHTML('afterbegin', stateHtml);
 
     const spanW = Math.max(1, Number(tile?.span_w) || 1);
     const spanH = Math.max(1, Number(tile?.span_h) || 1);
@@ -24044,15 +24061,14 @@ function maybeFillTitleFromMedia(tab) {
   }
 
   // The head over the picture (camera_picture_layout::head): the circle in
-  // the corner, the title on a pill mirrored into the other corner, or one
-  // shared pill when less than a grid gap would stay free between them or the
-  // title does not fit its pill.
+  // the corner, the title on a pill one grid gap beside it, or one shared
+  // pill when that pill would not fit up to the head's right inset.
   function cameraPictureHead(cardW, inset, disc, shrink, pad, gap, text) {
     text = Math.max(0, text);
     const boxW = text + 2 * (pad + shrink);
-    const pillX = cardW - inset - boxW;
     const circleRight = inset + disc - shrink;
-    if (pillX + shrink - circleRight >= gap) {
+    const pillX = circleRight + gap - shrink;
+    if (pillX + boxW <= cardW - inset) {
       return {shared: false, pillX, pillW: boxW, textX: pillX + shrink + pad, textW: text};
     }
     const textX = inset + disc;

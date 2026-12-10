@@ -118,6 +118,8 @@ void finish_weather_popup_open(){++completed_opens;g_weather_open_pending=false;
 int recolors=0;void apply_init_to_context(WeatherPopupContext*,const WeatherPopupInit&){++recolors;}
 void build_popup_ui(WeatherPopupContext*ctx,const WeatherPopupInit&){popup=create_popup_body([](lv_event_t*){hide_popup_shell(popup.card);},nullptr,0x223344);ctx->card=popup.card;ctx->overlay=popup.overlay;ctx->location_label=popup.title;ctx->icon_label=popup.icon;ctx->close_button=popup.close;}
 ${fn(read('src/ui/popups/weather/weather_popup.cpp'),'show_weather_popup')}
+// The tiles' shared header (corner_title): Weather and the graph tile.
+${strip(read('src/tiles/runtime/tile_header.h'))}
 ${strip(read('src/types/weather/renderer.cpp')).replace('render_weather_tile(', 'render_weather_tile_content(')}
 // Match grid finalization: apply the production surface styles after rendering.
 lv_obj_t* render_weather_tile(lv_obj_t* parent, int col, int row, const Tile& tile, uint8_t index, GridType grid_type) {
@@ -138,7 +140,6 @@ void show_sensor_popup(const SensorPopupInit&){++sensor_opens;}void sensor_popup
 namespace tile_graph_days{void want(const char*,uint32_t){}}
 uint32_t millis(){return 0;}
 // The graph tile's header and area (types/sensor/renderer.cpp).
-${strip(read('src/tiles/runtime/tile_header.h'))}
 ${strip(read('src/tiles/runtime/tile_graph_box.h'))}
 ${strip(read('src/ui/shared/area_graph.h'))}
 ${strip(read('src/types/sensor/sensor_look.h'))}

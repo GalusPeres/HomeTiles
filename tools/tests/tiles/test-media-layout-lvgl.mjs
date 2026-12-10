@@ -44,7 +44,7 @@ ${renderer.slice(renderer.indexOf('static constexpr lv_coord_t kMediaControlButt
 enum class GridType{TAB0,SCREENSAVER};constexpr int TILES_PER_GRID=16;
 using TileType=int;constexpr int TILE_MEDIA=7,GRID_COLS=4,GRID_ROWS=4;
 ${read('src/tiles/config/tile_config.h').match(/static constexpr uint8_t MEDIA_TILE_MIN_SPAN[^]*?(?=\/\/ A media tile must)/)[0]}
-struct Tile{String title,icon_name,sensor_entity;int span_w=2,span_h=2;int type=TILE_MEDIA;uint8_t sensor_display_mode=0;};
+struct Tile{String title,icon_name,sensor_entity;float col=0,row=0,span_w=2,span_h=2;int type=TILE_MEDIA;uint8_t sensor_display_mode=0,sensor_value_font=0;};
 ${read('src/tiles/config/tile_config.h').match(/static inline bool mediaPopupCoverCentered\(const Tile& tile\) \{[^}]*\}/)[0]}
 MediaTileWidgets widgets[16];
 MediaTileWidgets* tile_renderer_get_media_widgets(GridType){return widgets;}
@@ -85,6 +85,11 @@ ${control.slice(0,control.indexOf('  MediaEventData* data'))}return label;}
 bool popup_shell_active(){return false;}struct{bool isInSleep()const{return false;}}powerManager;
 ${['media_bars_draw_cb','media_bars_timer_cb','media_bars_delete_cb','create_media_bars'].map(name => fn(renderer,name)).join(String.fromCharCode(10))}
 ${fn(renderer,'media_tile_icon_name')}
+// The shared header the tile's name and state line come from (tile_header.h).
+constexpr int GRID_CELL_W=CELL_W;static constexpr uint8_t SENSOR_VALUE_FONT_MAX = 5;namespace tile_geometry{${fn(read('src/tiles/config/tile_geometry.h'),'edge')}${fn(read('src/tiles/config/tile_geometry.h'),'extent')}}
+namespace value_unit{const char*unit_text(lv_obj_t*){return "";}void show_text(lv_obj_t*l,const char*t){lv_label_set_text(l,t);}}
+${read('src/tiles/runtime/compact_sensor_layout.h').replace(/^#include.*$/gm,'').replace('#pragma once','')}
+${read('src/tiles/runtime/tile_header.h').replace(/^#include.*$/gm,'').replace('#pragma once','')}
 ${fn(renderer,'render_media_tile')}
 void snapshot(const char*file,const std::vector<uint32_t>&pixels){std::ofstream out(file,std::ios::binary);auto u16=[&](uint16_t v){out.write(reinterpret_cast<char*>(&v),2);};auto u32=[&](uint32_t v){out.write(reinterpret_cast<char*>(&v),4);};out.write("BM",2);u32(54+pixels.size()*4);u32(0);u32(54);u32(40);u32(SCREEN_WIDTH);u32(-SCREEN_HEIGHT);u16(1);u16(32);u32(0);u32(pixels.size()*4);u32(0);u32(0);u32(0);u32(0);out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size()*4);}
 int main(int argc,char**argv){lv_init();auto*display=lv_display_create(SCREEN_WIDTH,SCREEN_HEIGHT);std::vector<uint32_t>pixels(SCREEN_WIDTH*SCREEN_HEIGHT);lv_display_set_color_format(display,LV_COLOR_FORMAT_XRGB8888);lv_display_set_buffers(display,pixels.data(),nullptr,pixels.size()*4,LV_DISPLAY_RENDER_MODE_FULL);lv_display_set_flush_cb(display,[](lv_display_t*d,const lv_area_t*,uint8_t*){lv_display_flush_ready(d);});lv_theme_default_init(display,lv_color_hex(0x26A69A),lv_color_hex(0xC14444),false,&ui_font_20);

@@ -9,11 +9,11 @@ namespace camera_picture_layout {
 
 // The head (user 2026-10-11, build/design-mockups/camera-tile #tile): the
 // circle in the top-left corner like the Sensor tile's, the title on a pill
-// mirrored into the top-right corner (same height, inset and corner
-// rounding, colored like the circle). When less than one grid gap would stay
-// free between them, or the title does not fit its pill, circle and title
-// share one pill across the head: the icon at its left end, the title
-// right-aligned where it was. The Web Admin preview uses the same rule
+// one grid gap beside it (same height, inset and corner rounding, colored
+// like the circle; every tile's title stands left beside its icon, #156/#169,
+// user 2026-12-10). When the pill would not fit up to the head's right inset,
+// circle and title share one pill across the head: the icon at its left end,
+// the title left-aligned after it. The Web Admin preview uses the same rule
 // (cameraPictureHead).
 struct Head {
   bool shared = false;
@@ -32,9 +32,10 @@ inline Head head(int card_w, int inset, int disc, int shrink, int pad, int gap, 
   Head out;
   if (text < 0) text = 0;
   const int box_w = text + 2 * (pad + shrink);
-  const int pill_x = card_w - inset - box_w;
   const int circle_right = inset + disc - shrink;
-  if (pill_x + shrink - circle_right >= gap) {
+  // The pill's visible left edge one gap after the circle's.
+  const int pill_x = circle_right + gap - shrink;
+  if (pill_x + box_w <= card_w - inset) {
     out.pill_x = pill_x;
     out.pill_w = box_w;
     out.text_x = pill_x + shrink + pad;

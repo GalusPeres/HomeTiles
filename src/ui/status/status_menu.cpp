@@ -195,15 +195,14 @@ int pill_inner_radius(int inset) {
   return tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), inset);
 }
 
-// A row shows a finger like the head bar's press pill: the icon color at
-// 31/255 over the whole row (user 2026-12-09). Not press-locked, so a drag
-// scrolls the list. Its corner is the tiles'.
+// A row's surface. Not press-locked, so a drag scrolls the list. Its corner
+// is the tiles'.
 void pill_surface(lv_obj_t* box, uint32_t rest) {
-  const uint32_t pressed = head_stack_math::press_tint(rest, ui_theme::icon());
   lv_obj_set_style_radius(box, ui_surface_style::radius(tile_radius::kMinimum), 0);
   lv_obj_set_style_bg_color(box, lv_color_hex(rest), 0);
   lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(box, lv_color_hex(pressed), LV_STATE_PRESSED);
+  // No pressed color: a row does nothing under a finger (user 2026-12-10; it
+  // also tinted only the row, not its circle).
   ui_surface_style::apply_global_tile_border(box);
   lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
 }

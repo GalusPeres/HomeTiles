@@ -12,7 +12,7 @@
 #include "src/core/config/config_manager.h"
 #include "src/core/config/tile_radius.h"
 #include "src/ui/shared/text_scroll.h"
-#include "src/ui/tabs/tiles/home_bar.h"
+#include "src/ui/shared/tone_color.h"
 #include "src/core/i18n/i18n.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
@@ -77,13 +77,13 @@ struct Pile {
   lv_obj_t* box;
   lv_obj_t* rows[kMaxItems];
   lv_obj_t* content[kMaxItems];
+  lv_obj_t* disc[kMaxItems];
   lv_obj_t* icon[kMaxItems];
   lv_obj_t* sub[kMaxItems];
   uint32_t color[kMaxItems];
+  uint32_t disc_color[kMaxItems];
   // The color a row shows now: a row behind is darker, its line follows.
   uint32_t shown[kMaxItems];
-  // The press pill around the pile, shown under a finger.
-  lv_obj_t* press;
   uint32_t base;
   int width;
   // The front row's top inside the box.
@@ -120,6 +120,8 @@ struct Glide {
 Glide g_glide{};
 uint32_t g_tick_ms = 0;
 uint32_t g_shake_ms = 0;
+// The unseen messages at the last tick: more of them is a new one.
+uint8_t g_unseen = 0;
 
 const i18n::Strings& tr() { return i18n::strings(configManager.getConfig().language); }
 
@@ -235,7 +237,9 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   lv_obj_set_pos(disc, kInset, kInset);
   // The row's corner, moved in by the disc's inset: the two stay concentric.
   lv_obj_set_style_radius(disc, tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), kInset), 0);
-  lv_obj_set_style_bg_color(disc, lv_color_hex(tinted ? tone.disc : c.button), 0);
+  pile->disc[slot] = disc;
+  pile->disc_color[slot] = tinted ? tone.disc : c.button;
+  lv_obj_set_style_bg_color(disc, lv_color_hex(pile->disc_color[slot]), 0);
   lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
   // An icon this panel does not know: the bell.
   const char* name = item.timer ? "timer-outline"
@@ -345,6 +349,7 @@ void fill(Pile* pile, bool live) {
   lv_obj_clean(pile->box);
   memset(pile->rows, 0, sizeof(pile->rows));
   memset(pile->content, 0, sizeof(pile->content));
+  memset(pile->disc, 0, sizeof(pile->disc));
   memset(pile->icon, 0, sizeof(pile->icon));
   memset(pile->sub, 0, sizeof(pile->sub));
   pile->built = live ? g_count : (g_count < 3 ? g_count : 3);
@@ -397,21 +402,23 @@ Pile* pile_of(lv_obj_t* box) {
   return nullptr;
 }
 
-// The front row under a finger: the whole row in the color of the status
-// card's pressed X (user 2026-12-09: a tap on a pill showed nothing, a step
-// lighter was too faint). A turning pile
-// lays its colors out again by itself.
+// The front card under a finger is a pressed tile: the whole card and its
+// circle in the tiles' pressed color (tone_color::pressed_card; user
+// 2026-12-10: a pill around the pile was not it, and the circle has to go
+// along). The cards behind stay as they are.
 void show_press(Pile* pile, bool on) {
-  if (!pile || !pile->press) return;
-  if (on) lv_obj_remove_flag(pile->press, LV_OBJ_FLAG_HIDDEN);
-  else lv_obj_add_flag(pile->press, LV_OBJ_FLAG_HIDDEN);
-}
-
-// The press pill went with its head: no pile keeps it.
-void press_deleted(lv_event_t* event) {
-  lv_obj_t* press = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
-  for (Pile* pile : g_piles) {
-    if (pile && pile->press == press) pile->press = nullptr;
+  if (!pile || !g_count) return;
+  const int slot = g_live == pile ? head_stack_math::front_index(g_front, g_count) : 0;
+  if (slot >= pile->built || !pile->rows[slot]) return;
+  const uint32_t color = on ? tone_color::pressed_card(pile->color[slot]) : pile->color[slot];
+  if (color != pile->shown[slot]) {
+    pile->shown[slot] = color;
+    lv_obj_set_style_bg_color(pile->rows[slot], lv_color_hex(color), 0);
+    ui_surface_style::refresh_tile_border(pile->rows[slot]);
+  }
+  if (pile->disc[slot]) {
+    const uint32_t disc = on ? tone_color::pressed_card(pile->disc_color[slot]) : pile->disc_color[slot];
+    lv_obj_set_style_bg_color(pile->disc[slot], lv_color_hex(disc), 0);
   }
 }
 
@@ -586,18 +593,6 @@ int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base) {
   pile->width = pile_w;
   // From the screen's top, so a row that leaves upwards is seen leaving.
   pile->top = top;
-  // The head bar's press pill (home_bar.cpp): as high as the X's box, the
-  // tile's card, around the whole pile and under it.
-  const int close = home_bar::geometry().close;
-  const int around = s(14);
-  pile->press = plain(bar);
-  lv_obj_set_pos(pile->press, x - around, center_y - close / 2);
-  lv_obj_set_size(pile->press, pile_w + 2 * around, close);
-  lv_obj_set_style_radius(pile->press, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(pile->press, lv_color_hex(ui_theme::icon()), 0);
-  lv_obj_set_style_bg_opa(pile->press, 31, 0);
-  lv_obj_add_flag(pile->press, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_add_event_cb(pile->press, press_deleted, LV_EVENT_DELETE, nullptr);
   pile->box = plain(bar);
   lv_obj_set_pos(pile->box, x, 0);
   lv_obj_set_size(pile->box, pile_w, top + row_height() + peek);
@@ -660,7 +655,24 @@ void service() {
   }
   // How often, and whether at all: the Web Admin's Notifications page.
   const uint32_t shake_every = message_settings::shakeEveryMs();
-  if (shake_every && panel_messages::unseenCount() && configManager.getConfig().head_messages) {
+  // A message that just came: the pile goes to its front, where the newest
+  // is, and shakes at once (user 2026-12-10: the first shake came only after
+  // the interval, and on whatever row was in front).
+  const uint8_t unseen = panel_messages::unseenCount();
+  const bool came = unseen > g_unseen;
+  g_unseen = unseen;
+  if (came && configManager.getConfig().head_messages) {
+    if (g_live) {
+      stop_glide();
+      come_to_rest();
+    }
+    if (shake_every) {
+      g_shake_ms = now;
+      shake();
+      return;
+    }
+  }
+  if (shake_every && unseen && configManager.getConfig().head_messages) {
     if (now - g_shake_ms >= shake_every) {
       g_shake_ms = now;
       shake();

@@ -83,9 +83,11 @@ assert.ok(stack.includes('ui_text_scroll::apply_paced(name_label, item.timer ? t
 }
 assert.ok(stack.includes('lv_obj_set_style_radius(disc, tile_radius::inset(ui_surface_style::radius(tile_radius::kMinimum), kInset), 0);'));
 // The row is the tiles' corner and shows a finger in its pressed control's color.
-assert.ok(stack.includes('if (on) lv_obj_remove_flag(pile->press, LV_OBJ_FLAG_HIDDEN);'));
+// The front card under a finger is a pressed tile: card and circle in the tiles' pressed color; no pill around the pile.
+assert.ok(stack.includes('const uint32_t color = on ? tone_color::pressed_card(pile->color[slot]) : pile->color[slot];'));
+assert.ok(stack.includes('const uint32_t disc = on ? tone_color::pressed_card(pile->disc_color[slot]) : pile->disc_color[slot];'));
+assert.ok(!stack.includes('pile->press'));
 assert.ok(stack.includes('lv_obj_set_style_radius(row, ui_surface_style::radius(tile_radius::kMinimum), 0);'));
-assert.ok(stack.includes('lv_obj_set_size(pile->press, pile_w + 2 * around, close);') && stack.includes('lv_obj_set_style_bg_color(pile->press, lv_color_hex(ui_theme::icon()), 0);') && stack.includes('lv_obj_set_style_bg_opa(pile->press, 31, 0);') && stack.includes('if (pile && pile->press == press) pile->press = nullptr;'));
 // A pile deleted under a turn takes the turn with it.
 assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \{\s*stop_glide\(\);\s*g_live = nullptr;/);
 // The heads are never built again under a finger.
@@ -94,7 +96,9 @@ assert.match(stack, /if \(!g_dragging\) \{\s*collect\(\);\s*if \(!g_signature_se
 // while a message is unseen.
 // How often the icon shakes comes from the Notifications page.
 assert.match(stack, /const uint32_t shake_every = message_settings::shakeEveryMs\(\);/);
-assert.match(stack, /if \(shake_every && panel_messages::unseenCount\(\)/);
+// A message that just came: to the front and a shake at once, not only after the interval.
+assert.match(stack, /const bool came = unseen > g_unseen;\n  g_unseen = unseen;\n  if \(came && configManager\.getConfig\(\)\.head_messages\) \{\n    if \(g_live\) \{\n      stop_glide\(\);\n      come_to_rest\(\);\n    \}\n    if \(shake_every\) \{\n      g_shake_ms = now;\n      shake\(\);/);
+assert.match(stack, /if \(shake_every && unseen && configManager\.getConfig\(\)\.head_messages\)/);
 assert.ok(stack.includes('constexpr uint32_t kReturnAfterMs = 15000;'));
 assert.ok(stack.includes('glide(home, kReturnRowMs + static_cast<uint32_t>(way * kReturnRowMs), true);'));
 // The front row shows a finger.
@@ -171,8 +175,6 @@ int main() {
   assert(near(rest_dragged(0, 2.1f), 2) && near(rest_dragged(0, 2.3f), 3) && near(rest_dragged(0, -1.1f), -1) && near(rest_dragged(0, -1.4f), -2));
   // The way up to the slop does not count.
   assert(near(dragged_rows(10, 12, 68), 0) && near(dragged_rows(80, 12, 68), 1) && near(dragged_rows(-148, 12, 68), -2));
-  // The press pill: the icon color at 31/255 over the row.
-  assert(press_tint(0x000000, 0xFFFFFF) == 0x1F1F1F && press_tint(0x1A1A1A, 0xFFFFFF) == 0x363636);
   // The front's index and the way home.
   assert(front_index(0, 3) == 0 && front_index(4.2f, 3) == 1 && front_index(-1, 3) == 2 && front_index(2, 0) == 0);
   assert(near(home(4, 3), 3) && near(home(-1, 3), 0) && near(home(5, 3), 6) && near(home(1, 2), 2));

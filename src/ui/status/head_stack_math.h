@@ -54,18 +54,6 @@ inline float dragged_rows(int way_px, int slop_px, int row_px) {
   return row_px > 0 ? static_cast<float>(past) / row_px : 0;
 }
 
-// A pressed row: the head bar's press pill, the icon color at 31/255 over
-// the row's own (home_bar.cpp).
-inline uint32_t press_tint(uint32_t rest, uint32_t icon) {
-  uint32_t out = 0;
-  for (int shift = 0; shift <= 16; shift += 8) {
-    const uint32_t a = (icon >> shift) & 0xFF;
-    const uint32_t b = (rest >> shift) & 0xFF;
-    out |= ((a * 31 + b * 224 + 127) / 255) << shift;
-  }
-  return out;
-}
-
 // One touch turns the pile one row at most: `front` kept within a row of
 // `from`, the row that was in front when the finger came down.
 inline float one_row(float from, float front) {

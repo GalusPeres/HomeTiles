@@ -50,7 +50,7 @@ const ui = read('src/ui/status/head_stack.cpp');
 assert.match(read('src/ui/status/head_stack.h'), /constexpr uint32_t kBadgeRed = 0xE53935;/);
 assert.ok(ui.includes('g_count = status_order::collect(items, static_cast<uint8_t>(kMaxItems), config.head_messages,'));
 assert.doesNotMatch(ui, /panel_messages::seen\(/, 'a seen message stays in the head');
-assert.match(ui, /if \(shake_every && panel_messages::unseenCount\(\)/, 'seen only ends the shake');
+assert.match(ui, /if \(shake_every && unseen && configManager\.getConfig\(\)\.head_messages\)/, 'seen only ends the shake');
 assert.match(ui, /if \(!bar \|\| !g_count\) return right;/, 'no pile without anything to show');
 assert.match(ui, /lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
 // A message is seen once the card that listed it closes, and stays seen when
@@ -88,13 +88,13 @@ assert.ok(card.includes('lv_async_call(on_list_changed, nullptr);'));
 assert.ok(card.includes('if (scrolled > 0 && reach > 0) lv_obj_scroll_to_y(list, scrolled < reach ? scrolled : reach, LV_ANIM_OFF);'));
 // A row is the head's pill: the tile's card and corner, pressed like the head bar's press pill.
 assert.ok(card.includes('settings_style::Colors pill_colors() { return settings_style::colors(tileDefaultBgColor()); }'));
-assert.ok(card.includes('const uint32_t pressed = head_stack_math::press_tint(rest, ui_theme::icon());'));
+// A row does nothing under a finger and shows no press.
+assert.ok(!card.includes('press_tint') && !/void pill_surface[\s\S]*?LV_STATE_PRESSED[\s\S]*?\n\}/.test(card.slice(card.indexOf('void pill_surface'), card.indexOf('void pill_surface') + 600)));
 // A message without Fill takes the status card's group color, lighter than the card.
 assert.ok(card.includes('pill_surface(box, filled ? settings_style::from_icon_card(c.card, message.color) : c.group);'));
 assert.match(card, /lifted than the card|lighter than the card/);
 assert.ok(card.includes('lv_obj_set_style_radius(dismiss, pill_inner_radius(inset), 0);'));
 assert.ok(card.includes('ui_text_scroll::apply_paced(text, message.text, font, text_w > 1 ? text_w : 1);'));
-assert.ok(card.includes('lv_obj_set_style_bg_color(box, lv_color_hex(pressed), LV_STATE_PRESSED);'));
 // The empty text sits in the list's place, which is known before the layout runs.
 assert.ok(card.includes('lv_obj_set_pos(empty, g_state.list_x, g_state.list_y + s(70));'));
 assert.ok(card.includes('lv_obj_set_style_radius(box, ui_surface_style::radius(tile_radius::kMinimum), 0);'));

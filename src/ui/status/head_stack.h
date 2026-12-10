@@ -29,8 +29,8 @@ constexpr uint32_t kBadgeRed = 0xE53935;
 // the head's centre line, `base` the color the head lies on. Returns its
 // left edge, or `right` when nothing shows.
 int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base);
-// How wide a pile is on this panel with `room` between the name and the
-// head's right side; 0 when nothing shows.
+// How wide a pile is with `room` between the name and the head's right
+// side, the same rule on every panel; 0 when nothing shows.
 int width(int room);
 // From the loop: the heads again when what they show changed, the timers'
 // countdowns, the shake, the way back to the front.

@@ -34,9 +34,6 @@ assert.match(stack, /if \(color != pile->shown\[i\]\) \{\s*pile->shown\[i\] = co
 // grid has a head); the other rows exist only while a finger turned it.
 assert.match(stack, /pile->built = live \? g_count : \(g_count < 3 \? g_count : 3\);\s*for \(uint8_t i = 0; i < pile->built; \+\+i\) build_row\(pile, i, live \|\| i == 0\);/);
 assert.match(stack, /if \(g_glide\.home\) come_to_rest\(\);/);
-// 360 wide on the large panels; as wide as the room on the 480 ones, where a
-// long text runs to and fro like a Media tile's title.
-assert.match(stack, /#if defined\(DEVICE_LAYOUT_480X480\)\s*const int fits = room - s\(12\);\s*return fits > s\(285\) \? s\(285\) : \(fits < s\(150\) \? s\(150\) : fits\);\s*#else\s*\(void\)room;\s*return s\(360\);/);
 assert.ok(stack.includes('lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);'));
 // In the screen's middle when that is free, else at the right.
 assert.match(stack, /const int x = mid >= nav_end \+ s\(16\) && mid \+ pile_w <= right \? mid : right - pile_w;/);
@@ -196,3 +193,11 @@ console.log('head pile: items, rows at rest, touch, dots, switches and the turn 
 // 240 ms plus up to 260 ms for a whole row.
 assert.match(stack,
   /glide\(to, 240 \+ static_cast<uint32_t>\(way > 1 \? 260 : way \* 260\), false\);/);
+
+// One width rule on every panel (user 2026-12-10, 4B b785: a fixed 360 px
+// pile left the page's name 81 px and "Sonstiges" fell to the smallest font).
+{
+  const body = stack.slice(stack.indexOf('int width(int room) {'), stack.indexOf('int build('));
+  assert.ok(!body.includes('DEVICE_LAYOUT'), 'the pile width has no panel branch');
+  assert.ok(body.includes('return fits > s(360) ? s(360) : (fits < s(150) ? s(150) : fits);'));
+}

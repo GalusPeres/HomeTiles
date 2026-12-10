@@ -555,15 +555,14 @@ void refresh_texts() {
 
 }  // namespace
 
+// One rule on every panel (user 2026-12-10: a fixed width left the page's
+// name 81 px on a 720 px head, "Sonstiges" fell to the smallest font): the
+// pile takes the room behind the name, at most its full width; its smallest
+// width is what ends the name's room (home_bar.cpp).
 int width(int room) {
   if (!g_count) return 0;
-#if defined(DEVICE_LAYOUT_480X480)
   const int fits = room - s(12);
-  return fits > s(285) ? s(285) : (fits < s(150) ? s(150) : fits);
-#else
-  (void)room;
-  return s(360);
-#endif
+  return fits > s(360) ? s(360) : (fits < s(150) ? s(150) : fits);
 }
 
 int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base) {

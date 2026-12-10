@@ -59,15 +59,19 @@ assert.match(read('src/devices/waveshare_4b/panel_probe.cpp'), /bus_cfg\.phy_clk
 const driver = read('src/devices/waveshare_4b/device_waveshare_4b.cpp');
 assert.doesNotMatch(driver, /new Arduino_ESP32DSIPanel\(/);
 assert.match(driver, /g_gfx = new DeviceWaveshare4B::DsiDisplay\(/);
-assert.match(driver, /^Arduino_DSI_Display\* g_gfx = nullptr;$/m, 'Drawing stays Arduino_DSI_Display');
+// Drawing stays the library's: DsiDisplay is an Arduino_DSI_Display that only
+// adds the panel bring-up and the hidden UI frame (test-p4-hidden-ui-frame).
+assert.match(driver, /^DeviceWaveshare4B::DsiDisplay\* g_gfx = nullptr;$/m, 'Drawing stays Arduino_DSI_Display');
 const header = read('src/devices/waveshare_4b/dsi_display.h');
 assert.match(header, /class DsiDisplay : public Arduino_DSI_Display \{/);
 assert.match(header, /bool begin\(int32_t speed = GFX_NOT_DEFINED\) override;/);
 // The pre-v3 bring-up keeps the library's steps: bus, DBI IO, DPI panel, init table.
 for (const step of ['esp_lcd_new_dsi_bus(&bus_cfg, &bus)', 'esp_lcd_new_panel_io_dbi(bus, &dbi_cfg, &io)',
   'esp_lcd_new_panel_dpi(bus, &dpi_cfg, &panel_)', 'esp_lcd_panel_io_tx_param(io, op.cmd, op.data, op.data_bytes)',
-  'esp_lcd_panel_init(panel_)', 'esp_lcd_dpi_panel_get_frame_buffer(panel_, 1, &frame_buffer)',
-  'dpi_cfg.flags.use_dma2d = true;', 'dpi_cfg.num_fbs = 1;', 'bus_cfg.num_data_lanes = 2;']) {
+  'esp_lcd_panel_init(panel_)',
+  // Two framebuffers since the hidden UI frame (2026-12-10).
+  'esp_lcd_dpi_panel_get_frame_buffer(panel_, 2, &frame_buffer0, &frame_buffer1)',
+  'dpi_cfg.flags.use_dma2d = true;', 'dpi_cfg.num_fbs = 2;', 'bus_cfg.num_data_lanes = 2;']) {
   assert.ok(dsi.includes(step), `DSI bring-up step missing: ${step}`);
 }
 

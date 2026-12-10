@@ -9,6 +9,7 @@
 
 #if defined(DEVICE_WAVESHARE_4B)
 
+#include <esp_attr.h>
 #include <esp_err.h>
 #include <esp_ldo_regulator.h>
 #include <esp_lcd_panel_io.h>
@@ -22,6 +23,18 @@ namespace {
 
 constexpr int kMipiPhyLdoChannel = 3;
 constexpr int kMipiPhyLdoVoltageMv = 2500;
+// Longest wait for the refresh that confirms a framebuffer switch (one frame
+// is about 17 ms), as the shared P4 presenter.
+constexpr uint32_t kRefreshTimeoutMs = 50;
+
+// The DPI driver calls it from its ISR, also with the cache off
+// (test-p4-cache-safe-display): user_ctx is DsiDisplay::refresh_done_.
+bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*,
+                               void* user_ctx) {
+  BaseType_t high_task_woken = pdFALSE;
+  xSemaphoreGiveFromISR(static_cast<SemaphoreHandle_t>(user_ctx), &high_task_woken);
+  return high_task_woken == pdTRUE;
+}
 
 bool succeeded(esp_err_t err, const char* step) {
   if (err == ESP_OK) return true;
@@ -89,7 +102,10 @@ bool DsiDisplay::begin(int32_t speed) {
   dpi_cfg.dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
   dpi_cfg.dpi_clock_freq_mhz = speed / 1000000;
   dpi_cfg.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565;
-  dpi_cfg.num_fbs = 1;
+  // Two framebuffers (about 1 MB of PSRAM each): the second takes a hidden UI
+  // frame (beginHiddenFrame), so a popup changing its color comes up whole
+  // instead of in draw bands (user 2026-12-10, stripes on the 4B).
+  dpi_cfg.num_fbs = 2;
   dpi_cfg.video_timing.h_size = _fb_width;
   dpi_cfg.video_timing.v_size = _fb_height;
   dpi_cfg.video_timing.hsync_pulse_width = timings_.hsync_pulse_width;
@@ -111,13 +127,69 @@ bool DsiDisplay::begin(int32_t speed) {
   }
   if (!succeeded(esp_lcd_panel_init(panel_), "panel init")) return false;
 
-  void* frame_buffer = nullptr;
-  if (!succeeded(esp_lcd_dpi_panel_get_frame_buffer(panel_, 1, &frame_buffer),
-                 "frame buffer")) {
+  void* frame_buffer0 = nullptr;
+  void* frame_buffer1 = nullptr;
+  if (!succeeded(esp_lcd_dpi_panel_get_frame_buffer(panel_, 2, &frame_buffer0, &frame_buffer1),
+                 "frame buffers")) {
     return false;
   }
-  _framebuffer = static_cast<uint16_t*>(frame_buffer);
+  framebuffers_[0] = static_cast<uint16_t*>(frame_buffer0);
+  framebuffers_[1] = static_cast<uint16_t*>(frame_buffer1);
+  shown_ = 0;
+  _framebuffer = framebuffers_[0];
+
+  // A refresh after a framebuffer switch says the panel scans the new one.
+  // Without it the hidden frame stays off and the UI draws in sight as before.
+  refresh_done_ = xSemaphoreCreateBinary();
+  if (refresh_done_) {
+    esp_lcd_dpi_panel_event_callbacks_t cbs = {};
+    cbs.on_refresh_done = on_refresh_done;
+    if (!succeeded(esp_lcd_dpi_panel_register_event_callbacks(panel_, &cbs, refresh_done_),
+                   "refresh callback")) {
+      vSemaphoreDelete(refresh_done_);
+      refresh_done_ = nullptr;
+    }
+  }
   return _framebuffer != nullptr;
+}
+
+bool DsiDisplay::beginHiddenFrame() {
+  if (hidden_) return true;
+  if (!panel_ || !refresh_done_ || !framebuffers_[0] || !framebuffers_[1]) return false;
+  // The framebuffer out of sight may still be scanned until the refresh after
+  // the last switch (as p4_dsi_camera_presenter finishPendingSwap).
+  if (swap_pending_) {
+    swap_pending_ = false;
+    if (xSemaphoreTake(refresh_done_, pdMS_TO_TICKS(kRefreshTimeoutMs)) != pdTRUE) {
+      Serial.println("[Device/Waveshare4B] DSI refresh not confirmed, frame drawn in sight");
+      return false;
+    }
+  }
+  _framebuffer = framebuffers_[shown_ ^ 1U];
+  hidden_ = true;
+  return true;
+}
+
+bool DsiDisplay::showHiddenFrame() {
+  if (!hidden_) return false;
+  hidden_ = false;
+  const uint8_t drawn = shown_ ^ 1U;
+  // Signals from before the switch say nothing about it.
+  while (xSemaphoreTake(refresh_done_, 0) == pdTRUE) {
+  }
+  // A pointer into the panel's own framebuffer switches the scan to it (after
+  // writing its cache back) instead of copying.
+  const esp_err_t err = esp_lcd_panel_draw_bitmap(panel_, 0, 0, _fb_width, _fb_height,
+                                                  framebuffers_[drawn]);
+  if (err != ESP_OK) {
+    // The panel keeps scanning the other one: the UI goes on there.
+    _framebuffer = framebuffers_[shown_];
+    Serial.printf("[Device/Waveshare4B] Hidden frame not shown: %s\n", esp_err_to_name(err));
+    return false;
+  }
+  shown_ = drawn;
+  swap_pending_ = true;
+  return true;
 }
 
 }  // namespace DeviceWaveshare4B

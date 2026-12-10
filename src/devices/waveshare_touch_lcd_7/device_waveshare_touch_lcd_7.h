@@ -45,6 +45,9 @@ void displayWakeDark();
 void displayPowerSaveOn();
 void displayPowerSaveOff();
 void displayWaitDisplay();
+// One whole frame drawn out of sight and shown at its last flush
+// (p4_dsi_camera_presenter beginHiddenUi); the caller redraws the screen.
+bool displayBeginAtomicFrame(const char* reason);
 void prepareForRestart();
 // The board I2C bus (touch, camera SCCB) once init() created it, else nullptr.
 i2c_master_bus_handle_t sharedI2cBus();

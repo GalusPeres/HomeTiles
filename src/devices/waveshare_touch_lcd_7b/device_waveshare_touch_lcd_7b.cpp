@@ -1125,6 +1125,9 @@ void DeviceWaveshareTouchLCD7B::displayWaitDMA() {
 }
 
 void DeviceWaveshareTouchLCD7B::displayCommit() {
+  // The last flush of a frame (display_manager commit_display_if_last): a
+  // frame drawn out of sight is shown now.
+  if (g_panel_fb_ready) g_camera_presenter.showHiddenUi();
   if (!g_panel || !g_panel_fb_ready || !g_frame_dirty) {
     return;
   }
@@ -1350,6 +1353,14 @@ void DeviceWaveshareTouchLCD7B::displayPowerSaveOff() {
 }
 
 void DeviceWaveshareTouchLCD7B::displayWaitDisplay() {
+}
+
+// One whole frame drawn out of sight and shown at its last flush
+// (p4_dsi_camera_presenter beginHiddenUi): a popup changing its color or a
+// new cover comes up in one piece; the caller redraws the screen.
+bool DeviceWaveshareTouchLCD7B::displayBeginAtomicFrame(const char* reason) {
+  (void)reason;
+  return g_panel_fb_ready && g_camera_presenter.beginHiddenUi();
 }
 
 void DeviceWaveshareTouchLCD7B::prepareForRestart() {

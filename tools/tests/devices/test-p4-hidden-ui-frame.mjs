@@ -43,10 +43,60 @@ assert.match(device, /DeviceGuitionJC8012P4A1V2::displayWaitDisplay\(\) \{\s*if 
 assert.match(device, /void wait_for_panel_readout\(int32_t first_row, int32_t rows\) \{[^}]*?if \(g_camera_presenter\.hiddenUi\(\)\) return;/);
 
 // One capability for the callers; the frame is shown at its last flush.
+// Every board with the shared presenter takes part (user 2026-12-10: the
+// 4B showed the stripes the S3 and the V2 no longer had; "the improvements
+// of yesterday must be in for every device").
 const select = read('src/devices/hidden_ui_frame.h');
-assert.match(select, /#if defined\(DEVICE_ESP32_S3_RGB_480\) \|\| defined\(DEVICE_GUITION_JC8012P4A1_V2\)\s*#define DEVICE_HIDDEN_UI_FRAME/);
+assert.match(select, /#if defined\(DEVICE_ESP32_S3_RGB_480\) \|\| defined\(DEVICE_P4_IDF_DSI\) \|\| \\\s*defined\(DEVICE_WAVESHARE_4B\)\s*#define DEVICE_HIDDEN_UI_FRAME/);
+
+// The 4B keeps Arduino_GFX's panel: its DsiDisplay asks the DPI panel for a
+// second framebuffer and switches to it like the presenter does.
+const b4Panel = read('src/devices/waveshare_4b/dsi_display.cpp');
+assert.match(b4Panel, /dpi_cfg\.num_fbs = 2;/);
+assert.match(b4Panel, /esp_lcd_dpi_panel_get_frame_buffer\(panel_, 2, &frame_buffer0, &frame_buffer1\)/);
+assert.match(b4Panel, /cbs\.on_refresh_done = on_refresh_done;/);
+const b4Begin = body(b4Panel, 'bool DsiDisplay::beginHiddenFrame() {');
+assert.ok(b4Begin.indexOf('xSemaphoreTake(refresh_done_, pdMS_TO_TICKS(kRefreshTimeoutMs))') < b4Begin.indexOf('_framebuffer = framebuffers_[shown_ ^ 1U];'),
+  'never into a framebuffer the panel may still scan');
+const b4Show = body(b4Panel, 'bool DsiDisplay::showHiddenFrame() {');
+assert.match(b4Show, /if \(!hidden_\) return false;/);
+assert.ok(b4Show.indexOf('while (xSemaphoreTake(refresh_done_, 0) == pdTRUE)') < b4Show.indexOf('esp_lcd_panel_draw_bitmap('));
+assert.match(b4Show, /esp_lcd_panel_draw_bitmap\(panel_, 0, 0, _fb_width, _fb_height,\s*framebuffers_\[drawn\]\);/);
+assert.match(b4Show, /if \(err != ESP_OK\) \{\s*\/\/[^\n]*\n\s*_framebuffer = framebuffers_\[shown_\];/);
+assert.match(b4Show, /shown_ = drawn;\s*swap_pending_ = true;/);
+const b4Device = read('src/devices/waveshare_4b/device_waveshare_4b.cpp');
+assert.match(b4Device, /DeviceWaveshare4B::displayWaitDisplay\(\) \{\s*if \(g_gfx\) \{\s*g_gfx->flush\(\);\s*g_gfx->showHiddenFrame\(\);/);
+assert.match(b4Device, /DeviceWaveshare4B::displayBeginAtomicFrame\(const char\* reason\) \{\s*\(void\)reason;\s*return g_gfx && !g_full_active && g_gfx->beginHiddenFrame\(\);/);
 const display = read('src/core/display/display_manager.cpp');
 assert.match(display, /#elif defined\(DEVICE_HIDDEN_UI_FRAME\)\s*if \(lv_display_flush_is_last\(lv_disp\)\) \{\s*DeviceImpl::displayWaitDisplay\(\);/);
+
+// Each presenter board starts the hidden frame and shows it in the function
+// display_manager calls at the frame's last flush: displayCommit for the
+// boards of its first branch, displayWaitDisplay for the others.
+const deviceSelect = read('src/devices/device_select.h');
+const group = (name) => {
+  const end = deviceSelect.indexOf(`#define ${name}\n`);
+  assert.ok(end >= 0, `${name} is defined`);
+  return [...deviceSelect.slice(deviceSelect.lastIndexOf('#if ', end), end).matchAll(/defined\((DEVICE_\w+)\)/g)].map((m) => m[1]);
+};
+const commitBranch = display.slice(display.indexOf('static inline void commit_display_if_last'), display.indexOf('#elif defined(DEVICE_HIDDEN_UI_FRAME)'));
+const commitBoards = new Set([...commitBranch.matchAll(/defined\((DEVICE_\w+)\)/g)].flatMap((m) =>
+  m[1].endsWith('_FAMILY') || m[1] === 'DEVICE_WAVESHARE_TOUCH_LCD_X' ? group(m[1]) : [m[1]]));
+const catalog = JSON.parse(read('tools/device-profiles.json')).profiles;
+const sourcesOf = (dir) => fs.readdirSync(path.join(root, dir), { recursive: true })
+  .filter((name) => name.endsWith('.cpp')).map((name) => read(path.join(dir, name))).join('\n');
+const presenterBoards = group('DEVICE_P4_IDF_DSI');
+assert.ok(presenterBoards.length >= 13, 'every presenter board is listed');
+for (const define of presenterBoards) {
+  const profile = catalog.find((entry) => entry.define === define);
+  assert.ok(profile, `${define} has a profile`);
+  const source = sourcesOf(`src/devices/${profile.metadataDeviceKey}`);
+  assert.match(source, /::displayBeginAtomicFrame\(const char\* reason\) \{\s*\(void\)reason;\s*return g_panel_fb_ready && g_camera_presenter\.beginHiddenUi\(\);/,
+    `${define} draws a frame out of sight`);
+  const flush = commitBoards.has(define) ? 'displayCommit' : 'displayWaitDisplay';
+  assert.match(source, new RegExp(`::${flush}\\(\\) \\{(?:\\s*//[^\\n]*)*\\s*if \\(g_panel_fb_ready\\) g_camera_presenter\\.showHiddenUi\\(\\);`),
+    `${define} shows it at the last flush (${flush})`);
+}
 for (const [file, fn] of [
   ['src/tiles/runtime/tile_icon_source.cpp', 'void show_popup_color_step(uint32_t color) {'],
   ['src/tiles/runtime/tile_renderer.cpp', 'static void draw_cover_frame_hidden(lv_obj_t* cover_image) {'],

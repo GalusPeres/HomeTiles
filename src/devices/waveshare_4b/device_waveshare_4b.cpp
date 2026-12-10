@@ -35,7 +35,7 @@ constexpr int kPanelPowerLdoVoltageMv = 3300;
 
 // Timings and init table of the fitted panel (ST7703 or JD9365DA).
 const DisplayConfig* g_panel_cfg = &SCREEN_DEFAULT;
-Arduino_DSI_Display* g_gfx = nullptr;
+DeviceWaveshare4B::DsiDisplay* g_gfx = nullptr;
 esp_lcd_touch_handle_t g_touch = nullptr;
 i2c_master_bus_handle_t g_i2c_bus = nullptr;
 esp_ldo_channel_handle_t g_panel_power_ldo = nullptr;
@@ -584,10 +584,22 @@ void DeviceWaveshare4B::displayPowerSaveOff() {
   apply_backlight(g_brightness);
 }
 
+// Also the last flush of a frame (display_manager commit_display_if_last): a
+// frame drawn out of sight is shown now.
 void DeviceWaveshare4B::displayWaitDisplay() {
   if (g_gfx) {
     g_gfx->flush();
+    g_gfx->showHiddenFrame();
   }
+}
+
+// One whole frame drawn out of sight and shown at its last flush
+// (DsiDisplay::beginHiddenFrame): a popup changing its color or a new cover
+// comes up in one piece; the caller redraws the screen. Not while the camera
+// full screen owns the framebuffer.
+bool DeviceWaveshare4B::displayBeginAtomicFrame(const char* reason) {
+  (void)reason;
+  return g_gfx && !g_full_active && g_gfx->beginHiddenFrame();
 }
 
 void DeviceWaveshare4B::prepareForRestart() {

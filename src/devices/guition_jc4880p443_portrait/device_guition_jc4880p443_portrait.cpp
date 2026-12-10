@@ -1298,7 +1298,18 @@ void DeviceGuitionJC4880P443Portrait::displayPowerSaveOff() {
   displayWake();
 }
 
+// The last flush of a frame (display_manager commit_display_if_last): a frame
+// drawn out of sight is shown now.
 void DeviceGuitionJC4880P443Portrait::displayWaitDisplay() {
+  if (g_panel_fb_ready) g_camera_presenter.showHiddenUi();
+}
+
+// One whole frame drawn out of sight and shown at its last flush
+// (p4_dsi_camera_presenter beginHiddenUi): a popup changing its color or a
+// new cover comes up in one piece; the caller redraws the screen.
+bool DeviceGuitionJC4880P443Portrait::displayBeginAtomicFrame(const char* reason) {
+  (void)reason;
+  return g_panel_fb_ready && g_camera_presenter.beginHiddenUi();
 }
 
 void DeviceGuitionJC4880P443Portrait::prepareForRestart() {

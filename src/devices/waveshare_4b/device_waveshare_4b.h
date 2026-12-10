@@ -79,6 +79,9 @@ void displayWake();
 void displayPowerSaveOn();
 void displayPowerSaveOff();
 void displayWaitDisplay();
+// One whole frame drawn out of sight and shown at its last flush
+// (DsiDisplay::beginHiddenFrame); the caller redraws the screen.
+bool displayBeginAtomicFrame(const char* reason);
 void prepareForRestart();
 
 // The board I2C bus (touch, camera SCCB) once the touch init created it,

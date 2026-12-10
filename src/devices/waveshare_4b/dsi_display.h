@@ -6,6 +6,8 @@
 
 #include <Arduino_GFX_Library.h>
 #include <esp_lcd_mipi_dsi.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <stdint.h>
 
 namespace DeviceWaveshare4B {
@@ -39,9 +41,27 @@ class DsiDisplay : public Arduino_DSI_Display {
 
   bool begin(int32_t speed = GFX_NOT_DEFINED) override;
 
+  // One whole UI frame drawn out of sight and shown at once
+  // (hidden_ui_frame.h, as the shared P4 presenter does for the other P4
+  // boards): from beginHiddenFrame() on the library draws into the panel's
+  // second framebuffer, which the panel does not read; showHiddenFrame() makes
+  // the panel scan that one from its next refresh on, and drawing goes on
+  // there. The caller redraws the whole screen in between; nothing is copied.
+  bool beginHiddenFrame();
+  bool showHiddenFrame();
+  bool hiddenFrame() const { return hidden_; }
+
  private:
   DsiTimings timings_;
   esp_lcd_panel_handle_t panel_ = nullptr;
+  // The panel's two framebuffers; shown_ is the one it scans.
+  uint16_t* framebuffers_[2] = {nullptr, nullptr};
+  uint8_t shown_ = 0;
+  bool hidden_ = false;
+  // A switch asked for and not yet confirmed by a refresh: the other
+  // framebuffer may still be scanned until then.
+  bool swap_pending_ = false;
+  SemaphoreHandle_t refresh_done_ = nullptr;
 };
 
 }  // namespace DeviceWaveshare4B

@@ -38,6 +38,7 @@ using waveshare_p4_dsi::displayWakeDark;
 using waveshare_p4_dsi::displayPowerSaveOn;
 using waveshare_p4_dsi::displayPowerSaveOff;
 using waveshare_p4_dsi::displayWaitDisplay;
+using waveshare_p4_dsi::displayBeginAtomicFrame;
 using waveshare_p4_dsi::prepareForRestart;
 using waveshare_p4_dsi::sharedI2cBus;
 using waveshare_p4_dsi::initSDCard;

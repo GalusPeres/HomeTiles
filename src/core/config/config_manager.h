@@ -12,7 +12,8 @@
 // WiFi/MQTT configuration manager.
 // Stores and loads the connection data in flash (Preferences).
 
-#define CONFIG_WIFI_SSID_MAX     32
+// An SSID is up to 32 bytes; the buffer also holds the terminator.
+#define CONFIG_WIFI_SSID_MAX     33
 #define CONFIG_WIFI_PASS_MAX     64
 #define CONFIG_IP_ADDR_MAX       16
 #define CONFIG_MQTT_HOST_MAX     64

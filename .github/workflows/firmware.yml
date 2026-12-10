@@ -496,6 +496,9 @@ jobs:
           elif [ "${profile}" = "waveshare_7b_rev3" ]; then
             # Issue #41: SDIO at 20 MHz, no C6 version query (device code).
             elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config -Wl,--wrap=esp_hosted_get_coprocessor_fwversion"
+          elif [ "${profile}" = "guition_jc4880p443_portrait_rev3" ]; then
+            # Issue #168: SDIO at 20 MHz (device code).
+            elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config"
           fi
           # The SDK flag file enables -fexceptions for all C++ code, but
           # HomeTiles never throws or catches; the unwind tables only cost
@@ -551,7 +554,7 @@ jobs:
             fi
 
             firmware_map="build/ci/${{ matrix.key }}/HomeTiles.ino.map"
-            if [ "${profile}" = "guition_jc8012p4a1" ] || [ "${profile}" = "waveshare_7b_rev3" ]; then
+            if [ "${profile}" = "guition_jc8012p4a1" ] || [ "${profile}" = "waveshare_7b_rev3" ] || [ "${profile}" = "guition_jc4880p443_portrait_rev3" ]; then
               grep -F -q "__wrap_esp_hosted_get_default_sdio_config" "${firmware_map}"
             elif grep -F -q "__wrap_esp_hosted_get_default_sdio_config" "${firmware_map}"; then
               echo "Unexpected SDIO configuration wrapper found in ${{ matrix.label }}" >&2

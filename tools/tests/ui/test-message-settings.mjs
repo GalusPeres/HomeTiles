@@ -72,7 +72,16 @@ for (const key of ['message', 'chime', 'open', 'close']) {
   assert.match(banner, /const bool popup = viewNavigationPopupOpen\(\) && !camera_popup_is_full_screen\(\) && !powerManager\.isInSleep\(\);/);
   assert.match(banner, /\} else if \(!g_leaving && millis\(\) - g_shown_ms >= kShownMs\) \{\n\s+leave\(\);/);
   assert.match(banner, /lv_obj_add_event_cb\(box, tapped, LV_EVENT_CLICKED, nullptr\);\n\s+lv_obj_add_event_cb\(box, forget, LV_EVENT_DELETE, nullptr\);/);
-  assert.match(banner, /if \(!head_stack::message_row\(box, width, g_message\)\) \{/);
+  assert.match(banner, /if \(!head_stack::message_row\(row, width, g_message\)\) \{/);
+  // With the pile's count (user 2026-12-10: the "1" was missing) from the
+  // head's own badge.
+  assert.match(banner, /const uint8_t count = head_stack::count\(\);\n\s+head_stack::count_badge\(box, width, over, count \? count : 1\);/);
+  assert.match(read('src/ui/status/head_stack.cpp'), /count_badge\(bar, x \+ pile_w, top, g_count\);/);
+  // It fades in and out on its place (user 2026-12-10: it slid in slowly over
+  // a camera popup); nothing moves it.
+  assert.match(banner, /lv_obj_set_style_opa\(box, LV_OPA_TRANSP, 0\);[\s\S]*fade\(box, LV_OPA_COVER, kFadeInMs, lv_anim_path_ease_out, nullptr\);/);
+  assert.match(banner, /fade\(g_box, LV_OPA_TRANSP, kFadeOutMs, lv_anim_path_ease_in, gone\);/);
+  assert.doesNotMatch(banner, /lv_obj_set_y|set_y\b/);
   assert.match(settings, /announce\(nullptr\);\n\s+message_banner::service\(\);/);
 }
 assert.match(settings, /if \(!announce\(&wake\) \|\| !wake\) return false;\n\s+powerManager\.wakeFromDisplaySleep\("message"\);/);

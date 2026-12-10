@@ -580,6 +580,32 @@ lv_obj_t* message_row(lv_obj_t* parent, int row_width, const panel_message::Mess
   return single.rows[0];
 }
 
+int badge_overhang() { return s(6); }
+
+lv_obj_t* count_badge(lv_obj_t* parent, int right, int top, uint8_t count) {
+  if (!parent || !count) return nullptr;
+  const lv_font_t* font = settings_style::small_font();
+  char text[8];
+  snprintf(text, sizeof(text), "%u", static_cast<unsigned>(count));
+  lv_point_t size{};
+  lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  const int height = LV_MAX(s(28), lv_font_get_line_height(font));
+  const int badge_w = LV_MAX(height, size.x + height / 2);
+  lv_obj_t* badge = plain(parent);
+  lv_obj_set_size(badge, badge_w, height);
+  lv_obj_set_pos(badge, right + badge_overhang() - badge_w, top - badge_overhang());
+  lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(badge, lv_color_hex(kBadgeRed), 0);
+  lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+  lv_obj_center(text_label(badge, font, 0xFFFFFF, text));
+  return badge;
+}
+
+uint8_t count() {
+  collect();
+  return g_count;
+}
+
 int width(int room) {
   if (!g_count) return 0;
   const int fits = room - s(12);
@@ -629,22 +655,7 @@ int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base) {
 
   // The count at the pile's upper right corner, for a single one too (user
   // 2026-12-10: so that one message reads as a message).
-  if (g_count > 0) {
-    const lv_font_t* font = settings_style::small_font();
-    char text[8];
-    snprintf(text, sizeof(text), "%u", static_cast<unsigned>(g_count));
-    lv_point_t size{};
-    lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const int height = LV_MAX(s(28), lv_font_get_line_height(font));
-    const int badge_w = LV_MAX(height, size.x + height / 2);
-    lv_obj_t* badge = plain(bar);
-    lv_obj_set_size(badge, badge_w, height);
-    lv_obj_set_pos(badge, x + pile_w + s(6) - badge_w, top - s(6));
-    lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(badge, lv_color_hex(kBadgeRed), 0);
-    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
-    lv_obj_center(text_label(badge, font, 0xFFFFFF, text));
-  }
+  count_badge(bar, x + pile_w, top, g_count);
   return x;
 }
 

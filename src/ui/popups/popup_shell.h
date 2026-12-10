@@ -99,6 +99,10 @@ void popup_shell_delete_popups();
 // (popup_surface::g_open_surface): its fixed texts and icons, colored when it
 // was built, take that surface's roles (and back on the next opening).
 void popup_follow_surface(lv_obj_t* root);
+// The open surface changed while the popup shows (its tile got or lost its
+// fill, a light switched in the Light popup): the shown body's fixed texts
+// and icons take the new surface's roles.
+void popup_follow_open_surface();
 // An opener on a screen in another design than the last opener's (a
 // screensaver tile in its own Dark or Light, tile_screen.h, or back on the
 // panel's theme): every popup takes that design's roles now, before the

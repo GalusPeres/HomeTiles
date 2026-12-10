@@ -661,6 +661,7 @@ void cancel_deferred_remote_apply(CoverPopupContext* ctx) {
 }
 
 void remote_apply_timer_cb(lv_timer_t* timer) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   CoverPopupContext* ctx =
       static_cast<CoverPopupContext*>(lv_timer_get_user_data(timer));
   if (!ctx) {
@@ -732,6 +733,7 @@ void publish_channel_value(CoverPopupContext* ctx, CoverChannel channel) {
 }
 
 void on_preset(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   CoverPopupContext* ctx = static_cast<CoverPopupContext*>(
       lv_event_get_user_data(event));
@@ -768,6 +770,7 @@ void on_preset(lv_event_t* event) {
 }
 
 void on_action(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   CoverPopupContext* ctx = static_cast<CoverPopupContext*>(
       lv_event_get_user_data(event));
@@ -832,6 +835,7 @@ void commit_slider(CoverPopupContext* ctx, CoverChannel channel) {
 }
 
 void on_slider_track(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   CoverPopupContext* ctx = static_cast<CoverPopupContext*>(
       lv_event_get_user_data(event));
   if (!ctx || ctx->suppress_events) return;
@@ -867,6 +871,7 @@ void on_slider_track(lv_event_t* event) {
 }
 
 void on_position_slider_draw(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_DRAW_MAIN) return;
   CoverPopupContext* ctx = static_cast<CoverPopupContext*>(
       lv_event_get_user_data(event));
@@ -958,6 +963,7 @@ void create_tilt_gap_mask(lv_obj_t* track, uint32_t card_color) {
 }
 
 void on_mode(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   CoverPopupContext* ctx = static_cast<CoverPopupContext*>(
       lv_event_get_user_data(event));
@@ -1199,6 +1205,7 @@ void apply_card_color(CoverPopupContext* ctx, uint32_t bg_color) {
 }  // namespace
 
 static void finish_cover_popup_open(const CoverPopupInit& init) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (!g_ctx) return;
   apply_init(g_ctx, init);
 }
@@ -1206,7 +1213,7 @@ static void finish_cover_popup_open(const CoverPopupInit& init) {
 // While open, the popup follows its tile's current background (a rules tint
 // that changes with the entity state); tile_icon_source calls this.
 void cover_popup_follow_tile_color(uint32_t color) {
-  const ui_theme::SurfaceScope popup_scope = popup_surface::theme_scope();
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   CoverPopupContext* ctx = g_ctx;
   if (!ctx || !ctx->card || lv_obj_has_flag(ctx->card, LV_OBJ_FLAG_HIDDEN)) return;
   apply_card_color(ctx, color);
@@ -1229,7 +1236,7 @@ static void prepare_cover_popup_open(const CoverPopupInit& init) {
 }
 
 void show_cover_popup(const CoverPopupInit& init) {
-  const ui_theme::SurfaceScope popup_scope = popup_surface::theme_scope();
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   hide_pin_popup();
   if (!init.entity_id.length()) return;
   hide_light_popup();
@@ -1396,7 +1403,7 @@ void show_cover_popup(const CoverPopupInit& init) {
 }
 
 void update_cover_popup(const CoverPopupInit& init) {
-  const ui_theme::SurfaceScope popup_scope = popup_surface::theme_scope();
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (!g_ctx || !g_ctx->card || !g_ctx->overlay) return;
   if (lv_obj_has_flag(g_ctx->card, LV_OBJ_FLAG_HIDDEN)) return;
   if (!g_ctx->entity_id.equalsIgnoreCase(init.entity_id)) return;

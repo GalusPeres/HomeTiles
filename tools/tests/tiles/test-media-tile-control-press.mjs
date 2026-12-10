@@ -67,6 +67,7 @@ ${fn('icon_fill_marker')}
 ${fn('set_icon_fill_marker')}
 ${fn('find_disc')}
 ${fn('disc_icon_rgb')}
+${fn('control_fill')}
 ${fn('style_controls')}
 ${fn('follow_card_press')}
 ${fn('refresh_controls')}

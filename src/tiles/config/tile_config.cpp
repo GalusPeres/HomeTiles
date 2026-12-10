@@ -461,8 +461,10 @@ static void normalizeGaugeRange(int32_t& min_val, int32_t& max_val) {
   }
 }
 
+// Clock keeps its time format there, Timer its preset length in seconds
+// (timer_preset.h), never a gauge range.
 static bool shouldNormalizeGaugeRange(TileType type) {
-  return type != TILE_CLOCK;
+  return type != TILE_CLOCK && type != TILE_TIMER;
 }
 
 static bool looksLikeImagePath(const String& value);

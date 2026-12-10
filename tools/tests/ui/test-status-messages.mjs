@@ -112,13 +112,13 @@ for (const field of ['message_age_now', 'message_age_minutes', 'message_age_hour
 const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
-assert.deepEqual(fields.slice(87), ['message_age_now', 'message_age_minutes', 'message_age_hours', 'message_age_days']);
-const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){91})/g)];
+assert.deepEqual(fields.slice(85), ['message_age_now', 'message_age_minutes', 'message_age_hours', 'message_age_days']);
+const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){89})/g)];
 assert.equal(tables.length, 9, 'all nine languages');
 const ages = {};
 for (const [, lang, block] of tables) {
   const values = [...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1]);
-  const [now, minutes, hours, days] = values.slice(87);
+  const [now, minutes, hours, days] = values.slice(85);
   assert.ok(now && !now.includes('%'), `${lang}: now`);
   for (const text of [minutes, hours, days]) {
     assert.equal((text.match(/%d/g) || []).length, 1, `${lang}: "${text}" has its number once`);

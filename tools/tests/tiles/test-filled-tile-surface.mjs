@@ -94,8 +94,10 @@ assert.ok(gridPreview.includes("if (!choice && given && (tileElem.dataset.follow
 assert.ok(read('src/web/assets/admin.css').includes(
   'outline:1px solid var(--tile-border-tint, rgba(var(--pv-text-rgb, 255,255,255),0.20));'),
   'preview: the hairline');
-// Popups: the opener sets the open surface; the Light, Climate and Cover
-// popups (neutral cards) keep the theme, the others take the tile's rules.
+// Popups: the opener sets the open surface; every popup draws with it, the
+// Light, Climate and Cover popups too since they take their tile's card again
+// (b736; user 2026-12-10: black buttons on a filled tile's card,
+// test-popup-filled-tile-surface.mjs).
 assert.match(fn('popup_background'), /^uint32_t popup_background\(lv_obj_t\* obj, uint32_t fallback\) \{\s*set_open_popup_surface\(obj\);/);
 assert.match(fn('forget_popup_source'), /popup_surface::g_open_surface = ui_theme::kThemeSurface;/);
 assert.match(fn('open_popup_without_tile'), /popup_surface::g_open_surface = ui_theme::kThemeSurface;/);
@@ -112,17 +114,16 @@ for (const [popup, name] of Object.entries(opens)) {
   // draws with the theme until then (V2 b365: a stale surface).
   const opener = popup === 'device' ? 'open_for' : name;
   const body = cppFunctionDefinitions(text).find(f => f.name === opener)?.source || '';
-  const neutral = ['light', 'climate', 'cover'].includes(popup);
-  assert.ok(body.includes(neutral ? themed : scoped), `${name}: ${neutral ? 'theme' : 'open surface'}`);
-  if (neutral) assert.ok(!text.includes(scoped), `${file}: never the tile's surface`);
+  assert.ok(body.includes(scoped), `${name}: open surface`);
   if (popup === 'device') {
     assert.ok((cppFunctionDefinitions(text).find(f => f.name === name)?.source || '').includes(themed), `${name}: theme`);
   }
 }
-// Updates of the Light popup from its tile (tile scope open) draw with the theme.
+// Updates of the Light popup from its tile (tile scope open) draw with the
+// popup's open surface, never the updating tile's (b343).
 const lightPopup = read('src/ui/popups/light/light_popup.cpp');
 for (const name of ['update_light_popup', 'light_popup_follow_tile_color']) {
-  assert.ok((cppFunctionDefinitions(lightPopup).find(f => f.name === name)?.source || '').includes(themed), `${name}: theme`);
+  assert.ok((cppFunctionDefinitions(lightPopup).find(f => f.name === name)?.source || '').includes(scoped), `${name}: open surface`);
 }
 const shell = read('src/ui/popups/popup_shell.cpp');
 assert.ok(shell.includes('void popup_follow_surface(lv_obj_t* root) {') &&
@@ -184,6 +185,8 @@ void change_surface(lv_obj_t* card, uint8_t surface, const Tile* tile = nullptr)
 void set_card_base(lv_obj_t* card, uint32_t rgb);
 void clear_tile_tint(lv_obj_t* card, bool plain = false);
 ${fn('apply_card_background')}
+${fn('popup_surface_of')}
+int8_t g_popup_surface_to = ui_theme::kThemeSurface;
 ${fn('set_open_popup_surface')}
 ${fn('follow_tint')}
 ${fn('tint_card')}

@@ -405,7 +405,10 @@ void on_camera_end(lv_event_t*);
 void build_head(lv_obj_t* card, const Places& p, Tab tab) {
   const home_bar::Geometry head = home_bar::geometry();
   const settings_style::Colors c = colors();
-  const settings_style::Tone tone = settings_style::tone(c.card, settings_style::kGearColor);
+  // The Timer tab's circle in the timer family, like a timer's row (user
+  // 2026-12-10, mockup build/design-mockups/timer/index.html).
+  const settings_style::Tone tone =
+      settings_style::tone(c.card, tab == Tab::Timer ? timer_ui::kAmber : settings_style::kGearColor);
   const int mid = p.band / 2;
 
   lv_obj_t* circle = plain(card);
@@ -759,7 +762,11 @@ void build_status(lv_obj_t* card, const Places& p) {
 
 void build_timer(lv_obj_t* card, const Places& p) {
   const settings_style::Colors c = colors();
-  const int list_w = p.card_w - 2 * p.pad;
+  // In the timers' colors (user 2026-12-10, mockup
+  // build/design-mockups/timer/index.html): the length and the presets on a
+  // timer row's surface with its frame line, Start filled in the amber.
+  const uint32_t surface = settings_style::from_icon_card(c.card, timer_ui::kAmber);
+  const uint32_t surface_pressed = settings_style::from_icon_card(c.card, timer_ui::kAmber, true);
   // Only a new timer's length and the presets; the running ones are on the
   // Status tab.
   int y = p.band + s(64);
@@ -778,8 +785,9 @@ void build_timer(lv_obj_t* card, const Places& p) {
   lv_obj_set_pos(box, set_x, y);
   lv_obj_set_size(box, box_w, box_h);
   lv_obj_set_style_radius(box, s(28), 0);
-  lv_obj_set_style_bg_color(box, lv_color_hex(c.group), 0);
+  lv_obj_set_style_bg_color(box, lv_color_hex(surface), 0);
   lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+  ui_surface_style::apply_global_tile_border(box);
   const char* const units[kFieldCount] = {tr().timer_field_hours, tr().timer_field_minutes, tr().timer_field_seconds};
   const int small_line = lv_font_get_line_height(small);
   const int big_line = lv_font_get_line_height(big);
@@ -802,31 +810,36 @@ void build_timer(lv_obj_t* card, const Places& p) {
       lv_obj_set_pos(colon, x + field_w, top + small_line + (big_line - lv_font_get_line_height(colon_font)) / 2);
     }
   }
-  // Start: the one filled control, the text color with the card's on it.
+  // Start: the one filled control, in the amber with the surface's color on
+  // it (the alert card's Stop).
   lv_obj_t* go = plain(card);
   lv_obj_set_pos(go, set_x + box_w + s(24), y + (box_h - start) / 2);
   lv_obj_set_size(go, start, start);
   lv_obj_set_style_radius(go, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(go, lv_color_hex(ui_theme::text()), 0);
+  lv_obj_set_style_bg_color(go, lv_color_hex(timer_ui::kAmber), 0);
   lv_obj_set_style_bg_opa(go, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_opa(go, LV_OPA_80, LV_STATE_PRESSED);
   lv_obj_add_flag(go, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK));
   lv_obj_add_event_cb(go, on_start, LV_EVENT_CLICKED, nullptr);
-  lv_obj_center(icon_label(go, "play", c.card));
+  lv_obj_center(icon_label(go, "play", surface));
   y += box_h + s(56);
 
-  // The presets as pills like half tiles.
-  const int gap = s(12);
+  // The presets as pills like half tiles, 28 px in from the card's edges
+  // (user 2026-12-10: they sat too close to the edge), 16 apart.
+  const int edge = s(28);
+  const int gap = s(16);
+  const int row_gap = s(12);
   const int pill_h = s(68);
-  const int pill_w = (list_w - (kPresetColumns - 1) * gap) / kPresetColumns;
+  const int pill_w = (p.card_w - 2 * edge - (kPresetColumns - 1) * gap) / kPresetColumns;
   int index = 0;
   for (const uint32_t minutes : kPresetMinutes) {
-    lv_obj_t* pill = press_area(card, pill_w, pill_h, c.button, on_preset,
+    lv_obj_t* pill = press_area(card, pill_w, pill_h, surface_pressed, on_preset,
                                 reinterpret_cast<void*>(static_cast<uintptr_t>(minutes)));
-    lv_obj_set_style_bg_color(pill, lv_color_hex(c.group), 0);
+    lv_obj_set_style_bg_color(pill, lv_color_hex(surface), 0);
     lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
-    lv_obj_set_pos(pill, p.pad + (index % kPresetColumns) * (pill_w + gap),
-                   y + (index / kPresetColumns) * (pill_h + gap));
+    ui_surface_style::apply_global_tile_border(pill);
+    lv_obj_set_pos(pill, edge + (index % kPresetColumns) * (pill_w + gap),
+                   y + (index / kPresetColumns) * (pill_h + row_gap));
     lv_obj_t* label = text_label(pill, small, ui_theme::text(), "");
     lv_label_set_text_fmt(label, tr().timer_minutes, static_cast<int>(minutes));
     lv_obj_center(label);

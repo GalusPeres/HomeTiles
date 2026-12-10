@@ -4,6 +4,7 @@
 #include <lvgl.h>
 
 #include "src/tiles/config/tile_icon_colors.h"
+#include "src/ui/shared/tone_color.h"
 
 struct Tile;
 
@@ -79,6 +80,11 @@ bool card_cover_color(lv_obj_t* card, uint32_t& rgb);
 // Every icon color, tint and circle change reaches it through the discs; a
 // card press recolors the resting surfaces for the pressed card.
 void refresh_controls(lv_obj_t* card);
+
+// The fill those controls take on `card` at rest or pressed: control_color
+// for a resting surface, raised_color for a button on it. A control drawn by
+// its own DRAW callback (the Timer tile's bar) reads it there.
+tone_color::Fill control_fill(lv_obj_t* card, bool pressed);
 
 // The background a popup inherits from its tile: the rules' tint when the
 // card (`obj` or up to three of its parents) is tinted, else `fallback`.

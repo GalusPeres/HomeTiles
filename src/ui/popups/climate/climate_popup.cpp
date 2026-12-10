@@ -1310,6 +1310,7 @@ void cancel_deferred_remote_apply(ClimatePopupContext* ctx) {
 }
 
 void remote_apply_timer_cb(lv_timer_t* timer) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_timer_get_user_data(timer));
   if (!ctx) {
@@ -1487,6 +1488,7 @@ void publish_pending_mode(ClimatePopupContext* ctx) {
 }
 
 void mode_publish_timer_cb(lv_timer_t* timer) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_timer_get_user_data(timer));
   if (!ctx) return;
@@ -1606,6 +1608,7 @@ void on_close(lv_event_t* event) {
 }
 
 void on_popup_surface_pressed(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_PRESSED) return;
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
@@ -1694,6 +1697,7 @@ bool target_value_from_point(
 }
 
 void on_arc_event(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
   if (!ctx || ctx->suppress_events || !ctx->available) return;
@@ -1773,6 +1777,7 @@ void on_arc_event(lv_event_t* event) {
 }
 
 void on_minus(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
@@ -1787,6 +1792,7 @@ void on_minus(lv_event_t* event) {
 }
 
 void on_plus(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
@@ -1801,6 +1807,7 @@ void on_plus(lv_event_t* event) {
 }
 
 void on_target_toggle(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
@@ -1880,6 +1887,7 @@ void apply_control_selection(
 }
 
 void on_control_option_click(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
@@ -1897,6 +1905,7 @@ void on_control_option_click(lv_event_t* event) {
 }
 
 void on_control_menu_current_click(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
@@ -2303,6 +2312,7 @@ void open_control_menu(ClimatePopupContext* ctx, uint8_t control_index) {
 }
 
 void on_control_event(lv_event_t* event) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
   ClimatePopupContext* ctx =
       static_cast<ClimatePopupContext*>(lv_event_get_user_data(event));
@@ -2395,6 +2405,7 @@ void on_overlay_delete(lv_event_t* event) {
 }  // namespace
 
 static void finish_climate_popup_open(const ClimatePopupInit& init) {
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   if (!g_climate_popup) return;
   apply_init(g_climate_popup, init);
 }
@@ -2402,7 +2413,7 @@ static void finish_climate_popup_open(const ClimatePopupInit& init) {
 // While open, the popup follows its tile's current background (a rules tint
 // that changes with the entity state); tile_icon_source calls this.
 void climate_popup_follow_tile_color(uint32_t color) {
-  const ui_theme::SurfaceScope popup_scope = popup_surface::theme_scope();
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   ClimatePopupContext* ctx = g_climate_popup;
   if (!ctx || !ctx->card || lv_obj_has_flag(ctx->card, LV_OBJ_FLAG_HIDDEN)) return;
   apply_card_color(ctx, color, false);
@@ -2432,7 +2443,7 @@ static void prepare_climate_popup_open(const ClimatePopupInit& init) {
 }
 
 void show_climate_popup(const ClimatePopupInit& init) {
-  const ui_theme::SurfaceScope popup_scope = popup_surface::theme_scope();
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   hide_pin_popup();
   hide_camera_popup();
   if (!init.entity_id.length()) return;
@@ -2905,7 +2916,7 @@ void show_climate_popup(const ClimatePopupInit& init) {
 }
 
 void update_climate_popup(const ClimatePopupInit& init) {
-  const ui_theme::SurfaceScope popup_scope = popup_surface::theme_scope();
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
   ClimatePopupContext* ctx = g_climate_popup;
   if (!ctx || !ctx->card || !ctx->overlay) return;
   if (!ctx->entity_id.equalsIgnoreCase(init.entity_id)) return;

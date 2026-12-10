@@ -106,11 +106,11 @@ const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
 // The Notifications page's 62 texts sit between the rows and the fields.
-const statusOf = (list) => [...list.slice(16, 22), ...list.slice(84, 87)];
+const statusOf = (list) => [...list.slice(14, 20), ...list.slice(82, 85)];
 assert.deepEqual(statusOf(fields), ['status_title', 'status_empty', 'status_mic_title', 'status_mic_listening',
                                     'status_camera_title', 'status_camera_running', 'timer_field_hours',
                                     'timer_field_minutes', 'timer_field_seconds']);
-const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){87})/g)];
+const tables = [...read('src/core/i18n/i18n.cpp').matchAll(/static const Strings kStrings(\w+) = \{\n((?:\s+".*",\n){85})/g)];
 assert.equal(tables.length, 9, 'all nine languages');
 for (const [, lang, block] of tables) {
   const values = statusOf([...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1]));
@@ -120,12 +120,12 @@ for (const [, lang, block] of tables) {
   for (const value of values.slice(6)) assert.equal([...value].length, 2, `${lang} field "${value}"`);
 }
 const byLang = new Map(tables.map(([, lang, block]) => [lang, [...block.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1])]));
-assert.equal(byLang.get('De')[16], 'Status');
-assert.equal(byLang.get('De')[17], 'Nichts Neues');
-assert.equal(byLang.get('En')[17], 'Nothing new');
+assert.equal(byLang.get('De')[14], 'Status');
+assert.equal(byLang.get('De')[15], 'Nichts Neues');
+assert.equal(byLang.get('En')[15], 'Nothing new');
 // What records has its row: the microphone and the built-in camera, in the
 // head dots' colors; a tap leads to Settings, the camera's X ends its stream.
-assert.deepEqual(byLang.get('De').slice(18, 22), ['Mikrofon', 'Hört zu', 'Kamera', 'Kamera läuft']);
+assert.deepEqual(byLang.get('De').slice(16, 20), ['Mikrofon', 'Hört zu', 'Kamera', 'Kamera läuft']);
 assert.match(card, /return \(speaker::micListening\(\) \? 1 : 0\) \| \(local_camera::indicatorActive\(\) \? 2 : 0\);/);
 // What records stands small before the time, not as a row (user 2026-12-09).
 assert.ok(card.includes('if (live & 1) mark(home_bar::kMicDot, "microphone", on_settings);'));

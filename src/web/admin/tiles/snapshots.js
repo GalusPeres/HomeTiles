@@ -164,6 +164,11 @@
         tile.sensor_decimals = [0, 1, 6].includes(value) ? value : 255;
       }
     }
+    // The Timer's preset length in seconds (types/timer/admin.js, timer_preset.h).
+    if (Number(tile.type) === 30 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'timer_length')) {
+      const seconds = Number(snapshot.timer_length);
+      tile.sensor_gauge_min = Number.isFinite(seconds) && seconds > 0 ? Math.min(Math.floor(seconds), 24 * 3600) : 0;
+    }
     if (snapshot && (Object.prototype.hasOwnProperty.call(snapshot, 'clock_show_time') || Object.prototype.hasOwnProperty.call(snapshot, 'clock_show_date'))) {
       let flags = 0;
       if (String(snapshot.clock_show_time || '0') === '1') flags |= 1;

@@ -35,8 +35,6 @@ void append_timer_scripts(String& html) {
     html += ",\n";
   };
   append_i18n("defaultName", tr.timer_default_name);
-  append_i18n("tapStart", tr.timer_tap_start);
-  append_i18n("none", tr.timer_none);
-  append_i18n("minutes", tr.timer_minutes);
+  append_i18n("start", tr.timer_start);
   html += "  });\n  </script>\n";
 }

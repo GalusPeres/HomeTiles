@@ -1028,6 +1028,9 @@
       fd.append('key_modifier', tile.key_modifier || 20);
       fd.append('clock_time_format', (tile.sensor_gauge_min !== undefined && tile.sensor_gauge_min !== null) ? tile.sensor_gauge_min : 0);
       fd.append('clock_date_format', (tile.sensor_gauge_max !== undefined && tile.sensor_gauge_max !== null) ? tile.sensor_gauge_max : 0);
+    } else if (safeType === 30) {
+      // The Timer's preset length in seconds (types/timer/web_handler.cpp).
+      fd.append('timer_length', Number(tile.sensor_gauge_min) > 0 ? String(Math.floor(Number(tile.sensor_gauge_min))) : '0');
     } else if (safeType === 12) {
       fd.append('weather_entity', tile.sensor_entity || tile.weather_entity || '');
       fd.append('weather_temperature_sensor', tile.weather_temperature_sensor || '');

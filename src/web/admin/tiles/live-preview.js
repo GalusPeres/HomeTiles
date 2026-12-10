@@ -193,6 +193,9 @@
 
     resetTileClasses(tileElem, meta.css ? ['tile', meta.css] : ['tile']);
     if (type === '5') applySwitchPreviewLayout(tileElem, switchStyle, halfHeight, switchUpright);
+    const timerSeconds = previewKind === 'timer_tile'
+      ? timerLengthSeconds(document.getElementById(prefix + '_timer_length')?.value) : 0;
+    if (previewKind === 'timer_tile') applyTimerPreviewLayout(tileElem, timerSeconds);
     tileElem.style.background = '';
     delete tileElem.dataset.bgOpacity;
     tileElem.dataset.type = type;
@@ -283,7 +286,8 @@
               ? devicePreviewColor(deviceKind, devicePreviewState)
               : (previewKind === 'binary_sensor'
                 ? binarySensorPreviewColor(binarySensorPreviewState)
-                : (calendarTile ? calendarPreviewIconColor(calendarTile) : '')))), ruleFill);
+                : (calendarTile ? calendarPreviewIconColor(calendarTile)
+                  : (previewKind === 'timer_tile' ? TIMER_PREVIEW_AMBER : ''))))), ruleFill);
       if (typeof setPreviewRuleFill === 'function') setPreviewRuleFill(tileElem, ruleFill);
       // A matching rule shows its own icon (tile_rule_icon.h); weather icons
       // keep their own.
@@ -393,7 +397,7 @@
     }
 
     if (previewKind === 'switch') html += switchPreviewExtraHtml(switchStyle, halfHeight);
-    if (previewKind === 'timer_tile') html += timerPreviewHtml(title, tileSpan('span_w'), tileSpan('span_h'));
+    if (previewKind === 'timer_tile') html += timerPreviewHtml(title, timerSeconds, tileId + '-title');
 
     html += getTileResizeHandlesHtml(type);
     // A title or icon moves the clock down (clock/renderer.cpp).

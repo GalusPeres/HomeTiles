@@ -7,10 +7,11 @@ namespace i18n {
 
 struct Strings {
   // Voice timers (timer_ui.h): the Timers popup's title, the name of a timer
-  // without one, the alert card's title for it, its "Set for 10:00" line
-  // (%s = the timer's length), "Eggs is done too" (%s = the other timer's
-  // name), the card's Stop and +1 min buttons, a paused timer's state, the
-  // presets' heading, the empty list, and a preset ("5 min", %d = minutes).
+  // without one, the alert card's title for it, its "Expired, set for 10:00"
+  // line (%s = the timer's length), "Eggs is done too" (%s = the other
+  // timer's name), the card's Stop and +1 min buttons, a paused timer's
+  // state, a preset tile's Start, a running preset's "of 7:00" (%s = its
+  // length) and a preset ("5 min", %d = minutes).
   const char* timers_title;
   const char* timer_default_name;
   const char* timer_done_title;
@@ -20,19 +21,16 @@ struct Strings {
   const char* timer_add_minute;
   const char* timer_paused_name;  // "%s, paused": a paused timer's name
   const char* timer_start;
-  const char* timer_none;
+  const char* timer_of_length;
   const char* timer_minutes;
-  // Timer tile (types/timer): the idle tile's hint, a wide tile's
-  // "Tea, of 5:00" (%s = the name, %s = the timer's length), and the words
-  // that pick the tile's icon from a timer's name (timer_icons.h:
-  // "icon=word, word; icon=word", lower case, '!' = the whole word), and the
-  // Web Admin note under the type.
-  const char* timer_tap_start;
-  const char* timer_of;
+  // Timer tile (types/timer): the Web Admin's "Length:" of a preset tile,
+  // and the words that pick the tile's icon from a timer's name
+  // (timer_icons.h: "icon=word, word; icon=word", lower case, '!' = the
+  // whole word).
+  const char* timer_length;
   // A timer without a name: "15 min timer" (%s = its length).
   const char* timer_unnamed;
   const char* timer_icon_words;
-  const char* timer_tile_note;
   // The status card (status_menu.h): its name, its empty list, and the Timer
   // tab's length fields ("hh", "mm", "ss").
   const char* status_title;

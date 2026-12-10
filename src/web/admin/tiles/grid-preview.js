@@ -907,6 +907,8 @@
     if (typeValue === '5') {
       applySwitchPreviewLayout(el, tile.switch_style, Number(tile.span_h) === 0.5, Number(tile.bar_orientation) === 1);
     }
+    // The Timer's preset length in seconds (sensor_gauge_min, timer_preset.h).
+    if (typeValue === '30') applyTimerPreviewLayout(el, tile.sensor_gauge_min);
     el.dataset.type = typeValue;
     // Every circle shows, in its icon's color (user 2026-10-11: no circle options).
     el.dataset.iconDisc = '0';
@@ -1026,7 +1028,8 @@
                 ? devicePreviewColor(deviceKind, devicePreviewState)
                 : (previewKind === 'binary_sensor'
                   ? binarySensorPreviewColor(binarySensorPreviewState)
-                  : (previewKind === 'calendar' ? calendarPreviewIconColor(tile) : '')))), ruleFill);
+                  : (previewKind === 'calendar' ? calendarPreviewIconColor(tile)
+                    : (previewKind === 'timer_tile' ? TIMER_PREVIEW_AMBER : ''))))), ruleFill);
         if (typeof setPreviewRuleFill === 'function') setPreviewRuleFill(el, ruleFill);
         // A matching rule shows its own icon (tile_rule_icon.h); weather
         // icons keep their own.
@@ -1115,7 +1118,9 @@
         }
       }
       if (previewKind === 'switch') html += switchPreviewExtraHtml(tile.switch_style, Number(tile.span_h) === 0.5);
-      if (previewKind === 'timer_tile') html += timerPreviewHtml(displayTitle, tile.span_w || 1, tile.span_h || 1);
+      if (previewKind === 'timer_tile') {
+        html += timerPreviewHtml(displayTitle, tile.sensor_gauge_min, tab + '-tile-' + index + '-title');
+      }
       html += getTileResizeHandlesHtml(typeValue);
       // A media tile's shown artwork survives the re-render; applyMediaPreview
       // keeps it when it is still the same picture.

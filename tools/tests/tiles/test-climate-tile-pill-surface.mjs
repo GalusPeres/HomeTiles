@@ -39,7 +39,8 @@ assert.ok(preview.includes("const controls = tinted || lightCircle ? tone : tone
 assert.ok(preview.includes("tileElem.style.setProperty('--control-fill', rgba(controls.controlColor, controls.controlOpa));"),
   'at the control opacity');
 assert.ok(source.includes('const bool tinted = disc && tile_icon_disc::glow_of(disc) && tile_icon_disc::icon_color_tints(rgb);') &&
-  source.includes('tile_icon_disc::tile_fill(card, rest_card, rgb, tinted, false, see_through,') &&
+  source.includes('return tile_icon_disc::tile_fill(card, tile_icon_disc::card_state_color(card, pressed), rgb, tinted, pressed,') &&
+  source.includes('const tone_color::Fill fill = control_fill(card, false);') &&
   read('src/tiles/runtime/tile_icon_disc.h').includes('return tone_color::fill(circle_card(host, card, rgb, tinted, pressed, see_through_card), rgb, tinted, percent,'),
   'Device pill: the circle color in every tile color (the light theme: tile_fill)');
 // A card press takes the resting pill along with the theme's press fade

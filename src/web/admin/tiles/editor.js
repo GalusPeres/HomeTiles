@@ -362,6 +362,10 @@
       updateDraft(tab);
       scheduleAutoSave(tab);
     });
+    // The Timer tile's preset length (types/timer/admin.js): empty is a link tile.
+    bindLive(document.getElementById(prefix + '_timer_length'), 'input', 'timerLength', () => {
+      updateTilePreview(tab); updateDraft(tab); scheduleAutoSave(tab);
+    });
     bindLive(energyUnitInput, 'input', 'energyUnit', () => { updateEnergyValuePreview(tab); updateDraft(tab); scheduleAutoSave(tab); });
     bindLive(energyDecimalsInput, 'input', 'energyDecimals', () => { updateEnergyValuePreview(tab); updateDraft(tab); scheduleAutoSave(tab); });
     bindLive(energyValueFontSelect, 'change', 'energyValueFont', () => { updateTilePreview(tab); updateDraft(tab); scheduleAutoSave(tab); });

@@ -65,5 +65,5 @@ const admin = read('src/types/cover/admin.js');
 assert.ok(admin.includes("bar.style.setProperty('--switch-accent', coverPreviewColor(state));") &&
   admin.includes('drawSwitchPreviewFill(bar);'));
 // The Lock, Alarm panel and Fan bars share the rule (.tile.device.switch-bar).
-assert.match(read('src/web/assets/admin.css'), /\.tile\.cover\.switch-bar > \.tile-switch,\s*\.tile\.device\.switch-bar > \.tile-switch \{/);
+assert.match(read('src/web/assets/admin.css'), /\.tile\.cover\.switch-bar > \.tile-switch,\s*\.tile\.timer_tile\.switch-bar > \.tile-switch,\s*\.tile\.device\.switch-bar > \.tile-switch \{/);
 console.log('Cover tile: compact half height, header with the position bar like the Switch dimmer');

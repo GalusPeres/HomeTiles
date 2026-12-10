@@ -403,6 +403,17 @@ void on_icon_color(lv_obj_t* disc) {
   refresh_discs(card);
 }
 
+// The surface a popup on `obj`'s card draws with (popup_surface::g_open_surface):
+// a filled tile's rules (kJewel), else the theme.
+int8_t popup_surface_of(lv_obj_t* obj) {
+  return tile_surface::find(obj) == tile_surface::kJewel ? ui_theme::kDarkTintedSurface : ui_theme::kThemeSurface;
+}
+
+// The surface the open popup takes with the color it fades to: its tile can
+// get or lose its fill while it is open (a light switched in the Light
+// popup, the light theme's filled tile turns white).
+int8_t g_popup_surface_to = ui_theme::kThemeSurface;
+
 // An open popup of this card takes the card's current background.
 void follow_open_popup(lv_obj_t* card) {
   if (!card || !popup_shell_active()) return;
@@ -415,6 +426,7 @@ void follow_open_popup(lv_obj_t* card) {
   for (lv_obj_t* source : g_popup_source) opened_here = opened_here || source == card;
   if (!opened_here) return;
   const uint32_t color = lv_color_to_u32(lv_obj_get_style_bg_color(card, LV_PART_MAIN)) & 0xFFFFFF;
+  g_popup_surface_to = popup_surface_of(card);
   // Recoloring the card redraws the whole popup. Under a finger (a slider
   // dragged in the popup changes its light's color on every step) that would
   // stall the drag, so the newest color waits for the release.
@@ -497,6 +509,12 @@ void send_popup_color(uint32_t color) {
 
 void paint_popup_color(uint32_t color) {
   g_popup_shown = color;
+  // The new surface lands with the last step's color, before the popups
+  // apply it: their texts and controls follow it (popup_surface::scope).
+  if (!g_popup_fading && g_popup_surface_to != popup_surface::g_open_surface) {
+    popup_surface::g_open_surface = g_popup_surface_to;
+    popup_follow_open_surface();
+  }
   climate_popup_follow_tile_color(color);
   light_popup_follow_tile_color(color);
   cover_popup_follow_tile_color(color);
@@ -538,8 +556,8 @@ void apply_card_background(lv_obj_t* card, uint32_t rgb) {
 // The surface a popup draws with when `obj` (a tile) opens it
 // (popup_surface::g_open_surface): a filled tile's rules, else the theme.
 void set_open_popup_surface(lv_obj_t* obj) {
-  popup_surface::g_open_surface = tile_surface::find(obj) == tile_surface::kJewel ? ui_theme::kDarkTintedSurface
-                                                                                   : ui_theme::kThemeSurface;
+  popup_surface::g_open_surface = popup_surface_of(obj);
+  g_popup_surface_to = popup_surface::g_open_surface;
   popup_surface::g_open_screen = tile_screen::of(obj);
   popup_follow_screen();
 }
@@ -861,6 +879,7 @@ void forget_popup_source(lv_obj_t* obj) {
   // Light, Climate and Cover popups keep the neutral card: the theme, of the
   // tile's screen.
   popup_surface::g_open_surface = ui_theme::kThemeSurface;
+  g_popup_surface_to = ui_theme::kThemeSurface;
   popup_surface::g_open_screen = tile_screen::of(obj);
   popup_follow_screen();
   remember_popup_source(nullptr);
@@ -897,6 +916,7 @@ bool popup_tile_circle(uint32_t rgb, uint32_t& circle, uint8_t& opa, uint32_t& i
 
 void open_popup_without_tile() {
   popup_surface::g_open_surface = ui_theme::kThemeSurface;
+  g_popup_surface_to = ui_theme::kThemeSurface;
   popup_surface::g_open_screen = -1;
   popup_follow_screen();
   set_popup_disc(nullptr);
@@ -930,7 +950,23 @@ uint32_t popup_background(lv_obj_t* obj, uint32_t fallback) {
   return popup_opens_with(fallback);
 }
 
+tone_color::Fill control_fill(lv_obj_t* card, bool pressed) {
+  const ui_theme::SurfaceScope surface_scope = tile_surface::scope(card);
+  // The controls take the circle's color whenever "Circle in icon color"
+  // tints it, in every tile color (user 2026-10-01): on Global and Custom
+  // cards the From icon circle (tile_icon_disc::circle_card). Without the
+  // option, or with a white, grey or black icon, the neutral step.
+  lv_obj_t* disc = find_disc(card);
+  const uint32_t rgb = disc_icon_rgb(disc);
+  const bool tinted = disc && tile_icon_disc::glow_of(disc) && tile_icon_disc::icon_color_tints(rgb);
+  // Like the circle (tile_icon_disc::disc_fill): the light theme's tile
+  // fill, else the steps.
+  return tile_icon_disc::tile_fill(card, tile_icon_disc::card_state_color(card, pressed), rgb, tinted, pressed,
+                                   tile_icon_disc::see_through(card), ui_surface_style::icon_glow_percent());
+}
+
 namespace {
+
 // Styles a card's controls from its resting and pressed color.
 void style_controls(lv_obj_t* card) {
   const ui_theme::SurfaceScope surface_scope = tile_surface::scope(card);
@@ -946,27 +982,13 @@ void style_controls(lv_obj_t* card) {
     const bool press = tile_icon_disc::is_control(obj);
     if (!press && !tile_icon_disc::is_surface(obj)) return;
     if (!known) {
-      // The controls take the circle's color whenever "Circle in icon color"
-      // tints it, in every tile color (user 2026-10-01): on Global and Custom
-      // cards the From icon circle (tile_icon_disc::circle_card). Without
-      // the option, or with a white, grey or black icon, the neutral step.
       known = true;
-      lv_obj_t* disc = find_disc(card);
-      const uint32_t rgb = disc_icon_rgb(disc);
-      const bool tinted = disc && tile_icon_disc::glow_of(disc) && tile_icon_disc::icon_color_tints(rgb);
       see_through = tile_icon_disc::see_through(card);
-      const uint8_t percent = ui_surface_style::icon_glow_percent();
-      const uint32_t rest_card = tile_icon_disc::card_state_color(card, false);
-      const uint32_t down_card = tile_icon_disc::card_state_color(card, true);
-      // Like the circle (tile_icon_disc::disc_fill): the light theme's tile
-      // fill, else the steps.
-      const tone_color::Fill fill = tile_icon_disc::tile_fill(card, rest_card, rgb, tinted, false, see_through,
-                                                              percent);
+      const tone_color::Fill fill = control_fill(card, false);
       color = lv_color_hex(fill.control_color);
       raised = lv_color_hex(fill.raised_color);
       // A resting surface keeps its step above the pressed card too.
-      surface_pressed =
-          tile_icon_disc::tile_fill(card, down_card, rgb, tinted, true, see_through, percent).control_color;
+      surface_pressed = control_fill(card, true).control_color;
     }
     const bool on_surface = press && tile_icon_disc::is_surface(lv_obj_get_parent(obj));
     ui_surface_style::apply_control_fill(obj, on_surface ? raised : color,

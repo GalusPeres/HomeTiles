@@ -19,10 +19,13 @@ namespace popup_surface {
 // that tile's rules (ui_theme::kDarkTintedSurface: white text on the colored
 // card, like the dark theme's popups on a tinted card). The opener sets it
 // (tile_icon_source::popup_background); every entry of a popup that takes its
-// tile's color opens scope(), the Light, Climate and Cover popups (neutral
-// cards) theme_scope(). So no popup draws with the rules of a tile that
-// updates it (b343: the Light popup turned grey inside a filled tile's
-// update).
+// tile's color opens scope(), the Light, Climate and Cover popups too since
+// they take it again (b736; user 2026-12-10: their buttons were black on a
+// filled tile's card): their preloads build in theme_scope(). So no popup
+// draws with the rules of a tile that updates it (b343: the Light popup
+// turned grey inside a filled tile's update). A tile that gets or loses its
+// fill while its popup is open moves the popup to that surface with its
+// color (tile_icon_source follow_open_popup).
 // It stays set after the popup closes: a popup opened without a tile resets it
 // (tile_icon_source::open_popup_without_tile), and nothing reads the theme's
 // colors under the previous popup's surface before its opener set it.

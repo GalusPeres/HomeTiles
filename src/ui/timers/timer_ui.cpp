@@ -14,6 +14,7 @@
 #include "src/tiles/icons/mdi_icons.h"
 #include "src/tiles/runtime/tile_renderer_shared.h"
 #include "src/types/timer/renderer.h"
+#include "src/types/timer/timer_icons.h"
 #include "src/ui/popups/camera/camera_popup.h"
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/popups/popup_nav_style.h"
@@ -22,6 +23,7 @@
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/status/status_menu.h"
+#include "src/ui/tabs/settings/settings_parts.h"
 #include "src/ui/tabs/settings/settings_style.h"
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -33,7 +35,6 @@ namespace {
 using voice_timer::Timer;
 
 constexpr const char* kLogPrefix = "[Timers]";
-constexpr uint32_t kOnAmber = 0x1A1206;
 constexpr uint32_t kTickMs = 250;
 // Ringing: rounds of the chime twice, a pause, for at most two minutes.
 constexpr uint32_t kRingPauseMs = 2000;
@@ -81,14 +82,8 @@ constexpr size_t kMaxRinging = 4;
 struct Alert {
   lv_obj_t* backdrop = nullptr;
   lv_obj_t* card = nullptr;
-  lv_obj_t* halo = nullptr;
-  lv_obj_t* disc = nullptr;
   lv_obj_t* bell = nullptr;
-  lv_obj_t* name = nullptr;
-  lv_obj_t* line = nullptr;
-  lv_obj_t* also = nullptr;
-  lv_obj_t* also_label = nullptr;
-  int halo_size = 0;
+  lv_obj_t* over = nullptr;
   bool animating = false;
 };
 Alert g_alert;
@@ -97,6 +92,8 @@ struct Ringing {
   bool active = false;
   Timer timers[kMaxRinging];
   uint8_t count = 0;
+  // When the first of them finished: the head's "+0:12".
+  uint32_t done_ms = 0;
   uint32_t started_ms = 0;
   uint32_t next_ms = 0;
   uint32_t first_round_end_ms = 0;
@@ -127,26 +124,14 @@ void bell_anim(void* obj, int32_t t_ms) {
   lv_obj_set_style_transform_rotation(static_cast<lv_obj_t*>(obj), bell_angle(t_ms), 0);
 }
 
-void halo_anim(void* obj, int32_t t_ms) {
-  // 0.85 -> 1.25 of the disc, fading out.
-  lv_obj_t* halo = static_cast<lv_obj_t*>(obj);
-  const int size = g_alert.halo_size * (85 + 40 * t_ms / 1600) / 100;
-  lv_obj_set_size(halo, size, size);
-  lv_obj_center(halo);
-  lv_obj_set_style_bg_opa(halo, static_cast<lv_opa_t>(230 - 230 * t_ms / 1600), 0);
-}
-
 void start_animation(bool on) {
   if (!g_alert.bell || on == g_alert.animating) return;
   g_alert.animating = on;
   lv_anim_delete(g_alert.bell, bell_anim);
-  lv_anim_delete(g_alert.halo, halo_anim);
   if (!on) {
     lv_obj_set_style_transform_rotation(g_alert.bell, 0, 0);
-    lv_obj_add_flag(g_alert.halo, LV_OBJ_FLAG_HIDDEN);
     return;
   }
-  lv_obj_remove_flag(g_alert.halo, LV_OBJ_FLAG_HIDDEN);
   lv_anim_t a;
   lv_anim_init(&a);
   lv_anim_set_values(&a, 0, 1600);
@@ -154,10 +139,6 @@ void start_animation(bool on) {
   lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
   lv_anim_set_var(&a, g_alert.bell);
   lv_anim_set_exec_cb(&a, bell_anim);
-  lv_anim_start(&a);
-  lv_anim_set_var(&a, g_alert.halo);
-  lv_anim_set_exec_cb(&a, halo_anim);
-  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
   lv_anim_start(&a);
 }
 
@@ -186,10 +167,41 @@ void on_add_minute(lv_event_t*) {
   hide_alert();
 }
 
+// The card's colors: the head pill's (head_stack.cpp), the timer row's
+// surface "From icon" of the amber with its frame line, the circle and the
+// +1 min in the timer family.
+uint32_t alert_surface() { return settings_style::from_icon_card(tileDefaultBgColor(), kAmber); }
+
+// The icon a timer's name suggests (timer_icons.h), else a timer.
+void name_icon(const Timer& timer, char* out, size_t size) {
+  if (timer_icons::match_any(timer.name, tr().timer_icon_words, i18n::strings("en").timer_icon_words, out, size)) {
+    return;
+  }
+  snprintf(out, size, "%s", "timer-outline");
+}
+
+lv_obj_t* pill_button(lv_obj_t* parent, int w, int h, uint32_t rest, uint32_t pressed, uint32_t text_color,
+                      const char* text, lv_event_cb_t on_click) {
+  lv_obj_t* button = lv_button_create(parent);
+  lv_obj_remove_style_all(button);
+  lv_obj_set_size(button, w, h);
+  lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(button, lv_color_hex(rest), 0);
+  lv_obj_set_style_bg_color(button, lv_color_hex(pressed), LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
+  lv_obj_add_flag(button, LV_OBJ_FLAG_PRESS_LOCK);
+  disable_pressed_button_animation(button);
+  lv_obj_add_event_cb(button, on_click, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* label = lv_label_create(button);
+  lv_obj_set_style_text_font(label, popup_layout::font24(), 0);
+  lv_obj_set_style_text_color(label, lv_color_hex(text_color), 0);
+  lv_label_set_text(label, text);
+  lv_obj_center(label);
+  return button;
+}
+
+// The screen-wide dim and the card's frame; show_ringing() fills it.
 void build_alert() {
-  const int screen_w = lv_display_get_horizontal_resolution(lv_display_get_default());
-  const int screen_h = lv_display_get_vertical_resolution(lv_display_get_default());
-  const bool upright = screen_h > screen_w;
   g_alert.backdrop = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(g_alert.backdrop);
   lv_obj_set_size(g_alert.backdrop, LV_PCT(100), LV_PCT(100));
@@ -197,154 +209,156 @@ void build_alert() {
   lv_obj_set_style_bg_opa(g_alert.backdrop, kBackdropOpa, 0);
   lv_obj_add_flag(g_alert.backdrop, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(g_alert.backdrop, LV_OBJ_FLAG_SCROLLABLE);
-
-  const int card_w = popup_layout::kCardWidth * 9 / 10;
-  const int card_h = upright ? popup_layout::kCardHeight : popup_layout::kCardHeight * 8 / 10;
   g_alert.card = plain(g_alert.backdrop);
-  lv_obj_set_size(g_alert.card, card_w, card_h);
-  lv_obj_center(g_alert.card);
-  lv_obj_set_style_bg_color(g_alert.card, lv_color_hex(ui_theme::popup_card()), 0);
-  lv_obj_set_style_bg_opa(g_alert.card, LV_OPA_COVER, 0);
-  lv_obj_set_style_border_color(g_alert.card, lv_color_hex(kAmber), 0);
-  lv_obj_set_style_border_width(g_alert.card, 2, 0);
-  ui_surface_style::apply_radius(g_alert.card, popup_layout::kCardRadius + Device::kGridGap, 0);
-  const int pad = popup_layout::kCardPad;
-  lv_obj_set_style_pad_all(g_alert.card, pad, 0);
   lv_obj_add_flag(g_alert.card, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(g_alert.backdrop, LV_OBJ_FLAG_HIDDEN);
+}
 
-  // The bell: an amber disc in a darker ring, a fading halo behind it.
-  const int disc = popup_layout::scale(96);
-  const int ring = disc * 130 / 100;
-  g_alert.halo_size = disc * 160 / 100;
-  lv_obj_t* stage = plain(g_alert.card);
-  lv_obj_set_size(stage, g_alert.halo_size * 5 / 4, g_alert.halo_size * 5 / 4);
-  lv_obj_align(stage, LV_ALIGN_TOP_MID, 0, 0);
-  const uint32_t deep = settings_style::tone(ui_theme::popup_card(), kAmber).disc;
-  g_alert.halo = plain(stage);
-  lv_obj_set_style_radius(g_alert.halo, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(g_alert.halo, lv_color_hex(deep), 0);
-  lv_obj_set_size(g_alert.halo, g_alert.halo_size, g_alert.halo_size);
-  lv_obj_center(g_alert.halo);
-  lv_obj_t* outer = plain(stage);
-  lv_obj_set_size(outer, ring, ring);
-  lv_obj_set_style_radius(outer, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(outer, lv_color_hex(deep), 0);
-  lv_obj_set_style_bg_opa(outer, LV_OPA_COVER, 0);
-  lv_obj_center(outer);
-  g_alert.disc = plain(stage);
-  lv_obj_set_size(g_alert.disc, disc, disc);
-  lv_obj_set_style_radius(g_alert.disc, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(g_alert.disc, lv_color_hex(kAmber), 0);
-  lv_obj_set_style_bg_opa(g_alert.disc, LV_OPA_COVER, 0);
-  lv_obj_center(g_alert.disc);
-  g_alert.bell = icon_label(g_alert.disc, "bell-ring", kOnAmber);
+// The time since the first one finished: "+0:12".
+void show_overdue() {
+  if (!g_alert.over || !g_ring.count) return;
+  char clock[16];
+  voice_timer::formatClock((millis() - g_ring.done_ms) / 1000u, clock, sizeof(clock));
+  char text[20];
+  snprintf(text, sizeof(text), "+%s", clock);
+  if (strcmp(lv_label_get_text(g_alert.over), text) != 0) lv_label_set_text(g_alert.over, text);
+}
+
+// The card (user 2026-12-10, mockup build/design-mockups/timer/alarm-karten.html):
+// as wide as the status card with its corner, in the head pill's colors; its
+// head the status card's (the circle with the bell, the timer's name, the
+// time since it finished), a line, "Expired, set for 7:00", every other
+// finished timer as a timer row, then Stop and +1 min. As high as that.
+void show_ringing() {
+  if (!g_alert.backdrop) build_alert();
+  const bool animating = g_alert.animating;
+  start_animation(false);
+  lv_obj_t* card = g_alert.card;
+  lv_obj_clean(card);
+  g_alert.bell = nullptr;
+  g_alert.over = nullptr;
+
+  const home_bar::Geometry head = home_bar::geometry();
+  const int frame = home_bar::nav_places().frame;
+  const int band = head.disc + 2 * frame;
+  const int screen_w = lv_display_get_horizontal_resolution(lv_display_get_default());
+  const int screen_h = lv_display_get_vertical_resolution(lv_display_get_default());
+  int card_w = screen_w > screen_h ? popup_layout::scale(624) : screen_w * 5 / 6;
+  if (card_w > screen_w - 2 * GRID_GAP) card_w = screen_w - 2 * GRID_GAP;
+  const int pad = popup_layout::scale(11);
+  const int inner_w = card_w - 2 * pad;
+  const uint32_t surface = alert_surface();
+  const settings_style::Tone tone = settings_style::tone(tileDefaultBgColor(), kAmber);
+  lv_obj_set_style_bg_color(card, lv_color_hex(surface), 0);
+  lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(card, head.disc / 2 + frame, 0);
+  ui_surface_style::apply_global_tile_border(card);
+
+  const Timer& first = g_ring.timers[0];
+  lv_obj_t* disc = plain(card);
+  lv_obj_set_size(disc, head.disc, head.disc);
+  lv_obj_set_pos(disc, frame, frame);
+  lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(disc, lv_color_hex(tone.disc), 0);
+  lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
+  g_alert.bell = icon_label(disc, "bell-ring", tone.icon);
   lv_obj_center(g_alert.bell);
   // Swings from its top, like a hanging bell.
   lv_obj_set_style_transform_pivot_x(g_alert.bell, LV_PCT(50), 0);
   lv_obj_set_style_transform_pivot_y(g_alert.bell, LV_PCT(12), 0);
 
-  const int stage_bottom = g_alert.halo_size * 5 / 4;
-  g_alert.name = lv_label_create(g_alert.card);
-  lv_obj_set_style_text_font(g_alert.name, popup_layout::font40(), 0);
-  lv_obj_set_style_text_color(g_alert.name, lv_color_hex(ui_theme::text()), 0);
-  lv_obj_set_style_text_align(g_alert.name, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_long_mode(g_alert.name, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(g_alert.name, card_w - 2 * pad);
-  lv_obj_align(g_alert.name, LV_ALIGN_TOP_MID, 0, stage_bottom);
-  g_alert.line = lv_label_create(g_alert.card);
-  lv_obj_set_style_text_font(g_alert.line, popup_layout::font24(), 0);
-  lv_obj_set_style_text_color(g_alert.line, lv_color_hex(ui_theme::text_soft()), 0);
-  lv_obj_set_style_text_align(g_alert.line, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_width(g_alert.line, card_w - 2 * pad);
-  lv_obj_align_to(g_alert.line, g_alert.name, LV_ALIGN_OUT_BOTTOM_MID, 0, Device::kGridGap / 2);
+  const lv_font_t* over_font = tabular_digits::font(popup_layout::font28());
+  g_alert.over = lv_label_create(card);
+  lv_obj_set_style_text_font(g_alert.over, over_font, 0);
+  lv_obj_set_style_text_color(g_alert.over, lv_color_hex(ui_theme::text()), 0);
+  lv_label_set_text(g_alert.over, "");
+  show_overdue();
+  lv_obj_align(g_alert.over, LV_ALIGN_TOP_RIGHT, -(pad + popup_layout::scale(13)),
+               (band - lv_font_get_line_height(over_font)) / 2);
+  const int name_x = frame + head.disc + popup_layout::scale(16);
+  const int name_w = card_w - name_x - pad - popup_layout::scale(13) -
+                     settings_parts::text_width(over_font, "+00:00:00") - popup_layout::scale(8);
+  lv_obj_t* name = lv_label_create(card);
+  lv_obj_set_style_text_font(name, popup_layout::font24(), 0);
+  lv_obj_set_style_text_color(name, lv_color_hex(ui_theme::text()), 0);
+  lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(name, name_w > 1 ? name_w : 1);
+  lv_label_set_text(name, first.name[0] ? TimerName(first).text : tr().timer_done_title);
+  lv_obj_set_pos(name, name_x, (band - lv_font_get_line_height(popup_layout::font24())) / 2);
 
-  // "Eggs is done too"
-  g_alert.also = plain(g_alert.card);
-  lv_obj_set_size(g_alert.also, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_style_radius(g_alert.also, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(g_alert.also, lv_color_hex(deep), 0);
-  lv_obj_set_style_bg_opa(g_alert.also, LV_OPA_COVER, 0);
-  lv_obj_set_style_pad_hor(g_alert.also, Device::kGridGap, 0);
-  lv_obj_set_style_pad_ver(g_alert.also, Device::kGridGap / 3, 0);
-  g_alert.also_label = lv_label_create(g_alert.also);
-  lv_obj_set_style_text_font(g_alert.also_label, popup_layout::font20(), 0);
-  lv_obj_set_style_text_color(g_alert.also_label, lv_color_hex(ui_theme::text()), 0);
-  lv_label_set_long_mode(g_alert.also_label, LV_LABEL_LONG_DOT);
-  lv_obj_set_style_max_width(g_alert.also_label, card_w - 4 * pad, 0);
-  lv_obj_align_to(g_alert.also, g_alert.line, LV_ALIGN_OUT_BOTTOM_MID, 0, Device::kGridGap);
-  lv_obj_add_flag(g_alert.also, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_t* line = plain(card);
+  lv_obj_set_pos(line, 0, band);
+  lv_obj_set_size(line, card_w, 1);
+  lv_obj_set_style_bg_color(line, ui_surface_style::frame_line_for(surface), 0);
+  lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
 
-  // Stop (amber) and +1 min side by side; stacked on an upright screen.
-  const int button_h = popup_layout::scale(84);
-  const int gap = Device::kGridGap;
-  const int inner_w = card_w - 2 * pad;
-  const int stop_w = upright ? inner_w : (inner_w - gap) * 3 / 5;
-  const int add_w = upright ? inner_w : inner_w - gap - stop_w;
-  lv_obj_t* stop = lv_button_create(g_alert.card);
-  lv_obj_remove_style_all(stop);
-  lv_obj_set_size(stop, stop_w, button_h);
-  lv_obj_set_style_radius(stop, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(stop, lv_color_hex(kAmber), 0);
-  lv_obj_set_style_bg_color(stop, lv_color_hex(0xFFC35C), LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(stop, LV_OPA_COVER, 0);
-  lv_obj_add_flag(stop, LV_OBJ_FLAG_PRESS_LOCK);
-  disable_pressed_button_animation(stop);
-  lv_obj_add_event_cb(stop, on_stop, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* stop_label = lv_label_create(stop);
-  lv_obj_set_style_text_font(stop_label, popup_layout::font28(), 0);
-  lv_obj_set_style_text_color(stop_label, lv_color_hex(kOnAmber), 0);
-  lv_label_set_text(stop_label, tr().timer_stop);
-  lv_obj_center(stop_label);
-  lv_obj_t* add = lv_button_create(g_alert.card);
-  lv_obj_remove_style_all(add);
-  lv_obj_set_size(add, add_w, button_h);
-  lv_obj_set_style_radius(add, LV_RADIUS_CIRCLE, 0);
-  lv_color_t fill, raised;
-  lv_opa_t opa, pressed;
-  popup_nav_style::fill(lv_color_hex(ui_theme::popup_card()), lv_color_hex(kAmber), fill, opa);
-  popup_nav_style::fill_raised(lv_color_hex(ui_theme::popup_card()), lv_color_hex(kAmber), raised, pressed);
-  popup_nav_style::set_bg(add, fill, opa, LV_PART_MAIN);
-  popup_nav_style::set_bg(add, raised, pressed, LV_PART_MAIN | LV_STATE_PRESSED);
-  popup_nav_style::no_press_filter(add, LV_PART_MAIN | LV_STATE_PRESSED);
-  lv_obj_add_flag(add, LV_OBJ_FLAG_PRESS_LOCK);
-  disable_pressed_button_animation(add);
-  lv_obj_add_event_cb(add, on_add_minute, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* add_label = lv_label_create(add);
-  lv_obj_set_style_text_font(add_label, popup_layout::font28(), 0);
-  lv_obj_set_style_text_color(add_label, lv_color_hex(ui_theme::text()), 0);
-  lv_label_set_text(add_label, tr().timer_add_minute);
-  lv_obj_center(add_label);
-  if (upright) {
-    lv_obj_align(add, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_align_to(stop, add, LV_ALIGN_OUT_TOP_MID, 0, -gap);
-  } else {
-    lv_obj_align(stop, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-    lv_obj_align(add, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
-  }
-  lv_obj_add_flag(g_alert.backdrop, LV_OBJ_FLAG_HIDDEN);
-}
-
-void show_ringing() {
-  if (!g_alert.backdrop) build_alert();
-  const Timer& first = g_ring.timers[0];
-  lv_label_set_text(g_alert.name, first.name[0] ? TimerName(first).text : tr().timer_done_title);
+  const lv_font_t* small = popup_layout::font20();
+  const int text_x = pad + popup_layout::scale(13);
+  int y = band + popup_layout::scale(20);
   char length[16];
   voice_timer::formatClock(first.total_s, length, sizeof(length));
-  lv_label_set_text_fmt(g_alert.line, tr().timer_set_for, length);
-  if (g_ring.count > 1) {
-    // Room for every other name in full (kMaxRinging - 1 of them).
-    char names[(kMaxRinging - 1) * (voice_timer::kMaxNameBytes + 2)] = "";
-    for (uint8_t i = 1; i < g_ring.count; ++i) {
-      if (i > 1) strncat(names, ", ", sizeof(names) - strlen(names) - 1);
-      strncat(names, TimerName(g_ring.timers[i]).text, sizeof(names) - strlen(names) - 1);
-    }
-    lv_label_set_text_fmt(g_alert.also_label, tr().timer_done_too, names);
-    lv_obj_remove_flag(g_alert.also, LV_OBJ_FLAG_HIDDEN);
-  } else {
-    lv_obj_add_flag(g_alert.also, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_t* body = lv_label_create(card);
+  lv_obj_set_style_text_font(body, small, 0);
+  lv_obj_set_style_text_color(body, lv_color_hex(ui_theme::text()), 0);
+  lv_label_set_long_mode(body, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(body, card_w - 2 * text_x);
+  lv_label_set_text_fmt(body, tr().timer_set_for, length);
+  lv_obj_set_pos(body, text_x, y);
+  y += lv_font_get_line_height(small);
+
+  // "Pizza is done too": each other one as a timer's row (status_menu.cpp
+  // timer_row): its surface and frame, its circle with the icon its name
+  // suggests at the icon size.
+  const int row_h = popup_layout::scale(68);
+  const int inset = popup_layout::scale(4);
+  const int circle = row_h - 2 * inset;
+  for (uint8_t i = 1; i < g_ring.count; ++i) {
+    y += popup_layout::scale(12);
+    lv_obj_t* row = plain(card);
+    lv_obj_set_pos(row, pad, y);
+    lv_obj_set_size(row, inner_w, row_h);
+    lv_obj_set_style_radius(row, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(row, lv_color_hex(surface), 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+    ui_surface_style::apply_global_tile_border(row);
+    lv_obj_t* round = plain(row);
+    lv_obj_set_size(round, circle, circle);
+    lv_obj_set_pos(round, inset, inset);
+    lv_obj_set_style_radius(round, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(round, lv_color_hex(tone.disc), 0);
+    lv_obj_set_style_bg_opa(round, LV_OPA_COVER, 0);
+    char icon[timer_icons::kMaxIconChars + 1];
+    name_icon(g_ring.timers[i], icon, sizeof(icon));
+    lv_obj_center(icon_label(round, icon, tone.icon));
+    const int label_x = inset + circle + popup_layout::scale(12);
+    lv_obj_t* label = lv_label_create(row);
+    lv_obj_set_style_text_font(label, small, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(ui_theme::text()), 0);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(label, inner_w - label_x - popup_layout::scale(16));
+    lv_label_set_text_fmt(label, tr().timer_done_too, TimerName(g_ring.timers[i]).text);
+    lv_obj_set_pos(label, label_x, (row_h - lv_font_get_line_height(small)) / 2);
+    y += row_h;
   }
+
+  // Stop (the one filled control, the surface's color on it) and +1 min.
+  y += popup_layout::scale(20);
+  const int gap = popup_layout::scale(12);
+  const int button_w = (inner_w - gap) / 2;
+  lv_obj_t* stop = pill_button(card, button_w, row_h, kAmber, tone_color::lifted(kAmber, kAmber, false, 0.06f),
+                               surface, tr().timer_stop, on_stop);
+  lv_obj_set_pos(stop, pad, y);
+  lv_obj_t* add = pill_button(card, inner_w - gap - button_w, row_h, tone.control,
+                              tone_color::lifted(tone.control, tone.control, false, 0.06f), ui_theme::text(),
+                              tr().timer_add_minute, on_add_minute);
+  lv_obj_set_pos(add, pad + button_w + gap, y);
+  y += row_h + pad;
+
+  lv_obj_set_size(card, card_w, y);
+  lv_obj_center(card);
   lv_obj_remove_flag(g_alert.backdrop, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(g_alert.backdrop);
+  if (animating) start_animation(true);
 }
 
 // A finished timer: the card (or one more name on it) and the ringing.
@@ -352,6 +366,7 @@ void take_finished() {
   Timer timer;
   bool added = false;
   while (voice_timers::takeFinished(&timer)) {
+    if (!g_ring.count) g_ring.done_ms = millis();
     if (g_ring.count < kMaxRinging) {
       g_ring.speak_at = g_ring.count;
       g_ring.timers[g_ring.count++] = timer;
@@ -490,6 +505,7 @@ void service() {
   if (now - g_tick_ms < kTickMs) return;
   g_tick_ms = now;
   timer_tile::refresh();
+  if (g_alert.backdrop && !lv_obj_has_flag(g_alert.backdrop, LV_OBJ_FLAG_HIDDEN)) show_overdue();
 }
 
 bool serviceSleep() {

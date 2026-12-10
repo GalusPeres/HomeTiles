@@ -671,6 +671,10 @@ void popup_follow_surface(lv_obj_t* root) {
   if (mark) follow_mark(*mark, wanted_surface());
 }
 
+void popup_follow_open_surface() {
+  if (shell.active && shell.active->body) popup_follow_surface(shell.active->body);
+}
+
 void popup_follow_screen() {
   const int8_t want = wanted_surface();
   bool screen = want == 0 || want == 1;

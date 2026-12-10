@@ -163,10 +163,10 @@ foreach ($define in $ExtraDefine) {
 $cppFlags = "-DHOMETILES_CI_TARGET -D$($buildProfile.define) $($extraDefineFlags -join ' ') $commonFlags"
 $cFlags = $cppFlags
 $elfFlags = $buildProfile.elfFlags
-# S3 test builds link LVGL's per-object draw code into internal RAM
-# (tools/s3-lvgl-iram/lvgl-iram.ld, measurement round b717). Releases and CI
-# stay as they are until the gain is proven on hardware.
-if ($isNativeS3 -and ($ExtraDefine -contains 'HOMETILES_TEST_BETA')) {
+# Every S3 build links LVGL's per-object draw code into internal RAM
+# (tools/s3-lvgl-iram/lvgl-iram.ld, measured b716-b735 on the Guition S3),
+# as the release workflow does.
+if ($isNativeS3) {
     $iramScript = (Join-Path $PSScriptRoot 's3-lvgl-iram\lvgl-iram.ld').Replace('\', '/')
     $elfFlags = ("$elfFlags -Wl,-T,$iramScript").Trim()
 }

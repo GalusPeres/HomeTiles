@@ -173,9 +173,10 @@ static void tab5_note_flush(uint32_t pixels, uint32_t flush_us, uint32_t push_us
 // so a second buffer would bring no render/flush overlap anyway. If internal RAM
 // is too scarce we fall back to the previous PSRAM double buffer, so behaviour
 // is never worse than before.
-#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(HOMETILES_TEST_BETA)
-// S3 test builds link about 42 KB of LVGL code into internal RAM
-// (tools/s3-lvgl-iram, b717). With the full reserve no SRAM band of 16 rows
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+// Every S3 build links about 42 KB of LVGL code into internal RAM
+// (tools/s3-lvgl-iram, b717; a test-build trial until 2026-12-10, now on
+// every S3 board: "the improvements belong on every device"). With the full reserve no SRAM band of 16 rows
 // fitted any more and the UI silently drew into the PSRAM double buffer
 // (b720 log: 4 bands per full frame, internal heap 98 KB free instead of the
 // expected 46 KB, PSRAM misses per frame doubled). The smaller reserve gives

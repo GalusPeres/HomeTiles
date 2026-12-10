@@ -500,6 +500,11 @@ jobs:
             # Issue #168: SDIO at 20 MHz (device code).
             elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config"
           fi
+          # Every ESP32-S3: LVGL's per-object draw code runs from internal RAM
+          # (tools/s3-lvgl-iram, measured b716-b735), as the local build does.
+          if [ "${{ matrix.rx_variant }}" = "native-s3" ]; then
+            elf_flags="${elf_flags} -Wl,-T,${GITHUB_WORKSPACE}/tools/s3-lvgl-iram/lvgl-iram.ld"
+          fi
           # The SDK flag file enables -fexceptions for all C++ code, but
           # HomeTiles never throws or catches; the unwind tables only cost
           # flash. compiler.cpp.extra_flags precedes that flag file in

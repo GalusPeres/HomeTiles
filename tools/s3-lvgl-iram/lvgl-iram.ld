@@ -1,9 +1,10 @@
-/* HomeTiles, ESP32-S3 test builds: LVGL code that runs for every object of
+/* HomeTiles, every ESP32-S3 build: LVGL code that runs for every object of
  * every draw band is linked into internal RAM instead of flash. Measured
  * b716: a Weather popup frame of 234 ms fetched code from flash 110,000
  * times through the 16 KB instruction cache. The files below are about
  * 40 KB of code; that much internal heap is gone.
- * Passed to the linker by tools/build-firmware-local.ps1 (-T). */
+ * Passed to the linker by tools/build-firmware-local.ps1 and the release
+ * workflow (.github/workflows/firmware.yml, -T). */
 SECTIONS
 {
   .iram0.hometiles_lvgl :

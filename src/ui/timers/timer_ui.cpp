@@ -107,15 +107,17 @@ struct Ringing {
 };
 Ringing g_ring;
 
-// The bell's swing (degrees x10) over one 1.6 s period: a few decaying
-// swings, then rest.
+// The bell's swing over one 1.6 s period in LVGL's unit, 0.1 degrees (at
+// most 18 degrees): a few decaying swings, then rest. It was taken times ten
+// once more, so the bell swung up to 180 degrees out of its circle (user
+// 2026-12-10).
 int32_t bell_angle(int32_t t_ms) {
   static const int16_t kAt[] = {0, 128, 256, 384, 512, 640, 768, 960, 1600};
   static const int16_t kAngle[] = {0, 180, -160, 120, -90, 50, -20, 0, 0};
   for (size_t i = 1; i < sizeof(kAt) / sizeof(kAt[0]); ++i) {
     if (t_ms > kAt[i]) continue;
     const int32_t span = kAt[i] - kAt[i - 1];
-    return (kAngle[i - 1] + (kAngle[i] - kAngle[i - 1]) * (t_ms - kAt[i - 1]) / span) * 10;
+    return kAngle[i - 1] + (kAngle[i] - kAngle[i - 1]) * (t_ms - kAt[i - 1]) / span;
   }
   return 0;
 }
@@ -263,12 +265,10 @@ void show_ringing() {
   lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
   g_alert.bell = icon_label(disc, "bell-ring", tone.icon);
   lv_obj_center(g_alert.bell);
-  // Swings around the circle's middle (the icon is centered in it): every
-  // point of the icon's box stays within half its diagonal of the middle,
-  // inside the circle at any angle. From its top the swing left the 72 px
-  // circle (user 2026-12-10).
+  // Swings from its top, like a hanging bell; at 18 degrees the icon stays
+  // well inside its circle.
   lv_obj_set_style_transform_pivot_x(g_alert.bell, LV_PCT(50), 0);
-  lv_obj_set_style_transform_pivot_y(g_alert.bell, LV_PCT(50), 0);
+  lv_obj_set_style_transform_pivot_y(g_alert.bell, LV_PCT(12), 0);
 
   const lv_font_t* over_font = tabular_digits::font(popup_layout::font28());
   g_alert.over = lv_label_create(card);

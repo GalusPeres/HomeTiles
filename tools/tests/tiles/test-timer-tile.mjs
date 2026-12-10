@@ -140,10 +140,14 @@ assert.match(ui, /uint32_t alert_surface\(\) \{ return settings_style::from_icon
              'the alert card in the head pill\'s colors');
 assert.doesNotMatch(ui, /lv_obj_set_style_border_color\(g_alert\.card, lv_color_hex\(kAmber\)/, 'no amber frame');
 assert.match(alert, /g_alert\.bell = icon_label\(disc, "bell-ring", tone\.icon\);/);
-// The bell swings around the circle's middle: the 48 x 50 icon box stays
-// within 34.7 px of it, inside the 72 px circle at any angle (user
-// 2026-12-10: from its top it swung out of the circle).
-assert.match(alert, /lv_obj_set_style_transform_pivot_x\(g_alert\.bell, LV_PCT\(50\), 0\);\n\s+lv_obj_set_style_transform_pivot_y\(g_alert\.bell, LV_PCT\(50\), 0\);/);
+// The bell hangs from its top and swings at most 18 degrees: LVGL turns in
+// 0.1 degrees, and the table taken times ten once more swung it up to 180
+// degrees out of its circle (user 2026-12-10).
+assert.match(alert, /lv_obj_set_style_transform_pivot_x\(g_alert\.bell, LV_PCT\(50\), 0\);\n\s+lv_obj_set_style_transform_pivot_y\(g_alert\.bell, LV_PCT\(12\), 0\);/);
+const bell = ui.slice(ui.indexOf('int32_t bell_angle('), ui.indexOf('void bell_anim('));
+assert.match(bell, /return kAngle\[i - 1\] \+ \(kAngle\[i\] - kAngle\[i - 1\]\) \* \(t_ms - kAt\[i - 1\]\) \/ span;/);
+const angles = bell.match(/kAngle\[\] = \{([^}]*)\}/)[1].split(',').map(Number);
+assert.ok(Math.max(...angles.map(Math.abs)) <= 180, 'at most 18 degrees (0.1 degree units)');
 assert.match(alert, /lv_obj_set_size\(disc, head\.disc, head\.disc\);[\s\S]*?lv_obj_center\(g_alert\.bell\);/, 'the bell centered in its circle');
 assert.match(alert, /lv_label_set_text_fmt\(label, tr\(\)\.timer_done_too, TimerName\(g_ring\.timers\[i\]\)\.text\);/,
              'every other finished timer as a row');

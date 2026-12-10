@@ -25,6 +25,7 @@
 // #define DEVICE_GUITION_ESP32_4848S040
 // #define DEVICE_GOLDEN_SECURITY_GS_T3E_V2
 // #define DEVICE_GOLDEN_SECURITY_GS_T3E_V24
+// #define DEVICE_ELECROW_CROWPANEL_10_1
 #endif
 //
 // If nothing is selected, the project defaults to Waveshare 4B.
@@ -56,7 +57,8 @@
      defined(DEVICE_GUITION_JC4880P443_PORTRAIT) + \
      defined(DEVICE_GUITION_ESP32_4848S040) + \
      defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) + \
-     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24)) > 1
+     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) + \
+     defined(DEVICE_ELECROW_CROWPANEL_10_1)) > 1
 #error "Select only one device target."
 #endif
 
@@ -80,6 +82,7 @@
     !defined(DEVICE_GUITION_ESP32_4848S040) && \
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) && \
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) && \
+    !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
     defined(HOMETILES_CI_TARGET)
 #error "HOMETILES_CI_TARGET requires one DEVICE_* build flag."
 #endif
@@ -104,6 +107,7 @@
     !defined(DEVICE_GUITION_ESP32_4848S040) && \
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) && \
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) && \
+    !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
     !defined(HOMETILES_CI_TARGET)
 #define DEVICE_WAVESHARE_4B
 #endif
@@ -148,7 +152,8 @@
 // JC8012P4A1 V2 and V1 cameras and the JC1060P470C V2 / JC4880P443 CSI
 // connectors (OV02C10), the Waveshare 8-inch, 7-inch and 10.1-inch front
 // cameras and the OV5647 CSI connectors of the Waveshare 7B, 4.3-inch, 5-inch
-// and 4B, and the M5Stack Tab5 camera (SC202CS/SC2356). The camera stays off
+// and 4B, the M5Stack Tab5 camera (SC202CS/SC2356) and the Elecrow CrowPanel
+// 10.1 CSI connector (SC2336). The camera stays off
 // until the user enables it in the Web Admin; only then is the sensor probed.
 // The original-panel JC1060P470C (board identity unproven) and the ESP32-S3
 // boards keep the capture path out.
@@ -163,6 +168,7 @@
     defined(DEVICE_GUITION_JC8012P4A1) || \
     defined(DEVICE_GUITION_JC1060P470C_V2) || \
     defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
     defined(DEVICE_M5STACKS_TAB5)
 #define HOMETILES_LOCAL_CAMERA 1
 #endif
@@ -180,7 +186,8 @@
     defined(DEVICE_GUITION_JC8012P4A1_V2) || \
     defined(DEVICE_GUITION_JC1060P470C) || \
     defined(DEVICE_GUITION_JC1060P470C_V2) || \
-    defined(DEVICE_GUITION_JC4880P443_PORTRAIT)
+    defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1)
 #define DEVICE_P4_IDF_DSI
 #endif
 
@@ -208,7 +215,8 @@
 #if defined(DEVICE_LAYOUT_TEST_1024X600) || \
     defined(DEVICE_WAVESHARE_TOUCH_LCD_7B) || \
     defined(DEVICE_GUITION_JC1060P470C) || \
-    defined(DEVICE_GUITION_JC1060P470C_V2)
+    defined(DEVICE_GUITION_JC1060P470C_V2) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1)
 #define DEVICE_LAYOUT_1024X600
 #endif
 

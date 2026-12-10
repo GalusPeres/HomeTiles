@@ -21,10 +21,12 @@ const kinds = {
   // ESP32-S3: software JPEG, LVGL draws the frame (camera_stream.cpp never
   // asks these for direct output).
   golden_security_gs_t3e_v2: 'lvgl',
+  golden_security_gs_t3e_v24: 'lvgl',
   guition_esp32_4848s040: 'lvgl',
   waveshare_s3_touch_lcd_4: 'lvgl',
   waveshare_s3_touch_lcd_4b: 'lvgl',
   // ESP32-P4 panels: the shared PPA presenter, given the panel's rotation.
+  elecrow_crowpanel_10_1: 'presenter',
   guition_jc1060p470c: 'presenter',
   guition_jc1060p470c_v2: 'presenter',
   guition_jc4880p443_portrait: 'presenter',

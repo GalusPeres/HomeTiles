@@ -37,6 +37,8 @@ const char* apSsidForDevice() {
   return "GS_T3E_V2_Config";
 #elif defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24)
   return "GS_T3E_V24_Config";
+#elif defined(DEVICE_ELECROW_CROWPANEL_10_1)
+  return "CrowPanel_10_1_Config";
 #elif defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4)
   return "Waveshare_S3_4_Config";
 #elif defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B)

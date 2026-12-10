@@ -260,6 +260,8 @@ assert.match(build, /lv_obj_set_pos\(press, left, g\.center_y - g\.close \/ 2\);
 // b780: the pill had the circle's own color, the circle vanished in it; it goes a step above the pill.
 assert.match(bar, /shown \? settings_style::tone\(head_card\(\), settings_style::kGearColor\) : page_circle_tone\(\);/);
 assert.ok(build.includes('lv_obj_add_event_cb(press, press_circle_event, LV_EVENT_STATE_CHANGED, lv_obj_get_parent(nav.icon));'));
+// Only while the pill shows, not from the bare press (b783: the circle changed before Home's pill came).
+assert.ok(bar.includes('const bool shown = lv_obj_get_style_bg_opa(press, LV_PART_MAIN) > LV_OPA_TRANSP;'));
 assert.ok(build.includes('lv_obj_set_style_bg_color(press, lv_color_hex(head_card()), LV_STATE_USER_1);') && build.includes('lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);'), 'the pages press pill is the cards color');
 assert.match(build, /lv_obj_set_user_data\(press, &g_nav_marker\);/);
 assert.match(bar, /bool is_dots\(const lv_obj_t\* obj\) \{ return obj && lv_obj_get_user_data\(const_cast<lv_obj_t\*>\(obj\)\) == &g_nav_marker; \}/,

@@ -295,7 +295,10 @@ void press_circle_event(lv_event_t* event) {
   lv_obj_t* press = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
   lv_obj_t* circle = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
   if (!press || !circle) return;
-  const bool shown = lv_obj_has_state(press, LV_STATE_USER_1) || lv_obj_has_state(press, LV_STATE_PRESSED);
+  // Only while the pill itself shows: Home's comes after the press delay
+  // (USER_1), a folder's with the press. b781-b783 took the bare press too
+  // and changed the circle before its pill was there.
+  const bool shown = lv_obj_get_style_bg_opa(press, LV_PART_MAIN) > LV_OPA_TRANSP;
   const settings_style::Tone tone =
       shown ? settings_style::tone(head_card(), settings_style::kGearColor) : page_circle_tone();
   lv_obj_set_style_bg_color(circle, lv_color_hex(tone.disc), 0);

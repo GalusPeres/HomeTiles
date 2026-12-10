@@ -3,6 +3,8 @@
 #include <lvgl.h>
 #include <stdint.h>
 
+#include "src/ui/status/panel_message_contract.h"
+
 // What goes on, in the head (user 2026-12-08, mockup
 // build/design-mockups/notifications/interactive.html): one pill that is the
 // status card's row without its buttons, for every message and every
@@ -32,6 +34,12 @@ int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base);
 // How wide a pile is with `room` between the name and the head's right
 // side, the same rule on every panel; 0 when nothing shows.
 int width(int room);
+// One message's row as the pile shows it in front, alone in `parent` (the
+// pill over an open popup, message_banner.h); its height is row_px(), a
+// pile's full width full_width().
+lv_obj_t* message_row(lv_obj_t* parent, int row_width, const panel_message::Message& message);
+int row_px();
+int full_width();
 // From the loop: the heads again when what they show changed, the timers'
 // countdowns, the shake, the way back to the front.
 void service();

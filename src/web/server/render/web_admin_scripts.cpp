@@ -153,6 +153,10 @@ void appendAdminScripts(String& html) {
   appendJsEntry("notifyAgeDays", tr.message_age_days);
   appendJsEntry("notifySeconds", tr.notify_seconds);
   appendJsEntry("notifyRuleSound", tr.notify_rule_sound);
+  appendJsEntry("notifyRuleMessage", tr.notify_rule_group_message);
+  appendJsEntry("notifySoundTitle", tr.notify_sound_title);
+  appendJsEntry("notifyRuleOpens", tr.notify_rule_opens);
+  appendJsEntry("notifyRuleNoMessage", tr.notify_rule_no_message);
   appendJsEntry("notifyRuleEdit", tr.notify_rule_edit);
   appendJsEntry("notifyRemove", tr.notify_remove);
   appendJsEntry("notifySourcePanel", tr.notify_source_panel);

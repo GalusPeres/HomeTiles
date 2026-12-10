@@ -4,6 +4,7 @@
 #include "src/audio/timer_chime.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
+#include "src/ui/navigation/view_navigation.h"
 #include "src/ui/status/message_settings.h"
 #include "src/ui/status/panel_messages.h"
 #include "src/web/server/handlers/web_admin_handler_utils.h"
@@ -13,9 +14,34 @@ namespace {
 // The page's whole state: the settings, whether the panel has a speaker and
 // the messages on the status card right now. Texts are data; every label
 // comes from the central translations.
+// One view a rule can open; a camera's full screen says so in the display
+// language.
+void append_target(const char* id, const char* label, bool full, void* context) {
+  String& json = *static_cast<String*>(context);
+  if (json.charAt(json.length() - 1) != '[') json += ',';
+  json += "{\"id\":\"";
+  json += id;
+  json += "\",\"label\":\"";
+  String shown = label;
+  if (full) {
+    shown += " (";
+    shown += i18n::strings(configManager.getConfig().language).camera_view_full_screen;
+    shown += ')';
+  }
+  web_admin_handlers::appendJsonEscaped(json, shown);
+  json += "\"}";
+}
+
 void append_state_json(String& json) {
   json += "{\"success\":true,\"speaker\":";
   json += speaker::supported() ? "true" : "false";
+  // The views a rule can open (view_navigation.h); "ready" is false while
+  // the panel still collects them after a start or a change.
+  json += ",\"targets\":{\"ready\":";
+  json += viewNavigationTargetsReady() ? "true" : "false";
+  json += ",\"list\":[";
+  viewNavigationForEachTarget(append_target, &json);
+  json += "]}";
   json += ",\"settings\":";
   message_settings::appendJson(json);
   json += ",\"messages\":[";
@@ -88,7 +114,9 @@ void WebAdminServer::handleNotifications() {
 }
 
 // POST action=test shows the test message; with text=<text> it is a rule's
-// message as its fields stand (icon=<mdi>, color=<RRGGBB>, fill=1, quiet=1),
+// message as its fields stand (icon=<mdi>, color=<RRGGBB>, fill=1, quiet=1).
+// With sound=<0|1> it is a whole rule: message=0 leaves its message out,
+// chime=<n> is its own sound, open=<view> and close=<seconds> its view.
 // action=clear removes every
 // message, action=dismiss&id=<id> one, action=preview&chime=<n>&volume=<0-100>
 // plays a sound once.
@@ -109,9 +137,30 @@ void WebAdminServer::handleNotificationAction() {
       web_admin_handlers::sendJsonError(server, 400, "Invalid test message");
       return;
     }
-    panel_messages::showTest(
-        text.length() ? text.c_str() : i18n::strings(configManager.getConfig().language).notify_test_text,
-        icon.c_str(), has_color, rgb, has_color && server.arg("fill") == "1", server.arg("quiet") == "1");
+    const bool whole_rule = server.hasArg("sound");
+    const String open = server.arg("open");
+    long own_chime = panel_message::kRuleChimeDefault;
+    long close_s = 0;
+    if (whole_rule &&
+        ((open.length() && !panel_message::validOpenTarget(open.c_str())) ||
+         (server.hasArg("chime") && !read_number(server, "chime", 0, timer_chime::kChimeCount - 1, &own_chime)) ||
+         (server.hasArg("close") &&
+          !read_number(server, "close", 0, static_cast<long>(panel_message::kMaxRuleCloseSeconds), &close_s)))) {
+      web_admin_handlers::sendJsonError(server, 400, "Invalid test rule");
+      return;
+    }
+    // A whole rule plays its own sound (testRule): its message comes quiet.
+    if (!whole_rule || server.arg("message") != "0") {
+      panel_messages::showTest(
+          text.length() ? text.c_str() : i18n::strings(configManager.getConfig().language).notify_test_text,
+          icon.c_str(), has_color, rgb, has_color && server.arg("fill") == "1",
+          whole_rule || server.arg("quiet") == "1");
+    }
+    if (whole_rule && !message_settings::testRule(server.arg("sound") == "1", static_cast<int8_t>(own_chime),
+                                                  open.c_str(), static_cast<uint16_t>(close_s))) {
+      web_admin_handlers::sendJsonError(server, 409, "View is not available");
+      return;
+    }
   } else if (action == "clear") {
     panel_messages::clearAll();
   } else if (action == "dismiss") {

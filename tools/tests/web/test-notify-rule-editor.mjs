@@ -30,7 +30,7 @@ const page = `<!doctype html><html lang="en"><head>
 <div class="settings-page active" style="width:980px;padding:24px">${markup}</div><pre id="result"></pre><script>
 const loaded=[];const nativeListen=document.addEventListener.bind(document);
 document.addEventListener=(name,fn,...args)=>{if(name==='DOMContentLoaded')loaded.push(fn);else nativeListen(name,fn,...args);};
-const APP_I18N={iconPickerAuto:'Automatic',iconPickerNone:'No icon',iconPickerSearch:'Search',entityPickerChoose:'Choose an entity'};
+const APP_I18N={notifyRuleOpens:'opens %s',notifyRuleNoMessage:'no message',notifySoundTitle:'Sound',notifyRuleMessage:'Message',iconPickerAuto:'Automatic',iconPickerNone:'No icon',iconPickerSearch:'Search',entityPickerChoose:'Choose an entity'};
 const ENTITY_KIND_LABELS=[];
 const CLIMATE_I18N={},BINARY_SENSOR_I18N={},GRID_COLS=7,GRID_ROWS=5,TILES_PER_GRID=35,ADMIN_WEB_SESSION_TOKEN='test';
 const TILE_TYPE_REGISTRY={0:{}};
@@ -42,7 +42,7 @@ const STATE={settings:{panel:true,ha:true,rules_on:true,sound:true,chime:0,volum
     {entity:'media_player.tv',when:'is',value:'playing',for:0,text:'TV is playing',icon:'',sound:true},
     {entity:'cover.garage',when:'is',value:'open',for:300,text:'Garage is open',icon:'garage-open',color:'F59E0B',sound:false},
     {entity:'lock.door',when:'is',value:'unlocked',for:0,text:'Door unlocked',icon:'',sound:true}]},
-  messages:[]};
+  messages:[],speaker:true,targets:{ready:true,list:[{id:'home',label:'Home'},{id:'tile:7',label:'Home / Door camera'},{id:'full:7',label:'Home / Door camera (Full screen)'}]}};
 let posted=null;const searches=[];const actions=[];
 window.fetch=async(url,options)=>{
   if(String(url).startsWith('/api/notifications')){
@@ -104,17 +104,17 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  // Two named parts, each one line.
  const box=id=>$(id).getBoundingClientRect();
  const groups=[...document.querySelectorAll('#notifyRuleEdit .tile-settings-group')];
- check(groups.length===2&&groups[0].textContent==='notify_rule_group_when'&&groups[1].textContent==='notify_rule_group_message','When and Message by name: '+groups.map(g=>g.textContent));
+ check(groups.length===2&&groups[0].textContent==='notify_rule_group_when'&&groups[1].textContent==='notify_rule_group_then','When and Then by name: '+groups.map(g=>g.textContent));
  const level=(a,b)=>Math.abs(box(a).bottom-box(b).bottom)<2&&box(b).left>box(a).right;
  check(level('notifyRuleEntity_picker','notifyRuleWhen')&&level('notifyRuleWhen','notifyRuleValue')&&level('notifyRuleValue','notifyRuleDelay'),'entity, condition, value and delay in one line');
  check(level('notifyRuleText','notifyRuleIcon_button')&&level('notifyRuleIcon_button','notifyRuleSwatch')&&box('notifyRuleFill').left>box('notifyRuleSwatch').right&&box('notifyRuleFill').top>box('notifyRuleSwatch').top&&box('notifyRuleFill').bottom<box('notifyRuleSwatch').bottom,'text, icon, color and Fill in one line');
  check(box('notifyRuleText').top>box('notifyRuleEntity_picker').bottom,'the message under the condition');
  check(Math.abs(box('notifyRuleSwatch').width-box('notifyRuleIcon_button').width)<1&&Math.abs(box('notifyRuleSwatch').top-box('notifyRuleIcon_button').top)<1,'the color square is as large as the icon button: '+JSON.stringify([box('notifyRuleSwatch'),box('notifyRuleIcon_button')]));
- check(box('notifyRuleSave').top===box('notifyRuleDelete').top&&box('notifyRuleDelete').left>box('notifyRuleSound').right&&box('notifyRuleSave').top>box('notifyRuleText').bottom,'sound and the buttons in the last line');
+ check(box('notifyRuleSave').top===box('notifyRuleDelete').top&&box('notifyRuleSave').top>box('notifyRuleClose').bottom,'the buttons in the last line, under the blocks');
  check(getComputedStyle($('notifyRuleDelete')).backgroundColor!==getComputedStyle($('notifyRuleCancel')).backgroundColor,'Delete in its own color');
  // Nothing left empty: the editor fills its card from edge to edge.
  const inner=$('notifyRuleEdit').getBoundingClientRect();
- check(Math.abs(box('notifyRuleDelay').right-box('notifyRuleSave').right)<2&&Math.abs(box('notifyRuleEntity_picker').left-box('notifyRuleText').left)<2&&inner.right-box('notifyRuleSave').right<20,'both lines run from edge to edge');
+ check(Math.abs(box('notifyRuleDelay').right-box('notifyRuleSave').right)<2&&inner.right-box('notifyRuleSave').right<20,'the lines run to the right edge');
  // The head is the live preview: every change shows at once, before Save.
  const head=()=>cards()[0].querySelector('.msg-pill');
  $('notifyRuleText').value='Film';
@@ -141,8 +141,35 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  check(!document.getElementById('notifyCurrent')&&!document.getElementById('notifyTest'),'no list of current messages under the rules');
  $('notifyRuleTest').click();
  await wait(30);
- check(actions.length===1&&actions[0]==='action=test&text=TV%20is%20playing&icon=television&color=','Test sends the look: '+actions.join(' | '));
+ check(actions.length===1&&actions[0]==='action=test&text=TV%20is%20playing&icon=television&color=&message=1&sound=1','Test sends the rule: '+actions.join(' | '));
  check(posted===null,'and saves nothing');
+ // What the rule does (user 2026-12-10): message, sound and view, each a
+ // block with its checkbox, their fields in the same two columns.
+ const blocks=[...document.querySelectorAll('#notifyRuleBlocks .rule-block')];
+ check(blocks.length===3&&$('notifyRuleMessage').checked&&$('notifyRuleSound').checked&&!$('notifyRuleOpenOn').checked,'three blocks; a stored rule shows its message and opens nothing');
+ check(!blocks[0].classList.contains('off')&&blocks[2].classList.contains('off')&&getComputedStyle(blocks[2].querySelector('.rule-line')).pointerEvents==='none','a block that is off lies flat, its fields out of reach');
+ check(Math.abs(box('notifyRuleText').right-box('notifyRuleChime').right)<2&&Math.abs(box('notifyRuleChime').right-box('notifyRuleOpen').right)<2&&Math.abs(box('notifyRuleListen').right-box('notifyRuleClose').right)<2&&Math.abs(box('notifyRuleText').left-box('notifyRuleOpen').left)<2,'the same two columns in every block: '+JSON.stringify([box('notifyRuleText').right,box('notifyRuleChime').right,box('notifyRuleOpen').right]));
+ check([...$('notifyRuleOpen').options].map(o=>o.value).join()==='home,tile:7,full:7','the panel\\'s views: '+[...$('notifyRuleOpen').options].map(o=>o.value));
+ check($('notifyRuleChime').value==='-1'&&$('notifyRuleClose').value==='0','the sound of all messages, never closing by itself');
+ $('notifyRuleOpenOn').click();
+ $('notifyRuleOpen').value='full:7';
+ $('notifyRuleOpen').dispatchEvent(new Event('change',{bubbles:true}));
+ check(!blocks[2].classList.contains('off')&&/opens Home \\/ Door camera \\(Full screen\\)/.test(cards()[0].querySelector('.rule-when').textContent),'the head names the view: '+cards()[0].querySelector('.rule-when').textContent);
+ $('notifyRuleMessage').click();
+ check(head().classList.contains('none')&&head().querySelector('b').textContent==='Opens Home / Door camera (Full screen)'&&head().querySelector('.msg-text span').textContent==='no message','without a message the head says what the rule does: '+head().textContent);
+ $('notifyRuleSound').click();
+ $('notifyRuleOpenOn').click();
+ $('notifyRuleSave').click();
+ await wait(30);
+ check(posted===null&&$('notifyRuleBlocks').classList.contains('is-invalid'),'a rule that does nothing is not saved');
+ $('notifyRuleOpenOn').click();
+ $('notifyRuleTest').click();
+ await wait(30);
+ check(actions[1]==='action=test&text=TV%20is%20playing&icon=television&color=&message=0&sound=0&open=full%3A7&close=0','Test sends the view: '+actions[1]);
+ actions.length=1;
+ $('notifyRuleMessage').click();
+ $('notifyRuleSound').click();
+ check(!head().classList.contains('none')&&head().querySelector('b').textContent==='TV is playing','the message is back in the head');
  // A field keeps its cursor while the list is drawn again around it.
  $('notifyRuleText').focus();
  renderNotifyRules();
@@ -171,6 +198,7 @@ ${inlineScriptSafe(readAdminDeliverySource())}
  $('notifyRuleSave').click();
  await wait(50);
  check(posted&&posted.rules[0].icon==='window-open'&&posted.rules[0].color==='EF4444'&&posted.rules[0].fill===true,'saved with icon, color and fill: '+JSON.stringify(posted&&posted.rules[0]));
+ check(posted.rules[0].message===true&&posted.rules[0].sound===true&&posted.rules[0].chime===-1&&posted.rules[0].open==='full:7'&&posted.rules[0].close===0,'and with what it does: '+JSON.stringify(posted.rules[0]));
  // Folded again, the head is the message as the panel shows it: a filled
  // pill, the condition beside it, in the same card.
  const rows=cards();

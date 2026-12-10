@@ -1786,19 +1786,26 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   appendNotifyNumberOption(html, tr.notify_minutes, 60, 3600);
   html += R"html(</select></div></div>
 <div class="tile-settings-group">)html";
+  // What the rule does (user 2026-12-10, mockup notifications/
+  // webadmin-rule-actions.html): its message, a sound, a view that opens,
+  // each a block with its own checkbox and its fields in the same two columns.
+  appendHtmlEscaped(html, tr.notify_rule_group_then);
+  html += R"html(</div>
+<div class="rule-blocks" id="notifyRuleBlocks">
+<div class="rule-block"><label class="rule-block-name"><input type="checkbox" id="notifyRuleMessage"> )html";
   appendHtmlEscaped(html, tr.notify_rule_group_message);
   // The icon button is the tile head's (tiles/tile-head.js data-icon-input,
   // its list as wide as this .tile-head-row): empty keeps the entity's own
   // icon, and a message always has one.
-  html += R"html(</div>
-<div class="rule-line rule-look-line tile-head-row" data-tab="notifyRule"><div><div class="tile-title-label"><label for="notifyRuleText">)html";
+  html += R"html(</label>
+<div class="rule-line tile-head-row" data-tab="notifyRule"><div><div class="tile-title-label"><label for="notifyRuleText">)html";
   appendHtmlEscaped(html, tr.notify_rule_text);
   // Auto like a tile's title: the text is the entity's name with the
   // condition ("Garage is open") and follows them (settings/notifications.js).
   html += R"html(</label><button type="button" class="tile-title-auto" id="notifyRuleTextAuto" aria-pressed="false">)html";
   appendHtmlEscaped(html, tr.tile_title_auto);
   html += R"html(</button></div><input type="text" id="notifyRuleText" maxlength="120"></div>
-<div><label for="notifyRuleIcon_button">)html";
+<div class="rule-side"><div><label for="notifyRuleIcon_button">)html";
   appendHtmlEscaped(html, tr.notify_rule_icon);
   html += R"html(</label><input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell" aria-haspopup="listbox"><i class="mdi mdi-bell"></i></button></div>
 <div><label for="notifyRuleColor">)html";
@@ -1810,10 +1817,46 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   html += R"html("><i class="mdi mdi-close"></i></button></div></div>
 <div class="rule-checks"><label class="inline-checkbox"><input type="checkbox" id="notifyRuleFill"> )html";
   appendHtmlEscaped(html, tr.notify_rule_fill);
-  html += R"html(</label></div></div>
-<div class="rule-foot"><label class="inline-checkbox"><input type="checkbox" id="notifyRuleSound"> )html";
-  appendHtmlEscaped(html, tr.notify_rule_sound);
-  html += R"html(</label><span class="rule-foot-gap"></span><button class="btn btn-secondary" type="button" id="notifyRuleTest">)html";
+  html += R"html(</label></div></div></div></div>
+<div class="rule-block" id="notifyRuleSoundBlock"><label class="rule-block-name"><input type="checkbox" id="notifyRuleSound"> )html";
+  appendHtmlEscaped(html, tr.notify_sound_title);
+  html += R"html(</label>
+<div class="rule-line"><div><label for="notifyRuleChime">)html";
+  appendHtmlEscaped(html, tr.notify_chime);
+  // -1: the sound chosen for all messages (panel_message::kRuleChimeDefault).
+  html += R"html(</label><select id="notifyRuleChime"><option value="-1">)html";
+  appendHtmlEscaped(html, tr.notify_rule_chime_default);
+  html += R"html(</option><option value="0">)html";
+  appendHtmlEscaped(html, tr.notify_chime_rising);
+  html += R"html(</option><option value="1">)html";
+  appendHtmlEscaped(html, tr.notify_chime_kitchen);
+  html += R"html(</option><option value="2">)html";
+  appendHtmlEscaped(html, tr.notify_chime_bell);
+  html += R"html(</option><option value="3">)html";
+  appendHtmlEscaped(html, tr.notify_chime_marimba);
+  html += R"html(</option><option value="4">)html";
+  appendHtmlEscaped(html, tr.notify_chime_westminster);
+  html += R"html(</option></select></div><button class="btn btn-secondary" type="button" id="notifyRuleListen">)html";
+  appendHtmlEscaped(html, tr.notify_listen);
+  html += R"html(</button></div></div>
+<div class="rule-block"><label class="rule-block-name"><input type="checkbox" id="notifyRuleOpenOn"> )html";
+  appendHtmlEscaped(html, tr.notify_rule_open);
+  // The views come with the page's state (settings/notifications.js).
+  html += R"html(</label>
+<div class="rule-line"><div><label for="notifyRuleOpen">)html";
+  appendHtmlEscaped(html, tr.notify_rule_open_what);
+  html += R"html(</label><select id="notifyRuleOpen"></select></div><div><label for="notifyRuleClose">)html";
+  appendHtmlEscaped(html, tr.notify_rule_close);
+  html += R"html(</label><select id="notifyRuleClose"><option value="0">)html";
+  appendHtmlEscaped(html, tr.notify_rule_close_never);
+  html += R"html(</option>)html";
+  appendNotifyNumberOption(html, tr.notify_seconds, 30, 30);
+  appendNotifyNumberOption(html, tr.notify_seconds, 60, 60);
+  appendNotifyNumberOption(html, tr.notify_minutes, 2, 120);
+  appendNotifyNumberOption(html, tr.notify_minutes, 5, 300);
+  html += R"html(</select></div></div></div>
+</div>
+<div class="rule-foot"><span class="rule-foot-gap"></span><button class="btn btn-secondary" type="button" id="notifyRuleTest">)html";
   // Shows the message on the panel as the fields stand, once.
   appendHtmlEscaped(html, tr.notify_rule_test);
   html += R"html(</button><button class="btn btn-danger" type="button" id="notifyRuleDelete">)html";

@@ -193,15 +193,10 @@ uint32_t darker(uint32_t color, float steps) {
   return lv_color_to_u32(lv_color_mix(lv_color_black(), lv_color_hex(color), mix)) & 0xFFFFFF;
 }
 
-// Row `slot` of `pile` for g_items[slot]: the status card's row without its
-// buttons; without `content` only its pill.
-void build_row(Pile* pile, uint8_t slot, bool content) {
-  const Item& item = g_items[slot];
-  Timer timer{};
-  Message message{};
-  uint32_t left = 0;
-  const bool found = item.timer ? voice_timers::timerAt(item.index, &timer, &left)
-                                : panel_messages::at(item.index, &message);
+// Row `slot` of `pile` for a timer or a message: the status card's row
+// without its buttons; without `content` only its pill.
+void fill_row(Pile* pile, uint8_t slot, bool content, const Item& item, bool found, const Timer& timer,
+              const Message& message, uint32_t left) {
   // The tile's card, in either theme (the head's base is the light theme's
   // screen).
   const uint32_t card = tileDefaultBgColor();
@@ -274,13 +269,25 @@ void build_row(Pile* pile, uint8_t slot, bool content) {
   lv_obj_set_size(name_label, text_w > 1 ? text_w : 1, line);
   lv_obj_set_pos(name_label, text_x, row_height() / 2 - line);
   char sub[32] = "";
-  sub_text(item, sub, sizeof(sub));
+  if (item.timer) voice_timer::formatClock(left, sub, sizeof(sub));
+  else message_age(message, sub, sizeof(sub));
   lv_obj_t* sub_label = text_label(inner, item.timer ? tabular_digits::font(font) : font,
                                    item.timer ? ui_theme::text() : ui_theme::text_soft(), sub);
   lv_label_set_long_mode(sub_label, LV_LABEL_LONG_CLIP);
   lv_obj_set_size(sub_label, text_w > 1 ? text_w : 1, line);
   lv_obj_set_pos(sub_label, text_x, row_height() / 2);
   pile->sub[slot] = sub_label;
+}
+
+// Row `slot` of `pile` for g_items[slot].
+void build_row(Pile* pile, uint8_t slot, bool content) {
+  const Item& item = g_items[slot];
+  Timer timer{};
+  Message message{};
+  uint32_t left = 0;
+  const bool found = item.timer ? voice_timers::timerAt(item.index, &timer, &left)
+                                : panel_messages::at(item.index, &message);
+  fill_row(pile, slot, content, item, found, timer, message, left);
 }
 
 // Every built row where the turn `front` puts it (the mockup's drawStack):
@@ -559,6 +566,20 @@ void refresh_texts() {
 // name 81 px on a 720 px head, "Sonstiges" fell to the smallest font): the
 // pile takes the room behind the name, at most its full width; its smallest
 // width is what ends the name's room (home_bar.cpp).
+int row_px() { return row_height(); }
+
+int full_width() { return s(360); }
+
+lv_obj_t* message_row(lv_obj_t* parent, int row_width, const panel_message::Message& message) {
+  if (!parent || row_width < 1) return nullptr;
+  // A pile of its own on the stack: fill_row only needs where to build.
+  Pile single{};
+  single.box = parent;
+  single.width = row_width;
+  fill_row(&single, 0, true, Item{false, 0}, true, Timer{}, message, 0);
+  return single.rows[0];
+}
+
 int width(int room) {
   if (!g_count) return 0;
   const int fits = room - s(12);

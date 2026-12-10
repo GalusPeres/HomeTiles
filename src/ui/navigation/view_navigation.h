@@ -10,6 +10,19 @@ bool viewNavigationHandleMessage(const char* topic, const char* payload, size_t 
 void viewNavigationSource(lv_obj_t* source);
 void viewNavigationPopupShown(lv_obj_t* overlay, const char* entity);
 void viewNavigationClosePopups();
+// Opens a view like the View select does, from the panel itself (a
+// notification rule, message_settings.cpp): `target` is "home",
+// "folder:<id>", "tile:<id>" or "full:<id>". With `close_s` the view goes
+// again after that long without a touch and the folder before it comes back.
+// False while the catalog is not ready or has no such target.
+bool viewNavigationOpenTarget(const char* target, uint16_t close_s);
+// A tile's popup shows (the camera's full screen counts).
+bool viewNavigationPopupOpen();
+// Every target with its name, pages first, then the popups, then the
+// cameras' full screens (`full`), for the Web Admin's rule editor.
+bool viewNavigationTargetsReady();
+void viewNavigationForEachTarget(void (*visit)(const char* id, const char* label, bool full, void* context),
+                                 void* context);
 // Back to Home after the configured time without a touch (#163); main loop,
 // awake and asleep, with the display's last activity.
 void viewNavigationServiceHomeReturn(uint32_t last_activity_ms);

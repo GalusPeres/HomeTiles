@@ -55,6 +55,12 @@ constexpr size_t kMaxRuleValueChars = 32;
 constexpr uint32_t kMaxRuleDelaySeconds = 24u * 3600u;
 // One rule with every text escaped; the Bridge accepts up to 640 bytes.
 constexpr size_t kRuleRequestBytes = 640;
+// A view a rule opens, as the View select names it: "home", "folder:<id>",
+// "tile:<id>" or "full:<id>" (view_navigation.cpp).
+constexpr size_t kMaxOpenChars = 15;
+constexpr uint32_t kMaxRuleCloseSeconds = 3600;
+// A rule's sound: the one chosen for all messages.
+constexpr int8_t kRuleChimeDefault = -1;
 
 enum class Source : uint8_t { Panel = 0, HomeAssistant, Rule };
 enum class When : uint8_t { Is = 0, Not, Above, Below, Count };
@@ -109,7 +115,46 @@ struct Rule {
   bool sound;
   // The message's row filled with `color`; nothing without a color.
   bool fill;
+  // What a rule does when it comes true, each on its own (user 2026-12-10):
+  // its message, its sound (`sound`), a view that opens. The panel does all
+  // three; the Bridge only tells it that the rule came true (its message
+  // "rule_<n>" arrives as the new one).
+  bool message;
+  // A timer_chime id; kRuleChimeDefault: the sound chosen for all messages.
+  int8_t chime;
+  // The view that opens; empty: none.
+  char open[kMaxOpenChars + 1];
+  // Seconds without a touch after which that view closes again; 0: it stays.
+  uint16_t close_s;
 };
+
+// "rule_<n>", the id of rule n's message: n, or -1 for any other id.
+inline int ruleIndex(const char* id) {
+  if (!id || strncmp(id, "rule_", 5) != 0 || !id[5]) return -1;
+  int index = 0;
+  for (const char* p = id + 5; *p; ++p) {
+    if (*p < '0' || *p > '9' || index > 999) return -1;
+    index = index * 10 + (*p - '0');
+  }
+  return index;
+}
+
+// "home", or "folder:", "tile:" or "full:" with an id of at most 65535.
+inline bool validOpenTarget(const char* target) {
+  if (!target) return false;
+  if (strcmp(target, "home") == 0) return true;
+  const char* id = nullptr;
+  if (strncmp(target, "folder:", 7) == 0) id = target + 7;
+  else if (strncmp(target, "tile:", 5) == 0 || strncmp(target, "full:", 5) == 0) id = target + 5;
+  if (!id || !*id) return false;
+  uint32_t value = 0;
+  size_t digits = 0;
+  for (const char* p = id; *p; ++p, ++digits) {
+    if (*p < '0' || *p > '9' || digits >= 5) return false;
+    value = value * 10 + static_cast<uint32_t>(*p - '0');
+  }
+  return value <= 65535;
+}
 
 inline Source parseSource(const char* name) {
   if (name && strcmp(name, "ha") == 0) return Source::HomeAssistant;
@@ -229,6 +274,10 @@ inline bool validRule(const Rule& rule) {
   if (rule.color[0] && !validRuleColor(rule.color)) return false;
   if (rule.when >= When::Count || rule.delay_s > kMaxRuleDelaySeconds) return false;
   if ((rule.when == When::Above || rule.when == When::Below) && !validNumber(rule.value)) return false;
+  if (rule.open[0] && !validOpenTarget(rule.open)) return false;
+  if (rule.close_s > kMaxRuleCloseSeconds) return false;
+  // A rule does at least one thing.
+  if (!rule.message && !rule.sound && !rule.open[0]) return false;
   return true;
 }
 

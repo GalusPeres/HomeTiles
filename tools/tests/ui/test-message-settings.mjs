@@ -32,8 +32,49 @@ assert.match(settings, /if \(length && !networkManager\.mqttEnqueuePublish\(topi
 // A new message: its sound once, unless it is quiet, the sound is off, a
 // chime already plays or the quiet time runs; asleep it may wake the display.
 assert.match(settings, /if \(!panel_messages::takeNew\(&message\)\) return false;/);
-assert.match(settings, /if \(!s\.sound \|\| message\.quiet \|\| !speaker::supported\(\) \|\| speaker::chimePlaying\(\)\) return true;/);
-assert.match(settings, /if \(panel_message::inQuietTime\(s\.quiet_from, s\.quiet_to, minute_of_day\(\)\)\) return true;\n\s+speaker::playChime\(s\.chime, 1, s\.volume \/ 100\.0f\);/);
+assert.match(settings, /if \(!s\.sound \|\| !speaker::supported\(\) \|\| speaker::chimePlaying\(\)\) return;\n\s+if \(panel_message::inQuietTime\(s\.quiet_from, s\.quiet_to, minute_of_day\(\)\)\) return;/);
+assert.match(settings, /if \(!message\.quiet\) chime\(s, rule \? rule->chime : panel_message::kRuleChimeDefault\);/);
+// A rule's own sound, else the one of all messages.
+assert.match(settings, /const uint8_t id = own >= 0 && own < timer_chime::kChimeCount \? static_cast<uint8_t>\(own\) : s\.chime;\n\s+speaker::playChime\(id, 1, s\.volume \/ 100\.0f\);/);
+// What a rule does when it comes true (user 2026-12-10): the Bridge's
+// message "rule_<n>" is the signal; the panel opens the rule's view, which
+// always wakes the display, and shows the message's pill over a popup unless
+// the rule has no message or opens a camera's full screen.
+assert.match(settings, /const int index = panel_message::ruleIndex\(message\.id\);\n\s+if \(index >= 0 && index < s\.rule_count\) rule = &s\.rules\[index\];/);
+assert.match(settings, /const bool opens = rule && rule->open\[0\] && viewNavigationOpenTarget\(rule->open, rule->close_s\);/);
+assert.match(settings, /if \(wake\) \*wake = s\.wake \|\| opens;/);
+assert.match(settings, /if \(\(!rule \|\| rule->message\) && !full\) message_banner::show\(message\);/);
+// Rules stored before b787 keep their message and open nothing.
+assert.match(settings, /out->message = true;\n\s+if \(!read_bool\(object, "message", &out->message\)\) return false;\n\s+long chime = panel_message::kRuleChimeDefault;/);
+for (const key of ['message', 'chime', 'open', 'close']) {
+  assert.ok(settings.includes(`out += ",\\"${key}\\":";`), `a rule's ${key} is stored`);
+}
+// A rule without a message keeps none in the list, but still fires.
+{
+  const messages = read('src/ui/status/panel_messages.cpp');
+  assert.match(messages, /if \(hiddenRuleMessage\(s->list\[s->count\]\)\) \{\n\s+if \(fresh && strcmp\(s->list\[s->count\]\.id, fresh\) == 0\) \{\n\s+s->fresh = s->list\[s->count\];\n\s+s->has_fresh = true;\n\s+\}\n\s+continue;/);
+  assert.match(messages, /return index >= 0 && index < settings\.rule_count && !settings\.rules\[index\]\.message;/);
+}
+// The opened view goes again after its time without a touch, and the folder
+// before it comes back; a view command of the Bridge ends that.
+{
+  const navigation = read('src/ui/navigation/view_navigation.cpp');
+  assert.match(navigation, /const uint32_t untouched_ms = lv_display_get_inactive_time\(nullptr\);\n\s+if \(\(open_ms < untouched_ms \? open_ms : untouched_ms\) < auto_close\.after_ms\) return;/);
+  assert.match(navigation, /if \(auto_close\.tile && popupShown\(\) && popup_source == auto_close\.tile\) viewNavigationClosePopups\(\);/);
+  assert.match(navigation, /uiManager\.switchToFolder\(auto_close\.back_folder\);/);
+  assert.match(navigation, /cancelPending\(\);\n\s+auto_close\.active = false;\n\s+viewNavigationClosePopups\(\);/);
+  assert.match(navigation, /if \(!target \|\| !\*target \|\| !catalog_complete \|\| !networkManager\.isMqttConnected\(\)\) return false;/);
+}
+// The pill over a popup: ten seconds, a tap ends it, never over the full screen.
+{
+  const banner = read('src/ui/status/message_banner.cpp');
+  assert.match(read('src/ui/status/message_banner.h'), /constexpr uint32_t kShownMs = 10000;/);
+  assert.match(banner, /const bool popup = viewNavigationPopupOpen\(\) && !camera_popup_is_full_screen\(\) && !powerManager\.isInSleep\(\);/);
+  assert.match(banner, /\} else if \(!g_leaving && millis\(\) - g_shown_ms >= kShownMs\) \{\n\s+leave\(\);/);
+  assert.match(banner, /lv_obj_add_event_cb\(box, tapped, LV_EVENT_CLICKED, nullptr\);\n\s+lv_obj_add_event_cb\(box, forget, LV_EVENT_DELETE, nullptr\);/);
+  assert.match(banner, /if \(!head_stack::message_row\(box, width, g_message\)\) \{/);
+  assert.match(settings, /announce\(nullptr\);\n\s+message_banner::service\(\);/);
+}
 assert.match(settings, /if \(!announce\(&wake\) \|\| !wake\) return false;\n\s+powerManager\.wakeFromDisplaySleep\("message"\);/);
 const ino = read('HomeTiles.ino');
 assert.match(ino, /speaker::begin\(\);\n[^\n]*\n\s+message_settings::begin\(\);/);
@@ -85,7 +126,7 @@ assert.match(html, /<input type="hidden" id="notifyRuleEntity" data-entity-picke
 // for the color. The typed icon name is gone (user 2026-12-09: a wrong name
 // left an empty circle).
 assert.match(html, /<input type="hidden" id="notifyRuleIcon" value=""><button type="button" class="tile-icon-picker" id="notifyRuleIcon_button" data-icon-input="notifyRuleIcon" data-icon-entry="1" data-icon-always="1" data-icon-auto="bell"/);
-assert.match(html, /<div class="rule-line rule-look-line tile-head-row" data-tab="notifyRule">/);
+assert.match(html, /<div class="rule-line tile-head-row" data-tab="notifyRule">/);
 // One square beside the icon for the color with Fill beside it; the two
 // parts by name, and Auto for the text like a tile's title.
 assert.match(html, /<div class="rule-swatch" id="notifyRuleSwatch">/);
@@ -135,7 +176,7 @@ const fields = [...header.slice(header.indexOf('struct Strings {'), header.index
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
 const first = fields.indexOf('notify_title');
 const last = fields.indexOf('notify_remove');
-assert.ok(first > 0 && last - first === 53, 'the page\'s 54 texts are one block');
+assert.ok(first > 0 && last - first === 61, 'the page\'s 62 texts are one block');
 for (const label of labels) assert.ok(header.includes(`const char* ${label};`), `${label} is a Strings field`);
 const source = read('src/core/i18n/i18n.cpp');
 const starts = [...source.matchAll(/static const Strings kStrings(\w+) = \{\n/g)];
@@ -149,7 +190,7 @@ for (const start of starts) {
   let match;
   while (values.length <= last && (match = literal.exec(body))) values.push(match[1]);
   const block = values.slice(first, last + 1);
-  assert.equal(block.length, 54, start[1]);
+  assert.equal(block.length, 62, start[1]);
   for (const value of block) assert.ok(value.length > 0, `${start[1]}: an empty text`);
   const at = (name) => block[fields.indexOf(name) - first];
   // The numbers keep their place, the settings labels their colon.
@@ -157,9 +198,11 @@ for (const start of starts) {
   assert.match(at('notify_seconds'), /^%d \S/, start[1]);
   for (const name of ['notify_rule_entity', 'notify_rule_when', 'notify_rule_value', 'notify_rule_text', 'notify_rule_icon', 'notify_rule_color',
                       'notify_rule_delay', 'notify_chime', 'notify_volume', 'notify_quiet_from', 'notify_quiet_to',
-                      'notify_shake_every']) {
+                      'notify_shake_every', 'notify_rule_open_what', 'notify_rule_close']) {
     assert.match(at(name), /:$/, `${start[1]} ${name}`);
   }
+  // The head names a rule's view in the text.
+  assert.equal((at('notify_rule_opens').match(/%s/g) || []).length, 1, start[1]);
   titles.add(at('notify_title'));
 }
 assert.ok(titles.size >= 7, 'the title is translated');
@@ -193,10 +236,30 @@ static Rule rule(const char* entity, When when, const char* value, const char* t
   copyText(r.text, sizeof(r.text), text);
   r.when = when;
   r.sound = true;
+  r.message = true;
+  r.chime = kRuleChimeDefault;
   return r;
 }
 int main() {
   char out[kRuleRequestBytes];
+  // What a rule does: at least one of message, sound and view.
+  {
+    Rule bell = rule("binary_sensor.bell", When::Is, "on", "Bell");
+    assert(validRule(bell));
+    bell.message = false;
+    assert(validRule(bell));
+    bell.sound = false;
+    assert(!validRule(bell));
+    copyText(bell.open, sizeof(bell.open), "full:12");
+    assert(validRule(bell));
+    copyText(bell.open, sizeof(bell.open), "full:x");
+    assert(!validRule(bell));
+    assert(validOpenTarget("home") && validOpenTarget("folder:3") && validOpenTarget("tile:65535"));
+    assert(!validOpenTarget("") && !validOpenTarget("tile:") && !validOpenTarget("tile:65536") &&
+           !validOpenTarget("page:1") && !validOpenTarget("tile:1 "));
+    assert(ruleIndex("rule_0") == 0 && ruleIndex("rule_7") == 7 && ruleIndex("rule_") == -1 &&
+           ruleIndex("ha_1") == -1 && ruleIndex("rule_x") == -1 && ruleIndex("panel-test") == -1);
+  }
   // The sources.
   assert(buildConfigRequest(true, 2, out, sizeof(out)) > 0);
   assert(strcmp(out, "{\"v\":1,\"op\":\"config\",\"ha\":true,\"rules\":2}") == 0);

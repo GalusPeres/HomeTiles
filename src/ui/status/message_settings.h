@@ -56,6 +56,9 @@ void appendJson(String& out);
 bool applyJson(const char* json, size_t length, const char** error);
 // Plays the chosen sound once, for the page's Listen button.
 bool preview(uint8_t chime, uint8_t volume);
+// The Test button's part beyond the message: the rule's sound and view as
+// its fields stand. False when the view could not be opened.
+bool testRule(bool sound, int8_t own_chime, const char* open, uint16_t close_s);
 
 // Sends the sources to the Bridge when due and gives a new message its sound.
 void service();

@@ -374,9 +374,11 @@ assert.doesNotMatch(navigation, /i18n::strings\(configManager\.getConfig\(\)\.la
 assert.doesNotMatch(catalogSource, /option\["id"\] = "full:/);
 assert.match(definition(navigation, 'bool fullScreenSupported('), /tile\.type == TILE_CAMERA && popupSupported\(tile\)/);
 const handler = definition(navigation, 'bool viewNavigationHandleMessage(');
-assert.match(definition(navigation, 'void viewNavigationService('), /serviceHomeTitle\(\);\s*servicePending\(now\);\s*serviceCatalog\(now\);/);
-assert.match(handler, /if \(target\.camera && requested == "full:" \+ String\(target\.id\)\) \{\s*folder = target\.folder; tile_id = target\.id; full = true; found = true; break;/);
-assert.match(handler, /pending\.full = full;/);
+assert.match(definition(navigation, 'void viewNavigationService('), /serviceHomeTitle\(\);\s*servicePending\(now\);\s*serviceAutoClose\(now\);\s*serviceCatalog\(now\);/);
+assert.match(definition(navigation, 'bool openTarget('), /if \(target\.camera && requested == "full:" \+ String\(target\.id\)\) \{\s*folder = target\.folder; tile_id = target\.id; full = true; found = true; break;/);
+assert.match(definition(navigation, 'bool openTarget('), /pending\.full = full;/);
+// The Bridge's command and a rule of the panel open a view the same way.
+assert.match(handler, /openTarget\(doc\["target"\]\.as<const char\*>\(\)\);/);
 assert.match(definition(navigation, 'void publishState('), /if \(displayed\.full\) doc\["full"\] = true;/);
 // The popup: straight to the full screen without a popup stream, the popup's
 // stream where the full screen cannot start, nothing left over after a close.

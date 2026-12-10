@@ -74,6 +74,17 @@ struct Strings {
   const char* notify_seconds;
   const char* notify_rule_sound;
   const char* notify_rule_save;
+  // What a rule does (Web Admin rule card): the group's heading, the view's
+  // block and fields, and the card head's words for a rule's view and for a
+  // rule without a message.
+  const char* notify_rule_group_then;
+  const char* notify_rule_open;
+  const char* notify_rule_chime_default;
+  const char* notify_rule_open_what;
+  const char* notify_rule_close;
+  const char* notify_rule_close_never;
+  const char* notify_rule_opens;
+  const char* notify_rule_no_message;
   const char* notify_sound_title;
   const char* notify_sound_enable;
   const char* notify_sound_note;

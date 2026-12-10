@@ -77,6 +77,16 @@ bool readMessage(JsonVariantConst entry, Message* out) {
   return true;
 }
 
+// A rule can do without its message (user 2026-12-10: a sound or a view
+// alone). The Bridge still keeps one while the condition holds: it tells
+// that the rule came true and is never shown.
+bool hiddenRuleMessage(const Message& message) {
+  if (message.source != panel_message::Source::Rule) return false;
+  const int index = panel_message::ruleIndex(message.id);
+  const message_settings::Settings& settings = message_settings::get();
+  return index >= 0 && index < settings.rule_count && !settings.rules[index].message;
+}
+
 uint32_t ageNow(const State* s, const Message& message) {
   if (s->has_test && strcmp(message.id, kTestId) == 0) return (millis() - s->test_ms) / 1000u;
   const uint32_t age = message.age_s + (millis() - s->received_ms) / 1000u;
@@ -144,11 +154,20 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
     if (s->seen[i]) memcpy(seen_ids[seen_count++], s->list[i].id, sizeof(seen_ids[0]));
   }
   s->count = 0;
+  // The message that just arrived, for what it sets off (message_settings.cpp).
+  const char* fresh = doc["new"].is<const char*>() ? doc["new"].as<const char*>() : nullptr;
   for (JsonVariantConst entry : doc["messages"].as<JsonArrayConst>()) {
     if (s->count >= panel_message::kMaxMessages) break;
     if (!readMessage(entry, &s->list[s->count])) continue;
     // Messages to the notify entity can be switched off on the panel.
     if (s->list[s->count].source == panel_message::Source::Panel && !message_settings::get().panel) continue;
+    if (hiddenRuleMessage(s->list[s->count])) {
+      if (fresh && strcmp(s->list[s->count].id, fresh) == 0) {
+        s->fresh = s->list[s->count];
+        s->has_fresh = true;
+      }
+      continue;
+    }
     s->seen[s->count] = false;
     for (uint8_t k = 0; k < seen_count; ++k) {
       if (strcmp(seen_ids[k], s->list[s->count].id) == 0) s->seen[s->count] = true;
@@ -163,8 +182,6 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
     }
   }
   ++g_generation;
-  // The message that just arrived, for its sound.
-  const char* fresh = doc["new"].is<const char*>() ? doc["new"].as<const char*>() : nullptr;
   if (fresh) {
     for (uint8_t i = 0; i < s->count; ++i) {
       if (strcmp(s->list[i].id, fresh) != 0) continue;

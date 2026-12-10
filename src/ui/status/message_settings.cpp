@@ -12,6 +12,8 @@
 #include "src/devices/device.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
+#include "src/ui/navigation/view_navigation.h"
+#include "src/ui/status/message_banner.h"
 #include "src/ui/status/panel_messages.h"
 
 namespace message_settings {
@@ -33,6 +35,9 @@ int8_t g_sync = kSyncIdle;
 // millis() from which the next request may go.
 uint32_t g_sync_due_ms = 0;
 bool g_connected = false;
+// The Test button opened a camera's full screen: its test message gets no
+// pill over the popup (message_banner.h).
+bool g_test_full = false;
 
 void defaults(Settings* s) {
   memset(s, 0, sizeof(*s));
@@ -102,6 +107,19 @@ bool read_rule(JsonVariantConst entry, Rule* out) {
   if (!read_bool(object, "sound", &out->sound)) return false;
   // Rules stored before b762 have none.
   if (!read_bool(object, "fill", &out->fill)) return false;
+  // Rules stored before b787 show their message, with the sound of all
+  // messages, and open nothing.
+  out->message = true;
+  if (!read_bool(object, "message", &out->message)) return false;
+  long chime = panel_message::kRuleChimeDefault;
+  if (!read_int(object, "chime", panel_message::kRuleChimeDefault, timer_chime::kChimeCount - 1, &chime)) return false;
+  out->chime = static_cast<int8_t>(chime);
+  const char* open = text_of(object["open"]);
+  if (open && !fits(open, sizeof(out->open))) return false;
+  if (open) strcpy(out->open, open);
+  long close_s = 0;
+  if (!read_int(object, "close", 0, static_cast<long>(panel_message::kMaxRuleCloseSeconds), &close_s)) return false;
+  out->close_s = static_cast<uint16_t>(close_s);
   // Leading and trailing blanks never belong to a state.
   while (*value == ' ') ++value;
   strcpy(out->entity, entity);
@@ -263,15 +281,37 @@ void sync() {
   if (connected) send_next();
 }
 
-// The sound of a message that just arrived; true when one arrived.
+// A sound for a message or a rule, unless sounds are off or it is quiet time.
+void chime(const Settings& s, int8_t own) {
+  if (!s.sound || !speaker::supported() || speaker::chimePlaying()) return;
+  if (panel_message::inQuietTime(s.quiet_from, s.quiet_to, minute_of_day())) return;
+  const uint8_t id = own >= 0 && own < timer_chime::kChimeCount ? static_cast<uint8_t>(own) : s.chime;
+  speaker::playChime(id, 1, s.volume / 100.0f);
+}
+
+// What a message that just arrived sets off: its rule's view, its pill over
+// an open popup, its sound. True when one arrived.
 bool announce(bool* wake) {
   panel_message::Message message;
   if (!panel_messages::takeNew(&message)) return false;
   const Settings& s = get();
-  if (wake) *wake = s.wake;
-  if (!s.sound || message.quiet || !speaker::supported() || speaker::chimePlaying()) return true;
-  if (panel_message::inQuietTime(s.quiet_from, s.quiet_to, minute_of_day())) return true;
-  speaker::playChime(s.chime, 1, s.volume / 100.0f);
+  // The Bridge's message "rule_<n>" came: rule n is true.
+  const Rule* rule = nullptr;
+  if (message.source == panel_message::Source::Rule) {
+    const int index = panel_message::ruleIndex(message.id);
+    if (index >= 0 && index < s.rule_count) rule = &s.rules[index];
+  }
+  const bool opens = rule && rule->open[0] && viewNavigationOpenTarget(rule->open, rule->close_s);
+  if (rule && rule->open[0] && !opens) {
+    Serial.printf("%s Rule view %s not opened\n", kLogPrefix, rule->open);
+  }
+  // A view that opens is seen: it always wakes the display.
+  if (wake) *wake = s.wake || opens;
+  // Over the camera's full screen nothing can stand (message_banner.h).
+  const bool full = (opens && strncmp(rule->open, "full:", 5) == 0) || (!rule && g_test_full);
+  g_test_full = false;
+  if ((!rule || rule->message) && !full) message_banner::show(message);
+  if (!message.quiet) chime(s, rule ? rule->chime : panel_message::kRuleChimeDefault);
   return true;
 }
 
@@ -361,6 +401,14 @@ void appendJson(String& out) {
     out += rule.sound ? "true" : "false";
     out += ",\"fill\":";
     out += rule.fill ? "true" : "false";
+    out += ",\"message\":";
+    out += rule.message ? "true" : "false";
+    out += ",\"chime\":";
+    out += String(static_cast<int>(rule.chime));
+    out += ",\"open\":";
+    append_json_string(out, rule.open);
+    out += ",\"close\":";
+    out += String(static_cast<unsigned>(rule.close_s));
     out += '}';
   }
   out += "]}";
@@ -399,9 +447,17 @@ bool preview(uint8_t chime, uint8_t volume) {
   return speaker::playChime(chime, 1, volume / 100.0f);
 }
 
+bool testRule(bool sound, int8_t own_chime, const char* open, uint16_t close_s) {
+  const bool opens = open && *open && viewNavigationOpenTarget(open, close_s);
+  g_test_full = opens && strncmp(open, "full:", 5) == 0;
+  if (sound) chime(get(), own_chime);
+  return opens || !(open && *open);
+}
+
 void service() {
   sync();
   announce(nullptr);
+  message_banner::service();
 }
 
 bool serviceSleep() {

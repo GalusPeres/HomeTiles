@@ -1888,11 +1888,64 @@ async function saveGestureEdge(select) {
     disc.style.background = color ? 'color-mix(in srgb, #' + color + (fill ? ' 42%' : ' 30%') + ', #1a1a1a)' : '';
     pill.style.background = fill ? 'color-mix(in srgb, #' + color + ' 24%, #1a1a1a)' : '';
     pill.style.borderColor = fill ? 'transparent' : '';
-    pill.querySelector('b').textContent = rule.text || '\u00a0';
+    // What the rule does, each on its own: its message, a sound, a view.
+    const message = rule.message !== false;
+    const opens = rule.open ? t('notifyRuleOpens').replace('%s', notifyTargetLabel(rule.open)) : '';
+    pill.classList.toggle('none', !message);
+    if (!message) {
+      disc.firstElementChild.className = 'mdi mdi-' + (rule.open ? 'monitor' : 'volume-high');
+      disc.style.color = '';
+      disc.style.background = '';
+      pill.style.background = '';
+      pill.style.borderColor = '';
+    }
+    pill.querySelector('b').textContent = message ? (rule.text || '\u00a0')
+      : (opens ? opens.charAt(0).toUpperCase() + opens.slice(1) : t('notifySoundTitle'));
+    pill.querySelector('.msg-text span').textContent = message ? notifyAgeText(0) : t('notifyRuleNoMessage');
     const parts = rule.entity ? [rule.entity + ' ' + notifyWhenText(rule.when) + ' ' + rule.value] : [];
     if (rule.for > 0) parts.push(notifyDelayText(rule.for));
-    if (rule.sound) parts.push(t('notifyRuleSound'));
-    card.querySelector('.rule-when').textContent = parts.filter(Boolean).join(' \u00b7 ');
+    const does = [message ? t('notifyRuleMessage') : '', rule.sound ? t('notifySoundTitle') : '', opens];
+    card.querySelector('.rule-when').textContent = parts.filter(Boolean).join(' \u00b7 ') + '\n' +
+      does.filter(Boolean).join(' \u00b7 ');
+  }
+
+  // The views a rule can open, as the panel names them.
+  function notifyTargets() {
+    return Array.isArray(notifyState?.targets?.list) ? notifyState.targets.list : [];
+  }
+
+  function notifyTargetLabel(id) {
+    return notifyTargets().find(target => target.id === id)?.label || id;
+  }
+
+  // The view list as the panel has it now; a stored view the panel does not
+  // list (still collecting, or its tile is gone) stays what it is.
+  function fillNotifyTargets(selected) {
+    const select = notifyEl('notifyRuleOpen');
+    if (!select) return;
+    select.textContent = '';
+    const targets = notifyTargets();
+    const add = (id, label) => {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = label;
+      select.appendChild(option);
+    };
+    targets.forEach(target => add(target.id, target.label));
+    if (selected && !targets.some(target => target.id === selected)) add(selected, selected);
+    if (selected) select.value = selected;
+  }
+
+  // A block that is off lies flat; the sound block only on a panel that has
+  // a speaker.
+  function updateNotifyBlocks() {
+    [['notifyRuleMessage'], ['notifyRuleSound'], ['notifyRuleOpenOn']].forEach(([id]) => {
+      const box = notifyEl(id);
+      if (box) box.closest('.rule-block').classList.toggle('off', !box.checked);
+    });
+    const sound = notifyEl('notifyRuleSoundBlock');
+    if (sound) sound.hidden = !notifyState?.speaker;
+    notifyEl('notifyRuleBlocks')?.classList.remove('is-invalid');
   }
 
   function notifyRuleCard(index) {
@@ -2049,7 +2102,16 @@ async function saveGestureEdge(select) {
       const state = await response.json();
       // A change being typed or saved is newer than this answer.
       if (notifySaveTimer || notifyEditing >= 0) {
-        if (notifyState) notifyState.messages = state.messages;
+        if (notifyState) {
+          notifyState.messages = state.messages;
+          // The views may still have been collected when the rule opened.
+          const had = notifyTargets().length;
+          notifyState.targets = state.targets;
+          if (notifyEditing >= 0 && had !== notifyTargets().length) {
+            fillNotifyTargets(notifyEl('notifyRuleOpen').value);
+            paintNotifyOpenHead();
+          }
+        }
       } else {
         applyNotifyState(state);
       }
@@ -2155,7 +2217,8 @@ async function saveGestureEdge(select) {
   function openNotifyRule(index) {
     if (!notifyState) return;
     const rules = notifyState.settings.rules;
-    const rule = rules[index] || {entity: '', when: 'is', value: '', for: 0, text: '', icon: '', color: '', sound: true, fill: false};
+    const rule = rules[index] || {entity: '', when: 'is', value: '', for: 0, text: '', icon: '', color: '', sound: true,
+      fill: false, message: true, chime: -1, open: '', close: 60};
     notifyEditing = index;
     notifyEl('notifyRuleEntity').value = rule.entity;
     notifyEl('notifyRuleWhen').value = rule.when;
@@ -2166,6 +2229,24 @@ async function saveGestureEdge(select) {
     delay.value = String(rule.for);
     if (delay.value !== String(rule.for)) delay.value = '0';
     notifyEl('notifyRuleSound').checked = !!rule.sound;
+    notifyEl('notifyRuleMessage').checked = rule.message !== false;
+    const chime = notifyEl('notifyRuleChime');
+    chime.value = String(rule.chime ?? -1);
+    if (chime.value !== String(rule.chime ?? -1)) chime.value = '-1';
+    notifyEl('notifyRuleOpenOn').checked = !!rule.open;
+    fillNotifyTargets(rule.open || '');
+    const close = notifyEl('notifyRuleClose');
+    const closes = String(rule.close ?? 0);
+    close.value = closes;
+    if (close.value !== closes) {
+      // A stored time the list does not offer stays what it is.
+      const option = document.createElement('option');
+      option.value = closes;
+      option.textContent = t('notifySeconds').replace('%d', closes);
+      close.appendChild(option);
+      close.value = option.value;
+    }
+    updateNotifyBlocks();
     notifyEl('notifyRuleDelete').hidden = index >= rules.length;
     notifyEl('notifyRuleFill').checked = !!rule.fill;
     ['notifyRuleEntity_picker', 'notifyRuleValue', 'notifyRuleText'].forEach(id => {
@@ -2223,7 +2304,11 @@ async function saveGestureEdge(select) {
       icon: notifyIconName(notifyEl('notifyRuleIcon').value),
       color: notifyRuleColor(),
       sound: notifyEl('notifyRuleSound').checked,
-      fill: !!notifyRuleColor() && notifyEl('notifyRuleFill').checked
+      fill: !!notifyRuleColor() && notifyEl('notifyRuleFill').checked,
+      message: notifyEl('notifyRuleMessage').checked,
+      chime: Number(notifyEl('notifyRuleChime').value),
+      open: notifyEl('notifyRuleOpenOn').checked ? notifyEl('notifyRuleOpen').value : '',
+      close: Number(notifyEl('notifyRuleClose').value) || 0
     };
   }
 
@@ -2237,6 +2322,8 @@ async function saveGestureEdge(select) {
     const rule = notifyRuleDraft();
     const when = rule.when;
     const numeric = when === 'above' || when === 'below';
+    // A rule without a message still has a text: the panel's rule needs one.
+    if (!rule.message && !rule.text) rule.text = notifyAutoText() || rule.entity;
     const bad = {
       entity: !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(rule.entity),
       value: !rule.value || (numeric && !/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(rule.value)),
@@ -2248,6 +2335,14 @@ async function saveGestureEdge(select) {
       if (marked) marked.classList.toggle('is-invalid', bad[key]);
       if (bad[key] && !first) first = marked;
     });
+    // An open view needs one chosen; a rule does at least one thing.
+    const view = notifyEl('notifyRuleOpen');
+    const no_view = notifyEl('notifyRuleOpenOn').checked && !rule.open;
+    view.classList.toggle('is-invalid', no_view);
+    if (no_view && !first) first = view;
+    const nothing = !rule.message && !rule.sound && !rule.open;
+    notifyEl('notifyRuleBlocks').classList.toggle('is-invalid', nothing);
+    if (nothing && !first) first = notifyEl('notifyRuleMessage');
     if (first) {
       first.focus();
       return null;
@@ -2317,16 +2412,27 @@ async function saveGestureEdge(select) {
       setNotifyRuleColor(event.target.value.replace('#', ''));
     });
     notifyEl('notifyRuleColorReset').addEventListener('click', () => setNotifyRuleColor(''));
-    // The message on the panel as the fields stand, without saving: text,
-    // the shown icon (the entity's without an own one), color and fill.
+    ['notifyRuleMessage', 'notifyRuleSound', 'notifyRuleOpenOn'].forEach(id => {
+      notifyEl(id).addEventListener('change', updateNotifyBlocks);
+    });
+    // The rule's own sound, or the one of all messages, at their volume.
+    notifyEl('notifyRuleListen').addEventListener('click', () => {
+      const own = Number(notifyEl('notifyRuleChime').value);
+      notifyAction('action=preview&chime=' + encodeURIComponent(own >= 0 ? own : notifyEl('notifyChime').value) +
+        '&volume=' + encodeURIComponent(notifyEl('notifyVolume').value));
+    });
+    // The rule on the panel as the fields stand, without saving: its
+    // message (text, the shown icon, color and fill), its sound, its view.
     notifyEl('notifyRuleTest').addEventListener('click', () => {
       const rule = notifyRuleDraft();
       const icon = notifyIconName(rule.icon) || notifyEntityIcon(rule.entity) || '';
       const text = rule.text || notifyAutoText();
-      if (!text) return;
+      if (rule.message && !text) return;
       notifyAction('action=test&text=' + encodeURIComponent(text) + '&icon=' + encodeURIComponent(icon) +
         '&color=' + encodeURIComponent(rule.color || '') + (rule.fill && rule.color ? '&fill=1' : '') +
-        (rule.sound ? '' : '&quiet=1'));
+        '&message=' + (rule.message ? '1' : '0') + '&sound=' + (rule.sound ? '1' : '0') +
+        (rule.chime >= 0 ? '&chime=' + rule.chime : '') +
+        (rule.open ? '&open=' + encodeURIComponent(rule.open) + '&close=' + rule.close : ''));
     });
     const listen = notifyEl('notifyListen');
     if (listen) {

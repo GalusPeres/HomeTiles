@@ -253,6 +253,9 @@ const nav = slice(bar, 'Nav create_nav(lv_obj_t* parent, uint16_t folder_id, int
 assert.match(nav, /const int two_line_y = places\.name_base - \(line - font->base_line\);\s*if \(count >= 2\) \{\s*nav\.dots = create_dots\(parent, count, page, g\.title_x - ox, places\.dots_y - oy\);\s*title_y = two_line_y;/);
 assert.match(bar, /places\.dots_y = back\.back_y \+ popup_layout::scale\(11\) - d\.dot \/ 2;/);
 assert.match(build, /lv_obj_set_pos\(press, left, g\.center_y - g\.close \/ 2\);\s*lv_obj_set_size\(press, nav\.right \+ g\.close \/ 3 - left, g\.close\);/);
+// b780: the pill had the circle's own color, the circle vanished in it; it goes a step above the pill.
+assert.match(bar, /shown \? settings_style::tone\(ui_theme::popup_card\(\), settings_style::kGearColor\) : page_circle_tone\(\);/);
+assert.ok(build.includes('lv_obj_add_event_cb(press, press_circle_event, LV_EVENT_STATE_CHANGED, lv_obj_get_parent(nav.icon));'));
 assert.ok(build.includes('lv_obj_set_style_bg_color(press, lv_color_hex(ui_theme::popup_card()), LV_STATE_USER_1);') && build.includes('lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);'), 'the pages press pill is the cards color');
 assert.match(build, /lv_obj_set_user_data\(press, &g_nav_marker\);/);
 assert.match(bar, /bool is_dots\(const lv_obj_t\* obj\) \{ return obj && lv_obj_get_user_data\(const_cast<lv_obj_t\*>\(obj\)\) == &g_nav_marker; \}/,

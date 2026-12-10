@@ -287,6 +287,20 @@ void dots_event(lv_event_t* event) {
   // Lost (a swipe took over).
   release_press(dots);
 }
+// The press pill is the cards' color, which is the circle's own at rest: the
+// circle goes a step above the pill while it shows, as it stands on that card
+// in the pages' overview (set_nav_base; user 2026-12-10: the circle vanished
+// in the pill).
+void press_circle_event(lv_event_t* event) {
+  lv_obj_t* press = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
+  lv_obj_t* circle = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
+  if (!press || !circle) return;
+  const bool shown = lv_obj_has_state(press, LV_STATE_USER_1) || lv_obj_has_state(press, LV_STATE_PRESSED);
+  const settings_style::Tone tone =
+      shown ? settings_style::tone(ui_theme::popup_card(), settings_style::kGearColor) : page_circle_tone();
+  lv_obj_set_style_bg_color(circle, lv_color_hex(tone.disc), 0);
+}
+
 // The row is gone: nothing may reach it any more.
 void forget_dots(lv_event_t* event) {
   lv_obj_t* dots = static_cast<lv_obj_t*>(lv_event_get_target(event));
@@ -515,6 +529,9 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
     const int left = g.disc_x - places.frame;
     lv_obj_set_pos(press, left, g.center_y - g.close / 2);
     lv_obj_set_size(press, nav.right + g.close / 3 - left, g.close);
+    if (nav.icon) {
+      lv_obj_add_event_cb(press, press_circle_event, LV_EVENT_STATE_CHANGED, lv_obj_get_parent(nav.icon));
+    }
   }
   // The pile last: in the screen's middle when that is free.
   head_stack::build(bar, pile_right, nav.right + g.close / 3, g.center_y, head_base());

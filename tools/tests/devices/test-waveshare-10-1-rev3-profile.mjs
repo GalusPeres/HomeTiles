@@ -42,9 +42,11 @@ const v3Profiles = metadata.slice(metadata.indexOf('#if defined(DEVICE_WAVESHARE
 assert.match(v3Profiles, /defined\(DEVICE_WAVESHARE_TOUCH_LCD_10_1\)/, '10.1 must be a listed v3 profile');
 // The 8-inch selects its clock by generation since #140 (test-waveshare-8-rev3-profile),
 // the 4B since #174 (test-waveshare-4b-rev3-profile), the JC4880 since #168
-// (test-guition-jc4880p443-rev3-profile).
-assert.doesNotMatch(v3Profiles, /TAB5|JC1060/,
+// (test-guition-jc4880p443-rev3-profile), the JC1060P470C V3 since #151.
+assert.doesNotMatch(v3Profiles, /TAB5|DEVICE_GUITION_JC1060P470C(?!_V3)/,
   'Profiles whose DSI clock is fixed to PLL_F20M must not build for v3');
+assert.match(v3Profiles, /DEVICE_GUITION_JC1060P470C_V3/,
+  'The JC1060 V3 selects its DSI clock by silicon generation');
 const branch = metadata.indexOf('#elif CONFIG_ESP_REV_MIN_FULL >= 300 && FW_META_V3_PROFILE');
 assert.ok(branch > 0, '10.1 v3 descriptor must be an exact-profile branch');
 const branchText = metadata.slice(branch, metadata.indexOf('#else', branch));

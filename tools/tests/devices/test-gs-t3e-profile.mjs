@@ -49,7 +49,7 @@ assert.match(t3e.installer.hardwareCheck, /v1\.23/, 'The check names the unsuppo
 // and the community boards) build later.
 const addedAfterT3e = new Set(['waveshare_touch_lcd_4_3_rev3', 'waveshare_touch_lcd_8_rev3', 'waveshare_4b_rev3',
   'guition_jc4880p443_portrait_rev3', 'golden_security_gs_t3e_v24', 'elecrow_crowpanel_10_1', 'btt_panda_touch',
-  'panlee_zx3d95ce01s']);
+  'panlee_zx3d95ce01s', 'guition_jc1060p470c_v3']);
 assert.ok(releaseProfiles.every(profile => profile === t3e || addedAfterT3e.has(profile.key) ||
   profile.ciOrder < t3e.ciOrder),
   'The T3E builds after every release profile that existed before it');

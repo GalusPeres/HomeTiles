@@ -31,6 +31,7 @@ const kinds = {
   elecrow_crowpanel_10_1: 'presenter',
   guition_jc1060p470c: 'presenter',
   guition_jc1060p470c_v2: 'presenter',
+  guition_jc1060p470c_v3: 'presenter',
   guition_jc4880p443_portrait: 'presenter',
   guition_jc8012p4a1: 'presenter',
   guition_jc8012p4a1_v2: 'presenter',

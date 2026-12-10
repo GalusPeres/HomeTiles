@@ -37,6 +37,8 @@
 #define HOMETILES_SPEAKER_BOARD "src/devices/guition_jc8012p4a1_v2/speaker_board.h"
 #elif defined(DEVICE_GUITION_JC1060P470C_V2)
 #define HOMETILES_SPEAKER_BOARD "src/devices/guition_jc1060p470c_v2/speaker_board.h"
+#elif defined(DEVICE_GUITION_JC1060P470C_V3)
+#define HOMETILES_SPEAKER_BOARD "src/devices/guition_jc1060p470c_v3/speaker_board.h"
 #elif defined(DEVICE_GUITION_JC4880P443_PORTRAIT)
 #define HOMETILES_SPEAKER_BOARD "src/devices/guition_jc4880p443_portrait/speaker_board.h"
 // M5Stack Tab5 (Espressif BSP, M5Unified): ES8388 codec, ES7210 microphone

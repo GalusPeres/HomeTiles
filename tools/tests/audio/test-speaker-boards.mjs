@@ -34,6 +34,8 @@ const BOARDS = {
   DEVICE_GUITION_JC8012P4A1: {dir: 'guition_jc8012p4a1', ...GUITION_11},
   DEVICE_GUITION_JC8012P4A1_V2: {dir: 'guition_jc8012p4a1_v2', ...GUITION_11},
   DEVICE_GUITION_JC1060P470C_V2: {dir: 'guition_jc1060p470c_v2', ...GUITION_48},
+  // The V3 is the V2 board on v3 silicon (PR #152): the V2's audio, for parity.
+  DEVICE_GUITION_JC1060P470C_V3: {dir: 'guition_jc1060p470c_v3', ...GUITION_48},
   DEVICE_GUITION_JC4880P443_PORTRAIT: {dir: 'guition_jc4880p443_portrait', ...GUITION_48},
   DEVICE_M5STACKS_TAB5: {dir: 'm5stacks_tab5', mclk: 30, bclk: 27, lrck: 29, dout: 26, din: 28,
     out: 'Es8388', codec: 0x10, inp: 'Es7210', mic: 0x40, amp: 'NC', byBoard: true, limit: 0.9},
@@ -44,14 +46,14 @@ const BOARDS = {
     ampLow: true, pdmClk: 24, pdmDin: 26, limit: 1.0},
 };
 // No voice: the ESP32-S3 panels (user decision), the host layout tests and
-// the original-panel and V3 JC1060 profiles (audio wiring not verified).
+// the original-panel JC1060 profile (audio wiring not verified).
 const WITHOUT_VOICE = [
   'DEVICE_WAVESHARE_S3_TOUCH_LCD_4', 'DEVICE_WAVESHARE_S3_TOUCH_LCD_4B',
   'DEVICE_GUITION_ESP32_4848S040', 'DEVICE_GOLDEN_SECURITY_GS_T3E_V2',
   'DEVICE_GOLDEN_SECURITY_GS_T3E_V24',
   'DEVICE_PANLEE_ZX3D95CE01S',
   'DEVICE_LAYOUT_TEST_1024X600', 'DEVICE_LAYOUT_TEST_480X480',
-  'DEVICE_GUITION_JC1060P470C', 'DEVICE_BTT_PANDA_TOUCH', 'DEVICE_GUITION_JC1060P470C_V3',
+  'DEVICE_GUITION_JC1060P470C', 'DEVICE_BTT_PANDA_TOUCH',
 ];
 
 const deviceSelect = read('src/devices/device_select.h');

@@ -4,6 +4,7 @@
 
 #include "src/devices/device_select.h"
 #include "src/devices/device_types.h"
+#include "src/devices/guition_jc1060p470c_v3/hardware_io_profile.h"
 
 // Same typedef as ESP-IDF's i2c_types.h; host tests include this header
 // without the IDF drivers.
@@ -35,7 +36,7 @@ inline constexpr Device::Profile kProfile{
     0,
     2,
     Device::Capabilities{false, false, false, false, false, false, kBuiltinCamera},
-    Device::kNoHardwareIoProfile,
+    kHardwareIoProfile,
 };
 
 bool init();

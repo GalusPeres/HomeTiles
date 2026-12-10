@@ -14,7 +14,8 @@ by the contributor. The V3 camera driver has its own OV02C10 board
 configuration and panel PHY-supply handling. SD access uses the JC1060P470C
 SDMMC slot 0 wiring contract (GPIO39-44, LDO VO4 and active-low GPIO45 power
 switch); a contributor confirms SD-card operation on V3 hardware. Expansion
-GPIOs and audio remain disabled.
+GPIOs and audio (ES8311, NS4150) are the V2's, taken over for parity with the
+same board; they are not yet tested on a V3 unit.
 
 Hardware references:
 

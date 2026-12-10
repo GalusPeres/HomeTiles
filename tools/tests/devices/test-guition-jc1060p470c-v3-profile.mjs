@@ -63,7 +63,7 @@ for (const [source, marker, label] of [
   [activeDevice, 'namespace DeviceImpl = DeviceGuitionJC1060P470CV3;', 'V3 device interface'],
   [v3DeviceHeader, 'namespace DeviceGuitionJC1060P470CV3', 'V3 device namespace'],
   [v3DeviceHeader, '"guition_jc1060p470c_v3"', 'V3 runtime identity'],
-  [v3DeviceHeader, 'Device::kNoHardwareIoProfile', 'unverified expansion GPIOs'],
+  [v3DeviceHeader, 'kHardwareIoProfile,', 'the V2 expansion GPIOs, taken over for parity'],
   [v3DeviceHeader, 'Device::Capabilities{false, false, false, false, false, false, kBuiltinCamera}',
     'local camera capability'],
   [displayConfig, '52000000', 'V2 pixel clock'],

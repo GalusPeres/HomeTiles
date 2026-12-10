@@ -428,7 +428,8 @@ Important:
 - V3 SD wiring is not described in the upstream definition. HomeTiles enables
   SDMMC slot 0 using the JC1060P470C mapping (CLK 43, CMD 44, D0-D3 39-42,
   LDO VO4, active-low power switch GPIO45); a contributor confirms microSD
-  operation on V3 hardware. Expansion GPIOs and audio remain disabled. The V3
+  operation on V3 hardware. Expansion GPIOs and audio are the V2's, taken
+  over for parity and not yet tested on a V3 unit. The V3
   local-camera board driver has its own OV02C10 CSI/SCCB and shared PHY-supply
   configuration; a contributor confirms camera operation.
 - ESP32-P4 with `16MB` flash. The profile uses the repository's `partitions.csv`

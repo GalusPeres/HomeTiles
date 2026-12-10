@@ -26,6 +26,7 @@
 // #define DEVICE_GOLDEN_SECURITY_GS_T3E_V2
 // #define DEVICE_GOLDEN_SECURITY_GS_T3E_V24
 // #define DEVICE_ELECROW_CROWPANEL_10_1
+// #define DEVICE_BTT_PANDA_TOUCH
 #endif
 //
 // If nothing is selected, the project defaults to Waveshare 4B.
@@ -58,7 +59,8 @@
      defined(DEVICE_GUITION_ESP32_4848S040) + \
      defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) + \
      defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) + \
-     defined(DEVICE_ELECROW_CROWPANEL_10_1)) > 1
+     defined(DEVICE_ELECROW_CROWPANEL_10_1) + \
+     defined(DEVICE_BTT_PANDA_TOUCH)) > 1
 #error "Select only one device target."
 #endif
 
@@ -83,6 +85,7 @@
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) && \
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) && \
     !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
+    !defined(DEVICE_BTT_PANDA_TOUCH) && \
     defined(HOMETILES_CI_TARGET)
 #error "HOMETILES_CI_TARGET requires one DEVICE_* build flag."
 #endif
@@ -108,6 +111,7 @@
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) && \
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) && \
     !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
+    !defined(DEVICE_BTT_PANDA_TOUCH) && \
     !defined(HOMETILES_CI_TARGET)
 #define DEVICE_WAVESHARE_4B
 #endif
@@ -208,7 +212,8 @@
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) || \
-    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B)
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B) || \
+    defined(DEVICE_BTT_PANDA_TOUCH)
 #define DEVICE_ESP32_S3_RGB_480
 #endif
 
@@ -227,7 +232,8 @@
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) || \
-    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B)
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B) || \
+    defined(DEVICE_BTT_PANDA_TOUCH)
 #define DEVICE_LAYOUT_480X480
 #endif
 

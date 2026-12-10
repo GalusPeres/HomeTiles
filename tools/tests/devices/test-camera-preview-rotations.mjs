@@ -20,6 +20,7 @@ const walk = (dir) => fs.readdirSync(dir, {withFileTypes: true}).flatMap((entry)
 const kinds = {
   // ESP32-S3: software JPEG, LVGL draws the frame (camera_stream.cpp never
   // asks these for direct output).
+  btt_panda_touch: 'lvgl',
   golden_security_gs_t3e_v2: 'lvgl',
   golden_security_gs_t3e_v24: 'lvgl',
   guition_esp32_4848s040: 'lvgl',
@@ -89,7 +90,9 @@ for (const file of walk(devicesDir).filter((name) => /\.(cpp|h)$/.test(name))) {
   if (relative.length < 2) continue;  // device.cpp only forwards
   const source = fs.readFileSync(file, 'utf8');
   for (const definition of cppFunctionDefinitions(source)) {
-    if (!definition.name.endsWith('::displayTryFullFramePreview')) continue;
+    // Qualified (DeviceX::name) or written inside the driver's namespace block.
+    if (definition.name !== 'displayTryFullFramePreview' &&
+        !definition.name.endsWith('::displayTryFullFramePreview')) continue;
     assert.ok(!found.has(relative[0]), `${relative[0]}: two direct preview definitions`);
     found.set(relative[0], {file: relative.join('/'), body: definition.body});
   }

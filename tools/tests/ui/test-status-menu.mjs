@@ -134,7 +134,7 @@ assert.ok(card.includes('if (live & 2) mark(home_bar::kCameraDot, "webcam", on_c
 assert.ok(card.includes('lv_obj_t* disc = press_area(card, size, size, live_tone.control, on_click, nullptr);'));
 // The marks: the icon in the dot's color, no circle at rest, the head dots' order (camera, then microphone).
 // The status card is the popups' card (the tile's darker one went back, b778).
-assert.ok(card.includes('ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),'), 'with the popups frame line');
+assert.ok(card.includes('home_bar::apply_head_card_frame(card);'), 'with the head cards frame line');
 assert.ok(card.includes('lv_obj_center(icon_label(disc, icon, color));'));
 assert.ok(card.includes('uint32_t card_color() { return home_bar::head_card(); }'));
 assert.ok(card.indexOf('if (live & 1) mark(home_bar::kMicDot') < card.indexOf('if (live & 2) mark(home_bar::kCameraDot') && card.indexOf('if (live & 1) mark(home_bar::kMicDot') > 0);

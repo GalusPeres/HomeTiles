@@ -225,7 +225,9 @@ assert.match(rules, /g\.tile_radius = std::max\(2, static_cast<int>\(std::lround
 assert.match(rules, /g\.pic_radius = g\.tile_radius \+ g\.gap;/);
 assert.match(rules, /g\.card_radius = popup_layout::kCardRadius \+ Device::kGridGap;\s*g\.pad = std::max\(g\.gap, g\.card_radius - g\.pic_radius\);/, 'Concentric with the popup corner');
 assert.match(rules, /g\.font = tile_layout::header_title_font\(\);/);
-assert.match(preview, /ui_surface_style::apply_popup_border\(card, lv_color_hex\(ui_theme::text\(\)\),/, 'The popup hairline');
+assert.ok(preview.includes('home_bar::apply_head_card_frame(card);'), 'the head cards frame line');
+// b782: the color went halfway, the line stayed the popups'. Halfway too.
+assert.match(bar, /const lv_color_t tile_line = ui_surface_style::frame_line_for\(tileDefaultBgColor\(\)\);\n  ui_surface_style::apply_popup_border\(card, lv_color_mix\(tile_line, popup_line, LV_OPA_50\), LV_OPA_COVER\);/);
 // A tap on a picture shows its page (a finger that moved taps nothing,
 // ui_manager.cpp); any lift beside the pictures closes it (user 2026-10-13:
 // a tap that moved a little did not close it at once).

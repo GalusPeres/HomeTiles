@@ -156,6 +156,11 @@ namespace home_bar {
 struct Geometry { int center_y; int disc; int disc_x; };
 inline Geometry geometry() { return {64, 72, 28}; }
 inline uint32_t head_card() { return 0x1A1A1A; }
+inline void apply_head_card_frame(lv_obj_t* obj) {
+  lv_obj_set_style_outline_width(obj, 1, 0);
+  lv_obj_set_style_outline_color(obj, lv_color_hex(0xF2F2F2), 0);
+  lv_obj_set_style_outline_opa(obj, 51, 0);
+}
 struct DotSizes { int dot; };
 inline DotSizes dot_sizes() { return {12}; }
 inline int dots_width(int count) { return count * 24; }

@@ -365,8 +365,7 @@ void open(lv_obj_t* dots) {
   lv_obj_set_style_bg_color(card, lv_color_hex(card_color()), 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(card, head.disc / 2 + places.frame, 0);
-  ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),
-                                       static_cast<lv_opa_t>(popup_layout::kPopupBorderOpa));
+  home_bar::apply_head_card_frame(card);
   popup_layout::apply_card_shadow(card);
 
   // Its head; a tap on it closes the card again like on its free parts.

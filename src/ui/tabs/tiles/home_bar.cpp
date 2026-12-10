@@ -667,6 +667,18 @@ uint32_t head_card() {
   return out;
 }
 
+void apply_head_card_frame(lv_obj_t* card) {
+  const lv_opa_t popup_opa = static_cast<lv_opa_t>(popup_layout::kPopupBorderOpa);
+  if (ui_theme::light()) {
+    ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()), popup_opa);
+    return;
+  }
+  const lv_color_t popup_line =
+      lv_color_mix(lv_color_hex(ui_theme::text()), lv_color_hex(ui_theme::popup_card()), popup_opa);
+  const lv_color_t tile_line = ui_surface_style::frame_line_for(tileDefaultBgColor());
+  ui_surface_style::apply_popup_border(card, lv_color_mix(tile_line, popup_line, LV_OPA_50), LV_OPA_COVER);
+}
+
 void cancel_press() {
   if (g_press_dots) release_press(g_press_dots);
   head_stack::cancel_touch();

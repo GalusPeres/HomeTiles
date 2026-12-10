@@ -68,6 +68,10 @@ uint32_t dot_color(bool active);
 // 2026-12-10: the tile's was too dark, the popups' too light). The light
 // theme's two are the same white.
 uint32_t head_card();
+// That card's frame line, halfway between the tiles' line and the popups'
+// like its color (user 2026-12-10: the popups' line stayed on the darker
+// card); the light theme keeps the popups' line. Follows "Tile borders".
+void apply_head_card_frame(lv_obj_t* card);
 // The row of `count` dots with `active` wide, at x, y in `parent`; the head
 // and the pages' preview (page_preview.h) draw the same row.
 int dots_width(int count);

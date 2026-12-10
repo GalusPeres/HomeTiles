@@ -42,6 +42,9 @@
 #elif defined(DEVICE_BTT_PANDA_TOUCH)
 #define FW_META_TARGET_DEVICE_KEY "btt_panda_touch"
 #define FW_META_TARGET_DISPLAY_NAME "BTT Panda Touch"
+#elif defined(DEVICE_PANLEE_ZX3D95CE01S)
+#define FW_META_TARGET_DEVICE_KEY "panlee_zx3d95ce01s"
+#define FW_META_TARGET_DISPLAY_NAME "Panlee ZX3D95CE01S"
 #elif defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4)
 #define FW_META_TARGET_DEVICE_KEY "waveshare_s3_touch_lcd_4"
 #define FW_META_TARGET_DISPLAY_NAME "Waveshare ESP32-S3 Touch LCD 4"

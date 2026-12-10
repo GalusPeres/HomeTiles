@@ -48,7 +48,8 @@ assert.match(t3e.installer.hardwareCheck, /v1\.23/, 'The check names the unsuppo
 // Profiles added after the T3E (the Waveshare 4.3/8 v3 images, #135/#140,
 // and the community boards) build later.
 const addedAfterT3e = new Set(['waveshare_touch_lcd_4_3_rev3', 'waveshare_touch_lcd_8_rev3', 'waveshare_4b_rev3',
-  'guition_jc4880p443_portrait_rev3', 'golden_security_gs_t3e_v24', 'elecrow_crowpanel_10_1', 'btt_panda_touch']);
+  'guition_jc4880p443_portrait_rev3', 'golden_security_gs_t3e_v24', 'elecrow_crowpanel_10_1', 'btt_panda_touch',
+  'panlee_zx3d95ce01s']);
 assert.ok(releaseProfiles.every(profile => profile === t3e || addedAfterT3e.has(profile.key) ||
   profile.ciOrder < t3e.ciOrder),
   'The T3E builds after every release profile that existed before it');

@@ -27,6 +27,7 @@
 // #define DEVICE_GOLDEN_SECURITY_GS_T3E_V24
 // #define DEVICE_ELECROW_CROWPANEL_10_1
 // #define DEVICE_BTT_PANDA_TOUCH
+// #define DEVICE_PANLEE_ZX3D95CE01S
 #endif
 //
 // If nothing is selected, the project defaults to Waveshare 4B.
@@ -60,7 +61,8 @@
      defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) + \
      defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) + \
      defined(DEVICE_ELECROW_CROWPANEL_10_1) + \
-     defined(DEVICE_BTT_PANDA_TOUCH)) > 1
+     defined(DEVICE_BTT_PANDA_TOUCH) + \
+     defined(DEVICE_PANLEE_ZX3D95CE01S)) > 1
 #error "Select only one device target."
 #endif
 
@@ -86,6 +88,7 @@
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) && \
     !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
     !defined(DEVICE_BTT_PANDA_TOUCH) && \
+    !defined(DEVICE_PANLEE_ZX3D95CE01S) && \
     defined(HOMETILES_CI_TARGET)
 #error "HOMETILES_CI_TARGET requires one DEVICE_* build flag."
 #endif
@@ -112,6 +115,7 @@
     !defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) && \
     !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
     !defined(DEVICE_BTT_PANDA_TOUCH) && \
+    !defined(DEVICE_PANLEE_ZX3D95CE01S) && \
     !defined(HOMETILES_CI_TARGET)
 #define DEVICE_WAVESHARE_4B
 #endif
@@ -202,7 +206,8 @@
 // driver, pins, profile and firmware identity.
 #if defined(DEVICE_GUITION_ESP32_4848S040) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) || \
-    defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24)
+    defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) || \
+    defined(DEVICE_PANLEE_ZX3D95CE01S)
 #define DEVICE_GUITION_ESP32_4848S040_FAMILY
 #endif
 
@@ -211,6 +216,7 @@
 #if defined(DEVICE_GUITION_ESP32_4848S040) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) || \
+    defined(DEVICE_PANLEE_ZX3D95CE01S) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B) || \
     defined(DEVICE_BTT_PANDA_TOUCH)
@@ -231,6 +237,7 @@
     defined(DEVICE_GUITION_ESP32_4848S040) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) || \
+    defined(DEVICE_PANLEE_ZX3D95CE01S) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B) || \
     defined(DEVICE_BTT_PANDA_TOUCH)

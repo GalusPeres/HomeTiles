@@ -41,6 +41,8 @@ const char* apSsidForDevice() {
   return "CrowPanel_10_1_Config";
 #elif defined(DEVICE_BTT_PANDA_TOUCH)
   return "BTT_Panda_Touch_Config";
+#elif defined(DEVICE_PANLEE_ZX3D95CE01S)
+  return "Panlee_ZX3D95CE01S_Config";
 #elif defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4)
   return "Waveshare_S3_4_Config";
 #elif defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B)

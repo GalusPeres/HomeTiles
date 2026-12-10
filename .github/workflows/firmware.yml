@@ -312,6 +312,12 @@ jobs:
             define: DEVICE_BTT_PANDA_TOUCH
             rx_variant: native-s3
             publish: true
+          - label: Panlee ZX3D95CE01S
+            profile: panlee_zx3d95ce01s
+            key: panlee_zx3d95ce01s
+            define: DEVICE_PANLEE_ZX3D95CE01S
+            rx_variant: native-s3
+            publish: true
         # END GENERATED DEVICE MATRIX
 
     steps:

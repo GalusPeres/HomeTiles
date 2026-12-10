@@ -9,6 +9,8 @@
 #include <esp_cache.h>
 #include <esp_heap_caps.h>
 #include <esp_lcd_mipi_dsi.h>
+#include <esp_lcd_panel_ops.h>
+#include <esp_system.h>
 #include <soc/ppa_reg.h>
 
 #include "src/core/display/dma2d_arbiter.h"
@@ -83,9 +85,17 @@ SemaphoreHandle_t g_ppa_done = nullptr;
 bool g_ppa_async_ready = false;
 bool g_ppa_ready = false;
 uint16_t* g_panel_fb = nullptr;
-// Hidden UI frame (hidden_ui_frame.h): M5GFX's DSI panel has a single
-// framebuffer, so a frame drawn out of sight goes into this one and is copied
-// whole into the panel's right after a refresh (show_hidden_frame).
+// Hidden UI frame (hidden_ui_frame.h): the DSI panel is created again with two
+// framebuffers (init_double_framebuffer). A frame drawn out of sight goes into
+// the one the panel does not scan, and the scan switches to it at the frame's
+// last flush (show_hidden_frame), as the 4B's DsiDisplay does. g_panel_fb is
+// always the one the panel shows; the UI goes on there.
+uint16_t* g_fbs[2] = {nullptr, nullptr};
+uint8_t g_shown_fb = 0;
+// A switch takes effect at the next refresh: until then the panel may still
+// scan the other framebuffer.
+bool g_swap_pending = false;
+constexpr uint32_t kSwapRefreshTimeoutMs = 50;
 uint16_t* g_hidden_fb = nullptr;
 bool g_hidden_active = false;
 // Set by the first UI flush into the hidden frame. One begun but not drawn yet
@@ -293,7 +303,8 @@ bool init_tab5_ppa() {
     return false;
   }
 
-  g_panel_fb = static_cast<uint16_t*>(panel->config_detail().buffer);
+  // Set by init_double_framebuffer already: the one the panel shows.
+  if (!g_panel_fb) g_panel_fb = static_cast<uint16_t*>(panel->config_detail().buffer);
   if (!g_panel_fb) {
     Serial.println("[Device/M5StacksTab5] PPA skipped: no panel framebuffer");
     return false;
@@ -338,6 +349,8 @@ bool init_tab5_ppa() {
   return true;
 }
 
+bool init_double_framebuffer();
+
 bool init_display() {
   if (g_display_ready) {
     return true;
@@ -360,6 +373,9 @@ bool init_display() {
     Serial.flush();
     return false;
   }
+  // The second framebuffer for frames drawn out of sight, before the first
+  // pixel and while the backlight is still off.
+  if (M5.getBoard() == m5::board_t::board_M5Tab5) init_double_framebuffer();
 
   M5.Display.setRotation(to_panel_rotation(g_rotation));
   M5.Display.setBrightness(0);
@@ -600,10 +616,17 @@ bool g_full_active = false;
 SemaphoreHandle_t g_full_refresh = nullptr;
 bool g_full_refresh_tried = false;
 
-// M5GFX keeps its DPI panel handle protected and registers no DPI callbacks.
+// M5GFX keeps its DPI panel handle and its row table protected and registers
+// no DPI callbacks.
 struct PanelDsiAccess : lgfx::Panel_DSI {
   static esp_lcd_panel_handle_t handle(lgfx::Panel_DSI* panel) {
     return panel ? panel->*(&PanelDsiAccess::_disp_panel_handle) : nullptr;
+  }
+  static void set_handle(lgfx::Panel_DSI* panel, esp_lcd_panel_handle_t handle) {
+    if (panel) panel->*(&PanelDsiAccess::_disp_panel_handle) = handle;
+  }
+  static uint8_t** lines(lgfx::Panel_DSI* panel) {
+    return panel ? panel->*(&PanelDsiAccess::_lines_buffer) : nullptr;
   }
 };
 
@@ -646,75 +669,133 @@ void sync_panel_fb(bool memory_to_cache) {
                       : (ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_TYPE_DATA));
 }
 
-// The hidden frame into the panel's framebuffer in one PPA pass (no turn, no
-// byte swap). False without the PPA: the caller copies with the CPU.
-bool ppa_copy_hidden_frame() {
-  if (!g_ppa_ready || !g_ppa_handle || !g_ppa_async_ready || !g_ppa_done || ppa_cooldown_active()) {
-    return false;
-  }
-  Dma2dArbiterGuard dma2d_guard(250);
-  if (!dma2d_guard.locked()) return false;
-  ppa_srm_oper_config_t oper = {};
-  oper.in.buffer = g_hidden_fb;
-  oper.in.pic_w = kPanelWidth;
-  oper.in.pic_h = kPanelHeight;
-  oper.in.block_w = kPanelWidth;
-  oper.in.block_h = kPanelHeight;
-  oper.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-  oper.out.buffer = g_panel_fb;
-  oper.out.buffer_size = kPanelFrameBytes;
-  oper.out.pic_w = kPanelWidth;
-  oper.out.pic_h = kPanelHeight;
-  oper.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-  oper.rotation_angle = PPA_SRM_ROTATION_ANGLE_0;
-  oper.scale_x = 1.0f;
-  oper.scale_y = 1.0f;
-  oper.mode = PPA_TRANS_MODE_NON_BLOCKING;
-  oper.user_data = g_ppa_done;
-  xSemaphoreTake(g_ppa_done, 0);
-  const esp_err_t err = ppa_do_scale_rotate_mirror(g_ppa_handle, &oper);
-  if (err != ESP_OK) {
-    log_ppa_fallback("hidden frame copy failed", static_cast<int>(err));
-    note_ppa_fault();
-    return false;
-  }
-  if (xSemaphoreTake(g_ppa_done, pdMS_TO_TICKS(kPpaRotateTimeoutMs + kPpaWedgeGraceMs)) != pdTRUE) {
-    // A submitted SRM transaction cannot be cancelled (ppa_rotate_to_panel).
-    dma2d_guard.detach();
-    p4_dsi_camera_presenter::restartAfterPpaTimeout(
-        "M5StacksTab5", "hidden UI frame copy", 0, 0, kPanelWidth, kPanelHeight,
-        kPanelWidth, g_rotation, kPpaRotateTimeoutMs + kPpaWedgeGraceMs);
-  }
-  g_ppa_consecutive_faults = 0;
-  // The PPA wrote memory: no stale CPU line may stand for its pixels.
-  sync_panel_fb(true);
-  return true;
+// M5GFX draws (fillScreen, its pushImage fallback) through one pointer per
+// panel row and writes the cache back through the same pointers: they follow
+// the framebuffer the panel shows.
+void point_m5gfx_at(void* fb) {
+  uint8_t** lines = PanelDsiAccess::lines(static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel()));
+  if (!lines || !fb) return;
+  uint8_t* row = static_cast<uint8_t*>(fb);
+  constexpr size_t kRowBytes = static_cast<size_t>(kPanelWidth) * sizeof(uint16_t);
+  for (int32_t y = 0; y < kPanelHeight; ++y) lines[y] = row + static_cast<size_t>(y) * kRowBytes;
 }
 
-// The last flush of a hidden frame: the whole buffer goes into the panel's
-// framebuffer right after a refresh, so the copy runs ahead of the panel's
-// read-out from the top and the scan shows the old frame or the new one, as
-// the camera full screen's decoder does (displayAcquireFullFrame). The
-// following frames draw into the panel's framebuffer again.
+esp_err_t new_dpi_panel(lgfx::Bus_DSI* bus, esp_lcd_dpi_panel_config_t& dpi, uint8_t fbs,
+                        esp_lcd_panel_handle_t* handle, void** fb0, void** fb1) {
+  dpi.num_fbs = fbs;
+  *handle = nullptr;
+  esp_err_t err = esp_lcd_new_panel_dpi(bus->getMipiDsiBus(), &dpi, handle);
+  if (err == ESP_OK) err = esp_lcd_panel_init(*handle);
+  if (err == ESP_OK) {
+    err = fbs == 2 ? esp_lcd_dpi_panel_get_frame_buffer(*handle, 2, fb0, fb1)
+                   : esp_lcd_dpi_panel_get_frame_buffer(*handle, 1, fb0);
+  }
+  if (err != ESP_OK && *handle) {
+    esp_lcd_panel_del(*handle);
+    *handle = nullptr;
+  }
+  return err;
+}
+
+// M5GFX creates the DSI panel with a single framebuffer (Panel_DSI::init_dpi
+// num_fbs = 1; 0.3.1 as well: "there is no page flip"). A frame drawn out of
+// sight needs a second one the scan can switch to, like the 4B's DsiDisplay:
+// the DPI panel is created again with two, with M5GFX's own timings, while the
+// backlight is still off. The panel controller keeps its init (DBI commands
+// over the same bus); only the video stream starts again. Without a second
+// framebuffer the panel is created as M5GFX had it and the UI draws in sight.
+bool init_double_framebuffer() {
+  auto* panel = static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel());
+  lgfx::Bus_DSI* bus = panel ? panel->getBusDSI() : nullptr;
+  const esp_lcd_panel_handle_t old_handle = PanelDsiAccess::handle(panel);
+  if (!bus || !old_handle) {
+    Serial.println("[Device/M5StacksTab5] DSI panel: no handle, one framebuffer");
+    return false;
+  }
+  auto detail = panel->config_detail();
+  const auto& cfg = panel->config();
+  esp_lcd_dpi_panel_config_t dpi = {};
+  dpi.virtual_channel = 0;
+  dpi.dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
+  dpi.dpi_clock_freq_mhz = detail.dpi_freq_mhz;
+  dpi.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565;
+  dpi.video_timing.h_size = cfg.panel_width;
+  dpi.video_timing.v_size = cfg.panel_height;
+  dpi.video_timing.hsync_back_porch = detail.hsync_back_porch;
+  dpi.video_timing.hsync_pulse_width = detail.hsync_pulse_width;
+  dpi.video_timing.hsync_front_porch = detail.hsync_front_porch;
+  dpi.video_timing.vsync_back_porch = detail.vsync_back_porch;
+  dpi.video_timing.vsync_pulse_width = detail.vsync_pulse_width;
+  dpi.video_timing.vsync_front_porch = detail.vsync_front_porch;
+  dpi.flags.use_dma2d = true;
+  if (cfg.panel_width != kPanelWidth || cfg.panel_height != kPanelHeight) {
+    Serial.printf("[Device/M5StacksTab5] DSI panel %ux%u unexpected, one framebuffer\n",
+                  static_cast<unsigned>(cfg.panel_width), static_cast<unsigned>(cfg.panel_height));
+    return false;
+  }
+
+  // One DPI panel per DSI bus: M5GFX's goes first.
+  esp_lcd_panel_del(old_handle);
+  PanelDsiAccess::set_handle(panel, nullptr);
+  esp_lcd_panel_handle_t handle = nullptr;
+  void* fb0 = nullptr;
+  void* fb1 = nullptr;
+  esp_err_t err = new_dpi_panel(bus, dpi, 2, &handle, &fb0, &fb1);
+  if (err != ESP_OK) {
+    Serial.printf("[Device/M5StacksTab5] DSI panel with two framebuffers failed: %s\n",
+                  esp_err_to_name(err));
+    fb1 = nullptr;
+    err = new_dpi_panel(bus, dpi, 1, &handle, &fb0, nullptr);
+    if (err != ESP_OK) {
+      // M5GFX's rows point into the freed framebuffer: no drawing may follow.
+      Serial.printf("[Device/M5StacksTab5] DSI panel could not be created again: %s, restarting\n",
+                    esp_err_to_name(err));
+      Serial.flush();
+      esp_restart();
+    }
+  }
+  PanelDsiAccess::set_handle(panel, handle);
+  detail.buffer = fb0;
+  panel->config_detail(detail);
+  g_fbs[0] = static_cast<uint16_t*>(fb0);
+  g_fbs[1] = static_cast<uint16_t*>(fb1);
+  g_shown_fb = 0;
+  g_panel_fb = g_fbs[0];
+  point_m5gfx_at(fb0);
+  Serial.printf("[Device/M5StacksTab5] DSI panel: %u framebuffer(s) %p %p\n", fb1 ? 2U : 1U, fb0, fb1);
+  if (fb1) ensure_full_refresh_signal();
+  return fb1 != nullptr;
+}
+
+// The last flush of a hidden frame: a pointer into the panel's own
+// framebuffer switches the scan to it at the next refresh (after writing its
+// cache back) instead of copying, so the panel shows the old frame or the new
+// one whole. The UI goes on in it; the other one is drawn whole again the
+// next time.
 void show_hidden_frame() {
   if (!g_hidden_active) return;
   g_hidden_active = false;
   const bool drawn = g_hidden_drawn;
   g_hidden_drawn = false;
-  // Not drawn yet: the pending redraw goes straight to the panel instead.
-  if (!drawn || !g_hidden_fb || !g_panel_fb) return;
+  // Not drawn yet: the pending redraw goes straight to the shown one instead.
+  if (!drawn || !g_hidden_fb) return;
+  auto* panel = static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel());
+  // Signals from before the switch say nothing about it.
   if (g_full_refresh) {
-    // A refresh that already passed does not count: start with the next one.
-    xSemaphoreTake(g_full_refresh, 0);
-    xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(40));
+    while (xSemaphoreTake(g_full_refresh, 0) == pdTRUE) {
+    }
   }
-  if (ppa_copy_hidden_frame()) return;
-  // The CPU reads what the PPA wrote to memory, and writes it back at once.
-  esp_cache_msync(g_hidden_fb, kPanelFrameBytes,
-                  ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE |
-                      ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
-  std::memcpy(g_panel_fb, g_hidden_fb, kPanelFrameBytes);
-  sync_panel_fb(false);
+  const esp_err_t err = esp_lcd_panel_draw_bitmap(PanelDsiAccess::handle(panel), 0, 0, kPanelWidth,
+                                                  kPanelHeight, g_hidden_fb);
+  if (err != ESP_OK) {
+    // The panel keeps scanning the other one: the UI goes on there.
+    Serial.printf("[Device/M5StacksTab5] Hidden frame not shown: %s\n", esp_err_to_name(err));
+    return;
+  }
+  g_shown_fb ^= 1U;
+  g_panel_fb = g_fbs[g_shown_fb];
+  point_m5gfx_at(g_panel_fb);
+  g_swap_pending = true;
 }
 
 }  // namespace
@@ -983,25 +1064,24 @@ void DeviceM5StacksTab5::displayWaitDisplay() {
   show_hidden_frame();
 }
 
-// One whole frame drawn out of sight and shown at its last flush
-// (show_hidden_frame): a popup changing its color or a new cover comes up in
-// one piece; the caller redraws the screen. Not while the camera full screen
-// owns the framebuffer.
+// One whole frame drawn out of sight, into the framebuffer the panel does not
+// scan, and shown at its last flush (show_hidden_frame): a popup changing its
+// color or a new cover comes up in one piece; the caller redraws the screen.
+// Not while the camera full screen owns the framebuffer.
 bool DeviceM5StacksTab5::displayBeginAtomicFrame(const char* reason) {
   (void)reason;
-  if (!g_display_ready || !g_panel_fb || g_full_active) return false;
+  if (!g_display_ready || !g_fbs[1] || !g_full_refresh || g_full_active) return false;
   if (g_hidden_active) return true;
-  ensure_full_refresh_signal();
-  if (!g_hidden_fb) {
-    g_hidden_fb = static_cast<uint16_t*>(
-        heap_caps_aligned_alloc(kCacheLineSize, kPanelFrameBytes, MALLOC_CAP_SPIRAM));
-    if (!g_hidden_fb) {
-      static bool logged = false;
-      if (!logged) Serial.println("[Device/M5StacksTab5] Hidden frame: no memory, drawn in sight");
-      logged = true;
+  // The framebuffer out of sight may still be scanned until the refresh after
+  // the last switch (as the 4B's DsiDisplay::beginHiddenFrame).
+  if (g_swap_pending) {
+    g_swap_pending = false;
+    if (xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(kSwapRefreshTimeoutMs)) != pdTRUE) {
+      Serial.println("[Device/M5StacksTab5] DSI refresh not confirmed, frame drawn in sight");
       return false;
     }
   }
+  g_hidden_fb = g_fbs[g_shown_fb ^ 1U];
   // No stale CPU line of it may be written back over the PPA's pixels.
   esp_cache_msync(g_hidden_fb, kPanelFrameBytes,
                   ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE |

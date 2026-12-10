@@ -67,8 +67,8 @@ void displayWakeDark();
 void displayPowerSaveOn();
 void displayPowerSaveOff();
 void displayWaitDisplay();
-// One whole frame drawn out of sight and shown at its last flush (an own
-// buffer copied into M5GFX's single framebuffer); the caller redraws the screen.
+// One whole frame drawn out of sight and shown at its last flush (the DSI
+// panel's second framebuffer, switched to); the caller redraws the screen.
 bool displayBeginAtomicFrame(const char* reason);
 void prepareForRestart();
 

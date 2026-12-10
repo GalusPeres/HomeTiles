@@ -14,6 +14,7 @@
 #include "src/core/display/dma2d_arbiter.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
+#include "src/devices/common/p4_dsi_readout.h"
 #include <LittleFS.h>
 #include <M5Unified.h>
 #include <SD.h>
@@ -338,6 +339,10 @@ bool init_tab5_ppa() {
   return true;
 }
 
+// Defined with the camera full screen below; registered at start for the
+// read-out waits too.
+void ensure_full_refresh_signal();
+
 bool init_display() {
   if (g_display_ready) {
     return true;
@@ -368,6 +373,10 @@ bool init_display() {
 
   g_display_ready = true;
   init_tab5_ppa();
+  // The waits before narrow writes need every refresh from the start
+  // (p4_dsi_readout.h): the signal's users take a passed refresh first.
+  p4_dsi_readout::setPanelRows(kPanelHeight);
+  ensure_full_refresh_signal();
 
   Serial.printf("[Device/M5StacksTab5] Display ready: %dx%d rot=%u\n",
                 M5.Display.width(), M5.Display.height(),
@@ -555,13 +564,18 @@ void push_pixels_with_ppa_fallback(int32_t x, int32_t y, int32_t w, int32_t h,
     uint16_t* const fb = ui_fb();
     if (!fb) return;
     const bool flipped = (g_rotation & 0x02) != 0;
-    p4_dsi_cpu_rotate::copy_into(fb, kPanelWidth, kPanelWidth, kPanelHeight, x, y, w, h, data, flipped, true);
     const int32_t dst_x = flipped ? kPanelWidth - x - w : x;
     const int32_t dst_y = flipped ? kPanelHeight - y - h : y;
+    // A small area waits until the panel's read-out is clear of its rows
+    // (p4_dsi_readout.h); a frame drawn out of sight is not read.
+    if (!g_hidden_active) p4_dsi_readout::beforeWrite(dst_y, h);
+    const uint32_t copy_start_us = micros();
+    p4_dsi_cpu_rotate::copy_into(fb, kPanelWidth, kPanelWidth, kPanelHeight, x, y, w, h, data, flipped, true);
     for (int32_t row = 0; row < h; ++row) {
       flush_cache_for_dma(fb + static_cast<size_t>(dst_y + row) * kPanelWidth + dst_x,
                           static_cast<size_t>(w) * sizeof(uint16_t));
     }
+    p4_dsi_readout::afterWrite(h, micros() - copy_start_us);
     return;
   }
 
@@ -574,11 +588,14 @@ void push_pixels_with_ppa_fallback(int32_t x, int32_t y, int32_t w, int32_t h,
     const bool flipped = (g_rotation & 0x02) != 0;
     const int32_t dst_x = flipped ? y : kLogicalHeight - y - h;
     const int32_t dst_y = flipped ? kLogicalWidth - x - w : x;
+    if (!g_hidden_active) p4_dsi_readout::beforeWrite(dst_y, w);
+    const uint32_t copy_start_us = micros();
     p4_dsi_cpu_rotate::rotate_into(fb, kPanelWidth, dst_x, dst_y, w, h, data, flipped, true);
     for (int32_t row = 0; row < w; ++row) {
       flush_cache_for_dma(fb + static_cast<size_t>(dst_y + row) * kPanelWidth + dst_x,
                           static_cast<size_t>(h) * sizeof(uint16_t));
     }
+    p4_dsi_readout::afterWrite(w, micros() - copy_start_us);
     return;
   }
 
@@ -609,6 +626,8 @@ struct PanelDsiAccess : lgfx::Panel_DSI {
 
 bool IRAM_ATTR on_full_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*,
                                     void* user_ctx) {
+  // When the panel read its frame: the waits before narrow writes.
+  p4_dsi_readout::noteRefresh();
   SemaphoreHandle_t sem = static_cast<SemaphoreHandle_t>(user_ctx);
   if (!sem) return false;
   BaseType_t high_task_woken = pdFALSE;

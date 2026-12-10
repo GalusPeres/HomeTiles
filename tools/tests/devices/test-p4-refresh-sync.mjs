@@ -3,7 +3,7 @@
 // strip ahead of a quickly dragged brightness bar). The write-back waits
 // until the read-out is clear of the area's rows (p4_dsi_refresh_sync.h).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const header = read('src/devices/common/p4_dsi_refresh_sync.h');
@@ -37,20 +37,56 @@ assert.equal(wait(at(800) + period, period, rows, ...bar), 0);
 // No frame time known yet: no wait.
 assert.equal(wait(1000, 0, rows, ...bar), 0);
 
-// The V2 measures the frame in its refresh callback and waits before the
-// turn, in local test builds only: turned pixels lie in the cache, and lines
-// the cache gives up early showed as vertical strokes when the wait came
-// between turn and write-back (b751).
-assert.match(device, /on_refresh_done\([^)]*\) \{\s*const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);/);
-assert.match(device, /#if defined\(HOMETILES_ISSUE38_BETA\)\s*wait_for_panel_readout\(dst_y, dst_h\);\s*const uint32_t copy_start_us[^;]*;\s*#endif\s*p4_dsi_cpu_rotate::rotate_into\(fb,[^;]*;\s*flush_framebuffer_rect\(fb, dst_x, dst_y, dst_w, dst_h\);\s*#if defined\(HOMETILES_ISSUE38_BETA\)\s*note_small_copy\(/);
-assert.match(device, /rows\) \* g_small_copy_us_per_row\);/, 'the wait uses the measured copy time');
-assert.match(device, /if \(wait_us > kLongestWaitUs\) \{\s*\+\+skipped;/);
-// The upright layout goes through the shared presenter: a board that sets the
-// timing waits there too, before the copy; a board that sets none is unchanged.
+// Every P4 board waits for the read-out (user 2026-12-10: the V2's trial of
+// b751-b753 belongs on every device, not behind a test-build switch). The
+// shared code measures the frame in the refresh interrupt and waits before
+// the copy: copied pixels lie in the cache, and lines the cache gives up early
+// showed as vertical strokes when the wait came after the copy (b751).
+const readout = read('src/devices/common/p4_dsi_readout.h');
+assert.match(readout, /inline void IRAM_ATTR noteRefresh\(\) \{\s*const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);/);
+assert.match(readout, /static_cast<uint32_t>\(rows\) \* g_copy_us_per_row\);/, 'the wait uses the measured copy time');
+assert.match(readout, /if \(wait_us > 0 && wait_us <= kLongestWaitUs\) delayMicroseconds\(wait_us\);/, 'a wait over 8 ms is skipped');
+assert.match(readout, /return width < \(panel_width < kNarrowWidth \? panel_width : kNarrowWidth\);/, 'full-width bands go at once');
+assert.match(readout, /#if defined\(HOMETILES_ISSUE38_BETA\) \|\| defined\(HOMETILES_TEST_BETA\)\n\s*\/\/ Measurement, test builds only/, 'only the log line is test-only');
+// The upright layout's writes go through the shared presenter, which waits
+// by default with the panel's rows.
 const presenter = read('src/devices/common/p4_dsi_camera_presenter.cpp');
 const presenterHeader = read('src/devices/common/p4_dsi_camera_presenter.h');
 assert.match(presenter, /if \(before_write_ && !hidden_ui_\) before_write_\(dst_y, h\);\s*const uint32_t copy_start_us = micros\(\);\s*p4_dsi_cpu_rotate::copy_into\(/);
 assert.match(presenter, /if \(after_write_\) after_write_\(h, micros\(\) - copy_start_us\);/);
-assert.match(presenterHeader, /BeforeWrite before_write_ = nullptr;/);
-assert.match(device, /#if defined\(HOMETILES_ISSUE38_BETA\)[^#]{0,200}g_camera_presenter\.setWriteTiming\(wait_for_panel_readout, note_small_copy\);\s*#endif/);
+assert.match(presenterHeader, /BeforeWrite before_write_ = p4_dsi_readout::beforeWrite;\s*AfterWrite after_write_ = p4_dsi_readout::afterWrite;/);
+assert.match(presenter, /if \(ready_\) p4_dsi_readout::setPanelRows\(static_cast<uint32_t>\(config_\.panel_height\)\);/);
+
+// Every presenter board: the refresh noted in its interrupt, the narrow
+// direct write and the CPU's small area wait before the copy.
+const deviceSelect = read('src/devices/device_select.h');
+const groupEnd = deviceSelect.indexOf('#define DEVICE_P4_IDF_DSI\n');
+const boards = [...deviceSelect.slice(deviceSelect.lastIndexOf('#if ', groupEnd), groupEnd).matchAll(/defined\((DEVICE_\w+)\)/g)].map((m) => m[1]);
+assert.ok(boards.length >= 13, 'every presenter board');
+const catalog = JSON.parse(read('tools/device-profiles.json')).profiles;
+const dirs = new Set(boards.map((define) => catalog.find((p) => p.define === define).metadataDeviceKey));
+for (const dir of dirs) {
+  const files = readdirSync(new URL('../../../src/devices/' + dir, import.meta.url), { recursive: true })
+    .filter((f) => f.endsWith('.cpp')).map((f) => read('src/devices/' + dir + '/' + f.replace(/\\/g, '/')));
+  const driver = files.find((f) => f.includes('g_camera_presenter.init('));
+  assert.ok(driver, dir + ' driver');
+  assert.match(driver, /bool IRAM_ATTR on_refresh_done\(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t\*, void\*\) \{(?:\s*\/\/[^\n]*)*\s*p4_dsi_readout::noteRefresh\(\);/, dir + ' notes every refresh');
+  assert.match(driver, /const bool narrow = p4_dsi_readout::narrow\(w, panel_w\);\s*if \(narrow && !g_camera_presenter\.hiddenUi\(\)\) p4_dsi_readout::beforeWrite\(y, h\);\s*const uint32_t copy_start_us = micros\(\);\s*copy_rect_to_fb\(fb, x, y, w, h, data\);/, dir + ' narrow direct write waits');
+  assert.match(driver, /if \(!g_camera_presenter\.hiddenUi\(\)\) p4_dsi_readout::beforeWrite\(dst_y, (?:dst_h|w)\);\s*const uint32_t copy_start_us = micros\(\);\s*p4_dsi_cpu_rotate::rotate_into\(fb,/, dir + ' CPU small area waits before the turn');
+  assert.doesNotMatch(driver, /HOMETILES_ISSUE38_BETA/, dir + ' has no test-build switch');
+}
+
+// The Tab5 and the 4B with their own panels.
+const tab5 = read('src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp');
+assert.match(tab5, /on_full_refresh_done\([^)]*\) \{\s*\/\/[^\n]*\n\s*p4_dsi_readout::noteRefresh\(\);/);
+assert.match(tab5, /init_tab5_ppa\(\);(?:\s*\/\/[^\n]*)*\s*p4_dsi_readout::setPanelRows\(kPanelHeight\);\s*ensure_full_refresh_signal\(\);/, 'the Tab5 notes refreshes from the start');
+assert.match(tab5, /if \(!g_hidden_active\) p4_dsi_readout::beforeWrite\(dst_y, h\);\s*const uint32_t copy_start_us = micros\(\);\s*p4_dsi_cpu_rotate::copy_into\(fb,/);
+assert.match(tab5, /if \(!g_hidden_active\) p4_dsi_readout::beforeWrite\(dst_y, w\);\s*const uint32_t copy_start_us = micros\(\);\s*p4_dsi_cpu_rotate::rotate_into\(fb,/);
+const b4Panel = read('src/devices/waveshare_4b/dsi_display.cpp');
+const b4 = read('src/devices/waveshare_4b/device_waveshare_4b.cpp');
+assert.match(b4Panel, /bool IRAM_ATTR on_refresh_done\([^)]*\) \{(?:\s*\/\/[^\n]*)*\s*p4_dsi_readout::noteRefresh\(\);/);
+assert.match(b4Panel, /p4_dsi_readout::setPanelRows\(static_cast<uint32_t>\(_fb_height\)\);/);
+assert.match(b4, /const bool narrow = p4_dsi_readout::narrow\(w, g_gfx->width\(\)\);\s*int32_t rows = 0;\s*if \(narrow && !g_gfx->hiddenFrame\(\)\) \{/);
+// The rows Arduino_DSI_Display writes back per rotation.
+assert.match(b4, /if \(rotation == 1\) \{ first_row = x; rows = w; \}\s*else if \(rotation == 2\) first_row = panel_rows - y - h;\s*else if \(rotation == 3\) \{ first_row = panel_rows - x - w; rows = w; \}/);
 console.log('p4 refresh sync: ok');

@@ -143,6 +143,9 @@ bool IRAM_ATTR on_color_trans_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_eve
 }
 
 bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) {
+  // When the panel read its frame: the waits before narrow writes
+  // (p4_dsi_readout.h).
+  p4_dsi_readout::noteRefresh();
   if (!g_refresh_done) {
     return false;
   }
@@ -523,9 +526,16 @@ bool write_physical_to_panel(int32_t x, int32_t y, int32_t w, int32_t h, const u
     return false;
   }
 
+  // A narrow area (a dragged control) waits until the panel's read-out is
+  // clear of its rows (p4_dsi_readout.h); full-width bands go at once. A
+  // frame drawn out of sight is not read by the panel.
+  const bool narrow = p4_dsi_readout::narrow(w, panel_w);
+  if (narrow && !g_camera_presenter.hiddenUi()) p4_dsi_readout::beforeWrite(y, h);
+  const uint32_t copy_start_us = micros();
   copy_rect_to_fb(fb, x, y, w, h, data);
   mark_dirty_rect(x, y, w, h);
   g_camera_presenter.noteUiWrite(x, y, w, h, false);
+  if (narrow) p4_dsi_readout::afterWrite(h, micros() - copy_start_us);
   return true;
 }
 
@@ -942,8 +952,12 @@ bool draw_turned_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t
   // Small regions: the CPU turn straight into the panel framebuffer.
   uint16_t* fb = panel_fb();
   if (!fb) return false;
+  // The CPU's small areas wait for the panel's read-out (p4_dsi_readout.h).
+  if (!g_camera_presenter.hiddenUi()) p4_dsi_readout::beforeWrite(dst_y, w);
+  const uint32_t copy_start_us = micros();
   p4_dsi_cpu_rotate::rotate_into(fb, panel_w, dst_x, dst_y, w, h, data, (turn & 0x02) != 0);
   flush_framebuffer_rect(fb, dst_x, dst_y, h, w);
+  p4_dsi_readout::afterWrite(w, micros() - copy_start_us);
   mark_dirty_rect(dst_x, dst_y, h, w);
   g_camera_presenter.noteUiWrite(dst_x, dst_y, h, w, false);
   return true;

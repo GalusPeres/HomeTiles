@@ -11,6 +11,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include "src/devices/common/p4_dsi_readout.h"
+
 namespace p4_dsi_camera_presenter {
 
 enum class Transform : uint8_t {
@@ -150,8 +152,9 @@ class Presenter {
   // The driver's own transform (init()); a turned layout takes the other.
   Transform own_transform_ = Transform::Portrait90Or270;
   bool upright_ = false;
-  BeforeWrite before_write_ = nullptr;
-  AfterWrite after_write_ = nullptr;
+  // Every board waits for the panel's read-out (p4_dsi_readout.h).
+  BeforeWrite before_write_ = p4_dsi_readout::beforeWrite;
+  AfterWrite after_write_ = p4_dsi_readout::afterWrite;
   esp_lcd_panel_handle_t panel_ = nullptr;
   SemaphoreHandle_t refresh_done_ = nullptr;
   uint16_t* framebuffers_[2] = {nullptr, nullptr};

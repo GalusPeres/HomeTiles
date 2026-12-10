@@ -14,6 +14,7 @@
 #include <esp_ldo_regulator.h>
 #include <string.h>
 
+#include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/waveshare_4b/dsi_display.h"
 #include "src/devices/waveshare_4b/panel_probe.h"
 #include "src/devices/waveshare_4b/waveshare_sdmmc.h"
@@ -336,9 +337,27 @@ void DeviceWaveshare4B::displayPushPixels(int32_t x, int32_t y, int32_t w, int32
     return;
   }
 
+  // A narrow area (a dragged control) waits until the panel's read-out is
+  // clear of its rows (p4_dsi_readout.h); full-width bands go at once, and a
+  // frame drawn out of sight is not read. The panel rows per rotation are
+  // those Arduino_DSI_Display writes back from the cache.
+  const bool narrow = p4_dsi_readout::narrow(w, g_gfx->width());
+  int32_t rows = 0;
+  if (narrow && !g_gfx->hiddenFrame()) {
+    const uint8_t rotation = g_gfx->getRotation() & 0x03;
+    const int32_t panel_rows = (rotation & 0x01) ? g_gfx->width() : g_gfx->height();
+    int32_t first_row = y;
+    rows = h;
+    if (rotation == 1) { first_row = x; rows = w; }
+    else if (rotation == 2) first_row = panel_rows - y - h;
+    else if (rotation == 3) { first_row = panel_rows - x - w; rows = w; }
+    p4_dsi_readout::beforeWrite(first_row, rows);
+  }
+  const uint32_t copy_start_us = micros();
   g_gfx->draw16bitRGBBitmap((int16_t)x, (int16_t)y,
                             const_cast<uint16_t*>(data),
                             (int16_t)w, (int16_t)h);
+  if (rows > 0) p4_dsi_readout::afterWrite(rows, micros() - copy_start_us);
 }
 
 void DeviceWaveshare4B::displayPushPixelsDMA(int32_t x, int32_t y, int32_t w, int32_t h,

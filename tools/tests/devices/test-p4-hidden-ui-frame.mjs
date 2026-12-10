@@ -40,7 +40,8 @@ assert.match(presenter, /if \(before_write_ && !hidden_ui_\) before_write_\(dst_
 const device = read('src/devices/guition_jc8012p4a1_v2/device_guition_jc8012p4a1_v2.cpp');
 assert.match(device, /DeviceGuitionJC8012P4A1V2::displayBeginAtomicFrame\(const char\* reason\) \{\s*\(void\)reason;\s*return g_panel_fb_ready && g_camera_presenter\.beginHiddenUi\(\);/);
 assert.match(device, /DeviceGuitionJC8012P4A1V2::displayWaitDisplay\(\) \{\s*if \(g_panel_fb_ready\) g_camera_presenter\.showHiddenUi\(\);/);
-assert.match(device, /void wait_for_panel_readout\(int32_t first_row, int32_t rows\) \{[^}]*?if \(g_camera_presenter\.hiddenUi\(\)\) return;/);
+// A frame drawn out of sight is not read: its narrow writes wait for no read-out.
+assert.match(device, /if \(!g_camera_presenter\.hiddenUi\(\)\) p4_dsi_readout::beforeWrite\(dst_y, dst_h\);/);
 
 // One capability for the callers; the frame is shown at its last flush.
 // Every board with the shared presenter takes part (user 2026-12-10: the

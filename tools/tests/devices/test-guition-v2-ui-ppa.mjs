@@ -97,6 +97,10 @@ inline int waited = 0;
 inline ppa_srm_oper_config_t last_operation{};
 inline ppa_event_callbacks_t saved_callbacks{};
 inline uint32_t millis() { return now_ms; }
+// The read-out wait (p4_dsi_readout.h) the presenter takes by default.
+inline uint32_t micros() { return now_ms * 1000; }
+inline int64_t esp_timer_get_time() { return static_cast<int64_t>(now_ms) * 1000; }
+inline void delayMicroseconds(uint32_t) {}
 inline uint32_t pdMS_TO_TICKS(uint32_t ms) { return ms; }
 inline SemaphoreHandle_t xSemaphoreCreateBinary() {
   ++creates; return create_fail ? nullptr : reinterpret_cast<void*>(10);
@@ -150,7 +154,7 @@ inline int ppa_do_scale_rotate_mirror(ppa_client_handle_t handle, const ppa_srm_
 }
 `;
 fs.writeFileSync(path.join(out, 'mocks.h'), mocks);
-for (const name of ['sdkconfig.h', 'Arduino.h', 'esp_cache.h', 'driver/ppa.h',
+for (const name of ['sdkconfig.h', 'Arduino.h', 'esp_attr.h', 'esp_timer.h', 'esp_cache.h', 'driver/ppa.h',
   'esp_lcd_panel_ops.h', 'freertos/FreeRTOS.h', 'freertos/semphr.h']) {
   const file = path.join(out, name);
   fs.mkdirSync(path.dirname(file), {recursive: true});

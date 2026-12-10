@@ -100,6 +100,8 @@ bool Presenter::init(const Config& config, esp_lcd_panel_handle_t panel,
   resetMirrorDirty();
   ready_ = panel_ && refresh_done_ && framebuffers_[0] && framebuffers_[1] &&
            config_.panel_width > 0 && config_.panel_height > 0;
+  // The rows the panel reads, for the waits before narrow writes.
+  if (ready_) p4_dsi_readout::setPanelRows(static_cast<uint32_t>(config_.panel_height));
   return ready_;
 }
 

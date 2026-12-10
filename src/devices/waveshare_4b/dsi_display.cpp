@@ -7,6 +7,8 @@
 
 #include "src/devices/waveshare_4b/dsi_display.h"
 
+#include "src/devices/common/p4_dsi_readout.h"
+
 #if defined(DEVICE_WAVESHARE_4B)
 
 #include <esp_attr.h>
@@ -31,6 +33,9 @@ constexpr uint32_t kRefreshTimeoutMs = 50;
 // (test-p4-cache-safe-display): user_ctx is DsiDisplay::refresh_done_.
 bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*,
                                void* user_ctx) {
+  // When the panel read its frame: the waits before narrow writes
+  // (p4_dsi_readout.h).
+  p4_dsi_readout::noteRefresh();
   BaseType_t high_task_woken = pdFALSE;
   xSemaphoreGiveFromISR(static_cast<SemaphoreHandle_t>(user_ctx), &high_task_woken);
   return high_task_woken == pdTRUE;
@@ -135,6 +140,7 @@ bool DsiDisplay::begin(int32_t speed) {
   }
   framebuffers_[0] = static_cast<uint16_t*>(frame_buffer0);
   framebuffers_[1] = static_cast<uint16_t*>(frame_buffer1);
+  p4_dsi_readout::setPanelRows(static_cast<uint32_t>(_fb_height));
   shown_ = 0;
   _framebuffer = framebuffers_[0];
 

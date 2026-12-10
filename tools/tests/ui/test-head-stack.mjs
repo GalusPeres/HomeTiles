@@ -41,7 +41,8 @@ assert.ok(stack.includes('lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
 // In the screen's middle when that is free, else at the right.
 assert.match(stack, /const int x = mid >= nav_end \+ s\(16\) && mid \+ pile_w <= right \? mid : right - pile_w;/);
 // The count from two on, always red.
-assert.match(stack, /if \(g_count > 1\) \{[\s\S]*?lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
+// One item shows its 1 too.
+assert.match(stack, /if \(g_count > 0\) \{[\s\S]*?lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
 
 // --- Touch --------------------------------------------------------------------
 // Its own: no gesture bubbling, so a drag turns the pile and never the page.
@@ -84,7 +85,7 @@ assert.ok(stack.includes('lv_obj_set_style_radius(disc, tile_radius::inset(ui_su
 // The row is the tiles' corner and shows a finger in its pressed control's color.
 assert.ok(stack.includes('if (on) lv_obj_remove_flag(pile->press, LV_OBJ_FLAG_HIDDEN);'));
 assert.ok(stack.includes('lv_obj_set_style_radius(row, ui_surface_style::radius(tile_radius::kMinimum), 0);'));
-assert.ok(stack.includes('lv_obj_set_size(pile->press, pile_w + 2 * around, close);') && stack.includes('lv_obj_set_style_bg_color(pile->press, lv_color_hex(tileDefaultBgColor()), 0);') && stack.includes('if (pile && pile->press == press) pile->press = nullptr;'));
+assert.ok(stack.includes('lv_obj_set_size(pile->press, pile_w + 2 * around, close);') && stack.includes('lv_obj_set_style_bg_color(pile->press, lv_color_hex(ui_theme::icon()), 0);') && stack.includes('lv_obj_set_style_bg_opa(pile->press, 31, 0);') && stack.includes('if (pile && pile->press == press) pile->press = nullptr;'));
 // A pile deleted under a turn takes the turn with it.
 assert.match(stack, /if \(code == LV_EVENT_DELETE\) \{\s*if \(pile == g_live\) \{\s*stop_glide\(\);\s*g_live = nullptr;/);
 // The heads are never built again under a finger.

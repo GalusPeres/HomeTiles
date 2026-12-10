@@ -270,9 +270,9 @@ void follow(uint16_t folder_id) {
   mark(page);
 }
 
-// The overview is a tile's card like the status card, not the popups'
-// lighter one (user 2026-12-10); in the light theme both are white.
-uint32_t card_color() { return tileDefaultBgColor(); }
+// The overview is the popups' card like the status card (user 2026-12-10:
+// the tile's darker card was tried in b776-b777 and went back).
+uint32_t card_color() { return ui_theme::popup_card(); }
 
 void close() {
   if (g_state.idle) lv_timer_delete(g_state.idle);
@@ -366,9 +366,8 @@ void open(lv_obj_t* dots) {
   lv_obj_set_style_bg_color(card, lv_color_hex(card_color()), 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(card, head.disc / 2 + places.frame, 0);
-  // A tile's card takes the tiles' frame line (user 2026-12-10: the popups'
-  // lighter line did not match the tiles beside it).
-  ui_surface_style::apply_global_tile_border(card);
+  ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),
+                                       static_cast<lv_opa_t>(popup_layout::kPopupBorderOpa));
   popup_layout::apply_card_shadow(card);
 
   // Its head; a tap on it closes the card again like on its free parts.

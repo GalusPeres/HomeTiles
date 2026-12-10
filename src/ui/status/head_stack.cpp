@@ -594,8 +594,8 @@ int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base) {
   lv_obj_set_pos(pile->press, x - around, center_y - close / 2);
   lv_obj_set_size(pile->press, pile_w + 2 * around, close);
   lv_obj_set_style_radius(pile->press, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(pile->press, lv_color_hex(tileDefaultBgColor()), 0);
-  lv_obj_set_style_bg_opa(pile->press, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(pile->press, lv_color_hex(ui_theme::icon()), 0);
+  lv_obj_set_style_bg_opa(pile->press, 31, 0);
   lv_obj_add_flag(pile->press, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(pile->press, press_deleted, LV_EVENT_DELETE, nullptr);
   pile->box = plain(bar);
@@ -612,8 +612,9 @@ int build(lv_obj_t* bar, int right, int nav_end, int center_y, uint32_t base) {
   lv_obj_add_event_cb(pile->box, box_event, LV_EVENT_DELETE, nullptr);
   fill(pile, false);
 
-  // The count at the pile's upper right corner, from two on.
-  if (g_count > 1) {
+  // The count at the pile's upper right corner, for a single one too (user
+  // 2026-12-10: so that one message reads as a message).
+  if (g_count > 0) {
     const lv_font_t* font = settings_style::small_font();
     char text[8];
     snprintf(text, sizeof(text), "%u", static_cast<unsigned>(g_count));

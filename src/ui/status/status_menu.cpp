@@ -179,10 +179,9 @@ lv_obj_t* text_label(lv_obj_t* parent, const lv_font_t* font, uint32_t color, co
   return label;
 }
 
-// The status card is a tile's card, not the popups' lighter one (user
-// 2026-12-10, mockup build/design-mockups/status-live/gesamt-dunkel.png);
-// in the light theme the two are the same white.
-uint32_t card_color() { return tileDefaultBgColor(); }
+// The status card is the popups' card (user 2026-12-10: the tile's darker
+// card was tried in b775-b777 and went back).
+uint32_t card_color() { return ui_theme::popup_card(); }
 settings_style::Colors colors() { return settings_style::colors(card_color()); }
 
 // A row of the list is the head's pill (head_stack.cpp): the tile's card, its
@@ -1011,9 +1010,8 @@ void build(Tab tab, bool hidden) {
   lv_obj_set_style_bg_color(card, lv_color_hex(card_color()), 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(card, head.disc / 2 + p.frame, 0);
-  // A tile's card takes the tiles' frame line (user 2026-12-10: the popups'
-  // lighter line did not match the tiles beside it).
-  ui_surface_style::apply_global_tile_border(card);
+  ui_surface_style::apply_popup_border(card, lv_color_hex(ui_theme::text()),
+                                       static_cast<lv_opa_t>(popup_layout::kPopupBorderOpa));
   popup_layout::apply_card_shadow(card);
   g_state.card = card;
 

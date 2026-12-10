@@ -211,8 +211,8 @@ assert.match(preview, /lv_obj_set_pos\(cell, margin \+ \(i % cols\) \* \(cell_w 
 // every name in the text color.
 assert.match(preview, /lv_obj_set_style_bg_opa\(cell, i == current \? LV_OPA_COVER : LV_OPA_TRANSP, 0\);\s*lv_obj_set_style_bg_opa\(cell, LV_OPA_COVER, LV_STATE_PRESSED\);/);
 assert.match(preview, /tone_color::pressed_card\(card_color\(\)\)/);
-// The overview is a tile's card, like the status card.
-assert.ok(preview.includes('uint32_t card_color() { return tileDefaultBgColor(); }') && !preview.includes('ui_theme::popup_card()'));
+// The overview is the popups' card, like the status card.
+assert.ok(preview.includes('uint32_t card_color() { return ui_theme::popup_card(); }'));
 assert.match(preview, /lv_obj_set_style_text_color\(name, lv_color_hex\(ui_theme::text\(\)\), 0\);/);
 // The overview's fixed rules for every panel (user 2026-10-12, mockup
 // build/design-mockups/pages/dots-swipe.html).
@@ -223,7 +223,7 @@ assert.match(rules, /g\.tile_radius = std::max\(2, static_cast<int>\(std::lround
 assert.match(rules, /g\.pic_radius = g\.tile_radius \+ g\.gap;/);
 assert.match(rules, /g\.card_radius = popup_layout::kCardRadius \+ Device::kGridGap;\s*g\.pad = std::max\(g\.gap, g\.card_radius - g\.pic_radius\);/, 'Concentric with the popup corner');
 assert.match(rules, /g\.font = tile_layout::header_title_font\(\);/);
-assert.ok(preview.includes('ui_surface_style::apply_global_tile_border(card);') && !preview.includes('apply_popup_border'), 'the tiles frame line');
+assert.match(preview, /ui_surface_style::apply_popup_border\(card, lv_color_hex\(ui_theme::text\(\)\),/, 'The popup hairline');
 // A tap on a picture shows its page (a finger that moved taps nothing,
 // ui_manager.cpp); any lift beside the pictures closes it (user 2026-10-13:
 // a tap that moved a little did not close it at once).
@@ -253,7 +253,7 @@ const nav = slice(bar, 'Nav create_nav(lv_obj_t* parent, uint16_t folder_id, int
 assert.match(nav, /const int two_line_y = places\.name_base - \(line - font->base_line\);\s*if \(count >= 2\) \{\s*nav\.dots = create_dots\(parent, count, page, g\.title_x - ox, places\.dots_y - oy\);\s*title_y = two_line_y;/);
 assert.match(bar, /places\.dots_y = back\.back_y \+ popup_layout::scale\(11\) - d\.dot \/ 2;/);
 assert.match(build, /lv_obj_set_pos\(press, left, g\.center_y - g\.close \/ 2\);\s*lv_obj_set_size\(press, nav\.right \+ g\.close \/ 3 - left, g\.close\);/);
-assert.ok(build.includes('lv_obj_set_style_bg_color(press, lv_color_hex(tileDefaultBgColor()), LV_STATE_USER_1);') && build.includes('lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);'), 'the pages press pill is the tile card');
+assert.match(build, /lv_obj_set_style_bg_opa\(press, 31, LV_STATE_USER_1\);/);
 assert.match(build, /lv_obj_set_user_data\(press, &g_nav_marker\);/);
 assert.match(bar, /bool is_dots\(const lv_obj_t\* obj\) \{ return obj && lv_obj_get_user_data\(const_cast<lv_obj_t\*>\(obj\)\) == &g_nav_marker; \}/,
   'The pressed area is the head\'s own touch');

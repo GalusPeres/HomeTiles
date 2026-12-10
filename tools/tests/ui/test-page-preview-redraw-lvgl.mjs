@@ -155,6 +155,7 @@ inline bool theme_light() { return false; }
 namespace home_bar {
 struct Geometry { int center_y; int disc; int disc_x; };
 inline Geometry geometry() { return {64, 72, 28}; }
+inline uint32_t head_card() { return 0x1A1A1A; }
 struct DotSizes { int dot; };
 inline DotSizes dot_sizes() { return {12}; }
 inline int dots_width(int count) { return count * 24; }

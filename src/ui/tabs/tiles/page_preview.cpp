@@ -270,9 +270,8 @@ void follow(uint16_t folder_id) {
   mark(page);
 }
 
-// The overview is the popups' card like the status card (user 2026-12-10:
-// the tile's darker card was tried in b776-b777 and went back).
-uint32_t card_color() { return ui_theme::popup_card(); }
+// The overview's color, the status card's (home_bar::head_card).
+uint32_t card_color() { return home_bar::head_card(); }
 
 void close() {
   if (g_state.idle) lv_timer_delete(g_state.idle);

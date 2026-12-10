@@ -179,9 +179,9 @@ lv_obj_t* text_label(lv_obj_t* parent, const lv_font_t* font, uint32_t color, co
   return label;
 }
 
-// The status card is the popups' card (user 2026-12-10: the tile's darker
-// card was tried in b775-b777 and went back).
-uint32_t card_color() { return ui_theme::popup_card(); }
+// The status card's color (home_bar::head_card: between the tile's card and
+// the popups').
+uint32_t card_color() { return home_bar::head_card(); }
 settings_style::Colors colors() { return settings_style::colors(card_color()); }
 
 // A row of the list is the head's pill (head_stack.cpp): the tile's card, its

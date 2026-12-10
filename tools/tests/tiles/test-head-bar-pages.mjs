@@ -212,7 +212,9 @@ assert.match(preview, /lv_obj_set_pos\(cell, margin \+ \(i % cols\) \* \(cell_w 
 assert.match(preview, /lv_obj_set_style_bg_opa\(cell, i == current \? LV_OPA_COVER : LV_OPA_TRANSP, 0\);\s*lv_obj_set_style_bg_opa\(cell, LV_OPA_COVER, LV_STATE_PRESSED\);/);
 assert.match(preview, /tone_color::pressed_card\(card_color\(\)\)/);
 // The overview is the popups' card, like the status card.
-assert.ok(preview.includes('uint32_t card_color() { return ui_theme::popup_card(); }'));
+assert.ok(preview.includes('uint32_t card_color() { return home_bar::head_card(); }'));
+// Halfway between the tile's card and the popups'.
+assert.match(bar, /uint32_t head_card\(\) \{\n  const uint32_t a = tileDefaultBgColor\(\);\n  const uint32_t b = ui_theme::popup_card\(\);/);
 assert.match(preview, /lv_obj_set_style_text_color\(name, lv_color_hex\(ui_theme::text\(\)\), 0\);/);
 // The overview's fixed rules for every panel (user 2026-10-12, mockup
 // build/design-mockups/pages/dots-swipe.html).
@@ -254,9 +256,9 @@ assert.match(nav, /const int two_line_y = places\.name_base - \(line - font->bas
 assert.match(bar, /places\.dots_y = back\.back_y \+ popup_layout::scale\(11\) - d\.dot \/ 2;/);
 assert.match(build, /lv_obj_set_pos\(press, left, g\.center_y - g\.close \/ 2\);\s*lv_obj_set_size\(press, nav\.right \+ g\.close \/ 3 - left, g\.close\);/);
 // b780: the pill had the circle's own color, the circle vanished in it; it goes a step above the pill.
-assert.match(bar, /shown \? settings_style::tone\(ui_theme::popup_card\(\), settings_style::kGearColor\) : page_circle_tone\(\);/);
+assert.match(bar, /shown \? settings_style::tone\(head_card\(\), settings_style::kGearColor\) : page_circle_tone\(\);/);
 assert.ok(build.includes('lv_obj_add_event_cb(press, press_circle_event, LV_EVENT_STATE_CHANGED, lv_obj_get_parent(nav.icon));'));
-assert.ok(build.includes('lv_obj_set_style_bg_color(press, lv_color_hex(ui_theme::popup_card()), LV_STATE_USER_1);') && build.includes('lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);'), 'the pages press pill is the cards color');
+assert.ok(build.includes('lv_obj_set_style_bg_color(press, lv_color_hex(head_card()), LV_STATE_USER_1);') && build.includes('lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);'), 'the pages press pill is the cards color');
 assert.match(build, /lv_obj_set_user_data\(press, &g_nav_marker\);/);
 assert.match(bar, /bool is_dots\(const lv_obj_t\* obj\) \{ return obj && lv_obj_get_user_data\(const_cast<lv_obj_t\*>\(obj\)\) == &g_nav_marker; \}/,
   'The pressed area is the head\'s own touch');

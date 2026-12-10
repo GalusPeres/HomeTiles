@@ -63,6 +63,11 @@ struct DotSizes {
 };
 DotSizes dot_sizes();
 uint32_t dot_color(bool active);
+// The color of the cards the head opens (status card, pages' overview) and of
+// its press pills: halfway between the tile's card and the popups' (user
+// 2026-12-10: the tile's was too dark, the popups' too light). The light
+// theme's two are the same white.
+uint32_t head_card();
 // The row of `count` dots with `active` wide, at x, y in `parent`; the head
 // and the pages' preview (page_preview.h) draw the same row.
 int dots_width(int count);

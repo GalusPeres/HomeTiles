@@ -8,13 +8,13 @@ namespace web_admin_assets_generated {
 // The readable Admin JS and CSS are formatted only during host generation.
 
 inline constexpr char kAdminCssPath[] =
-    "/assets/admin.71532b0c3636.css";
+    "/assets/admin.3a27c14095e3.css";
 inline constexpr char kAdminCssEtag[] =
-    "\"5a955d1245e9a15139d75b506d0de4e6c8c6f306445f7313e50c1dfb1be3fc30\"";
+    "\"65e3aa3f7b0fd909d6d84b191a7f415573da9d606a1a70da6bc9ed7fd4944b55\"";
 inline constexpr char kAdminCssContentType[] =
     "text/css; charset=utf-8";
-inline constexpr size_t kAdminCssSourceSize = 153506;
-inline constexpr size_t kAdminCssGzipSize = 26178;
+inline constexpr size_t kAdminCssSourceSize = 153509;
+inline constexpr size_t kAdminCssGzipSize = 26179;
 
 inline constexpr char kAdminJsPath[] =
     "/assets/admin.aad9ca7adf01.js";

@@ -297,7 +297,7 @@ void press_circle_event(lv_event_t* event) {
   if (!press || !circle) return;
   const bool shown = lv_obj_has_state(press, LV_STATE_USER_1) || lv_obj_has_state(press, LV_STATE_PRESSED);
   const settings_style::Tone tone =
-      shown ? settings_style::tone(ui_theme::popup_card(), settings_style::kGearColor) : page_circle_tone();
+      shown ? settings_style::tone(head_card(), settings_style::kGearColor) : page_circle_tone();
   lv_obj_set_style_bg_color(circle, lv_color_hex(tone.disc), 0);
 }
 
@@ -472,7 +472,7 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
     lv_obj_set_style_radius(status, LV_RADIUS_CIRCLE, 0);
     // The cards' color it opens (status card, pages overview), under the
     // content it stands behind (user 2026-12-10).
-    lv_obj_set_style_bg_color(status, lv_color_hex(ui_theme::popup_card()), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(status, lv_color_hex(head_card()), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(status, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_move_background(status);
     lv_obj_add_flag(status, LV_OBJ_FLAG_CLICKABLE);
@@ -495,7 +495,7 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
     lv_obj_set_style_radius(press, LV_RADIUS_CIRCLE, 0);
     // The cards' color it opens (status card, pages overview), under the
     // content it stands behind (user 2026-12-10).
-    lv_obj_set_style_bg_color(press, lv_color_hex(ui_theme::popup_card()), LV_STATE_USER_1);
+    lv_obj_set_style_bg_color(press, lv_color_hex(head_card()), LV_STATE_USER_1);
     lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_USER_1);
     lv_obj_move_background(press);
     lv_obj_set_user_data(press, &g_nav_marker);
@@ -515,7 +515,7 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
     lv_obj_set_style_radius(press, LV_RADIUS_CIRCLE, 0);
     // The cards' color it opens (status card, pages overview), under the
     // content it stands behind (user 2026-12-10).
-    lv_obj_set_style_bg_color(press, lv_color_hex(ui_theme::popup_card()), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(press, lv_color_hex(head_card()), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_move_background(press);
     lv_obj_add_flag(press, LV_OBJ_FLAG_CLICKABLE);
@@ -655,6 +655,16 @@ Nav create_nav(lv_obj_t* parent, uint16_t folder_id, int title_end, int ox, int 
 void set_nav_page(const Nav& nav, uint16_t folder_id) {
   if (nav.icon) lv_label_set_text(nav.icon, getMdiChar(normalizeMdiIconName(nav_icon(folder_id))).c_str());
   if (nav.title) lv_label_set_text(nav.title, place_name(folder_id));
+}
+
+uint32_t head_card() {
+  const uint32_t a = tileDefaultBgColor();
+  const uint32_t b = ui_theme::popup_card();
+  uint32_t out = 0;
+  for (int shift = 0; shift <= 16; shift += 8) {
+    out |= ((((a >> shift) & 0xFF) + ((b >> shift) & 0xFF) + 1) / 2) << shift;
+  }
+  return out;
 }
 
 void cancel_press() {

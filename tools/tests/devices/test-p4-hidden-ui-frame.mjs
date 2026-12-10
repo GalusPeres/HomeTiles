@@ -67,59 +67,24 @@ assert.match(b4Show, /shown_ = drawn;\s*swap_pending_ = true;/);
 const b4Device = read('src/devices/waveshare_4b/device_waveshare_4b.cpp');
 assert.match(b4Device, /DeviceWaveshare4B::displayWaitDisplay\(\) \{\s*if \(g_gfx\) \{\s*g_gfx->flush\(\);\s*g_gfx->showHiddenFrame\(\);/);
 assert.match(b4Device, /DeviceWaveshare4B::displayBeginAtomicFrame\(const char\* reason\) \{\s*\(void\)reason;\s*return g_gfx && !g_full_active && g_gfx->beginHiddenFrame\(\);/);
-// The Tab5 keeps M5GFX, whose DSI panel has one framebuffer (0.3.1 too): the
-// DPI panel is created again with two at the start, and a frame drawn out of
-// sight goes into the one the panel does not scan and is switched to, like the
-// 4B (user 2026-12-10: the copy of b794 still showed a sweep; "bau das mit dem
-// zweiten framebuffer"). A frame begun but not drawn yet is never shown.
+// The Tab5's M5GFX panel has one framebuffer: the UI writes into an own
+// buffer during the frame, which is copied whole into the panel's right after
+// a refresh. A frame begun but not drawn yet is never shown.
 const tab5 = read('src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp');
 assert.match(tab5, /uint16_t\* ui_fb\(\) \{ return g_hidden_active \? g_hidden_fb : g_panel_fb; \}/);
 assert.match(body(tab5, 'bool ppa_rotate_to_panel('), /oper\.out\.buffer = ui_fb\(\);/);
 const tab5Push = body(tab5, 'void push_pixels_with_ppa_fallback(');
 assert.match(tab5Push, /^[^\n]*\n[^\n]*\n\s*if \(g_hidden_active\) g_hidden_drawn = true;/, 'every UI flush marks the hidden frame drawn');
 assert.ok(!/g_panel_fb[^\n]*\n/.test(tab5Push.slice(tab5Push.indexOf('if (g_upright)'), tab5Push.indexOf('M5.Display.pushImageDMA'))), 'the CPU paths write where the UI writes');
-const tab5Init = body(tab5, 'bool init_double_framebuffer() {');
-// b795 cut the running video stream and started a new one: the picture
-// stayed shifted ("underrun happens", user 2026-12-10). The controller sleeps
-// first, and the new panel starts like M5GFX's cold start.
-const order = (text, parts, message) => parts.reduce((at, part) => {
-  const next = text.indexOf(part, at);
-  assert.ok(next > at || (at === 0 && next >= 0), message + ': ' + part);
-  return next;
-}, 0);
-order(tab5Init, ['sleep_panel(panel);', 'esp_lcd_panel_del(old_handle);', 'start_dpi_panel(panel, bus, dpi, 2, &fb0, &fb1)'],
-  'one DPI panel per DSI bus, its controller asleep');
-order(tab5Init, ['start_dpi_panel(panel, bus, dpi, 2, &fb0, &fb1)', 'sleep_panel(panel);', 'start_dpi_panel(panel, bus, dpi, 1, &fb0, nullptr)'],
-  'without a second framebuffer the panel comes back as M5GFX had it');
-assert.match(tab5Init, /esp_restart\(\);/, 'M5GFX never draws into a freed framebuffer');
-assert.match(tab5Init, /detail\.buffer = fb0;\s*panel->config_detail\(detail\);/);
-assert.match(tab5Init, /point_m5gfx_at\(fb0\);/);
-assert.match(tab5Init, /if \(fb1\) ensure_full_refresh_signal\(\);/);
-assert.match(body(tab5, 'void sleep_panel(lgfx::Panel_DSI* panel) {'), /panel->setSleep\(true\);\s*vTaskDelay\(pdMS_TO_TICKS\(120\)\);/);
-const tab5Start = body(tab5, 'bool start_dpi_panel(');
-order(tab5Start, ['dpi.num_fbs = fbs;', 'esp_lcd_new_panel_dpi(', 'PanelDsiAccess::set_handle(panel, handle);',
-  'PanelDsiAccess::run_init_panel(panel)', 'esp_lcd_dpi_panel_get_frame_buffer(handle, 2, fb0, fb1)'], 'a cold start on the new panel');
-assert.ok(!tab5Start.includes('esp_lcd_panel_init('), "the stream starts inside M5GFX's init_panel, after the controller's init list");
-assert.match(tab5, /static bool run_init_panel\(lgfx::Panel_DSI\* panel\) \{\s*return panel && \(panel->\*\(&PanelDsiAccess::init_panel\)\)\(\);/);
-assert.match(body(tab5, 'void point_m5gfx_at(void* fb) {'), /lines\[y\] = row \+ static_cast<size_t>\(y\) \* kRowBytes;/, "M5GFX's rows follow the shown framebuffer");
-const tab5Display = body(tab5, 'bool init_display() {');
-assert.ok(tab5Display.indexOf('init_double_framebuffer();') > tab5Display.indexOf('M5.begin(cfg);') &&
-  tab5Display.indexOf('init_double_framebuffer();') < tab5Display.indexOf('M5.Display.fillScreen(0x0000);'), 'before the first pixel, backlight off');
-assert.match(body(tab5, 'bool init_tab5_ppa() {'), /if \(!g_panel_fb\) g_panel_fb = /, 'the PPA never takes back a switched framebuffer');
 const tab5Show = body(tab5, 'void show_hidden_frame() {');
-assert.match(tab5Show, /if \(!drawn \|\| !g_hidden_fb\) return;/);
-assert.ok(tab5Show.indexOf('while (xSemaphoreTake(g_full_refresh, 0) == pdTRUE)') < tab5Show.indexOf('esp_lcd_panel_draw_bitmap('), 'signals from before the switch say nothing');
-assert.match(tab5Show, /esp_lcd_panel_draw_bitmap\(PanelDsiAccess::handle\(panel\), 0, 0, kPanelWidth,\s*kPanelHeight, g_hidden_fb\);/);
-assert.match(tab5Show, /g_shown_fb \^= 1U;\s*g_panel_fb = g_fbs\[g_shown_fb\];\s*point_m5gfx_at\(g_panel_fb\);\s*g_swap_pending = true;/);
-assert.ok(!/memcpy|ppa_do_scale_rotate_mirror/.test(tab5Show) && !tab5.includes('ppa_copy_hidden_frame'), 'switched, never copied');
+assert.match(tab5Show, /if \(!drawn \|\| !g_hidden_fb \|\| !g_panel_fb\) return;/);
+assert.ok(tab5Show.indexOf('xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(40))') < tab5Show.indexOf('ppa_copy_hidden_frame()'), 'copied right after a refresh');
+assert.match(tab5Show, /std::memcpy\(g_panel_fb, g_hidden_fb, kPanelFrameBytes\);\s*sync_panel_fb\(false\);/, 'the CPU copies when the PPA cannot');
+assert.match(body(tab5, 'bool ppa_copy_hidden_frame() {'), /oper\.rotation_angle = PPA_SRM_ROTATION_ANGLE_0;[\s\S]*restartAfterPpaTimeout\([\s\S]*sync_panel_fb\(true\);/);
 assert.match(tab5, /DeviceM5StacksTab5::displayWaitDisplay\(\) \{[^}]*\}\s*M5\.Display\.waitDMA\(\);\s*show_hidden_frame\(\);/);
 const tab5Begin = body(tab5, 'bool DeviceM5StacksTab5::displayBeginAtomicFrame(const char* reason) {');
-assert.match(tab5Begin, /if \(!g_display_ready \|\| !g_fbs\[1\] \|\| !g_full_refresh \|\| g_full_active\) return false;/);
-assert.ok(tab5Begin.indexOf('xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(kSwapRefreshTimeoutMs))') < tab5Begin.indexOf('g_hidden_fb = g_fbs[g_shown_fb ^ 1U];'),
-  'never into a framebuffer the panel may still scan');
-// ESP-IDF 5.5.2 (arduino-esp32 3.3.7) signals the bridge VSYNC, not the
-// switch: two signals prove it (espp m5stack-tab5 PR #877).
-assert.match(tab5Begin, /for \(int i = 0; i < 2; \+\+i\) \{\s*if \(xSemaphoreTake\(g_full_refresh, pdMS_TO_TICKS\(kSwapRefreshTimeoutMs\)\) != pdTRUE\)/);
+assert.match(tab5Begin, /if \(!g_display_ready \|\| !g_panel_fb \|\| g_full_active\) return false;/);
+assert.match(tab5Begin, /heap_caps_aligned_alloc\(kCacheLineSize, kPanelFrameBytes, MALLOC_CAP_SPIRAM\)/);
 assert.match(body(tab5, 'bool DeviceM5StacksTab5::displayBeginFullFrames() {'), /if \(g_full_active\) return true;[^;]*\s*show_hidden_frame\(\);/);
 assert.match(read('src/devices/m5stacks_tab5/device_m5stacks_tab5.h'), /bool displayBeginAtomicFrame\(const char\* reason\);/);
 const display = read('src/core/display/display_manager.cpp');

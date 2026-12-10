@@ -628,6 +628,11 @@ struct PanelDsiAccess : lgfx::Panel_DSI {
   static uint8_t** lines(lgfx::Panel_DSI* panel) {
     return panel ? panel->*(&PanelDsiAccess::_lines_buffer) : nullptr;
   }
+  // M5GFX's own panel start (Panel_DSI::init after init_dpi): the
+  // controller's init list, then the video stream.
+  static bool run_init_panel(lgfx::Panel_DSI* panel) {
+    return panel && (panel->*(&PanelDsiAccess::init_panel))();
+  }
 };
 
 bool IRAM_ATTR on_full_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*,
@@ -680,30 +685,53 @@ void point_m5gfx_at(void* fb) {
   for (int32_t y = 0; y < kPanelHeight; ++y) lines[y] = row + static_cast<size_t>(y) * kRowBytes;
 }
 
-esp_err_t new_dpi_panel(lgfx::Bus_DSI* bus, esp_lcd_dpi_panel_config_t& dpi, uint8_t fbs,
-                        esp_lcd_panel_handle_t* handle, void** fb0, void** fb1) {
+// Sleep in (DCS 0x10, M5GFX's own runtime sleep) and the 120 ms a controller
+// needs before its next sleep out: the video stream may stop and start again
+// while the panel controller is not showing it.
+void sleep_panel(lgfx::Panel_DSI* panel) {
+  panel->setSleep(true);
+  vTaskDelay(pdMS_TO_TICKS(120));
+}
+
+// A new DPI panel (no video yet) handed to M5GFX, then M5GFX's own panel start
+// on it, as at a cold start (Panel_DSI::init): the controller's init list with
+// sleep out and display on, and only then the video stream.
+bool start_dpi_panel(lgfx::Panel_DSI* panel, lgfx::Bus_DSI* bus, esp_lcd_dpi_panel_config_t& dpi,
+                     uint8_t fbs, void** fb0, void** fb1) {
   dpi.num_fbs = fbs;
-  *handle = nullptr;
-  esp_err_t err = esp_lcd_new_panel_dpi(bus->getMipiDsiBus(), &dpi, handle);
-  if (err == ESP_OK) err = esp_lcd_panel_init(*handle);
-  if (err == ESP_OK) {
-    err = fbs == 2 ? esp_lcd_dpi_panel_get_frame_buffer(*handle, 2, fb0, fb1)
-                   : esp_lcd_dpi_panel_get_frame_buffer(*handle, 1, fb0);
+  esp_lcd_panel_handle_t handle = nullptr;
+  esp_err_t err = esp_lcd_new_panel_dpi(bus->getMipiDsiBus(), &dpi, &handle);
+  if (err != ESP_OK) {
+    Serial.printf("[Device/M5StacksTab5] DSI panel with %u framebuffer(s) not created: %s\n",
+                  static_cast<unsigned>(fbs), esp_err_to_name(err));
+    return false;
   }
-  if (err != ESP_OK && *handle) {
-    esp_lcd_panel_del(*handle);
-    *handle = nullptr;
+  PanelDsiAccess::set_handle(panel, handle);
+  if (!PanelDsiAccess::run_init_panel(panel)) {
+    err = ESP_FAIL;
+  } else {
+    err = fbs == 2 ? esp_lcd_dpi_panel_get_frame_buffer(handle, 2, fb0, fb1)
+                   : esp_lcd_dpi_panel_get_frame_buffer(handle, 1, fb0);
   }
-  return err;
+  if (err != ESP_OK) {
+    Serial.printf("[Device/M5StacksTab5] DSI panel with %u framebuffer(s) not started: %s\n",
+                  static_cast<unsigned>(fbs), esp_err_to_name(err));
+    esp_lcd_panel_del(handle);
+    PanelDsiAccess::set_handle(panel, nullptr);
+    return false;
+  }
+  return true;
 }
 
 // M5GFX creates the DSI panel with a single framebuffer (Panel_DSI::init_dpi
 // num_fbs = 1; 0.3.1 as well: "there is no page flip"). A frame drawn out of
 // sight needs a second one the scan can switch to, like the 4B's DsiDisplay:
 // the DPI panel is created again with two, with M5GFX's own timings, while the
-// backlight is still off. The panel controller keeps its init (DBI commands
-// over the same bus); only the video stream starts again. Without a second
-// framebuffer the panel is created as M5GFX had it and the UI draws in sight.
+// backlight is still off. Cutting the running video stream and starting a new
+// one left the picture shifted (b795, "underrun happens"): the controller
+// sleeps first and the new panel starts like a cold start (start_dpi_panel).
+// Without a second framebuffer the panel comes back as M5GFX had it and the UI
+// draws in sight.
 bool init_double_framebuffer() {
   auto* panel = static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel());
   lgfx::Bus_DSI* bus = panel ? panel->getBusDSI() : nullptr;
@@ -714,6 +742,11 @@ bool init_double_framebuffer() {
   }
   auto detail = panel->config_detail();
   const auto& cfg = panel->config();
+  if (cfg.panel_width != kPanelWidth || cfg.panel_height != kPanelHeight) {
+    Serial.printf("[Device/M5StacksTab5] DSI panel %ux%u unexpected, one framebuffer\n",
+                  static_cast<unsigned>(cfg.panel_width), static_cast<unsigned>(cfg.panel_height));
+    return false;
+  }
   esp_lcd_dpi_panel_config_t dpi = {};
   dpi.virtual_channel = 0;
   dpi.dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
@@ -728,33 +761,23 @@ bool init_double_framebuffer() {
   dpi.video_timing.vsync_pulse_width = detail.vsync_pulse_width;
   dpi.video_timing.vsync_front_porch = detail.vsync_front_porch;
   dpi.flags.use_dma2d = true;
-  if (cfg.panel_width != kPanelWidth || cfg.panel_height != kPanelHeight) {
-    Serial.printf("[Device/M5StacksTab5] DSI panel %ux%u unexpected, one framebuffer\n",
-                  static_cast<unsigned>(cfg.panel_width), static_cast<unsigned>(cfg.panel_height));
-    return false;
-  }
 
-  // One DPI panel per DSI bus: M5GFX's goes first.
+  // One DPI panel per DSI bus: M5GFX's goes first, with its controller asleep.
+  sleep_panel(panel);
   esp_lcd_panel_del(old_handle);
   PanelDsiAccess::set_handle(panel, nullptr);
-  esp_lcd_panel_handle_t handle = nullptr;
   void* fb0 = nullptr;
   void* fb1 = nullptr;
-  esp_err_t err = new_dpi_panel(bus, dpi, 2, &handle, &fb0, &fb1);
-  if (err != ESP_OK) {
-    Serial.printf("[Device/M5StacksTab5] DSI panel with two framebuffers failed: %s\n",
-                  esp_err_to_name(err));
+  if (!start_dpi_panel(panel, bus, dpi, 2, &fb0, &fb1)) {
     fb1 = nullptr;
-    err = new_dpi_panel(bus, dpi, 1, &handle, &fb0, nullptr);
-    if (err != ESP_OK) {
+    sleep_panel(panel);
+    if (!start_dpi_panel(panel, bus, dpi, 1, &fb0, nullptr)) {
       // M5GFX's rows point into the freed framebuffer: no drawing may follow.
-      Serial.printf("[Device/M5StacksTab5] DSI panel could not be created again: %s, restarting\n",
-                    esp_err_to_name(err));
+      Serial.println("[Device/M5StacksTab5] DSI panel could not be started again, restarting");
       Serial.flush();
       esp_restart();
     }
   }
-  PanelDsiAccess::set_handle(panel, handle);
   detail.buffer = fb0;
   panel->config_detail(detail);
   g_fbs[0] = static_cast<uint16_t*>(fb0);
@@ -1072,13 +1095,18 @@ bool DeviceM5StacksTab5::displayBeginAtomicFrame(const char* reason) {
   (void)reason;
   if (!g_display_ready || !g_fbs[1] || !g_full_refresh || g_full_active) return false;
   if (g_hidden_active) return true;
-  // The framebuffer out of sight may still be scanned until the refresh after
-  // the last switch (as the 4B's DsiDisplay::beginHiddenFrame).
+  // The framebuffer out of sight may still be scanned after the last switch.
+  // Before ESP-IDF 5.5.5 the refresh signal is the DSI bridge's VSYNC, not
+  // the DMA re-arm that switches: the first one after a switch can still
+  // belong to a frame of the old buffer. The DMA re-arms once between two
+  // VSYNCs, so two of them prove the switch (espp m5stack-tab5, PR #877).
   if (g_swap_pending) {
     g_swap_pending = false;
-    if (xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(kSwapRefreshTimeoutMs)) != pdTRUE) {
-      Serial.println("[Device/M5StacksTab5] DSI refresh not confirmed, frame drawn in sight");
-      return false;
+    for (int i = 0; i < 2; ++i) {
+      if (xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(kSwapRefreshTimeoutMs)) != pdTRUE) {
+        Serial.println("[Device/M5StacksTab5] DSI refresh not confirmed, frame drawn in sight");
+        return false;
+      }
     }
   }
   g_hidden_fb = g_fbs[g_shown_fb ^ 1U];

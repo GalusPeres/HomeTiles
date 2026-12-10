@@ -29,11 +29,30 @@ static const char *TAG = "GT911";
 #define ESP_LCD_TOUCH_GT911_CONFIG_REG      (0x8047)
 #define ESP_LCD_TOUCH_GT911_PRODUCT_ID_REG  (0x8140)
 #define ESP_LCD_TOUCH_GT911_ENTER_SLEEP     (0x8040)
+/* Stored resolution: X max, then Y max, two bytes each, low byte first */
+#define ESP_LCD_TOUCH_GT911_RESOLUTION_REG  (0x8048)
 
 /* GT911 support key num */
 #define ESP_GT911_TOUCH_MAX_BUTTONS         (4)
 
 esp_lcd_touch_handle_t tp_handle = NULL; // Declare a handle for the touch panel
+
+// The resolution stored in the GT911's own configuration (0x8048): its raw
+// points lie in that range. A unit whose stored range differs from the
+// panel landed every touch off (issue #148: touches landed lower than the
+// element, the lower half did not react). ESPHome reads it the same way and
+// scales; 0 keeps the raw points (a range matching the panel, or none read).
+static uint16_t s_gt911_x_res = 0;
+static uint16_t s_gt911_y_res = 0;
+
+static uint16_t gt911_to_panel(uint16_t raw, uint16_t res, uint16_t panel)
+{
+    if (res == 0 || panel == 0 || res == panel) {
+        return raw;
+    }
+    const uint32_t scaled = (static_cast<uint32_t>(raw) * panel) / res;
+    return static_cast<uint16_t>(scaled >= panel ? panel - 1 : scaled);
+}
 /*******************************************************************************
 * Function definitions
 *******************************************************************************/
@@ -263,8 +282,10 @@ static esp_err_t esp_lcd_touch_gt911_read_data(esp_lcd_touch_handle_t tp)
         /* Fill all coordinates */
         for (i = 0; i < touch_cnt; i++) {
             tp->data.coords[i].track_id = buf[(i * 8) + 1];
-            tp->data.coords[i].x = ((uint16_t)buf[(i * 8) + 3] << 8) + buf[(i * 8) + 2];
-            tp->data.coords[i].y = (((uint16_t)buf[(i * 8) + 5] << 8) + buf[(i * 8) + 4]);
+            tp->data.coords[i].x = gt911_to_panel(((uint16_t)buf[(i * 8) + 3] << 8) + buf[(i * 8) + 2],
+                                                  s_gt911_x_res, tp->config.x_max);
+            tp->data.coords[i].y = gt911_to_panel(((uint16_t)buf[(i * 8) + 5] << 8) + buf[(i * 8) + 4],
+                                                  s_gt911_y_res, tp->config.y_max);
             tp->data.coords[i].strength = (((uint16_t)buf[(i * 8) + 7] << 8) + buf[(i * 8) + 6]);
         }
 
@@ -499,6 +520,21 @@ static esp_err_t touch_gt911_read_cfg(esp_lcd_touch_handle_t tp)
                   static_cast<unsigned>(buf[1]),
                   static_cast<unsigned>(buf[2]),
                   static_cast<unsigned>(buf[3]));
+
+    uint8_t res[4] = {0};
+    if (touch_gt911_i2c_read(tp, ESP_LCD_TOUCH_GT911_RESOLUTION_REG, res, sizeof(res)) == ESP_OK) {
+        const uint16_t x_res = static_cast<uint16_t>(res[0] | (res[1] << 8));
+        const uint16_t y_res = static_cast<uint16_t>(res[2] | (res[3] << 8));
+        // Only a plausible stored range counts.
+        const bool plausible = x_res >= 100 && x_res <= 4096 && y_res >= 100 && y_res <= 4096;
+        const bool differs = plausible && (x_res != tp->config.x_max || y_res != tp->config.y_max);
+        s_gt911_x_res = differs ? x_res : 0;
+        s_gt911_y_res = differs ? y_res : 0;
+        Serial.printf("[Device/Guition JC1060P470C] Touch resolution %ux%u, panel %ux%u%s\n",
+                      static_cast<unsigned>(x_res), static_cast<unsigned>(y_res),
+                      static_cast<unsigned>(tp->config.x_max), static_cast<unsigned>(tp->config.y_max),
+                      differs ? ", points scaled to the panel" : "");
+    }
 
     return ESP_OK;
 }

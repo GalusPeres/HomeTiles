@@ -896,6 +896,24 @@ static ClockFaceFonts clock_face_fonts() {
   return fonts;
 }
 
+// The dial under a pressed card: it takes the card's pressed state like a
+// tile's icon circle (tile_icon_disc::follow_card_state reaches only direct
+// children that are discs; the dial sits in the face's block).
+static void clock_dial_follows_card(lv_event_t* event) {
+  lv_obj_t* card = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
+  lv_obj_t* dial = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
+  if (!card || !dial) return;
+  const bool pressed = lv_obj_has_state(card, LV_STATE_PRESSED);
+  if (lv_obj_has_state(dial, LV_STATE_PRESSED) != pressed) lv_obj_set_state(dial, LV_STATE_PRESSED, pressed);
+}
+
+// The dial went (its card was rebuilt): the card no longer reaches it.
+static void clock_dial_deleted(lv_event_t* event) {
+  lv_obj_t* dial = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
+  lv_obj_t* card = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
+  if (card && dial) lv_obj_remove_event_cb_with_user_data(card, clock_dial_follows_card, dial);
+}
+
 static void render_clock_face(lv_obj_t* card, const Tile& tile, bool compact, bool has_header, uint32_t card_color,
                               const clock_tile::TileDateOptions& options, ClockWidgetConfig config) {
   const lv_coord_t w = tile_geometry::extent(tile.col, tile.span_w, GRID_CELL_W, GRID_GAP);
@@ -909,6 +927,9 @@ static void render_clock_face(lv_obj_t* card, const Tile& tile, bool compact, bo
                         clock_face_fonts());
   clock_face::Colors colors;
   clock_face::Marks marks = clock_face::Marks::kDots;
+  // The dial while its card is pressed; the wall clock's own dial colors stay.
+  bool dial_presses = false;
+  uint32_t dial_pressed = 0;
   if (options.style == clock_tile::STYLE_WALL) {
     const uint32_t ink = clock_face::kHandColors[options.hands < clock_face::kHandColorCount ? options.hands : 0];
     colors.dial = clock_face::kDialColors[options.dial < clock_face::kDialColorCount ? options.dial : 0];
@@ -925,6 +946,13 @@ static void render_clock_face(lv_obj_t* card, const Tile& tile, bool compact, bo
     colors.dial = tile_icon_disc::tile_fill(card, dial_card, ui_theme::icon(), false, false, false,
                                             ui_surface_style::icon_glow_percent())
                       .disc;
+    // One step above the pressed card, as at rest above the card (user
+    // 2026-12-10: the resting dial is almost the pressed card's color and
+    // vanished in it under a finger).
+    dial_presses = true;
+    dial_pressed = tile_icon_disc::tile_fill(card, tone_color::pressed_card(dial_card), ui_theme::icon(), false, true,
+                                             false, ui_surface_style::icon_glow_percent())
+                       .disc;
     colors.major = colors.hour = colors.minute = colors.center = ui_theme::text();
     colors.minor = ui_theme::icon_off();
   }
@@ -944,7 +972,14 @@ static void render_clock_face(lv_obj_t* card, const Tile& tile, bool compact, bo
   lv_obj_add_flag(block, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
   lv_obj_set_flex_flow(block, l.beside ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(block, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  clock_face::create(block, 0, 0, l.size, colors, marks, compact);
+  lv_obj_t* dial = clock_face::create(block, 0, 0, l.size, colors, marks, compact);
+  if (dial && dial_presses) {
+    lv_obj_set_style_bg_color(dial, lv_color_hex(dial_pressed), LV_PART_MAIN | LV_STATE_PRESSED);
+    // The card's own transitions, so the two change together (tile_press.h).
+    tile_press::apply(dial);
+    lv_obj_add_event_cb(card, clock_dial_follows_card, LV_EVENT_STATE_CHANGED, dial);
+    lv_obj_add_event_cb(dial, clock_dial_deleted, LV_EVENT_DELETE, card);
+  }
   const lv_coord_t m = tile_layout::scale(compact ? clock_face::kCompactMargin : clock_face::kTileMargin);
   const lv_coord_t pad_r = lv_obj_get_style_pad_right(card, LV_PART_MAIN);
   const uint8_t align = options.align;

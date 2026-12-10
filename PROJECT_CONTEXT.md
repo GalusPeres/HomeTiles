@@ -26,7 +26,7 @@ Last reviewed: 2026-12-08
 - Media popup: layouts `sensor_display_mode` 0 cover left, 1 centre; controls only with their HA feature bit; menu box: speakers, source, library; tile/head icon state form (`state_icon.h`).
 - #116 (JC4880 camera popup ends after 18-60 min): Bridge waits 45 s per chunk ACK; reporter pending.
 - Issue #119 (Guition V1): own Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Speaker audio from the Bridge (`docs-dev/audio-stream.md`): FFmpeg -> mono PCM over the camera tcp-ack listener (`HTAUD/1`); panels announce `"stream":"tcp-ack-v1"`. HW ok. Camera sound: lip-synced live track (b507 HW ok, b508 even gaps HW pending).
-- Status card, head pile, Web Admin "Benachrichtigungen" (b706, `src/ui/status/`): Bridge v0.9.10b5; timers V2 ok.
+- Status card, head pile, Web Admin "Benachrichtigungen" (b780, `src/ui/status/`): Bridge v0.9.10b8; timers V2 ok. Pile: card 1:1 under the finger, a quarter row turns it, no flick, no edge swipe starts on it; front card presses like a tile; a new message goes to the front and shakes at once; status card/pages overview = popup card, head press pills too; text 12 px/s. V2 HW check of b780 pending.
 - Voice: mic/wake word off on a new panel (b500), listening its own setting, the word stays; Bridge v0.9.4b6 Listening switch. HW/HA test pending. Mic button + audio settings: mockup first; #91 declined.
 
 ## Do not retry (rejected with evidence)

@@ -194,7 +194,7 @@
     resetTileClasses(tileElem, meta.css ? ['tile', meta.css] : ['tile']);
     if (type === '5') applySwitchPreviewLayout(tileElem, switchStyle, halfHeight, switchUpright);
     const timerSeconds = previewKind === 'timer_tile'
-      ? timerLengthSeconds(document.getElementById(prefix + '_timer_length')?.value) : 0;
+      ? timerLengthSeconds(prefix) : 0;
     if (previewKind === 'timer_tile') applyTimerPreviewLayout(tileElem, timerSeconds);
     tileElem.style.background = '';
     delete tileElem.dataset.bgOpacity;

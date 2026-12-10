@@ -1,20 +1,35 @@
 
   // Timer tile (types/timer, type 30): the shared fields (title, icon, icon
   // colors) and the preset's length (timer_length in seconds, kept in
-  // sensor_gauge_min; empty = a link tile, timer_preset.h). The field takes
-  // "7:00", "1:30:00" or minutes alone.
+  // sensor_gauge_min; 0 = a link tile, timer_preset.h), entered like the
+  // panel's Timer tab in hours, minutes and seconds.
   const TIMER_MAX_SECONDS = 24 * 3600;
+  const TIMER_LENGTH_FIELDS = ['_timer_hours', '_timer_minutes', '_timer_seconds'];
   // The timer amber (timer_ui::kAmber): the icon's color without an own one.
   const TIMER_PREVIEW_AMBER = '#F5A524';
 
-  function timerLengthSeconds(text) {
-    const value = String(text ?? '').trim();
-    if (!value) return 0;
-    const parts = value.split(':').map(part => part.trim());
-    if (parts.length > 3 || parts.some(part => !/^\d{1,5}$/.test(part))) return NaN;
-    const n = parts.map(Number);
-    const seconds = n.length === 1 ? n[0] * 60 : (n.length === 2 ? n[0] * 60 + n[1] : n[0] * 3600 + n[1] * 60 + n[2]);
-    return Math.min(seconds, TIMER_MAX_SECONDS);
+  // The three fields' seconds: an empty field counts 0, all empty is a link
+  // tile; anything but one or two digits is no length (NaN).
+  function timerLengthFromParts(hours, minutes, seconds) {
+    const part = value => {
+      const text = String(value ?? '').trim();
+      return /^\d{1,2}$/.test(text) ? Number(text) : (text ? NaN : 0);
+    };
+    const total = part(hours) * 3600 + part(minutes) * 60 + part(seconds);
+    return Number.isFinite(total) ? Math.min(total, TIMER_MAX_SECONDS) : NaN;
+  }
+
+  function timerLengthSeconds(tab) {
+    const values = TIMER_LENGTH_FIELDS.map(field => document.getElementById(tab + field)?.value);
+    return timerLengthFromParts(...values);
+  }
+
+  // The fields for a stored length: "0", "07", "00"; all empty for a link tile.
+  function timerLengthParts(seconds) {
+    const total = Math.min(Math.floor(Number(seconds) || 0), TIMER_MAX_SECONDS);
+    if (total <= 0) return ['', '', ''];
+    const two = value => String(value).padStart(2, '0');
+    return [String(Math.floor(total / 3600)), two(Math.floor(total / 60) % 60), two(total % 60)];
   }
 
   // voice_timer::formatClock(): "7:00", "1:30:00"; empty for a link tile.
@@ -28,20 +43,25 @@
 
   function loadTimerFields(tab, data) {
     loadIconColorFields(tab, data);
-    const length = document.getElementById(tab + '_timer_length');
-    if (length) length.value = timerLengthText(data ? data.sensor_gauge_min : 0);
+    const parts = timerLengthParts(data ? data.sensor_gauge_min : 0);
+    TIMER_LENGTH_FIELDS.forEach((field, i) => {
+      const input = document.getElementById(tab + field);
+      if (input) input.value = parts[i];
+    });
   }
 
   function saveTimerFields(tab, formData) {
     saveIconColorFields(tab, formData);
-    const seconds = timerLengthSeconds(document.getElementById(tab + '_timer_length')?.value);
+    const seconds = timerLengthSeconds(tab);
     formData.append('timer_length', String(Number.isFinite(seconds) ? seconds : 0));
   }
 
   function resetTimerFields(tab) {
     resetIconColorFields(tab);
-    const length = document.getElementById(tab + '_timer_length');
-    if (length) length.value = '';
+    for (const field of TIMER_LENGTH_FIELDS) {
+      const input = document.getElementById(tab + field);
+      if (input) input.value = '';
+    }
   }
 
   function timerPreviewText(key, fallback) {

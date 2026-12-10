@@ -263,9 +263,12 @@ void show_ringing() {
   lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
   g_alert.bell = icon_label(disc, "bell-ring", tone.icon);
   lv_obj_center(g_alert.bell);
-  // Swings from its top, like a hanging bell.
+  // Swings around the circle's middle (the icon is centered in it): every
+  // point of the icon's box stays within half its diagonal of the middle,
+  // inside the circle at any angle. From its top the swing left the 72 px
+  // circle (user 2026-12-10).
   lv_obj_set_style_transform_pivot_x(g_alert.bell, LV_PCT(50), 0);
-  lv_obj_set_style_transform_pivot_y(g_alert.bell, LV_PCT(12), 0);
+  lv_obj_set_style_transform_pivot_y(g_alert.bell, LV_PCT(50), 0);
 
   const lv_font_t* over_font = tabular_digits::font(popup_layout::font28());
   g_alert.over = lv_label_create(card);

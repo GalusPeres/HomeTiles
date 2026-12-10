@@ -42,10 +42,13 @@ assert.match(read('src/web/admin/tiles/snapshots.js'),
   /Number\(tile\.type\) === 30 && snapshot && Object\.prototype\.hasOwnProperty\.call\(snapshot, 'timer_length'\)/);
 assert.match(read('src/web/admin/tiles/import-export.js'), /\} else if \(safeType === 30\) \{\n[^\n]*\n\s+fd\.append\('timer_length', /);
 assert.match(read('src/web/admin/tiles/editor.js'),
-  /bindLive\(document\.getElementById\(prefix \+ '_timer_length'\), 'input', 'timerLength', \(\) => \{\n\s+updateTilePreview\(tab\); updateDraft\(tab\); scheduleAutoSave\(tab\);/);
+  /for \(const \[field, key\] of \[\['_timer_hours', 'timerHours'\], \['_timer_minutes', 'timerMinutes'\],\n\s+\['_timer_seconds', 'timerSeconds'\]\]\) \{\n\s+bindLive\(document\.getElementById\(prefix \+ field\), 'input', key, \(\) => \{\n\s+updateTilePreview\(tab\); updateDraft\(tab\); scheduleAutoSave\(tab\);/);
 const html = read('src/types/timer/web_html.cpp');
 assert.match(html, /appendHtmlEscaped\(html, tr\.timer_length\);/, 'the field is "Length:"');
-assert.match(html, /_timer_length" class="timer-length-input"/);
+// Hours, minutes, seconds like the panel's Timer tab, each with its unit
+// above it (user 2026-12-10: "which number is which").
+assert.match(html, /append_length_field\(html, tab_id, "timer_hours", tr\.timer_field_hours\);\n\s+html \+= "<b>:<\/b>";\n\s+append_length_field\(html, tab_id, "timer_minutes", tr\.timer_field_minutes\);\n\s+html \+= "<b>:<\/b>";\n\s+append_length_field\(html, tab_id, "timer_seconds", tr\.timer_field_seconds\);/);
+assert.match(html, /<div class="timer-length-field"><label for="\)html";[\s\S]*?appendHtmlEscaped\(html, unit\);[\s\S]*?inputmode="numeric" maxlength="2"/);
 assert.doesNotMatch(html, /settings-note/, 'no explanation note (user 2026-12-10)');
 
 // --- Loop wiring and lifecycle -----------------------------------------------
@@ -119,6 +122,10 @@ for (const [lang, values] of tables) {
 assert.equal(tables.get('De')[9], 'von %s');
 assert.equal(tables.get('De')[11], 'Länge:');
 assert.equal(tables.get('De')[3], 'Abgelaufen, gestellt auf %s');
+// The bar says only the word (user 2026-12-10: not "Start a timer").
+assert.equal(tables.get('De')[8], 'Start');
+assert.equal(tables.get('En')[8], 'Start');
+for (const [lang, values] of tables) assert.ok(!values[8].includes(' '), `${lang} timer_start is one word`);
 
 // --- The status card's Timer tab and the alert card (user 2026-12-10) -------
 const menu = read('src/ui/status/status_menu.cpp');
@@ -133,6 +140,11 @@ assert.match(ui, /uint32_t alert_surface\(\) \{ return settings_style::from_icon
              'the alert card in the head pill\'s colors');
 assert.doesNotMatch(ui, /lv_obj_set_style_border_color\(g_alert\.card, lv_color_hex\(kAmber\)/, 'no amber frame');
 assert.match(alert, /g_alert\.bell = icon_label\(disc, "bell-ring", tone\.icon\);/);
+// The bell swings around the circle's middle: the 48 x 50 icon box stays
+// within 34.7 px of it, inside the 72 px circle at any angle (user
+// 2026-12-10: from its top it swung out of the circle).
+assert.match(alert, /lv_obj_set_style_transform_pivot_x\(g_alert\.bell, LV_PCT\(50\), 0\);\n\s+lv_obj_set_style_transform_pivot_y\(g_alert\.bell, LV_PCT\(50\), 0\);/);
+assert.match(alert, /lv_obj_set_size\(disc, head\.disc, head\.disc\);[\s\S]*?lv_obj_center\(g_alert\.bell\);/, 'the bell centered in its circle');
 assert.match(alert, /lv_label_set_text_fmt\(label, tr\(\)\.timer_done_too, TimerName\(g_ring\.timers\[i\]\)\.text\);/,
              'every other finished timer as a row');
 assert.match(alert, /name_icon\(g_ring\.timers\[i\], icon, sizeof\(icon\)\);\n\s+lv_obj_center\(icon_label\(round, icon, tone\.icon\)\);/,
@@ -230,16 +242,22 @@ ${lines}
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const preview = new Function('escapeHtml', 'isExplicitlyDisabledValue', 'TIMER_I18N', `
   const TIMER_MAX_SECONDS = 24 * 3600;
-  ${['timerLengthSeconds', 'timerLengthText', 'timerPreviewText', 'timerPreviewIcon', 'timerPreviewHtml',
-     'applyTimerPreviewLayout'].map(extractDeliveredFunction).join('\n')}
-  return {timerLengthSeconds, timerLengthText, timerPreviewIcon, timerPreviewHtml, applyTimerPreviewLayout};`)(
+  ${['timerLengthFromParts', 'timerLengthParts', 'timerLengthText', 'timerPreviewText', 'timerPreviewIcon',
+     'timerPreviewHtml', 'applyTimerPreviewLayout'].map(extractDeliveredFunction).join('\n')}
+  return {timerLengthFromParts, timerLengthParts, timerLengthText, timerPreviewIcon, timerPreviewHtml,
+          applyTimerPreviewLayout};`)(
   escapeHtml, (value) => ['none', '-'].includes(String(value)), {defaultName: 'Minuteur', start: 'Démarrer'});
-assert.equal(preview.timerLengthSeconds(''), 0);
-assert.equal(preview.timerLengthSeconds('7'), 420, 'minutes alone');
-assert.equal(preview.timerLengthSeconds('7:00'), 420);
-assert.equal(preview.timerLengthSeconds(' 1:30:00 '), 5400);
-assert.equal(preview.timerLengthSeconds('99:00:00'), 86400, 'at most a day');
-assert.ok(Number.isNaN(preview.timerLengthSeconds('7 min')), 'words are no length');
+assert.equal(preview.timerLengthFromParts('', '', ''), 0, 'all empty is a link tile');
+assert.equal(preview.timerLengthFromParts('', '7', ''), 420, 'empty fields count 0');
+assert.equal(preview.timerLengthFromParts('0', '07', '00'), 420);
+assert.equal(preview.timerLengthFromParts(' 1', '30', '0 '), 5400);
+assert.equal(preview.timerLengthFromParts('', '90', ''), 5400, 'minutes past 59 add up');
+assert.equal(preview.timerLengthFromParts('99', '', ''), 86400, 'at most a day');
+assert.ok(Number.isNaN(preview.timerLengthFromParts('', 'x', '')), 'letters are no length');
+assert.ok(Number.isNaN(preview.timerLengthFromParts('', '123', '')), 'two digits a field');
+assert.deepEqual(preview.timerLengthParts(0), ['', '', '']);
+assert.deepEqual(preview.timerLengthParts(420), ['0', '07', '00']);
+assert.deepEqual(preview.timerLengthParts(5405), ['1', '30', '05']);
 assert.equal(preview.timerLengthText(0), '');
 assert.equal(preview.timerLengthText(420), '7:00');
 assert.equal(preview.timerLengthText(5405), '1:30:05');
@@ -270,4 +288,5 @@ assert.match(grid, /if \(typeValue === '30'\) applyTimerPreviewLayout\(el, tile\
 const css = read('src/web/assets/admin.css');
 assert.match(css, /\.tile\.timer_tile\.switch-bar\.timer-preset > \.tile-switch \{/);
 assert.match(css, /\.tile\.timer_tile\.timer-link \{ display:flex;/);
+assert.match(css, /\.type-fields\.show > \.timer-length-fields \{ grid-column:auto; display:flex;/);
 console.log('Timer tile ok');

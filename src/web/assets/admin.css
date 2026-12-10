@@ -2007,6 +2007,16 @@
       color:var(--pv-text, #fff); font-size:var(--compact-title-font, 10px); line-height:1; white-space:nowrap;
     }
     .tile.timer_tile.switch-bar.timer-preset > .tile-switch i { font-size:var(--icon-size, 24px); line-height:1; }
+    /* Its length like the panel's Timer tab (types/timer/web_html.cpp):
+       hours, minutes, seconds, each with its unit above it. */
+    .type-fields.show > label.timer-length-label { align-self:end; margin-bottom:9px; }
+    .type-fields.show > .timer-length-fields { grid-column:auto; display:flex; align-items:flex-end; gap:6px; min-width:0; }
+    .timer-length-field { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; }
+    .tile-settings .timer-length-field label { margin:0 0 4px; line-height:1; color:var(--muted); font-weight:400; }
+    .tile-settings .timer-length-field input {
+      width:100%; margin:0; padding-left:4px; padding-right:4px; text-align:center; font-variant-numeric:tabular-nums;
+    }
+    .timer-length-fields > b { font-weight:400; color:var(--text); padding-bottom:9px; }
 
 .tile.switch { display:flex; flex-direction:column; align-items:center; justify-content:center; }
     .tile.switch .tile-title { text-align:center; align-self:auto; width:100%; margin-top:4px; }

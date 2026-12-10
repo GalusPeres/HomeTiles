@@ -160,7 +160,7 @@ for (const [file, ns] of [
 // bytes swapped; M5GFX keeps its landscape rotation, so its touch too.
 const tab5 = read('src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp');
 assert.match(tab5, /\} else \{\n    dst_x = kLogicalHeight - y - h;\n    dst_y = x;/);
-assert.match(tab5, /p4_dsi_cpu_rotate::copy_into\(g_panel_fb, kPanelWidth, kPanelWidth, kPanelHeight, x, y, w, h, data, flipped, true\);/);
+assert.match(tab5, /p4_dsi_cpu_rotate::copy_into\(fb, kPanelWidth, kPanelWidth, kPanelHeight, x, y, w, h, data, flipped, true\);/);
 assert.match(tab5, /oper\.rotation_angle = g_upright \? \(\(g_rotation & 0x02\) \? PPA_SRM_ROTATION_ANGLE_180/);
 assert.ok(!/M5\.Display\.setRotation\([^)]*g_upright/.test(tab5), 'M5GFX keeps its landscape rotation');
 // The JC1060 and the Waveshare 7B are landscape panels and the JC4880 is

@@ -7,11 +7,13 @@
 // its color or a new cover comes up in one piece instead of in draw bands.
 // The S3 RGB panels, every P4 board with the shared camera presenter
 // (DEVICE_P4_IDF_DSI, p4_dsi_camera_presenter beginHiddenUi()) and the
-// Waveshare 4B with its own Arduino_GFX panel (DsiDisplay::beginHiddenFrame):
+// Waveshare 4B with its own Arduino_GFX panel (DsiDisplay::beginHiddenFrame)
+// and the Tab5, whose M5GFX panel has one framebuffer (an own buffer copied
+// in after a refresh):
 // the user wants the 2026-12-09 fixes on every board. Kept out of device_select.h,
 // which lv_conf.h includes: a board joining here does not rebuild LVGL.
 #if defined(DEVICE_ESP32_S3_RGB_480) || defined(DEVICE_P4_IDF_DSI) || \
-    defined(DEVICE_WAVESHARE_4B)
+    defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_M5STACKS_TAB5)
 #define DEVICE_HIDDEN_UI_FRAME
 #endif
 

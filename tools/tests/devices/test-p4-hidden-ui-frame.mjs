@@ -47,7 +47,7 @@ assert.match(device, /void wait_for_panel_readout\(int32_t first_row, int32_t ro
 // 4B showed the stripes the S3 and the V2 no longer had; "the improvements
 // of yesterday must be in for every device").
 const select = read('src/devices/hidden_ui_frame.h');
-assert.match(select, /#if defined\(DEVICE_ESP32_S3_RGB_480\) \|\| defined\(DEVICE_P4_IDF_DSI\) \|\| \\\s*defined\(DEVICE_WAVESHARE_4B\)\s*#define DEVICE_HIDDEN_UI_FRAME/);
+assert.match(select, /#if defined\(DEVICE_ESP32_S3_RGB_480\) \|\| defined\(DEVICE_P4_IDF_DSI\) \|\| \\\s*defined\(DEVICE_WAVESHARE_4B\) \|\| defined\(DEVICE_M5STACKS_TAB5\)\s*#define DEVICE_HIDDEN_UI_FRAME/);
 
 // The 4B keeps Arduino_GFX's panel: its DsiDisplay asks the DPI panel for a
 // second framebuffer and switches to it like the presenter does.
@@ -67,6 +67,26 @@ assert.match(b4Show, /shown_ = drawn;\s*swap_pending_ = true;/);
 const b4Device = read('src/devices/waveshare_4b/device_waveshare_4b.cpp');
 assert.match(b4Device, /DeviceWaveshare4B::displayWaitDisplay\(\) \{\s*if \(g_gfx\) \{\s*g_gfx->flush\(\);\s*g_gfx->showHiddenFrame\(\);/);
 assert.match(b4Device, /DeviceWaveshare4B::displayBeginAtomicFrame\(const char\* reason\) \{\s*\(void\)reason;\s*return g_gfx && !g_full_active && g_gfx->beginHiddenFrame\(\);/);
+// The Tab5's M5GFX panel has one framebuffer: the UI writes into an own
+// buffer during the frame, which is copied whole into the panel's right after
+// a refresh. A frame begun but not drawn yet is never shown.
+const tab5 = read('src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp');
+assert.match(tab5, /uint16_t\* ui_fb\(\) \{ return g_hidden_active \? g_hidden_fb : g_panel_fb; \}/);
+assert.match(body(tab5, 'bool ppa_rotate_to_panel('), /oper\.out\.buffer = ui_fb\(\);/);
+const tab5Push = body(tab5, 'void push_pixels_with_ppa_fallback(');
+assert.match(tab5Push, /^[^\n]*\n[^\n]*\n\s*if \(g_hidden_active\) g_hidden_drawn = true;/, 'every UI flush marks the hidden frame drawn');
+assert.ok(!/g_panel_fb[^\n]*\n/.test(tab5Push.slice(tab5Push.indexOf('if (g_upright)'), tab5Push.indexOf('M5.Display.pushImageDMA'))), 'the CPU paths write where the UI writes');
+const tab5Show = body(tab5, 'void show_hidden_frame() {');
+assert.match(tab5Show, /if \(!drawn \|\| !g_hidden_fb \|\| !g_panel_fb\) return;/);
+assert.ok(tab5Show.indexOf('xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(40))') < tab5Show.indexOf('ppa_copy_hidden_frame()'), 'copied right after a refresh');
+assert.match(tab5Show, /std::memcpy\(g_panel_fb, g_hidden_fb, kPanelFrameBytes\);\s*sync_panel_fb\(false\);/, 'the CPU copies when the PPA cannot');
+assert.match(body(tab5, 'bool ppa_copy_hidden_frame() {'), /oper\.rotation_angle = PPA_SRM_ROTATION_ANGLE_0;[\s\S]*restartAfterPpaTimeout\([\s\S]*sync_panel_fb\(true\);/);
+assert.match(tab5, /DeviceM5StacksTab5::displayWaitDisplay\(\) \{[^}]*\}\s*M5\.Display\.waitDMA\(\);\s*show_hidden_frame\(\);/);
+const tab5Begin = body(tab5, 'bool DeviceM5StacksTab5::displayBeginAtomicFrame(const char* reason) {');
+assert.match(tab5Begin, /if \(!g_display_ready \|\| !g_panel_fb \|\| g_full_active\) return false;/);
+assert.match(tab5Begin, /heap_caps_aligned_alloc\(kCacheLineSize, kPanelFrameBytes, MALLOC_CAP_SPIRAM\)/);
+assert.match(body(tab5, 'bool DeviceM5StacksTab5::displayBeginFullFrames() {'), /if \(g_full_active\) return true;[^;]*\s*show_hidden_frame\(\);/);
+assert.match(read('src/devices/m5stacks_tab5/device_m5stacks_tab5.h'), /bool displayBeginAtomicFrame\(const char\* reason\);/);
 const display = read('src/core/display/display_manager.cpp');
 assert.match(display, /#elif defined\(DEVICE_HIDDEN_UI_FRAME\)\s*if \(lv_display_flush_is_last\(lv_disp\)\) \{\s*DeviceImpl::displayWaitDisplay\(\);/);
 

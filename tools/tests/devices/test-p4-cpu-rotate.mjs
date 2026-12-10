@@ -45,7 +45,7 @@ for (const driverPath of drivers) {
   const tab5 = fs.readFileSync(path.join(root, 'src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp'), 'utf8');
   const push = cppFunctionDefinitions(tab5).find(f => f.name === 'push_pixels_with_ppa_fallback');
   assert.ok(push, 'Tab5: push_pixels_with_ppa_fallback is missing');
-  const cpu = push.source.indexOf('p4_dsi_cpu_rotate::rotate_into(g_panel_fb, kPanelWidth, dst_x, dst_y, w, h, data, flipped, true);');
+  const cpu = push.source.indexOf('p4_dsi_cpu_rotate::rotate_into(fb, kPanelWidth, dst_x, dst_y, w, h, data, flipped, true);');
   assert.ok(cpu > push.source.indexOf('ppa_rotate_to_panel('), 'Tab5: the PPA first, then the CPU');
   assert.ok(cpu < push.source.indexOf('M5.Display.pushImage'), 'Tab5: M5GFX only without the framebuffer');
   assert.match(push.source, /const int32_t dst_x = flipped \? y : kLogicalHeight - y - h;\s*const int32_t dst_y = flipped \? kLogicalWidth - x - w : x;/);

@@ -379,6 +379,17 @@ The tile shows the player's name with its state below it. The cover grows with t
 
 While a box or bar is open, a tap elsewhere on the tile only closes it.
 
+<div class="ht-type-shots ht-type-pair" markdown>
+<figure class="ht-screenshot">
+<img style="width:312px" src="../images/v0910-tile-media-volume.png" alt="Media tile with its volume bar open at 6 percent" width="417" height="341" loading="lazy">
+<figcaption>Volume on the tile</figcaption>
+</figure>
+<figure class="ht-screenshot">
+<img style="width:312px" src="../images/v0910-tile-media-more.png" alt="Media tile with the box of more buttons: stop, shuffle and repeat" width="420" height="347" loading="lazy">
+<figcaption>More buttons</figcaption>
+</figure>
+</div>
+
 **Popup:** cover art with title, artist and album, the time bar, playback controls and volume. **Popup** in the Web Admin chooses **Cover left** or **Cover centered**. The popup shows only the controls the player offers in Home Assistant, by the same rule as the tile: shuffle, previous, next and repeat only while the player plays or is paused. Shuffle and repeat take the icon's color and a dot when they are on. The time follows the position Home Assistant reports. A player that is off shows its on button in the place of play.
 
 **Volume:** the first two thirds of the bar cover 0 to 30 %, where most listening happens, the last third 30 to 100 %. Tap the bar to move the knob there, or drag the knob from where it is. The speaker in the bottom left corner mutes the player; it shows low, medium or high by the bar's thirds.
@@ -565,6 +576,11 @@ You can simply try a link: the Web Admin tells within seconds whether the Bridge
 - **Tap opens:** the **Popup**, or the **Full screen** at once.
 - **Button:** a scene, script or button entity for the entry, for example the front door's opener. The popup shows it between the time bar and **⋯**; a tap runs it. Its **Title** (**Auto** takes the target's name; empty shows a round button with the icon only) and **Icon** are set below it. Each entry has its own button; the full screen shows none.
 
+<figure class="ht-screenshot ht-popup">
+<img style="width:420px" src="../images/v0910-popup-camera-button.jpg" alt="Camera popup with the live picture and a button with its own icon and title in the bottom right corner" width="800" height="800" loading="lazy">
+<figcaption>Popup with a button</figcaption>
+</figure>
+
 **Radar source** (Web Admin → System): an emergency address for a frame list like RainViewer's; empty uses the default. Rain radar and webcams need HomeTiles Bridge v0.9.8.
 
 <div class="ht-type-shots ht-type-pair" markdown>
@@ -622,6 +638,11 @@ Works with the display's voice timers, the ones you set by voice through its Ass
 
 - **Without a length:** the tile opens the Status card: its **Status** tab while a timer runs, otherwise its **Timer** tab to start one from a length or a preset.
 - **With a length** (**Length:** in hours, minutes and seconds): the tile starts a timer named like the tile. Its bar says **Start**; while the timer runs, it shows the time left.
+
+<figure class="ht-screenshot">
+<img src="../images/v0910-status-timers.jpg" alt="Timer tiles for an egg and a pizza with their time left, and the same timers on the Status card" width="1280" height="800" loading="lazy">
+<figcaption>Timer tiles at the bottom, their timers on the Status card</figcaption>
+</figure>
 
 The icon is timer amber unless the tile has its own color. Running timers show in the [head bar](device-ui.md#notifications-and-timers) with pause, +1 min and cancel; a timer's icon follows its name (a pot for pasta, a cup for tea, a washing machine for laundry). When a timer ends, the display rings with the Bridge's **Timer sound** and **Timer volume** and shows an alert card with **Stop**.
 

@@ -25,7 +25,7 @@ Up to five folders can be **pages** beside Home; choose them in the [Web Admin](
 <figcaption>A page: lights by room</figcaption>
 </figure>
 <figure class="ht-screenshot">
-<img src="../images/v09-overview.png" alt="Page overview with pictures of Home, Lights, Climate and House" width="1280" height="800" loading="lazy">
+<img src="../images/v0910-overview.jpg" alt="Page overview with pictures of Home, MISC, PV, Lighting and Garden" width="1280" height="800" loading="lazy">
 <figcaption>The overview of all pages</figcaption>
 </figure>
 </div>
@@ -36,7 +36,18 @@ Title, icon, time, gear and overview can be changed or switched off in the Web A
 
 Messages and running voice timers show as pills in the head bar, the newest in front. Drag the pile to go through them; a new message comes to the front and shakes its icon until it is seen. The **X** on a pill dismisses it. While a popup is open, a new message shows over it for a moment.
 
-Tap the pile to open the **Status** card: every message and timer, newest first. A timer row has pause or resume, **+1 min** and cancel. The card's **Timer** tab starts a timer from a length or a preset. Small marks in the head show when the microphone listens for its wake word or the built-in camera runs.
+Tap the pile to open the **Status** card: brightness and volume, then every message and timer, newest first. A timer row has pause or resume, **+1 min** and cancel. The card's **Timer** tab starts a timer from a length or a preset. Small marks in the head show when the microphone listens for its wake word or the built-in camera runs.
+
+<div class="ht-type-shots" markdown>
+<figure class="ht-screenshot">
+<img src="../images/v0910-status-timers.jpg" alt="Two running timers as a pill in the head, as rows on the Status card and on two Timer tiles" width="1280" height="800" loading="lazy">
+<figcaption>Timers in the head, on the Status card and on Timer tiles</figcaption>
+</figure>
+<figure class="ht-screenshot">
+<img src="../images/v0910-timers.jpg" alt="Status card on its Timer tab with a length of five minutes, a start button and six presets" width="1280" height="800" loading="lazy">
+<figcaption>The Timer tab</figcaption>
+</figure>
+</div>
 
 When a timer ends, the display rings and shows an alert card with **Stop**.
 

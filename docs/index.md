@@ -53,7 +53,7 @@ HomeTiles is free, open-source firmware that turns a supported touch display int
 </figure>
 
 <figure class="ht-screenshot">
-<img src="images/v09-overview.png" alt="Page overview with pictures of Home, Lights, Climate and House" width="1280" height="800" loading="lazy">
+<img src="images/v0910-overview.jpg" alt="Page overview with pictures of Home, MISC, PV, Lighting and Garden" width="1280" height="800" loading="lazy">
 <figcaption>Pages you swipe through</figcaption>
 </figure>
 

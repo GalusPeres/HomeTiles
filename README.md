@@ -51,6 +51,12 @@ Build the dashboard in the browser; the Web Admin preview matches the display.
 
 ## New in v0.9.10
 
+<p align="center">
+<img src="docs/images/v0910-home.jpg" alt="Home page with titles beside the icons and the media tile's volume and more buttons" width="48%">
+<img src="docs/images/v0910-status-timers.jpg" alt="Two voice timers in the head bar, on the Status card and on Timer tiles" width="48%"><br>
+Home · Voice timers on the Status card
+</p>
+
 - **[Notifications](https://galusperes.github.io/device-ui/#notifications-and-timers):** messages and timers in the head bar and on the Status card, from Home Assistant's notifications, from automations, and from the panel's own [rules](https://galusperes.github.io/web-admin/#notifications) with sound, icon and a view to open.
 - **[Voice timers](https://galusperes.github.io/tiles/#timer):** "Set a timer for 10 minutes" on displays with speaker and microphone, and a Timer tile that starts its own.
 - **[Media players](https://galusperes.github.io/tiles/#media):** on/off and Stop in the popup's menu, an easier volume bar, and volume and more buttons on the tile.

@@ -233,6 +233,16 @@ The **Notifications** page sets what reaches the panel's [head bar and Status ca
 
 The rule's entity field searches every Home Assistant entity when the panel has a [Web Admin password](#web-admin-password), otherwise the released ones.
 
+<figure class="ht-screenshot">
+<img src="../images/v0910-webadmin-notifications.png" alt="Notifications page with the message sources, own rules and the sound settings" width="1407" height="922" loading="lazy">
+<figcaption>The Notifications page</figcaption>
+</figure>
+
+<figure class="ht-screenshot">
+<img src="../images/v0910-webadmin-attention.png" alt="Getting attention: shake the icon while unseen every 6 seconds, wake the screen for a new message" width="1033" height="296" loading="lazy">
+<figcaption>Getting attention</figcaption>
+</figure>
+
 ## Device Settings
 
 **Settings** lists the same pages as the display:

@@ -58,10 +58,9 @@ Home · Voice timers on the Status card
 </p>
 
 <p align="center">
-<img src="docs/images/v0910-4b-home.png" alt="Home on a 4-inch display: clock, sensors with graphs and the weather" width="32%">
-<img src="docs/images/v0910-4b-overview.png" alt="The page overview on a 4-inch display" width="32%">
-<img src="docs/images/v0910-4b-status.png" alt="The Status card on a 4-inch display" width="32%"><br>
-On a 4-inch display (Waveshare ESP32-P4 4B)
+<img src="docs/images/v0910-4b-home.png" alt="Home on a 4-inch display: clock, sensors with graphs and the weather" width="16%">
+<img src="docs/images/v0910-4b-status.png" alt="The Status card on a 4-inch display" width="16%"><br>
+The same on a 4-inch display (Waveshare ESP32-P4 4B), to scale
 </p>
 
 - **[Notifications](https://galusperes.github.io/device-ui/#notifications-and-timers):** messages and timers in the head bar and on the Status card, from Home Assistant's notifications, from automations, and from the panel's own [rules](https://galusperes.github.io/web-admin/#notifications) with sound, icon and a view to open.

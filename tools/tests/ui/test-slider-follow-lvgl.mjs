@@ -4,9 +4,9 @@
 // finger moved the indev's scroll limit (10 px) and then puts it under the
 // finger. A real LVGL slider with the popup's sizes and a finger moving one
 // pixel per read: the value moves on every read by the finger's way, the
-// handler after slider_follow sees only those values, release and a tap keep
-// the value, a vertical wobble over a scrollable parent does not hand the
-// drag to it.
+// handler after slider_follow sees only those values, release and a tap on
+// the knob keep the value, a tap on the bar away from it puts it there, a
+// vertical wobble over a scrollable parent does not hand the drag to it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -101,7 +101,7 @@ int main() {
   assert(lv_slider_get_value(slider) == before && "release keeps the value");
   assert(seen.back() == before && "the handler's release sees it");
 
-  // A tap beside the knob's middle changes nothing and logs nothing.
+  // A tap on the knob, beside its middle, changes nothing.
   lv_tick_inc(500);
   lv_timer_handler();
   lv_obj_get_content_coords(slider, &content);
@@ -112,7 +112,41 @@ int main() {
   read();
   touch.state = LV_INDEV_STATE_RELEASED;
   read();
-  assert(lv_slider_get_value(slider) == before && "a tap keeps the value");
+  assert(lv_slider_get_value(slider) == before && "a tap on the knob keeps the value");
+
+  // A tap on the bar away from the knob puts it there at once (b800: only
+  // a drag moved it); the release keeps it.
+  const int far_x = content.x1 + width * before / 1000 + 120;
+  const int32_t far_value = (far_x - content.x1) * 1000 / width;
+  touch.point = {far_x, y};
+  touch.state = LV_INDEV_STATE_PRESSED;
+  read();
+  if (lv_slider_get_value(slider) != far_value) {
+    std::printf("tap: value %d, expected %d\n", (int)lv_slider_get_value(slider), (int)far_value);
+    return 1;
+  }
+  assert(seen.back() == far_value && "the handler hears the tap's value");
+  touch.state = LV_INDEV_STATE_RELEASED;
+  read();
+  assert(lv_slider_get_value(slider) == far_value && seen.back() == far_value);
+
+  // A drag that starts away from the knob takes it there, then follows.
+  lv_tick_inc(500);
+  lv_timer_handler();
+  const int start_x = content.x1 + width * 100 / 1000;
+  const int32_t start_value = (start_x - content.x1) * 1000 / width;
+  touch.point = {start_x, y};
+  touch.state = LV_INDEV_STATE_PRESSED;
+  read();
+  assert(lv_slider_get_value(slider) == start_value);
+  for (int dx = 1; dx <= 15; ++dx) {
+    touch.point.x = start_x + dx;
+    read();
+    assert(lv_slider_get_value(slider) == start_value + dx * 1000 / width);
+  }
+  touch.state = LV_INDEV_STATE_RELEASED;
+  read();
+  assert(lv_slider_get_value(slider) == start_value + 15 * 1000 / width);
   std::printf("OK\n");
   return 0;
 }
@@ -132,4 +166,4 @@ const popup = fs.readFileSync(path.join(root, 'src/ui/popups/media/media_popup.c
 assert.match(popup, /slider_follow::attach\(slider\.input\);\s*for \(lv_event_code_t code/);
 const extras = fs.readFileSync(path.join(root, 'src/types/media/tile_extras.cpp'), 'utf8');
 assert.match(extras, /slider_follow::attach\(ex->slider\);\s*for \(lv_event_code_t code/);
-console.log('Slider follows the finger from the first pixel with LVGL 9.6: no 10 px dead zone, no jump, release and tap keep the value: PASS');
+console.log('Slider follows the finger from the first pixel with LVGL 9.6: no 10 px dead zone, no jump on the knob, a tap on the bar moves it: PASS');

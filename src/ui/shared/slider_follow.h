@@ -14,7 +14,10 @@
 // test-slider-follow-lvgl.mjs). Attached before the slider's own handlers,
 // this moves the value by the finger's way from where it was pressed on every
 // read and sends LV_EVENT_VALUE_CHANGED for it; LVGL's own steps are set back
-// to that value. A tap changes nothing.
+// to that value. A press away from the knob (further than its width from its
+// middle) puts the knob there at once and drags on from there (user
+// 2026-12-11 on b800: a tap on the bar must move it); a tap on the knob
+// changes nothing.
 namespace slider_follow {
 
 struct State {
@@ -53,6 +56,28 @@ inline void on_event(lv_event_t* e) {
     state->press_x = point.x;
     state->press_value = lv_slider_get_value(slider);
     state->pressed = indev != nullptr;
+    if (!indev) return;
+    // The knob's middle and width: the content area runs from the knob's
+    // middle at the minimum to its middle at the maximum (the padding is its
+    // radius); LVGL makes it as high as the bar plus its padding.
+    lv_area_t content;
+    lv_obj_get_content_coords(slider, &content);
+    const int32_t width = lv_area_get_width(&content);
+    const int32_t min = lv_slider_get_min_value(slider);
+    const int32_t max = lv_slider_get_max_value(slider);
+    if (width <= 0 || max <= min) return;
+    const int32_t knob_x = content.x1 + static_cast<int32_t>(static_cast<int64_t>(state->press_value - min) * width /
+                                                             (max - min));
+    const int32_t knob = lv_obj_get_height(slider) + 2 * lv_obj_get_style_pad_left(slider, LV_PART_KNOB);
+    if (LV_ABS(point.x - knob_x) <= knob) return;
+    // Away from the knob: the knob goes under the finger.
+    int32_t value = min + static_cast<int32_t>(static_cast<int64_t>(point.x - content.x1) * (max - min) / width);
+    if (value < min) value = min;
+    if (value > max) value = max;
+    state->press_value = value;
+    if (value == lv_slider_get_value(slider)) return;
+    lv_slider_set_value(slider, value, LV_ANIM_OFF);
+    lv_obj_send_event(slider, LV_EVENT_VALUE_CHANGED, nullptr);
     return;
   }
   if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {

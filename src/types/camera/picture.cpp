@@ -153,8 +153,25 @@ void place(lv_obj_t* card, lv_obj_t* obj, int x, int y) {
                y - lv_obj_get_style_space_top(card, LV_PART_MAIN));
 }
 
-// Circle and title pill over the picture, chosen by the title's width; again
-// when another entry brings another title.
+// The pill behind the circle (camera_picture_layout::head): the tile's card
+// color at the tile's transparency, with the circle's corner shape. Not a
+// surface: those take the controls' color, the circle's.
+lv_obj_t* make_pill(lv_obj_t* card, uint8_t transparency) {
+  lv_obj_t* obj = lv_obj_create(card);
+  if (!obj) return nullptr;
+  lv_obj_remove_style_all(obj);
+  lv_obj_remove_flag(obj, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+  lv_obj_add_flag(obj, LV_OBJ_FLAG_EVENT_BUBBLE);
+  ui_surface_style::apply_radius(obj, tile_icon_disc::radius_baseline(), 0);
+  tile_icon_disc::shrink_corner_disc(obj);
+  lv_obj_set_style_bg_color(obj, lv_obj_get_style_bg_color(card, LV_PART_MAIN), 0);
+  lv_obj_set_style_bg_opa(obj, static_cast<lv_opa_t>((kTransparencyMax - transparency) * 255 / kTransparencyMax), 0);
+  return obj;
+}
+
+// Circle and title pill over the picture (user 2026-12-11, mockup
+// build/design-mockups/camera-head "A"); again when another entry brings
+// another title.
 void build_head(PictureTile& tile) {
   lv_obj_t* card = tile.card;
   if (tile.circle) lv_obj_delete(tile.circle);
@@ -165,9 +182,8 @@ void build_head(PictureTile& tile) {
       FONT_MDI_ICONS ? lv_font_get_glyph_width(FONT_MDI_ICONS, tile_icon_disc::kMdiReferenceGlyph, 0) : 0;
   const int icon_h = FONT_MDI_ICONS ? lv_font_get_line_height(FONT_MDI_ICONS) : 0;
   const int disc = tile_icon_disc::header_diameter(icon_w);
-  const int shrink = tile_icon_disc::corner_shrink();
 
-  // The icon's own circle gives way to the surfaces; it keeps computing the
+  // The icon's own circle gives way to the surface; it keeps computing the
   // circle color and a readable icon.
   if (tile.icon) {
     if (lv_obj_t* own = tile_icon_disc::disc_of(tile.icon)) lv_obj_set_style_opa(own, LV_OPA_TRANSP, 0);
@@ -181,38 +197,37 @@ void build_head(PictureTile& tile) {
     text_w = title_metric(lv_obj_get_style_text_font(tile.title, LV_PART_MAIN), text);
   }
   const camera_picture_layout::Head head = camera_picture_layout::head(
-      tile.width, inset, disc, shrink, tile_layout::scale_480(kTitlePad), GRID_GAP, text_w);
+      tile.width, inset, disc, tile_icon_disc::corner_shrink(), tile_layout::scale_480(kTitlePad), text_w);
 
-  tile.circle = head.shared ? nullptr : make_surface(card, tile.transparency);
-  if (tile.circle) {
-    lv_obj_set_size(tile.circle, disc, disc);
-    place(card, tile.circle, inset, inset);
-    lv_obj_move_to_index(tile.circle, 1);
-  }
-  tile.pill = tile.title || head.shared ? make_surface(card, tile.transparency) : nullptr;
+  // The pill first, the circle over its left end.
+  tile.pill = tile.title ? make_pill(card, tile.transparency) : nullptr;
   if (tile.pill) {
     lv_obj_set_size(tile.pill, head.pill_w, disc);
     place(card, tile.pill, head.pill_x, inset);
-    lv_obj_move_to_index(tile.pill, tile.circle ? 2 : 1);
+    lv_obj_move_to_index(tile.pill, 1);
+  }
+  tile.circle = make_surface(card, tile.transparency);
+  if (tile.circle) {
+    lv_obj_set_size(tile.circle, disc, disc);
+    place(card, tile.circle, inset, inset);
+    lv_obj_move_to_index(tile.circle, tile.pill ? 2 : 1);
   }
   if (tile.title) {
     if (title_state) title_state->single_line = true;
-    // Split: centered across the whole visible pill, so kerning never cuts
-    // the title its metric made room for. Shared: left-aligned after the icon.
-    const int text_x = head.shared ? head.text_x : head.pill_x + shrink;
-    const int text_w = head.shared ? head.text_w : head.pill_w - 2 * shrink;
-    lv_obj_set_style_text_align(tile.title, head.shared ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_width(tile.title, std::max(1, text_w));
+    // Left beside the circle like every tile's title; its metric made room
+    // for it without kerning.
+    lv_obj_set_style_text_align(tile.title, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_width(tile.title, std::max(1, head.text_w));
     const int line_h = lv_font_get_line_height(lv_obj_get_style_text_font(tile.title, LV_PART_MAIN));
-    place(card, tile.title, text_x, inset + disc / 2 - line_h / 2);
+    place(card, tile.title, head.text_x, inset + disc / 2 - line_h / 2);
     if (title_state) hometiles_title::render(tile.title, title_state);
   }
-  // The surfaces take the circle's color now; later colors reach them
-  // through the icon color hook.
+  // The circle takes the controls' color now; later colors reach it through
+  // the icon color hook.
   tile_icon_source::refresh_controls(card);
-  Serial.printf("[CameraTile] %s: picture %ux%u, %s head\n", tile.entity.c_str(),
+  Serial.printf("[CameraTile] %s: picture %ux%u, head %s\n", tile.entity.c_str(),
                 static_cast<unsigned>(tile.width), static_cast<unsigned>(tile.height),
-                head.shared ? "shared" : "split");
+                head.cut ? "cut" : "whole");
 }
 
 // The first picture turns the icon look into the head over the picture.

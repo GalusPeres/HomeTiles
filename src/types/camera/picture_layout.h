@@ -7,16 +7,17 @@
 // tools/tests/tiles/test-camera-picture-head.mjs.
 namespace camera_picture_layout {
 
-// The head (user 2026-10-11, build/design-mockups/camera-tile #tile): the
-// circle in the top-left corner like the Sensor tile's, the title on a pill
-// one grid gap beside it (same height, inset and corner rounding, colored
-// like the circle; every tile's title stands left beside its icon, #156/#169,
-// user 2026-12-10). When the pill would not fit up to the head's right inset,
-// circle and title share one pill across the head: the icon at its left end,
-// the title left-aligned after it. The Web Admin preview uses the same rule
-// (cameraPictureHead).
+// The head (user 2026-12-11, mockup build/design-mockups/camera-head, "A"):
+// the circle in the top-left corner like every tile's, in its color with the
+// icon in the icon's color; behind it one pill in the tile's card color, as
+// high as the circle, from the circle's middle to the title's end (two
+// colors, joined, like a tile's circle on its card). The title stands where
+// every tile's title stands beside its circle (tile_header.h corner_title:
+// two insets after the circle box), one line; a title that does not fit
+// takes the pill up to the head's right inset and ends with dots ("cut").
+// The Web Admin preview uses the same rule (cameraPictureHead).
 struct Head {
-  bool shared = false;
+  bool cut = false;
   int pill_x = 0;  // the pill's box in card coordinates, before the corner shrink
   int pill_w = 0;
   int text_x = 0;  // the title's box in card coordinates
@@ -26,27 +27,23 @@ struct Head {
 // card_w: the card's width. inset: the circle box's distance to the card's
 // edges. disc: the circle box's side. shrink: the corner shrink on every side
 // (tile_icon_disc::corner_shrink: the visible circle is the box minus it).
-// pad: the title's distance to the visible end of its pill. gap: one grid
-// gap. text: the title's width in its font.
-inline Head head(int card_w, int inset, int disc, int shrink, int pad, int gap, int text) {
+// pad: the title's distance to the visible end of its pill. text: the
+// title's width in its font.
+inline Head head(int card_w, int inset, int disc, int shrink, int pad, int text) {
   Head out;
   if (text < 0) text = 0;
-  const int box_w = text + 2 * (pad + shrink);
-  const int circle_right = inset + disc - shrink;
-  // The pill's visible left edge one gap after the circle's.
-  const int pill_x = circle_right + gap - shrink;
-  if (pill_x + box_w <= card_w - inset) {
-    out.pill_x = pill_x;
-    out.pill_w = box_w;
-    out.text_x = pill_x + shrink + pad;
+  out.pill_x = inset + disc / 2;
+  out.text_x = inset + disc + 2 * inset;
+  const int end = out.text_x + text + pad + shrink;  // the pill box's right edge
+  const int max_end = card_w - inset;
+  if (end <= max_end) {
+    out.pill_w = end - out.pill_x;
     out.text_w = text;
     return out;
   }
-  out.shared = true;
-  out.pill_x = inset;
-  out.pill_w = card_w - 2 * inset;
-  out.text_x = inset + disc;
-  out.text_w = card_w - inset - shrink - pad - out.text_x;
+  out.cut = true;
+  out.pill_w = max_end - out.pill_x;
+  out.text_w = max_end - shrink - pad - out.text_x;
   if (out.text_w < 0) out.text_w = 0;
   return out;
 }

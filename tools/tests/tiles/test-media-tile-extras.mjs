@@ -186,7 +186,7 @@ const shown = new Set();
 for (const lang of languages) {
   const start = i18n.indexOf(`static const Strings kStrings${lang} = {`);
   const table = i18n.slice(start, i18n.indexOf('\n};', start));
-  const texts = [...table.matchAll(/^\s*"((?:[^"\\]|\\.)*)",\s*$/gm)].map(match => match[1]).slice(-3);
+  const texts = [...table.matchAll(/^\s*"((?:[^"\\]|\\.)*)",\s*$/gm)].map(match => match[1]).slice(-5, -2);
   assert.equal(texts.length, 3, lang);
   for (const text of texts) assert.ok(text.length > 0, `${lang}: empty`);
   shown.add(texts.join('|'));

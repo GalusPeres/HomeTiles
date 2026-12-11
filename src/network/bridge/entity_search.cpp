@@ -142,10 +142,13 @@ void addEntityLines(entity_declaration::Declaration& declaration, const char* li
 
 // A Camera tile's entries (types/camera/camera_entries.h): every entity in the
 // list of its kind, and what the Bridge itself provides (radar places, webcams)
-// so that it exists.
+// so that it exists; an entry's popup button like a Button tile's (#178).
 void addCameraEntries(entity_declaration::Declaration& declaration, const char* record) {
   for (const camera_entries::Entry& entry : camera_entries::parse(record)) {
     declaration.add(listOfTile(TILE_CAMERA, entry.entity.c_str()), entry.entity.c_str());
+    if (camera_entries::is_action_entity(entry.action)) {
+      declaration.add(listOfTile(TILE_SCENE, entry.action.c_str()), entry.action.c_str());
+    }
     if (camera_entries::is_bridge_source(entry)) {
       declaration.addSource(entry.entity, camera_entries::source_json(entry));
     }

@@ -3456,28 +3456,28 @@
   transform:none; display:block;
   background:var(--control-fill, rgba(255,255,255,0.149)); opacity:var(--camera-head-opa, 1);
 }
-.tile.camera.camera-picture.camera-head-shared:not(.empty):not(.sensor-compact) > .tile-icon::after { opacity:0; }
+/* One pill in the card's color from the circle's middle to the title's end,
+   under the circle; the title two insets after the circle box like every
+   tile's (camera_picture_layout::head, user 2026-12-11 mockup camera-head
+   "A"). A title that does not fit takes the pill to the right inset. */
 .tile.camera-picture > .tile-title {
   position:absolute; z-index:0; margin:0; width:auto; max-width:none;
   top:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
-  /* One grid gap after the circle (camera_picture_layout::head). */
-  left:calc(var(--compact-inset, 2px) + var(--icon-disc-corner, var(--icon-disc-round, 30px))
-    - var(--corner-disc-shrink, 0px) + var(--preview-gap, 10px) - 3px);
+  left:calc(var(--compact-inset, 2px) + var(--icon-disc-corner, var(--icon-disc-round, 30px)) / 2 - 3px);
   height:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - 2 * var(--corner-disc-shrink, 0px));
   line-height:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - 2 * var(--corner-disc-shrink, 0px));
-  padding:0 var(--camera-title-pad, 12px); box-sizing:border-box;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center;
+  padding:0 var(--camera-title-pad, 12px) 0
+    calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) / 2 + 2 * var(--compact-inset, 2px));
+  box-sizing:border-box;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left;
 }
 .tile.camera-picture > .tile-title::before {
   content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
   border-radius:max(0px, calc(var(--tile-radius) - var(--compact-inset) - var(--corner-disc-shrink, 0px)));
-  background:var(--control-fill, rgba(255,255,255,0.149)); opacity:var(--camera-head-opa, 1);
+  background:var(--camera-head-card, var(--tile-card, #1a1a1a)); opacity:var(--camera-head-opa, 1);
 }
-.tile.camera-picture.camera-head-shared > .tile-title {
-  left:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
+.tile.camera-picture.camera-head-cut > .tile-title {
   right:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
-  padding-left:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - var(--corner-disc-shrink, 0px));
-  text-align:left;
 }
 /* A PIN-protected Folder or Settings: the lock in the icon (icon_lock_mark.h):
    46 % of the icon, its right and bottom edge at 0.9 of the icon's box like
@@ -4197,6 +4197,8 @@ select.setup-from:hover { background-color:#333333; }
 .camera-entry-body .tile-icon-picker { background:#181818; }
 /* The field closes by itself: nothing beside a dropdown that deletes. */
 .camera-entry-body .entity-picker-clear { display:none; }
+/* The entry's button is optional: its field clears. */
+.camera-entry-body .camera-entry-action .entity-picker-clear:not([hidden]) { display:grid; }
 .camera-entry-coords { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .camera-entry-coords > * { min-width:0; }
 .camera-entry-fail { color:var(--danger); font-size:12px; line-height:16px; margin-top:6px; }

@@ -82,7 +82,7 @@ for (const [name, m, frame] of [['V2', layouts.V2, 424], ['S3', layouts.S3, 252]
     assert.ok(top >= m.top && top + frame <= (row ? m.row - m.edge : m.card - m.edge), `${name}: within its area`);
   }
 }
-assert.match(popup, /const bool row = ctx->frame_count >= 2 \|\| ctx->entries\.size\(\) >= 2 \|\| is_radar\(ctx\);/);
+assert.match(popup, /const bool row = ctx->frame_count >= 2 \|\| ctx->entries\.size\(\) >= 2 \|\| is_radar\(ctx\) \|\| !current_action\(ctx\)\.empty\(\);/);
 
 // The stream takes the frame's own size within the box.
 assert.match(mqtt, /\\"box\\":\[%u,%u\]/);
@@ -112,7 +112,14 @@ assert.match(popup, /lv_obj_set_pos\(ctx->time_shown, kBarLeft, time_top\)/);
 assert.match(popup, /lv_obj_set_pos\(ctx->play_button, ml::kEdge, kButtonTop\)/);
 assert.match(popup, /lv_obj_set_pos\(ctx->menu_button, popup_layout::kCardWidth - ml::kEdge - ml::kButton, kButtonTop\)/);
 assert.match(popup, /control_button\(ctx->root, "dots-horizontal", &ctx->menu_label\)/);
-assert.match(popup, /const int bar_right = popup_layout::kCardWidth - ml::kEdge - \(many \? ml::kButton \+ kBarGap : 0\);/);
+assert.match(popup, /const int bar_right = popup_layout::kCardWidth - ml::kEdge - \(many \? ml::kButton \+ kBarGap : 0\) -\s*\(action\.empty\(\) \? 0 : ml::kButton \+ kBarGap\);/);
+// The entry's button (#178, user 2026-12-11): between the time bar and the
+// menu button, a circle only while pressed, runs its target like a Button
+// tile.
+assert.match(popup, /lv_obj_set_pos\(ctx->action_button,\s*popup_layout::kCardWidth - ml::kEdge - ml::kButton - \(many \? ml::kButton \+ kBarGap : 0\), kButtonTop\);/);
+assert.match(popup, /for \(lv_obj_t\* button : \{ctx->menu_button, ctx->action_button\}\) \{\s*lv_obj_set_style_bg_color\(button, control, 0\);\s*lv_obj_set_style_bg_opa\(button, LV_OPA_TRANSP, 0\);/);
+assert.match(popup, /static void action_event_cb\(lv_event_t\* event\) \{[\s\S]*?mqttPublishScene\(action\.c_str\(\)\);/);
+assert.match(popup, /lv_obj_move_to_index\(ctx->action_button, lv_obj_get_index\(ctx->menu_shield\)\);/, 'under the open menu');
 assert.match(popup, /const lv_color_t fill = lv_color_hex\(tinted \? icon_color : ui_theme::icon\(\)\)/);
 assert.match(popup, /popup_shell_control_fill\(ctx->surface_color, icon_color, control, control_opa, &tinted\)/);
 // Play in the circle's color with the icon role.

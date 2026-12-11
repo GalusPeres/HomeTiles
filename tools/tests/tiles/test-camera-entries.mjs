@@ -75,6 +75,16 @@ int main() {
                   std::string(48, 'i') + "\t" + std::string(64, 'n') + "\t" + std::string(64, 'l') + "\n";
   }
   assert(normalize(long_lines.c_str()).size() <= kMaxRecord);
+  // The entry's popup button (#178): a seventh field, written only when set,
+  // so a record without one stays as before; only an entity id of a Button
+  // tile's kinds is declared to the Bridge, an alias is released already.
+  const std::vector<Entry> acted = parse("h\tcamera.a\t\t\t\t\tscene.tor_auf\nh\tcamera.b\t\t\t\t\t\nh\tcamera.c\tC\t\t\t\tbutton.klingel\textra");
+  assert(acted.size() == 3 && acted[0].action == "scene.tor_auf" && acted[1].action.empty() && acted[2].action == "button.klingel");
+  assert(normalize("h\tcamera.a\t\t\t\t\tscene.tor_auf\nh\tcamera.b") == "h\tcamera.a\t\t\t\t\tscene.tor_auf\nh\tcamera.b\t\t\t\t");
+  assert(normalize(normalized.c_str()) == normalized && normalized.find("\t\t\t\t\t\t") == std::string::npos);
+  for (const char* yes : {"scene.a", "script.b_1", "button.c", "input_button.d"}) assert(is_action_entity(yes));
+  for (const char* no : {"", "Tor auf", "switch.a", "scene.", "scene.A", "lock.door"}) assert(!is_action_entity(no));
+
   // A title is cut at a whole character.
   const std::vector<Entry> cut = parse(("h\tcamera.a\t" + std::string(63, 'x') + "\xC3\xBC").c_str());
   assert(cut[0].title.size() == 63);
@@ -132,6 +142,11 @@ if (lines) {
   assert.equal(JSON.stringify(context.cameraParseRecord(record).map(row => row.value)),
     JSON.stringify(['camera.a', 'https://example.org/a.jpg']));
   assert.equal(context.cameraEntryField('x'.repeat(63) + 'ü', 64).length, 63, 'Cut at a whole character');
+  // The button (#178) as the panel writes and reads it.
+  const acted = context.cameraRecordOf([{kind: 'h', value: 'camera.a', title: '', icon: '', name: '', line: '', action: 'scene.tor_auf'},
+    {kind: 'h', value: 'camera.b', title: '', icon: '', name: '', line: ''}]);
+  assert.equal(acted, 'h\tcamera.a\t\t\t\t\tscene.tor_auf\nh\tcamera.b\t\t\t\t');
+  assert.equal(JSON.stringify(context.cameraParseRecord(acted).map(row => row.action)), JSON.stringify(['scene.tor_auf', '']));
 }
 
 // ---- Where it goes: persistence, declaration, popup, tile ----
@@ -150,6 +165,13 @@ const search = readRepoFile('src/network/bridge/entity_search.cpp');
 assert.match(search, /if \(slots\[i\]\.type == TILE_CAMERA\) addCameraEntries\(declaration, slots\[i\]\.extra_entities\);/);
 assert.match(search, /declaration\.addSource\(entry\.entity, camera_entries::source_json\(entry\)\);/);
 assert.match(search, /declaration\.setRadarSource\(quoted\);/);
+assert.match(search, /if \(camera_entries::is_action_entity\(entry\.action\)\) \{\s*declaration\.add\(listOfTile\(TILE_SCENE, entry\.action\.c_str\(\)\), entry\.action\.c_str\(\)\);/,
+  'The button\'s target declared like a Button tile\'s');
+// The Web Admin field: the Button tile's picker, empty for none.
+const admin = readRepoFile('src/types/camera/admin.js');
+assert.match(admin, /data-entity-picker="scenes" data-entity-empty="' \+\s*escapeHtml\(cameraText\('actionNone'\)\)/);
+assert.match(admin, /row\.action = target\.value \|\| '';\s*cameraEntriesChanged\(tab\);/);
+assert.match(readRepoFile('src/types/camera/web_scripts.cpp'), /add_text\("action", tr\.camera_action\);\s*add_text\("actionNone", tr\.camera_action_none\);/);
 assert.match(readRepoFile('src/network/mqtt/mqtt_handlers.cpp'), /slot\.type == TILE_VACUUM \|\| slot\.type == TILE_CAMERA \? "" : slot\.extra_entities/,
   'A record is no list of states to follow');
 assert.match(readRepoFile('src/network/secure/command_channel.cpp'), /strcmp\(header\.name, "sources"\) == 0/);
@@ -164,5 +186,17 @@ assert.match(renderer, /g_remembering\.erase\(/, 'A deleted tile leaves the list
 assert.match(readRepoFile('src/types/camera/picture.h'), /constexpr uint8_t kLastChosen = 0x08;/);
 assert.match(readRepoFile('src/types/camera/picture.cpp'), /tile->key\[0\] = '\\0';\s*tile->due = true;/,
   'The old picture stays until the new one arrives');
+
+// The field's texts in every language (the last two of the Strings schema).
+const i18n = readRepoFile('src/core/i18n/i18n.cpp');
+const languages = [...i18n.matchAll(/\{&kStrings(\w+), &kLocale\w+\}/g)].map(match => match[1]);
+assert.ok(languages.length >= 9);
+for (const lang of languages) {
+  const start = i18n.indexOf(`static const Strings kStrings${lang} = {`);
+  const table = i18n.slice(start, i18n.indexOf('\n};', start));
+  const texts = [...table.matchAll(/^\s*"((?:[^"\\]|\\.)*)",\s*$/gm)].map(match => match[1]).slice(-2);
+  assert.ok(texts.length === 2 && texts.every(text => text.length > 0) && texts[0] !== texts[1], `${lang}: button texts`);
+}
+assert.match(readRepoFile('src/core/i18n/i18n.h'), /const char\* camera_action;\s*const char\* camera_action_none;\s*\};/);
 
 console.log('Camera entries: PASS');

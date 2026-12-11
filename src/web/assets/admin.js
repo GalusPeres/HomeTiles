@@ -24155,19 +24155,18 @@ function maybeFillTitleFromMedia(tab) {
   }
 
   // The head over the picture (camera_picture_layout::head): the circle in
-  // the corner, the title on a pill one grid gap beside it, or one shared
-  // pill when that pill would not fit up to the head's right inset.
-  function cameraPictureHead(cardW, inset, disc, shrink, pad, gap, text) {
+  // the corner, behind it one pill in the card color from the circle's
+  // middle to the title's end; the title two insets after the circle box like
+  // every tile's. A title that does not fit takes the pill up to the head's
+  // right inset ("cut").
+  function cameraPictureHead(cardW, inset, disc, shrink, pad, text) {
     text = Math.max(0, text);
-    const boxW = text + 2 * (pad + shrink);
-    const circleRight = inset + disc - shrink;
-    const pillX = circleRight + gap - shrink;
-    if (pillX + boxW <= cardW - inset) {
-      return {shared: false, pillX, pillW: boxW, textX: pillX + shrink + pad, textW: text};
-    }
-    const textX = inset + disc;
-    return {shared: true, pillX: inset, pillW: cardW - 2 * inset, textX,
-            textW: Math.max(0, cardW - inset - shrink - pad - textX)};
+    const pillX = inset + Math.trunc(disc / 2);
+    const textX = inset + disc + 2 * inset;
+    const end = textX + text + pad + shrink;
+    const maxEnd = cardW - inset;
+    if (end <= maxEnd) return {cut: false, pillX, pillW: end - pillX, textX, textW: text};
+    return {cut: true, pillX, pillW: maxEnd - pillX, textX, textW: Math.max(0, maxEnd - shrink - pad - textX)};
   }
 
   let cameraMeasureContext = null;
@@ -24219,9 +24218,11 @@ function maybeFillTitleFromMedia(tab) {
     if (!tileElem) return;
     const on = !!options?.picture && !halfHeight;
     tileElem.classList.toggle('camera-picture', on);
-    tileElem.classList.remove('camera-head-shared');
+    tileElem.classList.remove('camera-head-cut');
     if (!on) return;
     tileElem.style.setProperty('--camera-head-opa', String((100 - cameraTransparency(options.transparency)) / 100));
+    // The pill behind the circle in the card's color (cameraHeadBackground).
+    tileElem.style.setProperty('--camera-head-card', cameraHeadBackground(cameraHeadSurface(options, halfHeight)));
     const title = tileElem.querySelector(':scope > .tile-title');
     if (!title || typeof getComputedStyle !== 'function') return;
     // One line, like the panel (hometiles_title single_line).
@@ -24233,9 +24234,9 @@ function maybeFillTitleFromMedia(tab) {
     const scale = parseFloat(getComputedStyle(tileElem).getPropertyValue('--radius-preview-scale')) || 0;
     const cardW = cameraExtent(Number(place?.col) || 0, Math.max(1, Number(place?.span_w) || 1),
                                layout.cellW, layout.gap);
-    const head = cameraPictureHead(cardW, layout.inset, layout.disc, layout.shrink, layout.pad, layout.gap,
+    const head = cameraPictureHead(cardW, layout.inset, layout.disc, layout.shrink, layout.pad,
                                    cameraTitleMetric(layout, text, title, scale));
-    tileElem.classList.toggle('camera-head-shared', head.shared);
+    tileElem.classList.toggle('camera-head-cut', head.cut);
   }
 
   // ---- The entries of a Camera tile (types/camera/camera_entries.h) ----
@@ -24324,9 +24325,10 @@ function maybeFillTitleFromMedia(tab) {
   function cameraParseRecord(record) {
     const rows = [];
     for (const line of String(record || '').split('\n')) {
-      const [kind, value, title, icon, name, context] = line.split('\t');
+      const [kind, value, title, icon, name, context, action] = line.split('\t');
       if (!cameraEntryEntity(kind, value)) continue;
-      const row = { kind, value, title: title || '', icon: icon || '', name: name || '', line: context || '' };
+      const row = { kind, value, title: title || '', icon: icon || '', name: name || '', line: context || '',
+        action: action || '' };
       if (kind === 'c') {
         const place = cameraCoordinates(value);
         row.lat = String(place.lat);
@@ -24348,9 +24350,15 @@ function maybeFillTitleFromMedia(tab) {
     }).slice(0, CAMERA_MAX_ENTRIES);
   }
 
+  // camera_entries::normalize: the button (#178) only when set.
   function cameraRecordOf(rows) {
-    return cameraValidRows(rows).map(row => [row.kind, row.value, cameraEntryField(row.title, 64), cameraEntryField(row.icon, 48),
-      cameraEntryField(row.name, 64), cameraEntryField(row.line, 64)].join('\t')).join('\n');
+    return cameraValidRows(rows).map(row => {
+      const fields = [row.kind, row.value, cameraEntryField(row.title, 64), cameraEntryField(row.icon, 48),
+        cameraEntryField(row.name, 64), cameraEntryField(row.line, 64)];
+      const action = cameraEntryField(row.action, 128);
+      if (action) fields.push(action);
+      return fields.join('\t');
+    }).join('\n');
   }
 
   function cameraRowTitle(row) {
@@ -24428,7 +24436,12 @@ function maybeFillTitleFromMedia(tab) {
       '_icon_button">' + escapeHtml(cameraText('icon')) + '</label><input type="hidden" id="' + id + '_icon" value="' + escapeHtml(row.icon) +
       '"><button type="button" class="tile-icon-picker' + (none ? ' none' : '') + '" id="' + id + '_icon_button" data-icon-input="' + id +
       '_icon" data-icon-entry="1" data-icon-auto="' + escapeHtml(cameraRowAutoIcon(row)) + '" aria-haspopup="listbox"><i class="mdi mdi-' +
-      escapeHtml(cameraRowIcon(row)) + '"></i></button></div></div></div>';
+      escapeHtml(cameraRowIcon(row)) + '"></i></button></div></div>' +
+      // The button the popup shows for this entry (#178): what a Button tile
+      // takes, a scene, script or button; empty for none.
+      '<div class="camera-entry-action"><label for="' + id + '_action_picker">' + escapeHtml(cameraText('action')) +
+      '</label><input type="hidden" id="' + id + '_action" data-entity-picker="scenes" data-entity-empty="' +
+      escapeHtml(cameraText('actionNone')) + '" value="' + escapeHtml(row.action || '') + '"></div></div>';
   }
 
   function cameraEntryPlaceholder(editor) {
@@ -24739,10 +24752,18 @@ function maybeFillTitleFromMedia(tab) {
     cameraEntriesChanged(tab);
   });
 
-  // The entity picker of the open entry.
+  // The entity pickers of the open entry: its source and its button.
   document.addEventListener('change', event => {
     const target = event.target;
     const tab = cameraTabOf(target);
+    if (tab && target.id === tab + '_camera_entry_action') {
+      const editor = cameraEditor(tab);
+      const row = editor.rows[editor.source][editor.open];
+      if (!row) return;
+      row.action = target.value || '';
+      cameraEntriesChanged(tab);
+      return;
+    }
     if (!tab || target.id !== tab + '_camera_entry_value') return;
     const editor = cameraEditor(tab);
     const row = editor.rows[editor.source][editor.open];

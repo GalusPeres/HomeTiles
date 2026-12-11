@@ -836,6 +836,8 @@ static const Strings kStringsDe = {
     "Zusätzlich auf der Kachel",
     "Lautstärke",
     "Weitere Knöpfe",
+    "Knopf",
+    "Kein Knopf",
 };
 
 static const Strings kStringsEn = {
@@ -1667,6 +1669,8 @@ static const Strings kStringsEn = {
     "Also on the tile",
     "Volume",
     "More buttons",
+    "Button",
+    "No button",
 };
 
 static const Strings kStringsFr = {
@@ -2498,6 +2502,8 @@ static const Strings kStringsFr = {
     "Aussi sur la tuile",
     "Volume",
     "Plus de boutons",
+    "Bouton",
+    "Aucun bouton",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3747,6 +3753,8 @@ static const Strings kStringsPl = {
     "Również na kafelku",
     "Głośność",
     "Więcej przycisków",
+    "Przycisk",
+    "Bez przycisku",
 };
 
 static const Strings kStringsCs = {
@@ -4548,6 +4556,8 @@ static const Strings kStringsCs = {
     "Také na dlaždici",
     "Hlasitost",
     "Další tlačítka",
+    "Tlačítko",
+    "Bez tlačítka",
 };
 
 static const Strings kStringsEs = {
@@ -5349,6 +5359,8 @@ static const Strings kStringsEs = {
     "También en el mosaico",
     "Volumen",
     "Más botones",
+    "Botón",
+    "Sin botón",
 };
 
 static const Strings kStringsSk = {
@@ -6150,6 +6162,8 @@ static const Strings kStringsSk = {
     "Aj na dlaždici",
     "Hlasitosť",
     "Ďalšie tlačidlá",
+    "Tlačidlo",
+    "Bez tlačidla",
 };
 
 static const Strings kStringsRu = {
@@ -6980,6 +6994,8 @@ static const Strings kStringsRu = {
     "Также на плитке",
     "Громкость",
     "Ещё кнопки",
+    "Кнопка",
+    "Без кнопки",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8361,6 +8377,8 @@ static const Strings kStringsIt = {
     "Anche sul riquadro",
     "Volume",
     "Altri pulsanti",
+    "Pulsante",
+    "Nessun pulsante",
 };
 
 static const LocaleProfile kLocaleIt = {

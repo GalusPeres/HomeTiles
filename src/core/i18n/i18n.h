@@ -1038,6 +1038,10 @@ struct Strings {
   const char* media_tile_extras;
   const char* media_tile_volume;
   const char* media_tile_more;
+  // Web Admin Camera tile entry (#178, user 2026-12-11): the button the popup
+  // shows for it (a scene, script or button) and the picker's empty field.
+  const char* camera_action;
+  const char* camera_action_none;
 };
 
 // Locale-specific display rules and short runtime strings shared by

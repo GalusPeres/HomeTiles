@@ -5,14 +5,17 @@
 // rain radar places or webcams. The record lives in Tile::flow_entities
 // (/_tile_flow_entities), one line per entry, tab separated:
 //
-//   <kind>\t<value>\t<own title>\t<own icon>\t<name>\t<line under the name>
+//   <kind>\t<value>\t<own title>\t<own icon>\t<name>\t<line under the name>[\t<button>]
 //
 //   h  a Home Assistant camera or image, value camera.x or image.x
 //   r  a radar place, value zone.x or geo:<lat>,<lon> from the search
 //   c  a radar place by own coordinates, value geo:<lat>,<lon>
 //   w  a webcam, value its https address (a picture or a page)
 //
-// An empty own title takes <name>, an empty own icon the entity's. Every kind
+// An empty own title takes <name>, an empty own icon the entity's. <button>
+// (#178, user 2026-12-11) is what the entry's button in the popup runs: what a
+// Button tile takes, a scene, script or button entity id or a Bridge alias;
+// written only when set, so older panels read the record as before. Every kind
 // becomes one entity id; the Bridge creates the radar places and webcams
 // itself when the panel declares them (camera_sources.py), so everything else
 // on the panel keeps working with plain entity ids.
@@ -36,6 +39,7 @@ constexpr size_t kMaxValue = 400;  // webcam_source.py URL_MAX_CHARS
 constexpr size_t kMaxTitle = 64;   // camera_sources.py MAX_NAME_CHARS
 constexpr size_t kMaxIcon = 48;
 constexpr size_t kMaxLine = 64;
+constexpr size_t kMaxAction = 128;
 constexpr size_t kMaxRecord = 4096;  // tile_config.cpp kFlowEntityRecordMax
 
 constexpr char kHomeAssistant = 'h';
@@ -50,6 +54,7 @@ struct Entry {
   std::string icon;
   std::string name;
   std::string line;
+  std::string action;  // the popup button's target, "" without one
   std::string entity;  // the entity id of kind and value
 };
 
@@ -98,6 +103,17 @@ inline bool https_address(const std::string& value) {
     if (static_cast<uint8_t>(c) <= ' ' || c == '"' || c == '\\') return false;
   }
   return true;
+}
+
+// A button's target that is an entity id (scene_target.h sceneTargetIsEntityId,
+// the Bridge's ACTION_DOMAINS): declared to the Bridge like a Button tile's.
+// A Bridge alias is released by the Bridge already.
+inline bool is_action_entity(const std::string& action) {
+  for (const char* domain : {"scene.", "script.", "button.", "input_button."}) {
+    const size_t length = std::strlen(domain);
+    if (action.compare(0, length, domain) == 0) return plain_part(action.c_str() + length);
+  }
+  return false;
 }
 
 // The entity id of an entry, "" when its value names nothing.
@@ -155,11 +171,11 @@ inline std::vector<Entry> parse(const char* record) {
   while (*line && entries.size() < kMaxEntries) {
     const char* end = std::strchr(line, '\n');
     const size_t length = end ? static_cast<size_t>(end - line) : std::strlen(line);
-    std::string fields[6];
+    std::string fields[7];
     size_t field = 0;
     for (size_t i = 0; i < length; ++i) {
       if (line[i] == '\t') {
-        if (++field == 6) break;
+        if (++field == 7) break;
       } else {
         fields[field] += line[i];
       }
@@ -177,6 +193,7 @@ inline std::vector<Entry> parse(const char* record) {
     entry.icon = clean_field(fields[3], kMaxIcon);
     entry.name = clean_field(fields[4], kMaxTitle);
     entry.line = clean_field(fields[5], kMaxLine);
+    entry.action = clean_field(fields[6], kMaxAction);
     entries.push_back(entry);
   }
   return entries;
@@ -192,6 +209,7 @@ inline std::string normalize(const char* record) {
       line += '\t';
       line += *field;
     }
+    if (!entry.action.empty()) line += '\t' + entry.action;
     if (out.size() + line.size() + 1 > kMaxRecord) break;
     if (!out.empty()) out += '\n';
     out += line;

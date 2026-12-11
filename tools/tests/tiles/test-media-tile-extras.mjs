@@ -79,18 +79,27 @@ const build = fn('build');
 assert.match(build, /if \(!volume && !more\) return;/, 'a tile without options looks as before');
 assert.match(build, /row_button\(ex, LV_ALIGN_BOTTOM_LEFT, media_tile::kCoverLeft, "volume-medium"\)/);
 assert.match(build, /row_button\(ex, LV_ALIGN_BOTTOM_RIGHT, -media_tile::kCoverLeft, "dots-horizontal"\)/);
-assert.match(build, /lv_obj_add_event_cb\(card, card_delete_cb, LV_EVENT_DELETE, ex\);\s*lv_obj_add_event_cb\(card, card_click_cb, LV_EVENT_SHORT_CLICKED, ex\);/);
+assert.match(build, /lv_obj_add_event_cb\(card, card_delete_cb, LV_EVENT_DELETE, ex\);/);
 // A narrow tile spreads the five buttons evenly (the Web Admin preview too,
 // test-media-controls-state.mjs).
 assert.match(build, /const int step = \(lv_obj_get_width\(card\) - 2 \* media_tile::kEdge - media_tile::kControlButtonSize\) \/ 4;\s*if \(step < media_tile::kControlSideOffset\)/);
 // The renderer builds them after its widgets, the state update applies them.
 assert.match(readRepoFile('src/types/media/renderer.cpp'), /media_tile_extras::build\(card, tile, target\[index\]\);/);
 assert.match(readRepoFile('src/tiles/runtime/tile_renderer.cpp'), /media_tile_extras::apply\(widgets, extras\);/);
-// The popup's handler for the tile comes later, so a tap with a box open
-// only closes the box.
-const renderer = readRepoFile('src/types/media/renderer.cpp');
-assert.ok(renderer.indexOf('media_tile_extras::build(card') > 0);
-assert.match(fn('card_click_cb'), /if \(!ex \|\| ex->open == Open::None\) return;\s*close_box\(ex\);\s*lv_event_stop_processing\(e\);/);
+// A tap on the tile beside an open box only closes it, on a clear layer over
+// the card without the tile's press (user 2026-12-11 on b799: the tile's
+// press looked like the popup opening).
+assert.match(fn('make_shield'), /lv_obj_set_pos\(shield, -g\.pad_l, -g\.pad_t\);\s*lv_obj_set_size\(shield, g\.card_w, g\.card_h\);\s*lv_obj_add_event_cb\(shield, shield_cb, LV_EVENT_CLICKED, ex\);/);
+const openBox = fn('open_box');
+assert.match(openBox, /ex->shield = make_shield\(ex, g\);\s*ex->box = make_box\(ex, g\);/, 'the box over its shield');
+// The box's buttons press like the row's (b799: no press on the opener).
+assert.match(openBox, /else build_more_box\(ex, g\);[\s\S]*tile_icon_source::refresh_controls\(ex->card\);/);
+assert.match(fn('close_box'), /ex->box = ex->shield = ex->slider = ex->number = nullptr;/);
+// Every tap acts, short or long (b799: a longer touch did nothing).
+for (const name of ['row_cb', 'item_cb', 'opener_cb', 'shield_cb']) {
+  assert.match(fn(name), /if \(lv_event_get_code\(e\) != LV_EVENT_CLICKED\) return;/, name);
+}
+assert.ok(!/SHORT_CLICKED/.test(extras), 'no short click only');
 // The box: one distance to the edge on every side, concentric corners, the
 // card's color and the popup cards' shadow.
 const box = fn('make_box');
@@ -100,11 +109,18 @@ assert.match(box, /const int radius = std::max<int>\(0, lv_obj_get_style_radius\
 assert.match(box, /lv_obj_set_style_bg_color\(box, lv_obj_get_style_bg_color\(ex->card, LV_PART_MAIN\), 0\);/);
 assert.match(box, /popup_layout::apply_card_shadow\(box\);\s*lv_obj_set_style_shadow_width\(box, popup_layout::shadow_width_for\(radius\), 0\);/);
 assert.match(extras, /constexpr uint32_t kCloseAfterMs = 10000;/);
-assert.match(fn('open_box'), /ex->timer = lv_timer_create\(timer_cb, kCloseAfterMs, ex\);/);
+assert.match(fn('open_box'), /ex->touched_ms = lv_tick_get\(\);\s*ex->timer = lv_timer_create\(timer_cb, kCheckMs, ex\);/);
+// It closes 10 s after the last touch, and at once when its page or folder
+// was left (b799: it stayed open).
+const check = fn('timer_cb');
+assert.match(check, /if \(!lv_obj_is_visible\(ex->card\)\) \{\s*close_box\(ex\);\s*return;\s*\}/);
+assert.match(check, /if \(!ex->dragging && lv_tick_elaps\(ex->touched_ms\) >= kCloseAfterMs\) close_box\(ex\);/);
+// The bar in the popup's colors (b799: other colors than the popup's).
+assert.match(fn('build_volume_box'), /const lv_color_t used = lv_color_hex\(fill\.tinted \? icon_rgb : ui_theme::icon\(\)\);\s*const lv_color_t knob_color = lv_color_hex\(ui_theme::icon\(\)\);/);
 assert.match(fn('make_box'), /lv_obj_add_event_cb\(box, box_touch_cb, LV_EVENT_PRESSED, ex\);/, 'a touch restarts the 10 s');
 // The openers in the box close it, without a circle at rest (round_button
 // shows its fill only while pressed).
-assert.match(fn('build_volume_box'), /lv_obj_t\* opener = box_button\(ex, g, g\.side, [^;]*\);\s*if \(opener\) lv_obj_add_event_cb\(opener, opener_cb, LV_EVENT_SHORT_CLICKED, ex\);/);
+assert.match(fn('build_volume_box'), /lv_obj_t\* opener = box_button\(ex, g, g\.side, [^;]*\);\s*if \(opener\) lv_obj_add_event_cb\(opener, opener_cb, LV_EVENT_CLICKED, ex\);/);
 assert.match(fn('build_more_box'), /lv_obj_t\* opener = box_button\(ex, g, g\.card_w - g\.side - g\.button, "dots-horizontal"\);/);
 assert.match(fn('round_button'), /lv_obj_set_style_bg_opa\(btn, LV_OPA_TRANSP, LV_PART_MAIN \| LV_STATE_DEFAULT\);\s*tile_icon_disc::mark_control\(btn\);/);
 // The volume box: the popup's bar on the curve, following the finger; the
@@ -131,7 +147,7 @@ assert.match(item, /if \(!ex \|\| !btn \|\| unavailable\(ex\)\) return;/);
 assert.match(fn('volume_offered'), /return !off_state\(ex\) && ex->has_volume && media_controls::sets_volume\(ex->has_features, ex->features\);/);
 assert.ok(!/mqttPublishMediaMute/.test(extras), 'no mute on the tile');
 // Its object, timer and pending delete go with the card.
-assert.match(fn('card_delete_cb'), /if \(ex->timer\) lv_timer_delete\(ex->timer\);\s*if \(ex->dying_box\) lv_async_call_cancel\(delete_dying_cb, ex\);\s*delete ex;/);
+assert.match(fn('card_delete_cb'), /if \(ex->timer\) lv_timer_delete\(ex->timer\);\s*if \(ex->dying_box \|\| ex->dying_shield\) lv_async_call_cancel\(delete_dying_cb, ex\);\s*delete ex;/);
 // The page caches copy the widgets with memcpy: only plain fields.
 assert.match(readRepoFile('src/types/media/widgets.h'), /lv_obj_t\* volume_button = nullptr;\s*lv_obj_t\* more_button = nullptr;/);
 

@@ -709,9 +709,13 @@ static void set_volume_widgets(MediaPopupContext* ctx, int32_t pct, bool muted, 
   if (pct > 100) pct = 100;
   ctx->is_muted = muted || pct == 0;
   if (pct > 0) ctx->last_volume_pct = pct;
-  // The bar's place of the volume on its curve (volume_curve.h).
+  // The bar's place of the volume on its curve (volume_curve.h). The knob
+  // stays where the finger left it while that place shows this percent (one
+  // percent is up to ~9 px in the curve's quiet part; b799 snapped to it).
   if (update_slider) {
-    slider_show(ctx->volume_slider, ctx->is_muted ? 0.0f : volume_curve::position_of(static_cast<float>(pct) / 100.0f));
+    const float place = ctx->is_muted ? 0.0f : volume_curve::position_of(static_cast<float>(pct) / 100.0f);
+    const float shown = slider_input_fraction(ctx->volume_slider);
+    slider_show(ctx->volume_slider, !ctx->is_muted && volume_curve::percent_at(shown) == pct ? shown : place);
   }
   if (ctx->volume_icon_label) {
     const uint8_t bucket = volume_icon_bucket_for_percent(pct, ctx->is_muted);

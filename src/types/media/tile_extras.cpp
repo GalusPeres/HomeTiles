@@ -24,6 +24,9 @@ namespace {
 
 // The box closes this long after the last touch (user 2026-12-11).
 constexpr uint32_t kCloseAfterMs = 10000;
+// How often an open box checks that time and that its tile is still shown
+// (user 2026-12-11 on b799: it stayed open over a page or folder change).
+constexpr uint32_t kCheckMs = 250;
 // A volume let go stays until Home Assistant reports it, at most this long
 // (the popup's kVolumeHoldMs).
 constexpr uint32_t kVolumeHoldMs = 5000;
@@ -35,17 +38,24 @@ enum Item : uint8_t { kPower, kStop, kShuffle, kRepeat, kItemCount };
 
 struct Extras {
   lv_obj_t* card = nullptr;
+  lv_obj_t* icon_label = nullptr;     // the tile's icon (its color)
   lv_obj_t* volume_button = nullptr;  // in the row
   lv_obj_t* more_button = nullptr;    // in the row
   lv_obj_t* box = nullptr;            // the open box, null while closed
-  // A box closed from one of its own buttons: hidden, deleted after that
+  // Over the rest of the tile while a box is open: a tap there only closes
+  // the box, without the tile's press (user 2026-12-11 on b799: it looked
+  // like the popup opening).
+  lv_obj_t* shield = nullptr;
+  // A box closed from one of its own events: hidden, deleted after that
   // event (delete_dying_cb; cancelled when the card goes first).
   lv_obj_t* dying_box = nullptr;
+  lv_obj_t* dying_shield = nullptr;
   lv_obj_t* slider = nullptr;         // the volume box's bar
   lv_obj_t* number = nullptr;
   lv_obj_t* items[kItemCount] = {};   // the more box's buttons
   uint8_t items_shown = 0;            // their bits when the box was built
   lv_timer_t* timer = nullptr;
+  uint32_t touched_ms = 0;            // the box's last touch
   Open open = Open::None;
   String entity_id;
   // The last report.
@@ -167,13 +177,18 @@ void close_box(Extras* ex, bool from_inside = false);
 void open_box(Extras* ex, Open which);
 
 void restart_timer(Extras* ex) {
-  if (ex && ex->timer) lv_timer_reset(ex->timer);
+  if (ex) ex->touched_ms = lv_tick_get();
 }
 
 void timer_cb(lv_timer_t* timer) {
   Extras* ex = static_cast<Extras*>(lv_timer_get_user_data(timer));
-  if (!ex || ex->dragging) return;
-  close_box(ex);
+  if (!ex || !ex->card) return;
+  // Its page or folder was left (hidden, or turned out of sight): closed.
+  if (!lv_obj_is_visible(ex->card)) {
+    close_box(ex);
+    return;
+  }
+  if (!ex->dragging && lv_tick_elaps(ex->touched_ms) >= kCloseAfterMs) close_box(ex);
 }
 
 void box_touch_cb(lv_event_t* e) { restart_timer(static_cast<Extras*>(lv_event_get_user_data(e))); }
@@ -211,14 +226,16 @@ void add_toggle_dot(lv_obj_t* btn) {
 }
 
 void show_volume(Extras* ex) {
-  if (!ex->slider) return;
+  if (!ex->slider || ex->dragging) return;
   const int pct = volume_pct(ex);
-  if (!ex->dragging) {
-    lv_slider_set_value(ex->slider,
-                        static_cast<int32_t>(volume_curve::position_of(ex->muted ? 0.0f : pct / 100.0f) * kVolumeSteps +
-                                             0.5f),
-                        LV_ANIM_OFF);
-  }
+  // The knob stays where the finger left it while that place shows this
+  // percent (the popup's set_volume_widgets).
+  const float shown = static_cast<float>(lv_slider_get_value(ex->slider)) / kVolumeSteps;
+  if (!ex->muted && volume_curve::percent_at(shown) == pct) return;
+  lv_slider_set_value(ex->slider,
+                      static_cast<int32_t>(volume_curve::position_of(ex->muted ? 0.0f : pct / 100.0f) * kVolumeSteps +
+                                           0.5f),
+                      LV_ANIM_OFF);
 }
 
 void show_number(Extras* ex, int pct) {
@@ -249,10 +266,11 @@ void slider_cb(lv_event_t* e) {
 }
 
 void item_cb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_SHORT_CLICKED) return;
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   Extras* ex = static_cast<Extras*>(lv_event_get_user_data(e));
   lv_obj_t* btn = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
   if (!ex || !btn || unavailable(ex)) return;
+  const ui_theme::SurfaceScope surface_scope = tile_surface::scope(ex->card);
   restart_timer(ex);
   if (btn == ex->items[kPower]) {
     mqttPublishMediaCommand(ex->entity_id.c_str(), off_state(ex) ? "turn_on" : "turn_off");
@@ -276,8 +294,28 @@ void item_cb(lv_event_t* e) {
 }
 
 void opener_cb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_SHORT_CLICKED) return;
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   close_box(static_cast<Extras*>(lv_event_get_user_data(e)), true);
+}
+
+// A tap on the tile beside the open box closes it.
+void shield_cb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  close_box(static_cast<Extras*>(lv_event_get_user_data(e)), true);
+}
+
+// The shield: a clear, clickable layer over the whole card under the box
+// (children count from the card's content area). It has no pressed look.
+lv_obj_t* make_shield(Extras* ex, const Geometry& g) {
+  lv_obj_t* shield = lv_obj_create(ex->card);
+  if (!shield) return nullptr;
+  lv_obj_remove_style_all(shield);
+  lv_obj_add_flag(shield, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_CLICKABLE));
+  lv_obj_remove_flag(shield, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_pos(shield, -g.pad_l, -g.pad_t);
+  lv_obj_set_size(shield, g.card_w, g.card_h);
+  lv_obj_add_event_cb(shield, shield_cb, LV_EVENT_CLICKED, ex);
+  return shield;
 }
 
 lv_obj_t* make_box(Extras* ex, const Geometry& g) {
@@ -310,7 +348,7 @@ void build_volume_box(Extras* ex, const Geometry& g) {
   // The speaker at its place in the row, without a circle at rest (user
   // 2026-12-11); it closes the box.
   lv_obj_t* opener = box_button(ex, g, g.side, volume_icon(volume_pct(ex), ex->muted));
-  if (opener) lv_obj_add_event_cb(opener, opener_cb, LV_EVENT_SHORT_CLICKED, ex);
+  if (opener) lv_obj_add_event_cb(opener, opener_cb, LV_EVENT_CLICKED, ex);
   // The popup's bar (media_popup make_slider): a track, a round cap at its
   // left end, the slider with the knob's radius as padding.
   const int gap = Device::kGridGap;
@@ -320,8 +358,16 @@ void build_volume_box(Extras* ex, const Geometry& g) {
   const int height = popup_layout::scale(16);
   const int knob = popup_layout::scale(36);
   const int mid = g.pad_y + g.button / 2;
+  // The popup's bar colors (media_popup make_slider; user 2026-12-11 on
+  // b799: "nicht so wie meine anderen Slider"): the track in the control
+  // fill, the used part in the icon's color when the controls take its hue,
+  // else in the icon role like the knob.
   const tone_color::Fill fill = tile_icon_source::control_fill(ex->card, false);
-  const lv_color_t used = lv_color_hex(ui_theme::icon());
+  const uint32_t icon_rgb =
+      ex->icon_label ? lv_color_to_u32(lv_obj_get_style_text_color(ex->icon_label, LV_PART_MAIN)) & 0xFFFFFF
+                     : ui_theme::icon();
+  const lv_color_t used = lv_color_hex(fill.tinted ? icon_rgb : ui_theme::icon());
+  const lv_color_t knob_color = lv_color_hex(ui_theme::icon());
   lv_obj_t* track = lv_obj_create(ex->box);
   lv_obj_remove_style_all(track);
   lv_obj_set_pos(track, bar_x - g.off, mid - height / 2);
@@ -349,7 +395,7 @@ void build_volume_box(Extras* ex, const Geometry& g) {
   lv_obj_set_style_bg_opa(ex->slider, LV_OPA_COVER, LV_PART_INDICATOR);
   lv_obj_set_style_radius(ex->slider, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
   lv_obj_set_style_pad_all(ex->slider, (knob - height) / 2, LV_PART_KNOB);
-  lv_obj_set_style_bg_color(ex->slider, used, LV_PART_KNOB);
+  lv_obj_set_style_bg_color(ex->slider, knob_color, LV_PART_KNOB);
   lv_obj_set_style_bg_opa(ex->slider, LV_OPA_COVER, LV_PART_KNOB);
   lv_obj_set_style_radius(ex->slider, LV_RADIUS_CIRCLE, LV_PART_KNOB);
   lv_obj_set_ext_click_area(ex->slider, popup_layout::scale(20));
@@ -373,7 +419,7 @@ void build_more_box(Extras* ex, const Geometry& g) {
   // The dots at their place in the row, without a circle at rest; they close
   // the box.
   lv_obj_t* opener = box_button(ex, g, g.card_w - g.side - g.button, "dots-horizontal");
-  if (opener) lv_obj_add_event_cb(opener, opener_cb, LV_EVENT_SHORT_CLICKED, ex);
+  if (opener) lv_obj_add_event_cb(opener, opener_cb, LV_EVENT_CLICKED, ex);
   // What the player offers, spread evenly from the left edge to the dots
   // (the popup menu's bottom row).
   static const char* const kIcons[kItemCount] = {"power-standby", "stop", "shuffle-variant", "repeat"};
@@ -388,42 +434,50 @@ void build_more_box(Extras* ex, const Geometry& g) {
     ++k;
     if (!btn) continue;
     if (i == kShuffle || i == kRepeat) add_toggle_dot(btn);
-    lv_obj_add_event_cb(btn, item_cb, LV_EVENT_SHORT_CLICKED, ex);
+    lv_obj_add_event_cb(btn, item_cb, LV_EVENT_CLICKED, ex);
     ex->items[i] = btn;
   }
   paint_toggles(ex);
 }
 
-void delete_dying_cb(void* data) {
-  Extras* ex = static_cast<Extras*>(data);
-  if (!ex || !ex->dying_box) return;
-  lv_obj_delete(ex->dying_box);
-  ex->dying_box = nullptr;
+void delete_dying(Extras* ex) {
+  for (lv_obj_t** obj : {&ex->dying_box, &ex->dying_shield}) {
+    if (*obj) lv_obj_delete(*obj);
+    *obj = nullptr;
+  }
 }
 
-// Closes the open box; from one of its own buttons' events it is hidden now
-// and deleted right after.
+void delete_dying_cb(void* data) {
+  if (data) delete_dying(static_cast<Extras*>(data));
+}
+
+// Closes the open box and its shield; from one of their own events they are
+// hidden now and deleted right after.
 void close_box(Extras* ex, bool from_inside) {
   if (!ex) return;
   if (ex->timer) {
     lv_timer_delete(ex->timer);
     ex->timer = nullptr;
   }
-  if (ex->dying_box) {
+  if (ex->dying_box || ex->dying_shield) {
     lv_async_call_cancel(delete_dying_cb, ex);
-    lv_obj_delete(ex->dying_box);
-    ex->dying_box = nullptr;
+    delete_dying(ex);
   }
-  if (ex->box) {
+  if (ex->box || ex->shield) {
     if (from_inside) {
-      lv_obj_add_flag(ex->box, LV_OBJ_FLAG_HIDDEN);
+      for (lv_obj_t* obj : {ex->box, ex->shield}) {
+        if (obj) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+      }
       ex->dying_box = ex->box;
+      ex->dying_shield = ex->shield;
       lv_async_call(delete_dying_cb, ex);
     } else {
-      lv_obj_delete(ex->box);
+      for (lv_obj_t* obj : {ex->box, ex->shield}) {
+        if (obj) lv_obj_delete(obj);
+      }
     }
   }
-  ex->box = ex->slider = ex->number = nullptr;
+  ex->box = ex->shield = ex->slider = ex->number = nullptr;
   for (lv_obj_t*& item : ex->items) item = nullptr;
   ex->open = Open::None;
   ex->dragging = false;
@@ -432,31 +486,33 @@ void close_box(Extras* ex, bool from_inside) {
 void open_box(Extras* ex, Open which) {
   close_box(ex);
   if (!ex || !ex->card || which == Open::None) return;
+  // The tile's surface (a filled tile's controls are white).
+  const ui_theme::SurfaceScope surface_scope = tile_surface::scope(ex->card);
   const Geometry g = geometry(ex->card);
+  ex->shield = make_shield(ex, g);
   ex->box = make_box(ex, g);
-  if (!ex->box) return;
+  if (!ex->box) {
+    close_box(ex);
+    return;
+  }
   ex->open = which;
   if (which == Open::Volume) build_volume_box(ex, g);
   else build_more_box(ex, g);
-  ex->timer = lv_timer_create(timer_cb, kCloseAfterMs, ex);
+  // The box's buttons take the tile's press fill like the row's (user
+  // 2026-12-11 on b799: no press showed on the opener).
+  tile_icon_source::refresh_controls(ex->card);
+  ex->touched_ms = lv_tick_get();
+  ex->timer = lv_timer_create(timer_cb, kCheckMs, ex);
 }
 
+// Its buttons act on every tap, short or long (user 2026-12-11 on b799: a
+// longer touch did nothing).
 void row_cb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_SHORT_CLICKED) return;
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   Extras* ex = static_cast<Extras*>(lv_event_get_user_data(e));
   lv_obj_t* btn = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
   if (!ex || !btn || lv_obj_has_state(btn, LV_STATE_DISABLED)) return;
   open_box(ex, btn == ex->volume_button ? Open::Volume : Open::More);
-}
-
-// A tap on the tile while a box is open only closes the box (user
-// 2026-12-11: "nicht sofort das Popup"); added before the popup's handler,
-// it stops the event for it.
-void card_click_cb(lv_event_t* e) {
-  Extras* ex = static_cast<Extras*>(lv_event_get_user_data(e));
-  if (!ex || ex->open == Open::None) return;
-  close_box(ex);
-  lv_event_stop_processing(e);
 }
 
 // The card's children (the boxes) go with it; its extras and their timer and
@@ -465,7 +521,7 @@ void card_delete_cb(lv_event_t* e) {
   Extras* ex = static_cast<Extras*>(lv_event_get_user_data(e));
   if (!ex) return;
   if (ex->timer) lv_timer_delete(ex->timer);
-  if (ex->dying_box) lv_async_call_cancel(delete_dying_cb, ex);
+  if (ex->dying_box || ex->dying_shield) lv_async_call_cancel(delete_dying_cb, ex);
   delete ex;
 }
 
@@ -474,7 +530,7 @@ lv_obj_t* row_button(Extras* ex, lv_align_t align, int x, const char* icon) {
   if (!btn) return nullptr;
   lv_obj_align(btn, align, x, media_tile::kControlBottomOffset);
   lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_add_event_cb(btn, row_cb, LV_EVENT_SHORT_CLICKED, ex);
+  lv_obj_add_event_cb(btn, row_cb, LV_EVENT_CLICKED, ex);
   return btn;
 }
 
@@ -501,11 +557,11 @@ void build(lv_obj_t* card, const Tile& tile, MediaTileWidgets& widgets) {
   Extras* ex = new Extras();
   ex->card = card;
   ex->entity_id = tile.sensor_entity;
+  ex->icon_label = widgets.icon_label;
   // On the cover's left edge and mirrored on the right.
   if (volume) ex->volume_button = row_button(ex, LV_ALIGN_BOTTOM_LEFT, media_tile::kCoverLeft, "volume-medium");
   if (more) ex->more_button = row_button(ex, LV_ALIGN_BOTTOM_RIGHT, -media_tile::kCoverLeft, "dots-horizontal");
   lv_obj_add_event_cb(card, card_delete_cb, LV_EVENT_DELETE, ex);
-  lv_obj_add_event_cb(card, card_click_cb, LV_EVENT_SHORT_CLICKED, ex);
   widgets.volume_button = ex->volume_button;
   widgets.more_button = ex->more_button;
   // A narrow tile (2x2 on the 4B and 480x480): previous, play and next at
@@ -528,6 +584,7 @@ void build(lv_obj_t* card, const Tile& tile, MediaTileWidgets& widgets) {
 void apply(const MediaTileWidgets& widgets, const Report& report) {
   Extras* ex = extras_of(widgets);
   if (!ex) return;
+  const ui_theme::SurfaceScope surface_scope = tile_surface::scope(ex->card);
   ex->state = report.state ? report.state : "";
   ex->state.trim();
   ex->has_features = report.has_features;

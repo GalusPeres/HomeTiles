@@ -288,6 +288,13 @@ int main() {
     f.init.volume_level = 0.58f; update_volume(&f.context, f.init);
     f.init.volume_level = 0.35f; update_volume(&f.context, f.init);
     CHECK(f.volume_value.text == "35%" && f.volume_input.value == 690);
+    // A reported percent the knob's place already shows keeps the knob where
+    // the finger left it (b799 snapped it to the percent's own place, 111).
+    drag(f.volume_input, 120); lift(f.volume_input, terminal);
+    f.init.volume_level = 0.05f; update_volume(&f.context, f.init);
+    CHECK(f.volume_value.text == "5%" && f.volume_input.value == 120);
+    f.init.volume_level = 0.35f; update_volume(&f.context, f.init);
+    CHECK(f.volume_value.text == "35%" && f.volume_input.value == 690);
   }
 
   // Hiding from navigation/sleep and closing the card cancel the drag

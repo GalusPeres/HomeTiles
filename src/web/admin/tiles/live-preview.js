@@ -421,7 +421,8 @@
         mediaEntity ? (sensorMetaCache.mediaValues?.[mediaEntity] ?? '') : ''), {
         sensor_entity: mediaEntity,
         span_w: tileSpan('span_w'),
-        span_h: tileSpan('span_h')
+        span_h: tileSpan('span_h'),
+        key_code: mediaTileOptionsFromInputs(prefix)
       }, iconName, mediaEntity ? (sensorMetaCache.names?.[mediaEntity] || '') : '');
     }
     if (previewKind === 'power_flow' && typeof applyPowerFlowPreview === 'function') {

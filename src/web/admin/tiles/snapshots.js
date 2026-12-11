@@ -134,6 +134,10 @@
     if (Number(tile.type) === 15 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'media_layout')) {
       tile.sensor_display_mode = String(snapshot.media_layout) === '1' ? 1 : 0;
     }
+    // The Media tile's extra controls in key_code (types/media/admin.js).
+    if (Number(tile.type) === 15 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'media_volume')) {
+      tile.key_code = mediaTileOptionBits(snapshot);
+    }
     // The Camera tile's picture options in their stored fields (types/camera/admin.js).
     if (Number(tile.type) === 18 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'camera_display')) {
       tile.sensor_display_mode = String(snapshot.camera_display) === '1' ? 1 : 0;

@@ -10,6 +10,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
 import {lvglHost} from '../../lib/lvgl-host.mjs';
+import {bridgeCoverEdgeHost, mediaTileExtrasHost} from '../../lib/media-tile-host.mjs';
 import {radiusPolicyHost, surfaceStyleHost} from '../../lib/surface-style-host.mjs';
 import {extractFunction, inlineScriptSafe, readRepoFile} from '../../lib/admin-source.mjs';
 import {findBrowser} from '../../lib/headless-dom.mjs';
@@ -59,6 +60,7 @@ ${strip(read('src/tiles/runtime/tile_renderer_fonts.h'))}
 ${strip(read('src/types/media/tile_layout.h'))}
 ${read('src/types/media/widgets.h').replace(/^#.*$/gm, '')}
 ${strip(read('src/types/media/cover_geometry.h'))}
+${bridgeCoverEdgeHost()}
 ${strip(read('src/types/media/content_layout.cpp'))}
 ${renderer.slice(renderer.indexOf('static constexpr lv_coord_t kMediaControlButtonSize'), renderer.indexOf('struct MediaEventData'))}
 enum class GridType{TAB0,SCREENSAVER};constexpr int TILES_PER_GRID=1,GRID_CELL_W=Device::kGridCellW,GRID_CELL_H=Device::kGridCellH,GRID_GAP=Device::kGridGap;
@@ -106,6 +108,7 @@ void apply_fractional_tile_geometry(lv_obj_t*,const Tile&){}
 ${strip(read('src/tiles/runtime/compact_sensor_layout.h'))}
 namespace value_unit{const char*unit_text(lv_obj_t*){return "";}void show_text(lv_obj_t*l,const char*t){lv_label_set_text(l,t);}}
 ${strip(read('src/tiles/runtime/tile_header.h'))}
+${mediaTileExtrasHost(root)}
 ${fn(renderer, 'render_media_tile')}
 ${strip(read('src/types/media/web_scripts.cpp'))}
 static void box(std::ostream&o,const char*name,lv_obj_t*obj,lv_obj_t*card,bool&first){

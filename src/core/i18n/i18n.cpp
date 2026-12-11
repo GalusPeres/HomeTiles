@@ -833,6 +833,9 @@ static const Strings kStringsDe = {
     "Alle abspielen",
     "Erster Wochentag:",
     "System",
+    "Zusätzlich auf der Kachel",
+    "Lautstärke",
+    "Weitere Knöpfe",
 };
 
 static const Strings kStringsEn = {
@@ -1661,6 +1664,9 @@ static const Strings kStringsEn = {
     "Play all",
     "First day of the week:",
     "System",
+    "Also on the tile",
+    "Volume",
+    "More buttons",
 };
 
 static const Strings kStringsFr = {
@@ -2489,6 +2495,9 @@ static const Strings kStringsFr = {
     "Tout lire",
     "Premier jour de la semaine\u00A0:",
     "Système",
+    "Aussi sur la tuile",
+    "Volume",
+    "Plus de boutons",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3735,6 +3744,9 @@ static const Strings kStringsPl = {
     "Odtwórz wszystko",
     "Pierwszy dzień tygodnia:",
     "System",
+    "Również na kafelku",
+    "Głośność",
+    "Więcej przycisków",
 };
 
 static const Strings kStringsCs = {
@@ -4533,6 +4545,9 @@ static const Strings kStringsCs = {
     "Přehrát vše",
     "První den týdne:",
     "Systém",
+    "Také na dlaždici",
+    "Hlasitost",
+    "Další tlačítka",
 };
 
 static const Strings kStringsEs = {
@@ -5331,6 +5346,9 @@ static const Strings kStringsEs = {
     "Reproducir todo",
     "Primer día de la semana:",
     "Sistema",
+    "También en el mosaico",
+    "Volumen",
+    "Más botones",
 };
 
 static const Strings kStringsSk = {
@@ -6129,6 +6147,9 @@ static const Strings kStringsSk = {
     "Prehrať všetko",
     "Prvý deň týždňa:",
     "Systém",
+    "Aj na dlaždici",
+    "Hlasitosť",
+    "Ďalšie tlačidlá",
 };
 
 static const Strings kStringsRu = {
@@ -6956,6 +6977,9 @@ static const Strings kStringsRu = {
     "Воспроизвести все",
     "Первый день недели:",
     "Система",
+    "Также на плитке",
+    "Громкость",
+    "Ещё кнопки",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8334,6 +8358,9 @@ static const Strings kStringsIt = {
     "Riproduci tutto",
     "Primo giorno della settimana:",
     "Sistema",
+    "Anche sul riquadro",
+    "Volume",
+    "Altri pulsanti",
 };
 
 static const LocaleProfile kLocaleIt = {

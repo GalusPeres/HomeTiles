@@ -33,8 +33,9 @@ assert.ok(!/view_icon|MediaView::Player/.test(head), 'the open menu does not cha
 assert.match(layout, /constexpr int kVolumeInward = popup_layout::scale\(28\);/);
 assert.match(layout, /constexpr int kMenuRows = 5;/);
 const player = fn('build_player');
-assert.match(player, /const int mute_x = cx\(0\) \+ ml::kVolumeInward;\s*const int value_x = cx\(4\) - ml::kVolumeInward;/);
-assert.match(player, /const int volume_x = mute_x \+ ml::kButton \+ g;\s*make_slider\(ctx->volume_slider, ctx->player, c, volume_x, [^;]*value_x - g - volume_x,/);
+// The mute icon in the bottom left corner stop left for the menu (#179).
+assert.match(player, /const int mute_x = L;\s*const int value_x = cx\(4\) - ml::kVolumeInward;/);
+assert.match(player, /const int volume_x = mute_x \+ ml::kButton \+ g;\s*(?:\/\/[^\n]*\n\s*)?make_slider\(ctx->volume_slider, ctx->player, c, volume_x, [^;]*value_x - g - volume_x,/);
 assert.match(player, /lv_obj_set_width\(ctx->volume_value_label, ml::kButton\);\s*lv_obj_set_style_text_align\(ctx->volume_value_label, LV_TEXT_ALIGN_CENTER, 0\);\s*lv_obj_set_pos\(ctx->volume_value_label, value_x,/);
 assert.match(player, /ctx->menu_button = round_button\(ctx->root, c, ml::kButton, "dots-horizontal", c\.control_icon, nullptr\);\s*lv_obj_set_pos\(ctx->menu_button, W - L - ml::kButton, ml::kVolumeTop\);/);
 assert.ok(!/speaker-multiple", MediaAction::Group/.test(player), 'grouping moved into the menu');
@@ -81,7 +82,11 @@ assert.match(menu, /ctx->menu_back = round_button\(ctx->list_box, c, ml::kButton
 assert.match(menu, /ctx->menu_title = add_text\(ctx->list_box, settings_style::row_font\(\), c\.text, ""\);/);
 assert.match(menu, /lv_obj_set_pos\(rule, m\.box_pad, m\.box_pad \+ m\.head_height \+ g \/ 2\);\s*lv_obj_set_size\(rule, m\.content_width, 1\);/);
 assert.match(menu, /lv_obj_set_style_bg_opa\(rule, settings_style::kSeparatorOpa, 0\);/);
-assert.match(menu, /lv_obj_set_pos\(tab, cx\(static_cast<int>\(k\) \+ 1\) - m\.box_offset, ml::kVolumeTop - m\.top\);/);
+// The bottom row (#179, user 2026-12-11): on/off, stop, then the lists,
+// only what the player offers, spread evenly from the edge L to the menu
+// button.
+assert.match(menu, /ctx->menu_power = round_button\(ctx->list_box, c, ml::kButton, "power-standby"[\s\S]*lv_obj_t\* stop = round_button\(ctx->list_box, c, ml::kButton, "stop", c\.control_icon, &ctx->stop_label\);[\s\S]*ctx->menu_tabs\[k\] = tab;/);
+assert.ok(!/lv_obj_set_pos\(tab/.test(menu), 'the row is placed when the menu shows');
 assert.match(popup, /constexpr MediaView kMenuViews\[\] = \{MediaView::Group, MediaView::Source, MediaView::Library\};/);
 // The open list's head and switch: the back button only in a library
 // level, only the offered lists, the shown one like shuffle on.
@@ -90,6 +95,9 @@ assert.match(head2, /const bool back = ctx->view == MediaView::Library && media_
 assert.match(head2, /set_shown\(tab, menu_view_offered\(ctx, kMenuViews\[k\]\)\);/);
 assert.match(head2, /popup_nav_style::set_bg\(tab, c\.control, on \? c\.control_opa : LV_OPA_TRANSP, LV_PART_MAIN\);/);
 assert.match(head2, /if \(ctx->menu_button\) lv_obj_move_foreground\(ctx->menu_button\);/);
+assert.match(head2, /set_shown\(ctx->menu_power, power_offered\(x\)\);\s*set_shown\(stop, stop_offered\(x\)\);/);
+assert.match(head2, /for \(lv_obj_t\* item : \{ctx->menu_power, stop, ctx->menu_tabs\[0\], ctx->menu_tabs\[1\], ctx->menu_tabs\[2\]\}\) \{\s*if \(item && !lv_obj_has_flag\(item, LV_OBJ_FLAG_HIDDEN\)\) row\[count\+\+\] = item;/);
+assert.match(head2, /const int span = popup_layout::kCardWidth - 2 \* L - ml::kButton;\s*for \(size_t k = 0; k < count; \+\+k\) \{\s*lv_obj_set_pos\(row\[k\], L \+ span \* static_cast<int>\(k\) \/ static_cast<int>\(count\) - m\.box_offset,\s*ml::kVolumeTop - m\.top\);/);
 // Opening shows the menu; the rows are built again only when what they
 // show changed.
 const show = fn('rebuild_list');
@@ -119,6 +127,8 @@ assert.match(close, /ctx->view = MediaView::Player;\s*rebuild_list\(ctx, false\)
 const toggle = fn('toggle_menu');
 assert.match(toggle, /if \(ctx->view != MediaView::Player\) \{\s*open_view\(ctx, MediaView::Player\);/);
 assert.match(toggle, /menu_view_offered\(ctx, ctx->last_menu_view\) \? ctx->last_menu_view : MediaView::Player/);
+// Only on/off or stop: the menu with its buttons and no list.
+assert.match(toggle, /if \(view == MediaView::Player && \(power_offered\(x\) \|\| stop_offered\(x\)\)\) view = MediaView::Actions;/);
 assert.match(fn('on_media_command'), /if \(action == MediaAction::Menu\) \{\s*toggle_menu\(ctx\);/);
 // The player stays under the open menu (not hidden).
 assert.ok(!/set_shown\(ctx->player/.test(popup), 'the player is never hidden');

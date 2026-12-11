@@ -24,7 +24,7 @@ assert.ok(read('src/types/switch/admin.js').includes("'media_layout'"), 'segment
 const admin = read('src/types/media/admin.js');
 assert.ok(admin.includes("if (layout) layout.value = Number(data.sensor_display_mode) === 1 ? '1' : '0';"), 'load');
 assert.ok(admin.includes("formData.append('media_layout', document.getElementById(prefix + '_media_layout')?.value === '1' ? '1' : '0');"), 'save');
-assert.match(admin, /if \(layout\) layout\.value = '0';\s*if \(typeof syncSwitchChoices === 'function'\) syncSwitchChoices\(tab\);\s*\}/, 'reset');
+assert.match(admin, /if \(layout\) layout\.value = '0';\s*mediaTileSetOptions\(tab, 0\);\s*if \(typeof syncSwitchChoices === 'function'\) syncSwitchChoices\(tab\);\s*\}/, 'reset');
 assert.match(read('src/web/admin/tiles/editor.js'),
   /bindLive\(document\.getElementById\(prefix \+ '_media_layout'\), 'change', 'mediaLayout', \(\) => \{ updateDraft\(tab\); scheduleAutoSave\(tab\); \}\);/,
   'editor binds media_layout to the draft and autosave');
@@ -56,8 +56,9 @@ const header = read('src/core/i18n/i18n.h');
 const structBody = header.slice(header.indexOf('struct Strings {'), header.indexOf('\n};', header.indexOf('struct Strings {')));
 const declared = [...structBody.matchAll(/const char\* (\w+);/g)].map(match => match[1]);
 // Only later texts follow them: the Localization week start label and the
-// Settings System name (both 2026-10-29).
-const after = ['week_start_label', 'settings_system'];
+// Settings System name (both 2026-10-29), the Media tile's extra controls
+// (#159, 2026-12-11).
+const after = ['week_start_label', 'settings_system', 'media_tile_extras', 'media_tile_volume', 'media_tile_more'];
 assert.deepEqual(declared.slice(-fields.length - after.length, -after.length), fields, 'the media texts end the Strings schema');
 assert.deepEqual(declared.slice(-after.length), after);
 const i18n = read('src/core/i18n/i18n.cpp');

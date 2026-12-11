@@ -110,10 +110,13 @@ assert.equal((handlers.match(/if \(networkManager\.linkConfigured\(\)\) \{\s*add
   'folder and screensaver Media tiles subscribe the cover only over the link');
 
 const images = readRepoFile('src/network/bridge/bridge_images.cpp');
-// The Media popup's cover size, on the P4 rounded up to the hardware JPEG
-// decoder's steps of 16 (b487's 399 px went to the slow software decoder and
-// was cut to 240; b488 on hardware: the V2 cover was blurred, the S3's sharp).
-assert.match(images, /#if defined\(CONFIG_IDF_TARGET_ESP32P4\)\s*return static_cast<uint16_t>\(\(media_popup_layout::kLeftCoverSide \+ 15\) \/ 16 \* 16\);\s*#else\s*return static_cast<uint16_t>\(media_popup_layout::kLeftCoverSide\);/);
+// The Media popup's cover or the largest tile cover (a 3x3 tile filling its
+// height, cover_size.h; user 2026-12-11), whichever is larger, on the P4
+// rounded up to the hardware JPEG decoder's steps of 16 (b487's 399 px went
+// to the slow software decoder and was cut to 240; b488 on hardware: the V2
+// cover was blurred, the S3's sharp).
+assert.match(images, /#include "src\/types\/media\/cover_size\.h"/);
+assert.match(images, /constexpr int side = std::max<int>\(media_popup_layout::kLeftCoverSide, media_layout::largest_tile_cover\(\)\);\s*#if defined\(CONFIG_IDF_TARGET_ESP32P4\)\s*return static_cast<uint16_t>\(\(side \+ 15\) \/ 16 \* 16\);\s*#else\s*return static_cast<uint16_t>\(side\);/);
 // Both decoders keep a cover of that size (they cut at 240 before).
 assert.equal((readRepoFile('src/tiles/runtime/tile_renderer.cpp').match(/const uint16_t kMaxCoverSide = std::max<uint16_t>\(240, bridge_images::coverEdge\(\)\);/g) || []).length, 2);
 assert.match(readRepoFile('src/ui/popups/media/media_popup.cpp'),

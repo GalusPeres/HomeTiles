@@ -1032,6 +1032,12 @@ struct Strings {
   // Settings: the System category's name (Russian brought it into the
   // tables, 2026-10-29).
   const char* settings_system;
+  // Web Admin Media tile (#159, user 2026-12-11): the options for the tile's
+  // extra controls, a heading and two checkboxes (the volume; on/off, stop,
+  // shuffle and repeat behind three dots).
+  const char* media_tile_extras;
+  const char* media_tile_volume;
+  const char* media_tile_more;
 };
 
 // Locale-specific display rules and short runtime strings shared by

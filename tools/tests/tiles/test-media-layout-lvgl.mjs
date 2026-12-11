@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
 import {lvglHost} from '../../lib/lvgl-host.mjs';
+import {bridgeCoverEdgeHost, mediaTileExtrasHost} from '../../lib/media-tile-host.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = p => fs.readFileSync(path.join(root,p),'utf8').replace(/\r\n/g,'\n');
@@ -39,6 +40,7 @@ ${fonts}
 class String:public std::string{public:using std::string::string;using std::string::operator=;String()=default;String(const std::string&s):std::string(s){}void trim(){auto a=find_first_not_of(" \r\n");if(a==npos){clear();return;}*this=substr(a,find_last_not_of(" \r\n")-a+1);}};
 ${read('src/types/media/widgets.h').replace(/^#.*$/gm,'')}
 ${read('src/types/media/tile_layout.h').replace(/^#include.*$/gm,'').replace('#pragma once','')}
+${bridgeCoverEdgeHost()}
 ${read('src/types/media/content_layout.cpp').replace(/^#include.*$/gm,'')}
 ${renderer.slice(renderer.indexOf('static constexpr lv_coord_t kMediaControlButtonSize'),renderer.indexOf('struct MediaEventData'))}
 enum class GridType{TAB0,SCREENSAVER};constexpr int TILES_PER_GRID=16;
@@ -90,6 +92,7 @@ constexpr int GRID_CELL_W=CELL_W;static constexpr uint8_t SENSOR_VALUE_FONT_MAX 
 namespace value_unit{const char*unit_text(lv_obj_t*){return "";}void show_text(lv_obj_t*l,const char*t){lv_label_set_text(l,t);}}
 ${read('src/tiles/runtime/compact_sensor_layout.h').replace(/^#include.*$/gm,'').replace('#pragma once','')}
 ${read('src/tiles/runtime/tile_header.h').replace(/^#include.*$/gm,'').replace('#pragma once','')}
+${mediaTileExtrasHost(root)}
 ${fn(renderer,'render_media_tile')}
 void snapshot(const char*file,const std::vector<uint32_t>&pixels){std::ofstream out(file,std::ios::binary);auto u16=[&](uint16_t v){out.write(reinterpret_cast<char*>(&v),2);};auto u32=[&](uint32_t v){out.write(reinterpret_cast<char*>(&v),4);};out.write("BM",2);u32(54+pixels.size()*4);u32(0);u32(54);u32(40);u32(SCREEN_WIDTH);u32(-SCREEN_HEIGHT);u16(1);u16(32);u32(0);u32(pixels.size()*4);u32(0);u32(0);u32(0);u32(0);out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size()*4);}
 int main(int argc,char**argv){lv_init();auto*display=lv_display_create(SCREEN_WIDTH,SCREEN_HEIGHT);std::vector<uint32_t>pixels(SCREEN_WIDTH*SCREEN_HEIGHT);lv_display_set_color_format(display,LV_COLOR_FORMAT_XRGB8888);lv_display_set_buffers(display,pixels.data(),nullptr,pixels.size()*4,LV_DISPLAY_RENDER_MODE_FULL);lv_display_set_flush_cb(display,[](lv_display_t*d,const lv_area_t*,uint8_t*){lv_display_flush_ready(d);});lv_theme_default_init(display,lv_color_hex(0x26A69A),lv_color_hex(0xC14444),false,&ui_font_20);
@@ -102,7 +105,7 @@ int main(int argc,char**argv){lv_init();auto*display=lv_display_create(SCREEN_WI
    assert(lv_obj_get_local_style_prop(play_btn,LV_STYLE_BG_OPA,&v,LV_STATE_PRESSED)==LV_STYLE_RES_FOUND&&v.num==LV_OPA_COVER);}
   for(bool subtitle:{true,false})for(bool cover:{true,false}){lv_label_set_text(m.media_title_label,"A long song title that scrolls within the space beside its artwork");lv_label_set_text(m.media_subtitle_label,"Artist with a long name");if(subtitle)lv_obj_remove_flag(m.media_subtitle_label,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(m.media_subtitle_label,LV_OBJ_FLAG_HIDDEN);if(cover)lv_obj_remove_flag(m.cover_clip,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(m.cover_clip,LV_OBJ_FLAG_HIDDEN);set_media_cover_text_layout(m,cover);lv_obj_update_layout(card);
    lv_area_t content,art,title,sub,buttons,header;lv_obj_get_content_coords(card,&content);lv_obj_get_coords(m.cover_clip,&art);lv_obj_get_coords(m.media_title_label,&title);lv_obj_get_coords(m.media_subtitle_label,&sub);lv_obj_get_coords(lv_obj_get_parent(m.play_pause_label),&buttons);lv_obj_get_coords(m.title_label,&header);
-   assert(art.x2-art.x1==art.y2-art.y1&&lv_obj_get_width(m.cover_clip)<=240);assert(art.y1>header.y2&&art.y2<buttons.y1);assert(title.y1>=art.y1&&title.y2<buttons.y1);assert(title.x2<=content.x2);if(cover)assert(title.x1>art.x2);if(subtitle)assert(sub.y1>title.y2&&sub.y2<buttons.y1&&sub.x1==title.x1);
+   assert(art.x2-art.x1==art.y2-art.y1&&lv_obj_get_width(m.cover_clip)<=bridge_images::coverEdge());assert(art.y1>header.y2&&art.y2<buttons.y1);assert(title.y1>=art.y1&&title.y2<buttons.y1);assert(title.x2<=content.x2);if(cover)assert(title.x1>art.x2);if(subtitle)assert(sub.y1>title.y2&&sub.y2<buttons.y1&&sub.x1==title.x1);
    if(cover&&subtitle&&w==h){const int side=lv_obj_get_width(m.cover_clip);assert(side>previous);previous=side;std::cout<<w<<"x"<<h<<": cover="<<side<<", title width="<<lv_obj_get_width(m.media_title_label)<<"\n";lv_obj_set_style_bg_color(m.cover_clip,lv_color_hex(0x447D7A),0);lv_obj_set_style_bg_opa(m.cover_clip,LV_OPA_COVER,0);lv_refr_now(display);if(argc>1)snapshot((String(argv[1])+"-"+std::to_string(w)+".bmp").c_str(),pixels);}
   }
   // The playing bars (2026-10-23) stand over the title in the centred block; with the

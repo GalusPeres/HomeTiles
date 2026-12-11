@@ -23,6 +23,9 @@ constexpr uint32_t kStop = 4096;
 constexpr uint32_t kPlay = 16384;
 constexpr uint32_t kShuffle = 32768;
 constexpr uint32_t kRepeat = 262144;
+constexpr uint32_t kVolumeSet = 4;
+constexpr uint32_t kTurnOn = 128;
+constexpr uint32_t kTurnOff = 256;
 
 struct Shown {
   bool shuffle = false;
@@ -59,6 +62,23 @@ inline Shown shown(const char* state, bool has_features, uint32_t features) {
                                  ((paused || state_is(state, "idle")) && (features & kPlay)) ||
                                  (state_is(state, "on") && (features & (kPlay | kPause)));
   return s;
+}
+
+// The volume can be set (VOLUME_SET); an older Bridge without features may.
+inline bool sets_volume(bool has_features, uint32_t features) { return !has_features || (features & kVolumeSet) != 0; }
+
+// Home Assistant's inactive player (frontend stateActive): off or standby. It
+// reports no volume and no title; its only control is "turn on".
+inline bool is_off(const char* state) { return state_is(state, "off") || state_is(state, "standby"); }
+
+// On/off like Home Assistant's media dialog (computeMediaControls, #179):
+// turn on while the player is off and offers TURN_ON, turn off while it runs
+// and offers TURN_OFF; none without features, a state or while unavailable.
+enum class Power : uint8_t { None, TurnOn, TurnOff };
+inline Power power(const char* state, bool has_features, uint32_t features) {
+  if (!has_features || !state || !*state || state_is(state, "unavailable")) return Power::None;
+  if (is_off(state)) return (features & kTurnOn) ? Power::TurnOn : Power::None;
+  return (features & kTurnOff) ? Power::TurnOff : Power::None;
 }
 
 }  // namespace media_controls

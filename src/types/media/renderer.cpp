@@ -3,6 +3,7 @@
 #include "src/types/media/renderer.h"
 #include "src/types/media/content_layout.h"
 #include "src/types/media/playing_bars.h"
+#include "src/types/media/tile_extras.h"
 #include "src/types/media/tile_layout.h"
 #include "src/core/power/power_manager.h"
 #include "src/ui/popups/popup_shell.h"
@@ -398,8 +399,8 @@ lv_obj_t* render_media_tile(lv_obj_t* parent,
   ui_surface_style::apply_radius(card, tile_layout::scale_480(22), 0);
   lv_obj_set_style_border_width(card, 0, 0);
   lv_obj_set_style_shadow_width(card, 0, 0);
-  lv_obj_set_style_pad_hor(card, tile_layout::scale_480(20), 0);
-  lv_obj_set_style_pad_ver(card, tile_layout::scale_480(24), 0);
+  lv_obj_set_style_pad_hor(card, media_tile::kPadH, 0);
+  lv_obj_set_style_pad_ver(card, media_tile::kPadV, 0);
   lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
   disable_pressed_button_animation(card);
 
@@ -575,6 +576,10 @@ lv_obj_t* render_media_tile(lv_obj_t* parent,
     target[index].media_position = 0.0f;
     target[index].media_duration = 0.0f;
     target[index].media_position_received_ms = 0;
+    // The speaker and the three dots the tile's options ask for (#159); their
+    // press fill like previous and next.
+    media_tile_extras::build(card, tile, target[index]);
+    if (target[index].volume_button || target[index].more_button) tile_icon_source::refresh_controls(card);
     set_media_cover_text_layout(target[index], false);
   }
 

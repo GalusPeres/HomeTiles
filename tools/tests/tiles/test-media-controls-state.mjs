@@ -83,7 +83,10 @@ for (const raw of ['{"state":"idle"}', 'idle', '']) {
 }
 const apply = extractFunction('applyMediaPreview', previewSource);
 assert.match(apply, /const shown = mediaPreviewControls\(state\);/);
-assert.match(apply, /\[-L\.buttonSide, 'skip-previous', false, shown\.previous\][\s\S]*?\[0, playing \? 'pause' : 'play', true, shown\.playPause\], \[L\.buttonSide, 'skip-next', false, shown\.next\]\]\) \{\s*if \(!visible\) continue;/);
+assert.match(apply, /\[-sideOffset, 'skip-previous', false, shown\.previous\][\s\S]*?\[0, playing \? 'pause' : 'play', true, shown\.playPause\], \[sideOffset, 'skip-next', false, shown\.next\]\]\) \{\s*if \(!visible\) continue;/);
+// A narrow tile with the extra controls spreads the five buttons evenly
+// (tile_extras.cpp build); otherwise previous/next keep the button side.
+assert.match(apply, /const step = Math\.trunc\(\(cardW - 2 \* edge - L\.button\) \/ 4\);\s*const sideOffset = \(\(Number\(tile\?\.key_code\) \|\| 0\) & 3\) && step < L\.buttonSide \? step : L\.buttonSide;/);
 
 // The tile: its state update hides the buttons the rule leaves out, with the
 // features from the same payload (no copy of the payload).

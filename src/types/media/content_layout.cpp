@@ -1,4 +1,5 @@
 #include "src/types/media/content_layout.h"
+#include "src/network/bridge/bridge_images.h"
 #include "src/types/media/cover_geometry.h"
 #include "src/types/media/tile_layout.h"
 #include "src/tiles/runtime/tile_renderer_fonts.h"
@@ -18,7 +19,7 @@ void set_media_cover_text_layout(MediaTileWidgets& widgets, bool cover_visible) 
   lv_obj_t* control = widgets.play_pause_label ? lv_obj_get_parent(widgets.play_pause_label) : nullptr;
   const int footer = control ? lv_obj_get_height(control) -
       lv_obj_get_style_y(control, LV_PART_MAIN) + media_tile::kFooterGap : tile_layout::scale(80);
-  const int side = media_layout::cover_side(width, height, top, footer);
+  const int side = media_layout::cover_side(width, height, top, footer, bridge_images::coverEdge());
   if (widgets.cover_clip && widgets.cover_image) {
     lv_obj_set_size(widgets.cover_clip, side, side);
     lv_obj_set_size(widgets.cover_image, side, side);

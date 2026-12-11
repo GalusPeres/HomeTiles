@@ -59,6 +59,10 @@ struct MediaTileWidgets {
   // state_icon.h, kept as a number so this header stays light); zero is
   // Plain, so a cleared cache entry is valid.
   uint8_t icon_form = 0;
+  // The extra controls (tile_extras.h): the speaker and the three dots, null
+  // without their option.
+  lv_obj_t* volume_button = nullptr;
+  lv_obj_t* more_button = nullptr;
 };
 
 // The page caches copy these with memcpy and clear them in place

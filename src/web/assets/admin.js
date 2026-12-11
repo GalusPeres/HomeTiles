@@ -5287,6 +5287,10 @@ async function saveGestureEdge(select) {
     if (Number(tile.type) === 15 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'media_layout')) {
       tile.sensor_display_mode = String(snapshot.media_layout) === '1' ? 1 : 0;
     }
+    // The Media tile's extra controls in key_code (types/media/admin.js).
+    if (Number(tile.type) === 15 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'media_volume')) {
+      tile.key_code = mediaTileOptionBits(snapshot);
+    }
     // The Camera tile's picture options in their stored fields (types/camera/admin.js).
     if (Number(tile.type) === 18 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'camera_display')) {
       tile.sensor_display_mode = String(snapshot.camera_display) === '1' ? 1 : 0;
@@ -8756,6 +8760,12 @@ async function saveGestureEdge(select) {
     bindLive(document.getElementById(prefix + '_cover_value_font'), 'change', 'coverValueFont', () => { updateTilePreview(tab); updateDraft(tab); scheduleAutoSave(tab); });
     // The Media popup's layout (cover left or centred); the tile looks the same.
     bindLive(document.getElementById(prefix + '_media_layout'), 'change', 'mediaLayout', () => { updateDraft(tab); scheduleAutoSave(tab); });
+    // The Media tile's extra controls (#159): the preview shows them.
+    for (const field of ['media_volume', 'media_more']) {
+      bindLive(document.getElementById(prefix + '_' + field), 'change', field, () => {
+        updateTilePreview(tab); updateDraft(tab); scheduleAutoSave(tab);
+      });
+    }
     bindLive(coverSelect, 'change', 'coverEntity', () => {
       maybeFillTitleFromEntity(tab, '_cover_entity');
       updateTilePreview(tab);
@@ -9425,7 +9435,8 @@ async function saveGestureEdge(select) {
         mediaEntity ? (sensorMetaCache.mediaValues?.[mediaEntity] ?? '') : ''), {
         sensor_entity: mediaEntity,
         span_w: tileSpan('span_w'),
-        span_h: tileSpan('span_h')
+        span_h: tileSpan('span_h'),
+        key_code: mediaTileOptionsFromInputs(prefix)
       }, iconName, mediaEntity ? (sensorMetaCache.names?.[mediaEntity] || '') : '');
     }
     if (previewKind === 'power_flow' && typeof applyPowerFlowPreview === 'function') {
@@ -11112,6 +11123,9 @@ async function saveGestureEdge(select) {
     } else if (safeType === MEDIA_TILE_TYPE) {
       fd.append('media_entity', tile.sensor_entity || tile.media_entity || '');
       fd.append('media_layout', Number(tile.sensor_display_mode) === 1 ? '1' : '0');
+      const mediaBits = Number(tile.key_code) || 0;
+      fd.append('media_volume', (mediaBits & 1) ? '1' : '0');
+      fd.append('media_more', (mediaBits & 2) ? '1' : '0');
     } else if (safeType === 17) {
       fd.append('climate_entity', tile.sensor_entity || tile.climate_entity || '');
       fd.append(
@@ -21039,6 +21053,38 @@ function maybeFillTitleFromMedia(tab) {
     // (applyMediaPreview in updateTilePreview); nothing to refresh here.
   }
 
+  // The tile's extra controls (#159): key_code bits (tile_config.h
+  // kMediaVolumeBit, kMediaMoreBit) behind two checkboxes.
+  const MEDIA_TILE_OPTIONS = Object.freeze([['media_volume', 1], ['media_more', 2]]);
+
+  // Stored tiles carry key_code, copied form data (clipboard.js) and
+  // snapshots the option fields.
+  function mediaTileOptionBits(source) {
+    if (source && Object.prototype.hasOwnProperty.call(source, 'media_volume')) {
+      let bits = 0;
+      for (const [name, bit] of MEDIA_TILE_OPTIONS) {
+        if (['1', 'true', 'on'].includes(String(source?.[name] ?? '0'))) bits |= bit;
+      }
+      return bits;
+    }
+    return (Number(source?.key_code) || 0) & 3;
+  }
+
+  function mediaTileOptionsFromInputs(tab) {
+    let bits = 0;
+    for (const [name, bit] of MEDIA_TILE_OPTIONS) {
+      if (document.getElementById(tab + '_' + name)?.checked) bits |= bit;
+    }
+    return bits;
+  }
+
+  function mediaTileSetOptions(tab, bits) {
+    for (const [name, bit] of MEDIA_TILE_OPTIONS) {
+      const box = document.getElementById(tab + '_' + name);
+      if (box) box.checked = (bits & bit) !== 0;
+    }
+  }
+
   function loadMediaFields(tab, data) {
     loadIconColorFields(tab, data);
     const prefix = tab;
@@ -21046,6 +21092,7 @@ function maybeFillTitleFromMedia(tab) {
     if (el) el.value = data.sensor_entity || data.media_entity || '';
     const layout = document.getElementById(prefix + '_media_layout');
     if (layout) layout.value = Number(data.sensor_display_mode) === 1 ? '1' : '0';
+    mediaTileSetOptions(tab, mediaTileOptionBits(data));
     if (typeof syncSwitchChoices === 'function') syncSwitchChoices(tab);
     maybeFillTitleFromMedia(tab);
     updateMediaValuePreview(tab);
@@ -21058,6 +21105,8 @@ function maybeFillTitleFromMedia(tab) {
     formData.append('media_entity', entity);
     formData.append('sensor_entity', entity);
     formData.append('media_layout', document.getElementById(prefix + '_media_layout')?.value === '1' ? '1' : '0');
+    const bits = mediaTileOptionsFromInputs(tab);
+    for (const [name, bit] of MEDIA_TILE_OPTIONS) formData.append(name, (bits & bit) ? '1' : '0');
   }
 
   function resetMediaFields(tab) {
@@ -21067,6 +21116,7 @@ function maybeFillTitleFromMedia(tab) {
     if (el) el.value = '';
     const layout = document.getElementById(prefix + '_media_layout');
     if (layout) layout.value = '0';
+    mediaTileSetOptions(tab, 0);
     if (typeof syncSwitchChoices === 'function') syncSwitchChoices(tab);
   }
 
@@ -21097,7 +21147,12 @@ function maybeFillTitleFromMedia(tab) {
       channel: field('media_channel'),
       cover: field('entity_picture') || field('media_image_url'),
       features: data.supported_features !== undefined && data.supported_features !== null &&
-        Number.isFinite(features) && features >= 0 ? Math.round(features) : null
+        Number.isFinite(features) && features >= 0 ? Math.round(features) : null,
+      // What the tile's extra controls need (tile_extras.cpp).
+      volume: data.volume_level !== undefined && data.volume_level !== null &&
+        Number.isFinite(Number(data.volume_level)) ? Number(data.volume_level) : null,
+      shuffle: typeof data.shuffle === 'boolean' ? data.shuffle : null,
+      repeat: field('repeat')
     };
   }
 
@@ -21120,6 +21175,26 @@ function maybeFillTitleFromMedia(tab) {
       playPause: anyState ? has(16384 | 1)
         : (playing && has(1)) || ((paused || name === 'idle') && has(16384)) || (name === 'on' && has(16384 | 1)),
     };
+  }
+
+  // media/tile_extras.cpp: the tile's speaker (option bit 1) while the player
+  // runs and reports a volume it can set, the three dots (bit 2) while it
+  // offers on/off, stop, shuffle or repeat (media_controls::power / shown).
+  function mediaPreviewExtras(state, bits) {
+    const name = String(state?.state || '').trim().toLowerCase();
+    const features = state?.features;
+    const known = features !== null && features !== undefined;
+    const has = bit => known && (features & bit) !== 0;
+    const off = name === 'off' || name === 'standby';
+    const anyState = !name || name === 'unavailable';
+    const transport = anyState || name === 'playing' || name === 'paused';
+    const volume = (bits & 1) !== 0 && !off && state?.volume !== null && state?.volume !== undefined &&
+      (!known || has(4));
+    const power = known && !!name && name !== 'unavailable' && (off ? has(128) : has(256));
+    const stop = transport && has(4096);
+    const shuffle = transport && has(32768) && state?.shuffle !== null && state?.shuffle !== undefined;
+    const repeat = transport && has(262144) && !!state?.repeat;
+    return {volume, more: (bits & 2) !== 0 && (power || stop || shuffle || repeat)};
   }
 
   // media/state_icon.h: the player's icon in its state form (speaker-play,
@@ -21166,7 +21241,9 @@ function maybeFillTitleFromMedia(tab) {
   function mediaPreviewTextLayout(L, width, height, large, coverVisible, hasSubtitle, hasBars = false) {
     const top = large ? L.coverTop : L.coverTopSmall;
     const footer = L.button - L.buttonBottom + L.footerGap;
-    const side = Math.max(1, Math.min(L.maxCover, Math.trunc(width * 42 / 100), height - top - footer));
+    // media/cover_geometry.h cover_side: the free height, at most 60 % of the
+    // width and the Bridge's picture (maxCover).
+    const side = Math.max(1, Math.min(L.maxCover, Math.trunc(width * 60 / 100), height - top - footer));
     const textX = coverVisible ? side + L.textAfterCover : L.textLeft;
     const titleHeight = (large ? L.title : L.titleSmall).line;
     const gap = hasSubtitle ? L.subtitleGap : 0;
@@ -21339,9 +21416,14 @@ function maybeFillTitleFromMedia(tab) {
       const playing = String(state?.state || '').trim().toLowerCase() === 'playing';
       const shown = mediaPreviewControls(state);
       const buttonY = height - L.button + L.buttonBottom;
+      // A narrow tile with the extra controls (tile_extras.cpp build): the
+      // five buttons spread evenly from edge to edge.
+      const edge = L.padH + L.coverLeft;
+      const step = Math.trunc((cardW - 2 * edge - L.button) / 4);
+      const sideOffset = ((Number(tile?.key_code) || 0) & 3) && step < L.buttonSide ? step : L.buttonSide;
       const iconTop = (Math.trunc((L.button - L.iconLine) / 2) + L.iconEmDy) * scale;
-      for (const [offset, icon, primary, visible] of [[-L.buttonSide, 'skip-previous', false, shown.previous],
-        [0, playing ? 'pause' : 'play', true, shown.playPause], [L.buttonSide, 'skip-next', false, shown.next]]) {
+      for (const [offset, icon, primary, visible] of [[-sideOffset, 'skip-previous', false, shown.previous],
+        [0, playing ? 'pause' : 'play', true, shown.playPause], [sideOffset, 'skip-next', false, shown.next]]) {
         if (!visible) continue;
         const x = Math.trunc((width - L.button) / 2) + offset;
         html += '<div class="media-preview-control' + (primary ? ' media-preview-play' : '') +
@@ -21349,6 +21431,18 @@ function maybeFillTitleFromMedia(tab) {
           'width:' + (L.button * scale).toFixed(2) + 'px;height:' + (L.button * scale).toFixed(2) + 'px;' +
           '">' +
           '<i class="mdi mdi-' + icon + '" style="top:' + iconTop.toFixed(2) + 'px"></i></div>';
+      }
+      // The speaker on the cover's left edge, the three dots mirrored on the
+      // right (tile_extras.cpp); they open their boxes only on the panel.
+      const extras = mediaPreviewExtras(state, (Number(tile?.key_code) || 0) & 3);
+      const level = Number(state?.volume) || 0;
+      const speaker = level <= 0 ? 'volume-off' : level < 0.35 ? 'volume-low' : level < 0.7 ? 'volume-medium' : 'volume-high';
+      for (const [x, icon, visible] of [[L.coverLeft, speaker, extras.volume],
+        [width - L.button - L.coverLeft, 'dots-horizontal', extras.more]]) {
+        if (!visible) continue;
+        html += '<div class="media-preview-control' + (unavailable ? ' media-preview-disabled' : '') + '" style="' +
+          at(x, buttonY) + 'width:' + (L.button * scale).toFixed(2) + 'px;height:' + (L.button * scale).toFixed(2) +
+          'px;">' + '<i class="mdi mdi-' + icon + '" style="top:' + iconTop.toFixed(2) + 'px"></i></div>';
       }
     }
     el.querySelectorAll(':scope > :is(.media-preview-cover, .media-preview-title, .media-preview-subtitle, ' +

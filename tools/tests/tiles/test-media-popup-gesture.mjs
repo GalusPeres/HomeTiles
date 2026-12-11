@@ -55,7 +55,10 @@ assert.match(slider,
 assert.ok(!/lv_indev_get_point|LV_INDEV_DEF_SCROLL_LIMIT/.test(popup), 'no own reading of the finger');
 const player = productionFunction('build_player');
 assert.match(player, /make_slider\(ctx->seek_slider, [^;]*, 1000,\s*popup_layout::scale\(18\), on_seek_slider_event, ctx\);/);
-assert.match(player, /make_slider\(ctx->volume_slider, [^;]*, 100, popup_layout::scale\(20\), on_volume_slider_event, ctx\);/);
+// The volume bar's 1000 steps carry its curve (volume_curve.h, user 2026-12-11).
+assert.match(player, /make_slider\(ctx->volume_slider, [^;]*, 1000, popup_layout::scale\(20\), on_volume_slider_event, ctx\);/);
+// The knob follows the finger's way (slider_follow.h), attached before the handler.
+assert.match(slider, /slider_follow::attach\(slider\.input\);\s*for \(lv_event_code_t code/);
 
 // Execute the actual state records, update helpers and event handlers. Only
 // LVGL, the clock, the shell and MQTT output are substituted. This models
@@ -169,11 +172,13 @@ int8_t popup_drawn_surface(lv_obj_t*) { return ui_theme::kThemeSurface; }
 namespace popup_surface {
 ${fs.readFileSync(path.join(repoRoot, 'src/ui/popups/popup_surface.h'), 'utf8').replace(/\r\n/g, '\n').match(/^inline int8_t drawn_screen\(int8_t surface\) \{\n[^}]*\}$/m)[0]}
 }
+${fs.readFileSync(path.join(repoRoot, 'src/types/media/volume_curve.h'), 'utf8').replace(/\r\n/g, '\n').replace('#pragma once', '')}
 ${productionStruct(header, 'MediaPopupInit')}
 ${[...popup.matchAll(/^constexpr uint32_t kFeature\w+ = \d+;$/gm)].map(match => match[0]).join('\n')}
 ${productionStruct(popup, 'MediaGroupCandidate')}
 ${productionStruct(popup, 'MediaExtras')}
 std::vector<MediaExtras> g_extras;
+${productionLine(/^constexpr uint32_t kVolumeHoldMs = \d+;$/m, 'kVolumeHoldMs')}
 ${productionStruct(popup, 'MediaColors')}
 ${productionLine(/^enum class MediaView : uint8_t \{[^}]*\};$/m, 'MediaView')}
 ${productionStruct(popup, 'MediaSlider')}
@@ -209,7 +214,7 @@ struct Fixture {
     context.entity_id = "media_player.test";
     context.card = &card; context.overlay = &overlay; context.player = &player;
     context.seek_slider = {&seek_track, &seek_cap, &seek_input, 0.0f, 1000};
-    context.volume_slider = {&volume_track, &volume_cap, &volume_input, 0.0f, 100};
+    context.volume_slider = {&volume_track, &volume_cap, &volume_input, 0.0f, 1000};
     context.seek_current_label = &current; context.seek_duration_label = &duration;
     context.volume_value_label = &volume_value; context.volume_icon_label = &volume_icon;
     context.progress_timer = &progress;
@@ -240,7 +245,8 @@ int main() {
   // retained state must not move the bar while the finger is on it.
   for (const auto terminal : {LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) {
     Fixture f;
-    CHECK(f.seek_input.value == 50 && f.volume_input.value == 35 && f.volume_value.text == "35%");
+    // 35 % sits just past the curve's knee (two thirds = 30 %).
+    CHECK(f.seek_input.value == 50 && f.volume_input.value == 690 && f.volume_value.text == "35%");
     drag(f.seek_input, 600);
     CHECK(f.context.seek_dragging && f.current.text == "2:00" && seeks.empty());
     f.init.media_position = 20; update_seek(&f.context, f.init);
@@ -260,19 +266,28 @@ int main() {
     CHECK(near(f.context.seek_slider.value, 0.15f) && near(f.context.media_position, 30) && f.seek_input.value == 150);
     CHECK(seeks.size() == 1);
 
-    // Volume: the number follows the finger in its fixed place, one command
-    // at the end; a report during the drag never moves the knob, after it it
-    // shows at once.
-    drag(f.volume_input, 64);
-    CHECK(volumes.empty() && f.volume_value.text == "64%" && !f.context.is_muted && f.volume_input.value == 64);
+    // Volume: the number follows the finger on the bar's curve in its fixed
+    // place, one command at the end; a report during the drag never moves
+    // the knob, the value let go stays until Home Assistant reports it or
+    // kVolumeHoldMs pass.
+    drag(f.volume_input, 800);
+    CHECK(volumes.empty() && f.volume_value.text == "58%" && !f.context.is_muted && f.volume_input.value == 800);
     f.init.volume_level = 0.2f; update_volume(&f.context, f.init);
-    CHECK(f.volume_input.value == 64 && f.volume_value.text == "64%");
+    CHECK(f.volume_input.value == 800 && f.volume_value.text == "58%");
     f.init.volume_level = 0.35f;
     lift(f.volume_input, terminal);
     CHECK(volumes.size() == 1);
-    if (volumes.size() == 1) CHECK(volumes[0].entity == "media_player.test" && near(volumes[0].value, 0.64f));
+    if (volumes.size() == 1) CHECK(volumes[0].entity == "media_player.test" && near(volumes[0].value, 0.58f));
     update_volume(&f.context, f.init);
-    CHECK(near(f.context.volume_slider.value, 0.35f) && f.volume_value.text == "35%" && f.volume_input.value == 35);
+    CHECK(f.volume_value.text == "58%" && f.volume_input.value == 800);
+    now_ms += kVolumeHoldMs; update_volume(&f.context, f.init);
+    CHECK(near(f.context.volume_slider.value, volume_curve::position_of(0.35f)) && f.volume_value.text == "35%" &&
+          f.volume_input.value == 690);
+    // The reported value let go ends the hold at once.
+    drag(f.volume_input, 800); lift(f.volume_input, terminal);
+    f.init.volume_level = 0.58f; update_volume(&f.context, f.init);
+    f.init.volume_level = 0.35f; update_volume(&f.context, f.init);
+    CHECK(f.volume_value.text == "35%" && f.volume_input.value == 690);
   }
 
   // Hiding from navigation/sleep and closing the card cancel the drag

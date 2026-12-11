@@ -10,6 +10,7 @@
 #include "src/ui/popups/media/media_popup_layout.h"
 #include "src/ui/popups/popup_layout.h"
 #include "src/types/camera/picture.h"
+#include "src/types/media/cover_size.h"
 #include "src/types/vacuum/vacuum_map.h"
 #include "src/ui/screensaver/image_screensaver.h"
 
@@ -63,14 +64,17 @@ void announce(const char* entity) {
 
 uint16_t coverEdge() {
   // The Media popup's larger cover ("Cover links", media_popup_layout.h; V2
-  // 399, S3 218), so it is sharp. The P4's hardware JPEG decoder takes sides
-  // in steps of 16 only (tile_renderer.cpp make_media_cover_decoded_jpeg_hw_dsc;
-  // 399 went to the slow software decoder in the UI loop): rounded up there,
-  // the popup takes an averaged copy in its size.
+  // 399, S3 218) or the largest tile cover (a 3x3 tile filling its height,
+  // media/cover_size.h; S3 251, Tab5 401), whichever is larger, so both are
+  // sharp. The P4's hardware JPEG decoder takes sides in steps of 16 only
+  // (tile_renderer.cpp make_media_cover_decoded_jpeg_hw_dsc; 399 went to the
+  // slow software decoder in the UI loop): rounded up there, the popup and
+  // the tiles take averaged copies in their sizes.
+  constexpr int side = std::max<int>(media_popup_layout::kLeftCoverSide, media_layout::largest_tile_cover());
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
-  return static_cast<uint16_t>((media_popup_layout::kLeftCoverSide + 15) / 16 * 16);
+  return static_cast<uint16_t>((side + 15) / 16 * 16);
 #else
-  return static_cast<uint16_t>(media_popup_layout::kLeftCoverSide);
+  return static_cast<uint16_t>(side);
 #endif
 }
 

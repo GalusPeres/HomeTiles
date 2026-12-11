@@ -14,7 +14,9 @@ lv_image_dsc_t* make_media_tile_cover_dsc(const lv_image_dsc_t* source, uint16_t
     return nullptr;
   }
 
-  const uint16_t kTileCoverMaxSide = std::max<uint16_t>(1, std::min<uint16_t>(240, target_side));
+  // The tile's cover side (cover_geometry.h, at most the Bridge's picture);
+  // a source no larger is shown as it is.
+  const uint16_t kTileCoverMaxSide = std::max<uint16_t>(1, target_side);
   const size_t source_stride = source->header.stride ? source->header.stride : source->header.w * 2U;
   if (source_stride < source->header.w * 2U ||
       source->data_size < source_stride * (source->header.h - 1U) + source->header.w * 2U) return nullptr;

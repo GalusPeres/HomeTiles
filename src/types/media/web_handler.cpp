@@ -17,6 +17,18 @@ void apply_media_fields_from_request(WebServer& server, Tile& tile) {
   tile.sensor_gauge_y_offset = 12;
   tile.sensor_value_y_offset = 0;
   tile.sensor_graph_height = 60;
-  tile.key_code = 0;
+  // The tile's extra controls (#159) in key_code (tile_config.h kMedia*Bit);
+  // a request without the fields keeps them.
+  tile.key_code &= kMediaOptionBits;
+  const struct {
+    const char* name;
+    uint8_t bit;
+  } options[] = {{"media_volume", kMediaVolumeBit}, {"media_more", kMediaMoreBit}};
+  for (const auto& option : options) {
+    if (!server.hasArg(option.name)) continue;
+    const String value = server.arg(option.name);
+    if (value == "1" || value.equalsIgnoreCase("true") || value.equalsIgnoreCase("on")) tile.key_code |= option.bit;
+    else tile.key_code &= static_cast<uint8_t>(~option.bit);
+  }
   tile.key_modifier = 0;
 }

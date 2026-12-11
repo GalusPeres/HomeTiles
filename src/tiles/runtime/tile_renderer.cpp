@@ -11,6 +11,7 @@
 #include "src/types/media/renderer.h"
 #include "src/types/media/state_icon.h"
 #include "src/types/media/state_label.h"
+#include "src/types/media/tile_extras.h"
 #include "src/tiles/runtime/tile_renderer.h"
 #include "src/devices/device.h"
 #include "src/core/json_scan.h"
@@ -4637,6 +4638,24 @@ void update_media_tile_state(GridType grid_type, uint8_t grid_index, const char*
     if (!button || lv_obj_has_flag(button, LV_OBJ_FLAG_HIDDEN) == !shown_flags[i]) continue;
     if (shown_flags[i]) lv_obj_remove_flag(button, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
+  }
+  // The tile's speaker and three dots (#159, tile_extras.h): what the player
+  // offers in this report.
+  if (widgets.volume_button || widgets.more_button) {
+    media_tile_extras::Report extras;
+    extras.state = state.c_str();
+    extras.has_features = has_features;
+    extras.features = has_features ? static_cast<uint32_t>(lroundf(features)) : 0U;
+    extras.has_volume = widgets.has_media_volume;
+    extras.volume = widgets.media_volume_level;
+    extras.muted = widgets.media_is_muted;
+    String repeat;
+    if (is_json_payload) {
+      extras.has_shuffle = extract_json_bool_field_cstr(payload_start, "shuffle", extras.shuffle);
+      extract_json_string_field_cstr(payload_start, "repeat", repeat);
+    }
+    extras.repeat = repeat.c_str();
+    media_tile_extras::apply(widgets, extras);
   }
   if (widgets.play_pause_label) {
     String icon = getMdiChar(media_icon_for_state(state));

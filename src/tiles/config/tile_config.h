@@ -477,6 +477,18 @@ static inline bool powerFlowOption(const Tile& tile, uint8_t bit) {
   return tile.type == TILE_POWER_FLOW && (tile.key_code & bit) != 0;
 }
 
+// Media tile options in key_code like Power flow's (#159, user 2026-12-11,
+// mockup build/design-mockups/media-power): the volume (a speaker on the left
+// of the transport row) and more buttons (three dots on the right: on/off,
+// stop, shuffle, repeat). Off by default: a tile looks as before.
+static constexpr uint8_t kMediaVolumeBit = 0x01;
+static constexpr uint8_t kMediaMoreBit = 0x02;
+static constexpr uint8_t kMediaOptionBits = 0x03;
+
+static inline bool mediaTileOption(const Tile& tile, uint8_t bit) {
+  return tile.type == TILE_MEDIA && (tile.key_code & bit) != 0;
+}
+
 // Clock/Text/Back use the otherwise unused display mode byte: 0 inherits
 // borders, 1 hides them.
 static inline bool tileBorderEnabled(const Tile& tile) {

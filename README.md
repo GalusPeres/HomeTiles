@@ -41,7 +41,7 @@ You need a compatible display and Home Assistant. Setup takes three steps:
 
 ### Tiles
 
-<img src="docs/images/v099-tiles.png" alt="Tiles for weather, lights, a fan, sensors, a vacuum, a lock, a coffee machine and status chips, and below them the power flow, sensor graphs and looks, energy bars, the rain radar and a webcam" width="100%">
+<img src="docs/images/v0910-tiles.png" alt="Tiles for weather, lights, a fan, sensors, a timer, a lock, a coffee machine and status chips, and below them the power flow, sensor graphs and looks, energy bars, the rain radar and a webcam" width="100%">
 
 ### Web Admin
 
@@ -52,8 +52,8 @@ Build the dashboard in the browser; the Web Admin preview matches the display.
 ## New in v0.9.10
 
 <p align="center">
-<img src="docs/images/v0910-home.jpg" alt="Home page with titles beside the icons and the media tile's volume and more buttons" width="48%">
-<img src="docs/images/v0910-status-timers.jpg" alt="Two voice timers in the head bar, on the Status card and on Timer tiles" width="48%"><br>
+<img src="docs/images/v0910-home.png" alt="Home page with titles beside the icons and the media tile's volume and more buttons" width="48%">
+<img src="docs/images/v0910-status-timers.png" alt="Two voice timers in the head bar, on the Status card and on Timer tiles" width="48%"><br>
 Home · Voice timers on the Status card
 </p>
 

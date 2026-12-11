@@ -25,7 +25,7 @@ Up to five folders can be **pages** beside Home; choose them in the [Web Admin](
 <figcaption>A page: lights by room</figcaption>
 </figure>
 <figure class="ht-screenshot">
-<img src="../images/v0910-overview.jpg" alt="Page overview with pictures of Home, MISC, PV, Lighting and Garden" width="1280" height="800" loading="lazy">
+<img src="../images/v0910-overview.png" alt="Page overview with pictures of Home, MISC, PV, Lighting and Garden" width="1280" height="800" loading="lazy">
 <figcaption>The overview of all pages</figcaption>
 </figure>
 </div>
@@ -40,11 +40,11 @@ Tap the pile to open the **Status** card: brightness and volume, then every mess
 
 <div class="ht-type-shots" markdown>
 <figure class="ht-screenshot">
-<img src="../images/v0910-status-timers.jpg" alt="Two running timers as a pill in the head, as rows on the Status card and on two Timer tiles" width="1280" height="800" loading="lazy">
+<img src="../images/v0910-status-timers.png" alt="Two running timers as a pill in the head, as rows on the Status card and on two Timer tiles" width="1280" height="800" loading="lazy">
 <figcaption>Timers in the head, on the Status card and on Timer tiles</figcaption>
 </figure>
 <figure class="ht-screenshot">
-<img src="../images/v0910-timers.jpg" alt="Status card on its Timer tab with a length of five minutes, a start button and six presets" width="1280" height="800" loading="lazy">
+<img src="../images/v0910-timers.png" alt="Status card on its Timer tab with a length of five minutes, a start button and six presets" width="1280" height="800" loading="lazy">
 <figcaption>The Timer tab</figcaption>
 </figure>
 </div>

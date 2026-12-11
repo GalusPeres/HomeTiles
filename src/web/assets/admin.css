@@ -3456,18 +3456,18 @@
   transform:none; display:block;
   background:var(--control-fill, rgba(255,255,255,0.149)); opacity:var(--camera-head-opa, 1);
 }
-/* One pill in the card's color from the circle's middle to the title's end,
-   under the circle; the title two insets after the circle box like every
+/* One pill in the card's color from the circle's left edge (its rounding
+   under the circle, no notch where both meet) to the title's end; the title two insets after the circle box like every
    tile's (camera_picture_layout::head, user 2026-12-11 mockup camera-head
    "A"). A title that does not fit takes the pill to the right inset. */
 .tile.camera-picture > .tile-title {
   position:absolute; z-index:0; margin:0; width:auto; max-width:none;
   top:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
-  left:calc(var(--compact-inset, 2px) + var(--icon-disc-corner, var(--icon-disc-round, 30px)) / 2 - 3px);
+  left:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
   height:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - 2 * var(--corner-disc-shrink, 0px));
   line-height:calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - 2 * var(--corner-disc-shrink, 0px));
-  padding:0 var(--camera-title-pad, 12px) 0
-    calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) / 2 + 2 * var(--compact-inset, 2px));
+  padding:0 var(--camera-title-pad, 16px) 0
+    calc(var(--icon-disc-corner, var(--icon-disc-round, 30px)) - var(--corner-disc-shrink, 0px) + 2 * var(--compact-inset, 2px));
   box-sizing:border-box;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left;
 }

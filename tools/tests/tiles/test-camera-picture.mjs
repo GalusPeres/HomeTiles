@@ -14,12 +14,12 @@ import {compileAndRun} from '../../lib/cpp-host.mjs';
 
 // card width, inset, circle box, corner shrink, title pad, title width
 const CASES = [
-  [194, 4, 64, 2, 12, 76],    // V2 1x1 "Einfahrt"
-  [194, 4, 64, 2, 12, 100],   // exactly up to the right inset: whole
-  [194, 4, 64, 2, 12, 101],   // one pixel more: cut
-  [194, 4, 64, 2, 12, 400],   // a title longer than the tile: cut
-  [404, 4, 64, 2, 12, 112],   // V2 2x1 "Saugroboter"
-  [111, 3, 45, 1, 8, 40],     // S3 1x1
+  [194, 4, 64, 2, 16, 76],    // V2 1x1 "Einfahrt"
+  [194, 4, 64, 2, 16, 96],    // exactly up to the right inset: whole
+  [194, 4, 64, 2, 16, 97],    // one pixel more: cut
+  [194, 4, 64, 2, 16, 400],   // a title longer than the tile: cut
+  [404, 4, 64, 2, 16, 112],   // V2 2x1 "Saugroboter"
+  [111, 3, 45, 1, 11, 40],    // S3 1x1
 ];
 
 const harness = String.raw`
@@ -97,12 +97,13 @@ let hostLines = null;
 if (output !== null) {
   hostLines = output.trim().split('\n');
   assert.equal(hostLines.pop(), 'ok');
-  // The pill from the circle's middle (4 + 64 / 2) to the title's end plus
-  // its pad and the corner shrink; the title two insets after the circle box
-  // (tile_header.h corner_title: 4 + 64 + 8).
+  // The pill from the circle box's left edge (its rounding under the circle,
+  // no notch where both meet) to the title's end plus its pad and the corner
+  // shrink; the title two insets after the circle box (tile_header.h
+  // corner_title: 4 + 64 + 8).
   assert.deepEqual(hostLines, [
-    'whole 36 130 76 76', 'whole 36 154 76 100', 'cut 36 154 76 100', 'cut 36 154 76 100',
-    'whole 36 166 76 112', 'whole 25 78 54 40']);
+    'whole 4 166 76 76', 'whole 4 186 76 96', 'cut 4 186 76 96', 'cut 4 186 76 96',
+    'whole 4 202 76 112', 'whole 3 103 54 40']);
 }
 
 // ---- Web Admin: the same rule, the fields and their stored values ----
@@ -349,7 +350,8 @@ assert.match(readRepoFile('src/web/admin/tiles/snapshots.js'),
 assert.match(readRepoFile('src/web/admin/tiles/import-export.js'),
   /fd\.append\('camera_transparency', String\(picture\.transparency\)\);/, 'an import keeps the options');
 assert.match(readRepoFile('src/web/server/render/web_admin_styles.cpp'),
-  /emit_scaled\("camera-title-pad", tile_layout::scale_480\(12\)\);/);
+  /emit_scaled\("camera-title-pad", tile_layout::scale_480\(16\)\);  \/\/ camera_picture::kTitlePad/);
+assert.match(readRepoFile('src/types/camera/picture.h'), /constexpr int kTitlePad = 16;/);
 const css = readRepoFile('src/web/assets/admin.css');
 assert.match(css, /\.tile\.camera-picture > \.tile-title::before \{[^}]*background:var\(--camera-head-card, var\(--tile-card, #1a1a1a\)\); opacity:var\(--camera-head-opa, 1\);/);
 assert.match(readRepoFile('src/types/camera/admin.js'),

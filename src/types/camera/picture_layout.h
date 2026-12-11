@@ -10,8 +10,10 @@ namespace camera_picture_layout {
 // The head (user 2026-12-11, mockup build/design-mockups/camera-head, "A"):
 // the circle in the top-left corner like every tile's, in its color with the
 // icon in the icon's color; behind it one pill in the tile's card color, as
-// high as the circle, from the circle's middle to the title's end (two
-// colors, joined, like a tile's circle on its card). The title stands where
+// high as the circle, from the circle's left edge (its rounding hidden under
+// the circle: starting at the circle's middle left a notch above and below
+// where both roundings met, user 2026-12-11) to the title's end (two colors,
+// joined, like a tile's circle on its card). The title stands where
 // every tile's title stands beside its circle (tile_header.h corner_title:
 // two insets after the circle box), one line; a title that does not fit
 // takes the pill up to the head's right inset and ends with dots ("cut").
@@ -32,7 +34,7 @@ struct Head {
 inline Head head(int card_w, int inset, int disc, int shrink, int pad, int text) {
   Head out;
   if (text < 0) text = 0;
-  out.pill_x = inset + disc / 2;
+  out.pill_x = inset;
   out.text_x = inset + disc + 2 * inset;
   const int end = out.text_x + text + pad + shrink;  // the pill box's right edge
   const int max_end = card_w - inset;

@@ -34,8 +34,9 @@ constexpr uint8_t kTapFullScreen = 0x01;
 constexpr uint8_t kHeadLight = 0x02;
 constexpr uint8_t kHeadDark = 0x04;
 constexpr uint8_t kLastChosen = 0x08;
-// The title's distance to the visible end of its pill (480 scale).
-constexpr int kTitlePad = 12;
+// The title's distance to the visible end of its pill (480 scale; user
+// 2026-12-11: a little more than 12 after the last letter or the dots).
+constexpr int kTitlePad = 16;
 
 inline bool is_image(const String& entity) { return entity.startsWith("image."); }
 inline bool is_camera(const String& entity) { return entity.startsWith("camera."); }

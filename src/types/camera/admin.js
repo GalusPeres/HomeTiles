@@ -161,13 +161,13 @@
   }
 
   // The head over the picture (camera_picture_layout::head): the circle in
-  // the corner, behind it one pill in the card color from the circle's
-  // middle to the title's end; the title two insets after the circle box like
+  // the corner, behind it one pill in the card color from the circle's left
+  // edge (its rounding under the circle) to the title's end; the title two insets after the circle box like
   // every tile's. A title that does not fit takes the pill up to the head's
   // right inset ("cut").
   function cameraPictureHead(cardW, inset, disc, shrink, pad, text) {
     text = Math.max(0, text);
-    const pillX = inset + Math.trunc(disc / 2);
+    const pillX = inset;
     const textX = inset + disc + 2 * inset;
     const end = textX + text + pad + shrink;
     const maxEnd = cardW - inset;

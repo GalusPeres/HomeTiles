@@ -36,8 +36,9 @@ try {
     check(c.width === c.height, id + ': a square corner circle');
     check(pill.height === c.height, id + ': pill ' + pill.height + ' as high as the circle ' + c.height);
     check(Math.abs(pill.top - c.top) <= 0.5, id + ': pill and circle on one line');
-    // The circle's middle: its box (inset + shrink) plus half of it.
-    check(pill.left < c.left + c.width && pill.left > c.left, id + ': the pill starts under the circle at ' + pill.left);
+    // At the circle's left edge: its rounding lies under the circle, no
+    // notch where both meet (user 2026-12-11).
+    check(Math.abs(pill.left - c.left) <= 0.5, id + ': the pill starts at the left edge of the circle, ' + pill.left + ' vs ' + c.left);
     const before = getComputedStyle(title(id), '::before');
     check(before.backgroundColor === 'rgb(29, 57, 70)', id + ': the pill in the card color, ' + before.backgroundColor);
     const textStart = pill.left + parseFloat(getComputedStyle(title(id)).paddingLeft);
@@ -54,4 +55,4 @@ try {
 </script></body></html>`;
 try { runDomHarness({label: 'Camera head CSS', html, tmpPrefix: 'hometiles-camera-head-'}); }
 catch (error) { throw Error(error.message.match(/<pre id="result">([\s\S]*?)<\/pre>/)?.[1] || error.message.slice(0, 300)); }
-console.log('Camera head: the circle always shows, a card-colored pill as high as it from its middle, cut to the right inset');
+console.log('Camera head: the circle always shows, a card-colored pill as high as it from its left edge, cut to the right inset');

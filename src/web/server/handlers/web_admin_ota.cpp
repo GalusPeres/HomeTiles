@@ -12,6 +12,8 @@
 #include <string.h>
 #include <lwip/sockets.h>
 #include "src/web/server/handlers/web_admin_handler_utils.h"
+#include "src/ui/popups/camera/camera_popup.h"
+#include "src/video/camera_stream.h"
 
 using namespace web_admin_handlers;
 
@@ -103,8 +105,25 @@ void endOtaStorageGuard() {
 #endif
 }
 
+// A camera stream holds its frames in PSRAM (three JPEGs of about 635 KB on
+// the V2 popup, more in full screen) and keeps decoding: the upload's staging
+// needs that room (user 2026-12-11, V2: "Not enough PSRAM for safe firmware
+// upload" with a camera open; the next try staged 5788 KB of 6890 KB free
+// while a stream ran). The popup closes, its stream stops, and the stream's
+// task frees its frames before it ends.
+void stopCameraForOta() {
+  if (camera_popup_is_busy()) hide_camera_popup();
+  if (!camera_stream_is_active()) return;
+  camera_stream_stop();
+  const uint32_t started_ms = millis();
+  while (camera_stream_is_active() && millis() - started_ms < 2000) delay(10);
+  Serial.printf("[OTA] Camera stream %s after %u ms\n", camera_stream_is_active() ? "still running" : "stopped",
+                static_cast<unsigned>(millis() - started_ms));
+}
+
 void prepareDisplayForOtaInstall() {
   logOtaMemory("before-ota-prep");
+  stopCameraForOta();
   displayManager.setInputEnabled(false);
   BoardHAL::displayPowerSaveOn();
 

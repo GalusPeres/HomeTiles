@@ -266,4 +266,31 @@ requireOrder(legacyFinish, [
   'Update.end(true)',
 ], 'P4 legacy OTA receive-then-flash ordering');
 
+// A camera stream holds about 2 MB of PSRAM and kept decoding through the
+// install: the preparation closes the camera popup and waits until the
+// stream's task has freed its frames, before the staging takes its PSRAM
+// (user 2026-12-11, V2: "Not enough PSRAM for safe firmware upload").
+const otaSource = read('src/web/server/handlers/web_admin_ota.cpp');
+requireOrder(otaSource, [
+  'void stopCameraForOta() {',
+  'if (camera_popup_is_busy()) hide_camera_popup();',
+  'camera_stream_stop();',
+  'while (camera_stream_is_active() && millis() - started_ms < 2000) delay(10);',
+  'void prepareDisplayForOtaInstall() {',
+  'logOtaMemory("before-ota-prep");',
+  'stopCameraForOta();',
+], 'the camera stream stops before the upload');
+requireOrder(otaSource, [
+  'void WebAdminServer::handlePrepareOtaUpload() {',
+  'prepareDisplayForOtaInstall();',
+  'if (!allocateOtaStagingBuffer(g_ota_upload_state.upload_total_bytes)) {',
+], 'the staging after the preparation');
+// The stream's task counts as active until it has freed its frames.
+requireOrder(read('src/video/camera_stream.cpp'), [
+  'if (!release_buffers) g_task = nullptr;',
+  'if (release_buffers) {',
+  'release_frame_buffers();',
+  'g_task = nullptr;',
+], 'the stream frees its frames before it ends');
+
 console.log('Buffered Web Admin raw OTA upload contract: PASS');

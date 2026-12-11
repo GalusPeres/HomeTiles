@@ -222,6 +222,17 @@ Open the **Screensaver** tab. Select the background, clock, or a tile to edit it
 
 See the [Screensaver guide](screensaver.md) for images, activation, and available tiles. Its **Tile borders** setting is independent of the global **Tile borders** for the normal dashboard.
 
+## Notifications
+
+The **Notifications** page sets what reaches the panel's [head bar and Status card](device-ui.md#notifications-and-timers). It needs HomeTiles Bridge v0.9.10.
+
+- **Where messages come from:** **Messages to this panel** are what automations send to the panel's notify entity ([Messages](bridge.md#messages-and-notifications)). **Notifications from Home Assistant** shows everything under the bell in Home Assistant's sidebar, system notices included; removing one on the panel dismisses it there too.
+- **Own rules:** up to eight. **When:** an **Entity**, a **Condition** (is, is not, above, below), a **Value** and **Only after** a waiting time. **Message:** a **Text**, an **Icon** and **Color** like a tile's, **Fill**, and **With sound**. **Then:** **Open** a view of the panel and **Closes after** a time. The message stays while the condition holds and then disappears by itself. **Test** shows the message as the fields stand.
+- **Sound:** a sound for a new message, five sounds to choose and **Listen** to, the **Volume**, and a quiet time without sound.
+- **Getting attention:** shake the message's icon while it is unseen, at an interval, and wake the screen for a new message.
+
+The rule's entity field searches every Home Assistant entity when the panel has a [Web Admin password](#web-admin-password), otherwise the released ones.
+
 ## Device Settings
 
 **Settings** lists the same pages as the display:

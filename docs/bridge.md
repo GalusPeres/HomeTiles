@@ -55,10 +55,24 @@ Bridge v0.9.0 remains compatible with older firmware and existing configurations
 
 ## Display Settings { data-toc-label="Display settings" }
 
-The display's Home Assistant device has its settings under **Configuration**: **Display Brightness**, **Screensaver Brightness**, **Display Standby** and **Display Standby After**, and with HomeTiles and Bridge v0.9.4:
+The display's Home Assistant device shows what the display does now under **Controls** and how it behaves under **Configuration**.
+
+**Controls:**
 
 | Entity | Use |
 | --- | --- |
+| **Display Brightness** | The display's brightness. |
+| **Display Standby** | Turns the display off now; off again wakes it. |
+| **Screensaver** | Shows the screensaver now. Off ends it and shows Home. It also turns on when the screensaver starts by itself. HomeTiles and Bridge v0.9.10. |
+
+With Bridge versions before v0.9.10, **Display Brightness** and **Display Standby** sit under **Configuration**.
+
+**Configuration:** **Screensaver Brightness** and **Display Standby After**, and:
+
+| Entity | Use |
+| --- | --- |
+| **Screensaver After** | The time without a touch before the screensaver starts, in the steps of **Display Standby After**; **Never** switches it off. HomeTiles and Bridge v0.9.10. |
+| **Back to Home After** | The time without a touch before the display closes popups and shows Home, in the same steps. HomeTiles and Bridge v0.9.10. |
 | **Theme** | **Dark**, **Light** or **Automatic** (light by day, dark at night), the same choice as under **Settings → Display** on the display. |
 | **Display Rotation** | The steps the display offers: 0°, 90°, 180° and 270° on displays that turn in quarter turns, 0° and 180° on the others. |
 
@@ -66,7 +80,7 @@ With older firmware the display keeps the former **Display Rotation** switch for
 
 ## Control the Displayed View
 
-Each compatible display exposes a **View** Select entity (**Ansicht** in German) on its existing Home Assistant device, next to the display controls. It offers **Home**, configured folders including nested folders, and configured tiles with supported popups.
+Each compatible display exposes a **View** Select entity (**Ansicht** in German) on its existing Home Assistant device, next to the display controls. It offers **Home**, **Screensaver** (HomeTiles and Bridge v0.9.10), configured folders including nested folders, and configured tiles with supported popups. Choosing any other option ends the screensaver.
 
 Choosing an option opens that target using the existing display navigation and popup. Manual navigation and closing a popup report the actual view back to HA. Opening another popup closes the previous one and releases its resources, including a camera stream. Folder PIN protection remains in effect.
 
@@ -156,6 +170,25 @@ The Bridge provides the rain radar and the webcams of the [Camera / Picture tile
 - The radar comes from RainViewer, inside Germany from the DWD when RainViewer fails, otherwise from NASA. Only the location rounded to about 10 km leaves Home Assistant.
 - **Radar source** on the display's System page takes an emergency address for a frame list like RainViewer's.
 
+## Messages and Notifications { #messages-and-notifications data-toc-label="Messages" }
+
+With HomeTiles and Bridge v0.9.10 the display shows messages in its [head bar and Status card](device-ui.md#notifications-and-timers). Its device gets a notify entity, **Messages**:
+
+```yaml
+actions:
+  - action: notify.send_message
+    target:
+      entity_id: notify.hall_display_messages
+    data:
+      message: "The washing machine is done"
+```
+
+- **`tab5_lvgl.send_message`** sends a message with an icon, a color and an ID of your own; a message sent again with the same ID replaces the earlier one.
+- **`tab5_lvgl.dismiss_message`** takes one message off the display again, or all of them without an ID.
+- The event **`tab5_lvgl_message_dismissed`** carries the entity and the message ID when somebody dismisses a message on the display.
+
+The display keeps up to eight messages, newest first. Home Assistant's own notifications and the display's rules are set on the Web Admin's [Notifications](web-admin.md#notifications) page.
+
 ## Voice Assistant (early version) { #voice-assistant data-toc-label="Voice assistant" }
 
 ESP32-P4 displays with a speaker and microphone can play audio from Home Assistant and work as an Assist voice satellite. This needs HomeTiles v0.9.2 and Bridge v0.9.2. It is an early version: the display has no microphone button and no audio settings yet; everything is set in Home Assistant.
@@ -174,6 +207,10 @@ The Bridge adds these entities to the display's Home Assistant device while the 
 | **Assistant** | The Assist pipeline the display uses. |
 | **Finished speaking detection** | How quickly a request ends after you stop speaking. |
 | **Microphone** | Off on a new display. Turning it on from Home Assistant needs a [paired](#encrypted-commands) display. |
+| **Timer sound** | The sound of a finished [voice timer](tiles.md#timer): five built-in sounds, off, or your own files in `<config>/hometiles/sounds`. Bridge v0.9.10. |
+| **Timer volume** | 0 to 100 %; the timer sound plays at this level whatever the media volume is. Bridge v0.9.10. |
+
+Voice timers ("set a timer for 10 minutes named pasta") show in the display's head bar; pause, resume, +1 min and cancel on the display act on Home Assistant's timer.
 
 It works on the direct link and over MQTT.
 

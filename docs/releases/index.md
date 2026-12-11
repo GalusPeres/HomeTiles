@@ -4,6 +4,13 @@ These notes describe each release at publication. For current hardware support a
 
 | Version | Release notes |
 | --- | --- |
+| v0.9.10 | [Read release notes](v0.9.10.md) |
+| v0.9.9 | [Read release notes](v0.9.9.md) |
+| v0.9.8 | [Read release notes](v0.9.8.md) |
+| v0.9.7 | [Read release notes](v0.9.7.md) |
+| v0.9.6 | [Read release notes](v0.9.6.md) |
+| v0.9.5 | [Read release notes](v0.9.5.md) |
+| v0.9.4 | [Read release notes](v0.9.4.md) |
 | v0.9.3 | [Read release notes](v0.9.3.md) |
 | v0.9.2 | [Read release notes](v0.9.2.md) |
 | v0.9.1 | [Read release notes](v0.9.1.md) |

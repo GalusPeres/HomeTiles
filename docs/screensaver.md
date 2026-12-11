@@ -11,6 +11,7 @@ Create a separate layout with a clock, tiles, and an optional image slideshow or
 
 - Tap a **Clock** tile to open it immediately.
 - Set an inactivity timeout under **Settings → Display → Screensaver**. **Never** disables automatic activation.
+- From Home Assistant: the display's **Screensaver** switch or the **View** select's **Screensaver** option; **Screensaver After** sets the timeout ([Display settings](bridge.md#display-settings), HomeTiles and Bridge v0.9.10). Switching the screensaver off from Home Assistant shows Home.
 - Use **Screensaver Brightness** for separate screensaver brightness; the display previews the level while you drag.
 - Tap free background space to return to the dashboard.
 

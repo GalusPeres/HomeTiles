@@ -90,9 +90,12 @@ const popup = read('src/ui/popups/media/media_popup.cpp');
 assert.ok(popup.includes('media_state_label::text(') && !popup.includes('const char* media_state_text('),
   'the popup and the tile share the state words');
 
-// The camera picture: the title pill one grid gap beside the circle.
-assert.ok(read('src/types/camera/picture_layout.h').includes('const int pill_x = circle_right + gap - shrink;'),
-  'Camera: the title pill beside the circle');
+// The camera picture: the title beside the circle, on a pill that starts at
+// the circle's left edge (head A, b804; no notch, b805).
+const cameraHead = read('src/types/camera/picture_layout.h');
+assert.ok(cameraHead.includes('out.pill_x = inset;') &&
+          cameraHead.includes('out.text_x = inset + disc + 2 * inset;'),
+  'Camera: the title beside the circle on its pill');
 
 // Web Admin preview: no tile title rule right-aligned except the Clock's and
 // Text's own alignment classes; the shared rule beside the disc.

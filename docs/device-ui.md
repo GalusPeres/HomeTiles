@@ -32,6 +32,16 @@ Up to five folders can be **pages** beside Home; choose them in the [Web Admin](
 
 Title, icon, time, gear and overview can be changed or switched off in the Web Admin's [Head bar](web-admin.md#head-bar) tab.
 
+## Notifications And Timers { #notifications-and-timers data-toc-label="Notifications and timers" }
+
+Messages and running voice timers show as pills in the head bar, the newest in front. Drag the pile to go through them; a new message comes to the front and shakes its icon until it is seen. The **X** on a pill dismisses it. While a popup is open, a new message shows over it for a moment.
+
+Tap the pile to open the **Status** card: every message and timer, newest first. A timer row has pause or resume, **+1 min** and cancel. The card's **Timer** tab starts a timer from a length or a preset. Small marks in the head show when the microphone listens for its wake word or the built-in camera runs.
+
+When a timer ends, the display rings and shows an alert card with **Stop**.
+
+Messages come from Home Assistant: choose the sources and the panel's own rules on the Web Admin's [Notifications](web-admin.md#notifications) page. Messages and timers need HomeTiles Bridge v0.9.10; timers need a display with speaker and microphone and the [voice assistant](bridge.md#voice-assistant).
+
 ## Layouts
 
 Every display has three layouts, each with its own places for the tiles:

@@ -27,10 +27,14 @@ assert.match(read('src/network/mqtt/mqtt_topics.cpp'),
 const ino = read('HomeTiles.ino');
 assert.match(ino, /timer_ui::service\(\);/);
 assert.match(ino, /if \(timer_ui::serviceSleep\(\)\)/);
+// viewNavigationClosePopups() hides the Timers popup first, so a path that
+// calls it hides it too (the screensaver ended from Home Assistant, #176).
+assert.match(read('src/ui/navigation/view_navigation.cpp'),
+             /void viewNavigationClosePopups\(\) \{\s*timer_ui::hide_popup\(\);/);
 for (const file of ['src/ui/ui_manager.cpp', 'src/ui/navigation/view_navigation.cpp']) {
   const text = read(file);
   const pins = text.match(/hide_pin_popup\(\);/g) || [];
-  const timers = text.match(/timer_ui::hide_popup\(\);/g) || [];
+  const timers = text.match(/timer_ui::hide_popup\(\);|viewNavigationClosePopups\(\);/g) || [];
   assert.ok(timers.length >= pins.length, `${file}: every popup hide path hides the Timers popup`);
 }
 assert.match(read('src/ui/navigation/view_navigation.cpp'),

@@ -8,7 +8,7 @@ Create and configure tiles in the [Web Admin](web-admin.md#creating-a-tile) and 
 
 All tiles share title, icon, color, size, and position settings. For types with a popup, choose whether a tap or long press opens it; the popup takes on the tile's icon, circle, and color. See [On-Device UI](device-ui.md#popups) for how popups behave.
 
-Press **Enter** in the title field for a second line. The two lines share the same vertical center as a single-line title; text that does not fit ends in `...`. The display, popup header, and Web Admin preview use the same title.
+The title stands beside the icon at the top of the tile, aligned left. Press **Enter** in the title field for a second line; text that does not fit ends in `...`. The display, popup header, and Web Admin preview use the same title.
 
 **Sizes:** every tile resizes in half steps from 1×1. All tiles except Weather, Media, and Animation can also be half a cell high; they then show the title and state or value next to the icon, without a bar.
 
@@ -370,9 +370,20 @@ Shows cover art, title, and playback controls for a `media_player` entity. Media
 </figure>
 </div>
 
-**Popup:** cover art with title, artist and album, the time bar, playback controls and volume. **Popup** in the Web Admin chooses **Cover left** or **Cover centered**. The popup shows only the controls the player offers in Home Assistant, by the same rule as the tile: shuffle, previous, next and repeat only while the player plays or is paused. Like Home Assistant's player window, **Stop** is an extra button in the bottom left corner, shown while a player that supports it plays or is paused. Shuffle and repeat take the icon's color and a dot when they are on. The time follows the position Home Assistant reports.
+The tile shows the player's name with its state below it. The cover grows with the tile.
 
-The **⋯** button in the bottom right corner opens a menu with up to three lists, each where the player offers it:
+**Also on the tile** in the Web Admin adds controls to the tile's row of previous, play and next:
+
+- **Volume:** a speaker at the left of the row. A tap opens a volume bar in place of previous, play and next; it closes after 10 seconds alone or with another tap on the speaker.
+- **More buttons:** **⋯** at the right of the row. It opens a small box with on/off, **Stop**, shuffle and repeat, each where the player offers it, and closes like the volume bar.
+
+While a box or bar is open, a tap elsewhere on the tile only closes it.
+
+**Popup:** cover art with title, artist and album, the time bar, playback controls and volume. **Popup** in the Web Admin chooses **Cover left** or **Cover centered**. The popup shows only the controls the player offers in Home Assistant, by the same rule as the tile: shuffle, previous, next and repeat only while the player plays or is paused. Shuffle and repeat take the icon's color and a dot when they are on. The time follows the position Home Assistant reports. A player that is off shows its on button in the place of play.
+
+**Volume:** the first two thirds of the bar cover 0 to 30 %, where most listening happens, the last third 30 to 100 %. Tap the bar to move the knob there, or drag the knob from where it is. The speaker in the bottom left corner mutes the player; it shows low, medium or high by the bar's thirds.
+
+The **⋯** button in the bottom right corner opens the menu row: **on/off** first and **Stop** second, where the player offers them (#179), then up to three lists, each where the player offers it:
 
 - **Speakers:** play on several speakers together. The button shows how many play together.
 - **Source:** the player's sources and sound modes.
@@ -552,6 +563,7 @@ You can simply try a link: the Web Admin tells within seconds whether the Bridge
 - **Tile shows:** the entry on the tile, or **Last chosen**: the one last chosen in the popup, until the display restarts.
 - **Show:** the icon, or the **Picture**: the tile shows the current image in its own size, with the title in a pill. **Circle and title** can be **Automatic**, **Dark** or **Light**, with an adjustable transparency.
 - **Tap opens:** the **Popup**, or the **Full screen** at once.
+- **Button:** a scene, script or button entity for the entry, for example the front door's opener. The popup shows it between the time bar and **⋯**; a tap runs it. Its **Title** (**Auto** takes the target's name; empty shows a round button with the icon only) and **Icon** are set below it. Each entry has its own button; the full screen shows none.
 
 **Radar source** (Web Admin → System): an emergency address for a frame list like RainViewer's; empty uses the default. Rain radar and webcams need HomeTiles Bridge v0.9.8.
 
@@ -606,9 +618,12 @@ Only the buttons the vacuum supports are active.
 
 ### Timer
 
-Shows this display's voice timers, the ones you set by voice through its Assist satellite ("set a timer for 10 minutes named pasta"). The countdown and the timer's name sit at the bottom, the icon follows the name (a pot for pasta, a cup for tea, a washing machine for laundry), otherwise the tile's own icon or a timer. With more timers a **+N** shows how many more. Tap the tile to open the Timers list.
+Works with the display's voice timers, the ones you set by voice through its Assist satellite ("set a timer for 10 minutes named pasta"), on displays with a speaker and microphone.
 
-From two columns wide the tile has controls: without a timer presets of 1, 5, 10 and 15 minutes; with one timer pause or resume, **+1 min** and cancel; with more **+1 min** for the next one and the two after it. From two rows high the next timer is large with a progress bar, pause or resume, **+1 min** and cancel, and every other timer gets its own row with **+1 min** below it. A timer without a name shows its length ("15 min timer"). Offered on displays with a speaker and microphone only.
+- **Without a length:** the tile opens the Status card: its **Status** tab while a timer runs, otherwise its **Timer** tab to start one from a length or a preset.
+- **With a length** (**Length:** in hours, minutes and seconds): the tile starts a timer named like the tile. Its bar says **Start**; while the timer runs, it shows the time left.
+
+The icon is timer amber unless the tile has its own color. Running timers show in the [head bar](device-ui.md#notifications-and-timers) with pause, +1 min and cancel; a timer's icon follows its name (a pot for pasta, a cup for tea, a washing machine for laundry). When a timer ends, the display rings with the Bridge's **Timer sound** and **Timer volume** and shows an alert card with **Stop**.
 
 ## Local Tiles
 

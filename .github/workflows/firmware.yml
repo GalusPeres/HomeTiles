@@ -624,8 +624,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           # The matrix jobs finish independently. Retry against the
-          # latest private main branch if another device pushed first.
-          for attempt in 1 2 3 4 5; do
+          # latest private main branch if another device pushed first; with
+          # twenty jobs pushing at once five tries were not enough (v0.9.10),
+          # so more tries and a random wait part them.
+          for attempt in $(seq 1 15); do
             git fetch origin main
             git reset --hard origin/main
             mkdir -p "${RELEASE_TAG}"
@@ -640,7 +642,7 @@ jobs:
             if git push origin HEAD:main; then
               exit 0
             fi
-            sleep $((attempt * 2))
+            sleep $((attempt * 2 + RANDOM % 7))
           done
 
           echo "Failed to archive ${archive_name} after concurrent push retries" >&2

@@ -63,6 +63,8 @@ Home · Voice timers on the Status card
 The same on a 4-inch display (Waveshare ESP32-P4 4B), to scale
 </p>
 
+- **[Head bar and Status card](https://galusperes.github.io/device-ui/#notifications-and-timers), completely reworked:** messages and timers as pills in the head, live marks for the microphone and the camera, and the Status card with brightness, volume, messages, timers, the theme and the way to Settings.
+- **Much faster on ESP32-S3:** touch, page turns and popups respond far more smoothly than in v0.9.9.
 - **[Notifications](https://galusperes.github.io/device-ui/#notifications-and-timers):** messages and timers in the head bar and on the Status card, from Home Assistant's notifications, from automations, and from the panel's own [rules](https://galusperes.github.io/web-admin/#notifications) with sound, icon and a view to open.
 - **[Voice timers](https://galusperes.github.io/tiles/#timer):** "Set a timer for 10 minutes" on displays with speaker and microphone, and a Timer tile that starts its own.
 - **[Media players](https://galusperes.github.io/tiles/#media):** on/off and Stop in the popup's menu, an easier volume bar, and volume and more buttons on the tile.

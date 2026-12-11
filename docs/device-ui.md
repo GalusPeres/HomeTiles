@@ -61,8 +61,8 @@ Tap the pile to open the **Status** card: brightness and volume, then every mess
 </div>
 
 <figure class="ht-screenshot">
-<img src="../images/v0910-status-message.png" alt="Status card with brightness, volume and the message The laundry is done with its icon and an X" width="1280" height="800" loading="lazy">
-<figcaption>The Status card with a message</figcaption>
+<img src="../images/v0910-status-message.png" alt="Status card with brightness, volume, a running Egg timer with pause, +1 min and X, and the message The laundry is done; the timer also in the head and on a Timer tile" width="1280" height="800" loading="lazy">
+<figcaption>The Status card with a timer and a message</figcaption>
 </figure>
 
 When a timer ends, the display rings and shows an alert card with **Stop**.

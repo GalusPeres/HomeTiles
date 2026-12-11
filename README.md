@@ -57,6 +57,13 @@ Build the dashboard in the browser; the Web Admin preview matches the display.
 Home · Voice timers on the Status card
 </p>
 
+<p align="center">
+<img src="docs/images/v0910-4b-home.png" alt="Home on a 4-inch display: clock, sensors with graphs and the weather" width="32%">
+<img src="docs/images/v0910-4b-overview.png" alt="The page overview on a 4-inch display" width="32%">
+<img src="docs/images/v0910-4b-status.png" alt="The Status card on a 4-inch display" width="32%"><br>
+On a 4-inch display (Waveshare ESP32-P4 4B)
+</p>
+
 - **[Notifications](https://galusperes.github.io/device-ui/#notifications-and-timers):** messages and timers in the head bar and on the Status card, from Home Assistant's notifications, from automations, and from the panel's own [rules](https://galusperes.github.io/web-admin/#notifications) with sound, icon and a view to open.
 - **[Voice timers](https://galusperes.github.io/tiles/#timer):** "Set a timer for 10 minutes" on displays with speaker and microphone, and a Timer tile that starts its own.
 - **[Media players](https://galusperes.github.io/tiles/#media):** on/off and Stop in the popup's menu, an easier volume bar, and volume and more buttons on the tile.

@@ -36,6 +36,17 @@ Title, icon, time, gear and overview can be changed or switched off in the Web A
 
 Messages and running voice timers show as pills in the head bar, the newest in front. Drag the pile to go through them; a new message comes to the front and shakes its icon until it is seen. The **X** on a pill dismisses it. While a popup is open, a new message shows over it for a moment.
 
+<div class="ht-type-shots ht-type-pair" markdown>
+<figure class="ht-screenshot">
+<img style="width:340px" src="../images/v0910-head-message-ha.png" alt="A notification from Home Assistant in the head: the bell, the text and a count of one" width="394" height="98" loading="lazy">
+<figcaption>A Home Assistant notification</figcaption>
+</figure>
+<figure class="ht-screenshot">
+<img style="width:340px" src="../images/v0910-head-message-icon.png" alt="A message with its own washing machine icon in the head" width="394" height="98" loading="lazy">
+<figcaption>A message with its own icon</figcaption>
+</figure>
+</div>
+
 Tap the pile to open the **Status** card: brightness and volume, then every message and timer, newest first. A timer row has pause or resume, **+1 min** and cancel. The card's **Timer** tab starts a timer from a length or a preset. Small marks in the head show when the microphone listens for its wake word or the built-in camera runs.
 
 <div class="ht-type-shots" markdown>
@@ -48,6 +59,11 @@ Tap the pile to open the **Status** card: brightness and volume, then every mess
 <figcaption>The Timer tab</figcaption>
 </figure>
 </div>
+
+<figure class="ht-screenshot">
+<img src="../images/v0910-status-message.png" alt="Status card with brightness, volume and the message The laundry is done with its icon and an X" width="1280" height="800" loading="lazy">
+<figcaption>The Status card with a message</figcaption>
+</figure>
 
 When a timer ends, the display rings and shows an alert card with **Stop**.
 

@@ -183,7 +183,25 @@ actions:
       message: "The washing machine is done"
 ```
 
-- **`tab5_lvgl.send_message`** sends a message with an icon, a color and an ID of your own; a message sent again with the same ID replaces the earlier one.
+- **`tab5_lvgl.send_message`** sends a message with an icon, a color and an ID of your own; a message sent again with the same ID replaces the earlier one:
+
+```yaml
+actions:
+  - action: tab5_lvgl.send_message
+    target:
+      entity_id: notify.hall_display_messages
+    data:
+      title: Washing machine
+      message: The laundry is done
+      message_id: washing_machine
+      icon: mdi:washing-machine
+      color: [33, 150, 243]
+```
+
+<figure class="ht-screenshot">
+<img style="width:340px" src="../images/v0910-head-message-icon.png" alt="The message with its washing machine icon in the display's head" width="394" height="98" loading="lazy">
+<figcaption>The message in the display's head</figcaption>
+</figure>
 - **`tab5_lvgl.dismiss_message`** takes one message off the display again, or all of them without an ID.
 - The event **`tab5_lvgl_message_dismissed`** carries the entity and the message ID when somebody dismisses a message on the display.
 

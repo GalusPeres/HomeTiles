@@ -234,6 +234,11 @@ The **Notifications** page sets what reaches the panel's [head bar and Status ca
 The rule's entity field searches every Home Assistant entity when the panel has a [Web Admin password](#web-admin-password), otherwise the released ones.
 
 <figure class="ht-screenshot">
+<img src="../images/v0910-webadmin-rule.png" alt="A new rule: When with entity, condition, value and waiting time; Then with Message, Sound and Open; Test, Cancel and Save rule" width="926" height="872" loading="lazy">
+<figcaption>A new rule</figcaption>
+</figure>
+
+<figure class="ht-screenshot">
 <img src="../images/v0910-webadmin-notifications.png" alt="Notifications page with the message sources, own rules and the sound settings" width="1407" height="922" loading="lazy">
 <figcaption>The Notifications page</figcaption>
 </figure>

@@ -16,8 +16,8 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 <a href="LICENSE"><img src="docs/images/readme-nav-license.png" alt="MIT License" height="42"></a>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-v099-dark.png">
-  <img src="docs/images/readme-hero-v099-light.png" alt="HomeTiles Home page with sensor graphs, the power flow and the media player on a 10.1 inch display, and in the light theme with the rain radar on a display mounted upright. Every tile opens a popup with its controls and history." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-v0910-dark.png">
+  <img src="docs/images/readme-hero-v0910-light.png" alt="HomeTiles Home page with sensor graphs, the power flow, the weather and the media player on a 10.1 inch display, and in the light theme on a display mounted upright. New in v0.9.10: notifications and voice timers." width="100%">
 </picture>
 
 </div>

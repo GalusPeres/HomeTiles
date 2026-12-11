@@ -83,6 +83,14 @@ int main() {
   assert(normalize("h\tcamera.a\t\t\t\t\tscene.tor_auf\nh\tcamera.b") == "h\tcamera.a\t\t\t\t\tscene.tor_auf\nh\tcamera.b\t\t\t\t");
   assert(normalize(normalized.c_str()) == normalized && normalized.find("\t\t\t\t\t\t") == std::string::npos);
   for (const char* yes : {"scene.a", "script.b_1", "button.c", "input_button.d"}) assert(is_action_entity(yes));
+  // Its own title and icon follow it, each only when given; without a button
+  // they are not kept.
+  const std::vector<Entry> titled = parse("h\tcamera.a\t\t\t\t\tscene.tor\tTor auf\tgate-open\nh\tcamera.b\t\t\t\t\t\tLost\tx");
+  assert(titled[0].action_title == "Tor auf" && titled[0].action_icon == "gate-open");
+  assert(titled[1].action.empty() && titled[1].action_title.empty() && titled[1].action_icon.empty());
+  assert(normalize("h\tcamera.a\t\t\t\t\tscene.tor\tTor auf") == "h\tcamera.a\t\t\t\t\tscene.tor\tTor auf");
+  assert(normalize("h\tcamera.a\t\t\t\t\tscene.tor\t\tgate-open") == "h\tcamera.a\t\t\t\t\tscene.tor\t\tgate-open");
+  assert(normalize("h\tcamera.a\t\t\t\t\tscene.tor\t\t") == "h\tcamera.a\t\t\t\t\tscene.tor");
   for (const char* no : {"", "Tor auf", "switch.a", "scene.", "scene.A", "lock.door"}) assert(!is_action_entity(no));
 
   // A title is cut at a whole character.
@@ -147,6 +155,12 @@ if (lines) {
     {kind: 'h', value: 'camera.b', title: '', icon: '', name: '', line: ''}]);
   assert.equal(acted, 'h\tcamera.a\t\t\t\t\tscene.tor_auf\nh\tcamera.b\t\t\t\t');
   assert.equal(JSON.stringify(context.cameraParseRecord(acted).map(row => row.action)), JSON.stringify(['scene.tor_auf', '']));
+  const titled = context.cameraRecordOf([{kind: 'h', value: 'camera.a', title: '', icon: '', name: '', line: '', action: 'scene.tor',
+    action_title: 'Tor auf', action_icon: 'gate-open'}, {kind: 'h', value: 'camera.b', title: '', icon: '', name: '', line: '',
+    action: 'scene.x', action_title: '', action_icon: ''}]);
+  assert.equal(titled, 'h\tcamera.a\t\t\t\t\tscene.tor\tTor auf\tgate-open\nh\tcamera.b\t\t\t\t\tscene.x');
+  const back = context.cameraParseRecord(titled);
+  assert.equal(JSON.stringify(back.map(row => [row.action_title, row.action_icon])), JSON.stringify([['Tor auf', 'gate-open'], ['', '']]));
 }
 
 // ---- Where it goes: persistence, declaration, popup, tile ----
@@ -170,7 +184,10 @@ assert.match(search, /if \(camera_entries::is_action_entity\(entry\.action\)\) \
 // The Web Admin field: the Button tile's picker, empty for none.
 const admin = readRepoFile('src/types/camera/admin.js');
 assert.match(admin, /data-entity-picker="scenes" data-entity-empty="' \+\s*escapeHtml\(cameraText\('actionNone'\)\)/);
-assert.match(admin, /row\.action = target\.value \|\| '';\s*cameraEntriesChanged\(tab\);/);
+assert.match(admin, /row\.action = target\.value \|\| '';\s*if \(!row\.action\) \{\s*row\.action_title = '';\s*row\.action_icon = '';\s*\}/);
+// Title and icon fields show with a button only.
+assert.match(admin, /\(row\.action \? '<div class="tile-head-row camera-entry-action-head">/);
+assert.match(admin, /if \(!before !== !row\.action\) renderCameraEntries\(tab\);\s*cameraEntriesChanged\(tab\);/);
 assert.match(readRepoFile('src/types/camera/web_scripts.cpp'), /add_text\("action", tr\.camera_action\);\s*add_text\("actionNone", tr\.camera_action_none\);/);
 assert.match(readRepoFile('src/network/mqtt/mqtt_handlers.cpp'), /slot\.type == TILE_VACUUM \|\| slot\.type == TILE_CAMERA \? "" : slot\.extra_entities/,
   'A record is no list of states to follow');

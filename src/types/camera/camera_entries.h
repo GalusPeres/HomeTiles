@@ -5,7 +5,8 @@
 // rain radar places or webcams. The record lives in Tile::flow_entities
 // (/_tile_flow_entities), one line per entry, tab separated:
 //
-//   <kind>\t<value>\t<own title>\t<own icon>\t<name>\t<line under the name>[\t<button>]
+//   <kind>\t<value>\t<own title>\t<own icon>\t<name>\t<line under the name>
+//     [\t<button>[\t<button title>[\t<button icon>]]]
 //
 //   h  a Home Assistant camera or image, value camera.x or image.x
 //   r  a radar place, value zone.x or geo:<lat>,<lon> from the search
@@ -15,7 +16,9 @@
 // An empty own title takes <name>, an empty own icon the entity's. <button>
 // (#178, user 2026-12-11) is what the entry's button in the popup runs: what a
 // Button tile takes, a scene, script or button entity id or a Bridge alias;
-// written only when set, so older panels read the record as before. Every kind
+// written only when set, so older panels read the record as before. With a
+// <button title> the button is a pill with its icon and the title, without
+// one a round icon; an empty <button icon> takes the target's. Every kind
 // becomes one entity id; the Bridge creates the radar places and webcams
 // itself when the panel declares them (camera_sources.py), so everything else
 // on the panel keeps working with plain entity ids.
@@ -55,6 +58,8 @@ struct Entry {
   std::string name;
   std::string line;
   std::string action;  // the popup button's target, "" without one
+  std::string action_title;
+  std::string action_icon;
   std::string entity;  // the entity id of kind and value
 };
 
@@ -171,11 +176,11 @@ inline std::vector<Entry> parse(const char* record) {
   while (*line && entries.size() < kMaxEntries) {
     const char* end = std::strchr(line, '\n');
     const size_t length = end ? static_cast<size_t>(end - line) : std::strlen(line);
-    std::string fields[7];
+    std::string fields[9];
     size_t field = 0;
     for (size_t i = 0; i < length; ++i) {
       if (line[i] == '\t') {
-        if (++field == 7) break;
+        if (++field == 9) break;
       } else {
         fields[field] += line[i];
       }
@@ -194,6 +199,10 @@ inline std::vector<Entry> parse(const char* record) {
     entry.name = clean_field(fields[4], kMaxTitle);
     entry.line = clean_field(fields[5], kMaxLine);
     entry.action = clean_field(fields[6], kMaxAction);
+    if (!entry.action.empty()) {
+      entry.action_title = clean_field(fields[7], kMaxTitle);
+      entry.action_icon = clean_field(fields[8], kMaxIcon);
+    }
     entries.push_back(entry);
   }
   return entries;
@@ -209,7 +218,11 @@ inline std::string normalize(const char* record) {
       line += '\t';
       line += *field;
     }
-    if (!entry.action.empty()) line += '\t' + entry.action;
+    if (!entry.action.empty()) {
+      line += '\t' + entry.action;
+      if (!entry.action_title.empty() || !entry.action_icon.empty()) line += '\t' + entry.action_title;
+      if (!entry.action_icon.empty()) line += '\t' + entry.action_icon;
+    }
     if (out.size() + line.size() + 1 > kMaxRecord) break;
     if (!out.empty()) out += '\n';
     out += line;

@@ -24325,10 +24325,10 @@ function maybeFillTitleFromMedia(tab) {
   function cameraParseRecord(record) {
     const rows = [];
     for (const line of String(record || '').split('\n')) {
-      const [kind, value, title, icon, name, context, action] = line.split('\t');
+      const [kind, value, title, icon, name, context, action, actionTitle, actionIcon] = line.split('\t');
       if (!cameraEntryEntity(kind, value)) continue;
       const row = { kind, value, title: title || '', icon: icon || '', name: name || '', line: context || '',
-        action: action || '' };
+        action: action || '', action_title: action ? actionTitle || '' : '', action_icon: action ? actionIcon || '' : '' };
       if (kind === 'c') {
         const place = cameraCoordinates(value);
         row.lat = String(place.lat);
@@ -24350,15 +24350,37 @@ function maybeFillTitleFromMedia(tab) {
     }).slice(0, CAMERA_MAX_ENTRIES);
   }
 
-  // camera_entries::normalize: the button (#178) only when set.
+  // camera_entries::normalize: the button (#178) only when set, then its
+  // title and icon only when given.
   function cameraRecordOf(rows) {
     return cameraValidRows(rows).map(row => {
       const fields = [row.kind, row.value, cameraEntryField(row.title, 64), cameraEntryField(row.icon, 48),
         cameraEntryField(row.name, 64), cameraEntryField(row.line, 64)];
       const action = cameraEntryField(row.action, 128);
-      if (action) fields.push(action);
+      if (action) {
+        fields.push(action);
+        const title = cameraEntryField(row.action_title, 64);
+        const icon = cameraEntryField(row.action_icon, 48);
+        if (title || icon) fields.push(title);
+        if (icon) fields.push(icon);
+      }
       return fields.join('\t');
     }).join('\n');
+  }
+
+  // The button's icon without an own one: its target's, else one by its kind
+  // (camera_popup.cpp action_icon).
+  function cameraActionAutoIcon(row) {
+    const target = String(row.action || '');
+    const known = entityRemoteInfo.get(target)?.icon || normalizeMdiIconName(sensorMetaCache.icons?.[target] || '');
+    if (known) return known;
+    if (target.startsWith('scene.')) return 'palette';
+    if (target.startsWith('script.')) return 'script-text-outline';
+    return 'gesture-tap-button';
+  }
+
+  function cameraActionIcon(row) {
+    return normalizeMdiIconName(row.action_icon) || cameraActionAutoIcon(row);
   }
 
   function cameraRowTitle(row) {
@@ -24441,7 +24463,16 @@ function maybeFillTitleFromMedia(tab) {
       // takes, a scene, script or button; empty for none.
       '<div class="camera-entry-action"><label for="' + id + '_action_picker">' + escapeHtml(cameraText('action')) +
       '</label><input type="hidden" id="' + id + '_action" data-entity-picker="scenes" data-entity-empty="' +
-      escapeHtml(cameraText('actionNone')) + '" value="' + escapeHtml(row.action || '') + '"></div></div>';
+      escapeHtml(cameraText('actionNone')) + '" value="' + escapeHtml(row.action || '') + '"></div>' +
+      // Its own title (a pill with the title; empty: a round icon) and icon.
+      (row.action ? '<div class="tile-head-row camera-entry-action-head"><div><label for="' + id + '_action_title">' +
+        escapeHtml(cameraText('title')) + '</label><input type="text" id="' + id + '_action_title" data-camera-action-title maxlength="64" value="' +
+        escapeHtml(row.action_title || '') + '"></div><div><label for="' + id + '_action_icon_button">' + escapeHtml(cameraText('icon')) +
+        '</label><input type="hidden" id="' + id + '_action_icon" value="' + escapeHtml(row.action_icon || '') +
+        '"><button type="button" class="tile-icon-picker" id="' + id + '_action_icon_button" data-icon-input="' + id +
+        '_action_icon" data-icon-entry="1" data-icon-auto="' + escapeHtml(cameraActionAutoIcon(row)) +
+        '" aria-haspopup="listbox"><i class="mdi mdi-' + escapeHtml(cameraActionIcon(row)) + '"></i></button></div></div>' : '') +
+      '</div>';
   }
 
   function cameraEntryPlaceholder(editor) {
@@ -24717,6 +24748,18 @@ function maybeFillTitleFromMedia(tab) {
     const editor = cameraEditor(tab);
     const row = editor.rows[editor.source][editor.open];
     if (!row) return;
+    if (target.matches('[data-camera-action-title]')) {
+      row.action_title = target.value;
+      cameraEntriesChanged(tab);
+      return;
+    }
+    if (target.id === tab + '_camera_entry_action_icon') {
+      row.action_icon = target.value;
+      const button = document.getElementById(tab + '_camera_entry_action_icon_button');
+      if (button) button.innerHTML = '<i class="mdi mdi-' + escapeHtml(cameraActionIcon(row)) + '"></i>';
+      cameraEntriesChanged(tab);
+      return;
+    }
     if (target.matches('[data-camera-title]')) {
       row.title = target.value === row.name ? '' : target.value;
     } else if (target.matches('[data-camera-coordinate]')) {
@@ -24760,7 +24803,14 @@ function maybeFillTitleFromMedia(tab) {
       const editor = cameraEditor(tab);
       const row = editor.rows[editor.source][editor.open];
       if (!row) return;
+      const before = row.action;
       row.action = target.value || '';
+      if (!row.action) {
+        row.action_title = '';
+        row.action_icon = '';
+      }
+      // Title and icon show with a button only.
+      if (!before !== !row.action) renderCameraEntries(tab);
       cameraEntriesChanged(tab);
       return;
     }

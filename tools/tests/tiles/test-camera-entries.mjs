@@ -179,6 +179,10 @@ assert.match(readRepoFile('src/network/secure/command_channel.cpp'), /strcmp\(he
 // "Zuletzt gewaehlt" lives only in RAM, also the image has a popup now.
 const renderer = readRepoFile('src/types/camera/renderer.cpp');
 assert.match(renderer, /std::vector<LastChoice> g_last_choices;/);
+// The popup gets the record to switch between entries, and with a single
+// entry that has a button (#178; user 2026-12-11: one camera with a button
+// showed none).
+assert.match(renderer, /for \(const camera_entries::Entry& entry : entries\) button = button \|\| !entry\.action\.empty\(\);\s*if \(entries\.size\(\) >= 2 \|\| button\) event_data->entries = tile\.flow_entities;/);
 assert.doesNotMatch(renderer, /configManager\.save|tileConfig\.save|prefs\./, 'Nothing is written when the popup switches');
 assert.doesNotMatch(renderer, /has no popup/);
 assert.match(renderer, /camera_picture::attach\(card, icon, title_label, tile, shown_entity\);/);

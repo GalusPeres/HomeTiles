@@ -253,8 +253,12 @@ assert.match(picture, /bridge_images::pictureSuffix\(suffix, sizeof\(suffix\), t
 assert.match(picture, /show\(\*tile, \*picture\);\s*break;/, 'one decode per loop pass');
 assert.match(picture, /tile_icon_disc::mark_surface\(obj\);\s*lv_obj_set_style_bg_opa\(obj, static_cast<lv_opa_t>\(\(kTransparencyMax - transparency\) \* 255 \/ kTransparencyMax\), 0\);/,
   'the circle takes the controls\' color at the tile\'s transparency');
-assert.match(picture, /lv_obj_set_style_bg_color\(obj, lv_obj_get_style_bg_color\(card, LV_PART_MAIN\), 0\);\s*lv_obj_set_style_bg_opa\(obj, static_cast<lv_opa_t>\(\(kTransparencyMax - transparency\) \* 255 \/ kTransparencyMax\), 0\);/,
+assert.match(picture, /tile_icon_disc::mark_card_color\(obj\);\s*lv_obj_set_style_bg_color\(obj, lv_color_hex\(tile_icon_disc::card_state_color\(card, false\)\), 0\);\s*lv_obj_set_style_bg_opa\(obj, static_cast<lv_opa_t>\(\(kTransparencyMax - transparency\) \* 255 \/ kTransparencyMax\), 0\);/,
   'the pill takes the card\'s color at the tile\'s transparency');
+// With "Fill" the fill, after every tint (user 2026-12-11: the pill stayed
+// dark with Fill on).
+assert.match(readRepoFile('src/tiles/runtime/tile_icon_disc.h'),
+  /if \(is_card_color\(child\) && !lv_color_eq\(lv_obj_get_style_bg_color\(child, LV_PART_MAIN\), color\)\) \{\s*lv_obj_set_style_bg_color\(child, color, 0\);/);
 assert.match(picture, /tile\.pill = tile\.title \? make_pill\(card, tile\.transparency\) : nullptr;[\s\S]*tile\.circle = make_surface\(card, tile\.transparency\);/,
   'the circle over the pill, always shown');
 assert.match(picture, /tile_icon_disc::shrink_corner_disc\(obj\);/);
@@ -353,7 +357,7 @@ assert.match(readRepoFile('src/web/server/render/web_admin_styles.cpp'),
   /emit_scaled\("camera-title-pad", tile_layout::scale_480\(16\)\);  \/\/ camera_picture::kTitlePad/);
 assert.match(readRepoFile('src/types/camera/picture.h'), /constexpr int kTitlePad = 16;/);
 const css = readRepoFile('src/web/assets/admin.css');
-assert.match(css, /\.tile\.camera-picture > \.tile-title::before \{[^}]*background:var\(--camera-head-card, var\(--tile-card, #1a1a1a\)\); opacity:var\(--camera-head-opa, 1\);/);
+assert.match(css, /\.tile\.camera-picture > \.tile-title::before \{[^}]*background:var\(--tile-cut, var\(--camera-head-card, var\(--tile-card, #1a1a1a\)\)\); opacity:var\(--camera-head-opa, 1\);/);
 assert.match(readRepoFile('src/types/camera/admin.js'),
   /tileElem\.style\.setProperty\('--camera-head-card', cameraHeadBackground\(cameraHeadSurface\(options, halfHeight\)\)\);/);
 assert.match(css, /\.tile\.camera\.camera-picture \{\s*display:block;\s*background-image:linear-gradient\(var\(--camera-picture-standin, #5c6066\), var\(--camera-picture-standin, #5c6066\)\) !important;/,

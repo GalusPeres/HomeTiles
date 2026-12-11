@@ -3474,7 +3474,9 @@
 .tile.camera-picture > .tile-title::before {
   content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
   border-radius:max(0px, calc(var(--tile-radius) - var(--compact-inset) - var(--corner-disc-shrink, 0px)));
-  background:var(--camera-head-card, var(--tile-card, #1a1a1a)); opacity:var(--camera-head-opa, 1);
+  /* The card's color after its tint (--tile-cut, applyIconDiscTint): with
+     "Fill" the fill. */
+  background:var(--tile-cut, var(--camera-head-card, var(--tile-card, #1a1a1a))); opacity:var(--camera-head-opa, 1);
 }
 .tile.camera-picture.camera-head-cut > .tile-title {
   right:calc(var(--compact-inset, 2px) + var(--corner-disc-shrink, 0px) - 3px);
@@ -4169,7 +4171,8 @@ select.setup-from:hover { background-color:#333333; }
 .camera-entries-wrap { display:grid; gap:6px; }
 /* The head stays while the settings scroll: a long list scrolls in itself. */
 .camera-entries {
-  display:grid; gap:6px; max-height:max(220px, calc(100vh - 420px)); overflow-y:auto; overscroll-behavior:contain;
+  display:grid; grid-template-columns:minmax(0, 1fr); gap:6px; max-height:max(220px, calc(100vh - 420px));
+  overflow-y:auto; overscroll-behavior:contain;
 }
 .camera-entries:empty { display:none; }
 .camera-entry { border:1px solid var(--line-strong); border-radius:10px; background:var(--well); min-width:0; }
@@ -4180,7 +4183,10 @@ select.setup-from:hover { background-color:#333333; }
 .camera-entry-head .entity-picker-text { min-width:0; flex:1; }
 .camera-entry-empty { color:var(--muted); }
 .camera-entry-pen { position:absolute; right:12px; top:50%; transform:translateY(-50%); color:#888; font-size:17px; }
-.camera-entry-body { display:grid; gap:10px; padding:4px 10px 10px; min-width:0; }
+/* One column as wide as the frame: a long name in a picker never widens the
+   entry (user 2026-12-11: the Button field pushed the icon out). */
+.camera-entry-body { display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; padding:4px 10px 10px; min-width:0; }
+.camera-entry-body > * { min-width:0; }
 .tile-settings .camera-entry-body label { display:block; margin:0 0 4px; }
 .camera-entry-label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
 .tile-settings .camera-entry-label label { margin-bottom:0; }

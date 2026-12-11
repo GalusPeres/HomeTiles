@@ -200,6 +200,7 @@ power-on
 power-plug
 power-plug-off
 power-sleep
+power-standby
 qrcode
 radio
 radiobox-blank
@@ -220,6 +221,7 @@ roller-shade-closed
 run
 screen-rotation
 script
+script-text-outline
 sd
 security
 select

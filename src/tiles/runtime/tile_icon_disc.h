@@ -216,6 +216,15 @@ inline void mark_cutout(lv_obj_t* label) {
 }
 inline bool is_cutout(lv_obj_t* obj) { return obj && lv_obj_get_user_data(obj) == &kCutoutTag[0]; }
 
+// A surface in its card's color (the Camera tile's title pill over its
+// picture, user 2026-12-11: with "Fill" the fill): refresh_cutouts gives it
+// the card's current resting color after every tint.
+inline constexpr char kCardColorTag[1] = {};
+inline void mark_card_color(lv_obj_t* obj) {
+  if (obj) lv_obj_set_user_data(obj, const_cast<char*>(&kCardColorTag[0]));
+}
+inline bool is_card_color(lv_obj_t* obj) { return obj && lv_obj_get_user_data(obj) == &kCardColorTag[0]; }
+
 inline void set_tag(lv_obj_t* disc, Mode mode, bool glow) {
   lv_obj_set_user_data(
       disc, const_cast<char*>(&kTags[static_cast<uint8_t>(mode) * 2 + (glow ? 1 : 0)]));
@@ -474,13 +483,17 @@ inline tone_color::Fill disc_fill(lv_obj_t* disc, bool pressed, uint32_t& card, 
   return tile_fill(host, card, rgb, tinted, pressed, see_through_card, ui_surface_style::icon_glow_percent());
 }
 
-// The cut-outs of a card take its current resting color (mark_cutout).
+// The cut-outs of a card take its current resting color (mark_cutout), and
+// so do its card-colored surfaces (mark_card_color).
 inline void refresh_cutouts(lv_obj_t* card) {
   if (!card) return;
   const lv_color_t color = lv_color_hex(card_state_color(card, false));
   const uint32_t count = lv_obj_get_child_count(card);
   for (uint32_t i = 0; i < count; ++i) {
     lv_obj_t* child = lv_obj_get_child(card, static_cast<int32_t>(i));
+    if (is_card_color(child) && !lv_color_eq(lv_obj_get_style_bg_color(child, LV_PART_MAIN), color)) {
+      lv_obj_set_style_bg_color(child, color, 0);
+    }
     const uint32_t inner = lv_obj_get_child_count(child);
     for (uint32_t j = 0; j < inner; ++j) {
       lv_obj_t* label = lv_obj_get_child(child, static_cast<int32_t>(j));

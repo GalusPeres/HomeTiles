@@ -35,7 +35,7 @@ struct Report {
 };
 
 // Builds the speaker and the dots the tile's options ask for (hidden until a
-// report shows what the player offers) and records them in `widgets`.
+// report shows what the player offers) and records them in the tile's widgets.
 void build(lv_obj_t* card, const Tile& tile, MediaTileWidgets& widgets);
 
 // A state report: shows or hides the row's buttons and refreshes an open box.

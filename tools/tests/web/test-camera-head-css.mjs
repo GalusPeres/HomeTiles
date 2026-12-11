@@ -18,6 +18,7 @@ const html = `<!doctype html><html><head><style>${css}
 </style></head><body>
 <div class="tile camera camera-picture camera-head-cut" id="cut" style="--camera-head-card:rgb(29, 57, 70)"><i class="mdi tile-icon">V</i><div class="tile-title">Waveshare Camera</div></div>
 <div class="tile camera camera-picture" id="whole" style="width:194px;--camera-head-card:rgb(29, 57, 70)"><i class="mdi tile-icon">V</i><div class="tile-title">Livingroom</div></div>
+<div class="tile camera camera-picture" id="filled" style="width:194px;--camera-head-card:rgb(29, 57, 70);--tile-cut:#1d4a3a"><i class="mdi tile-icon">V</i><div class="tile-title">Filled</div></div>
 <pre id="result"></pre><script>
 try {
   const check = (ok, message) => { if (!ok) throw Error(message); };
@@ -48,6 +49,9 @@ try {
   const cut = title('cut').getBoundingClientRect();
   check(Math.abs(cut.right - (tile('cut').right - 4)) <= 0.5, 'cut: the pill to the right inset, ends at ' + cut.right);
   check(getComputedStyle(title('cut')).textOverflow === 'ellipsis', 'cut: the title ends with dots');
+  // With Fill the card's tinted color (--tile-cut from applyIconDiscTint).
+  check(getComputedStyle(title('filled'), '::before').backgroundColor === 'rgb(29, 74, 58)',
+    'filled: the pill in the fill, ' + getComputedStyle(title('filled'), '::before').backgroundColor);
   // Whole: the pill ends after the title.
   check(title('whole').getBoundingClientRect().right < tile('whole').right - 10, 'whole: the pill ends after the title');
   document.body.dataset.result = 'pass';

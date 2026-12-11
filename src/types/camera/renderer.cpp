@@ -252,7 +252,12 @@ lv_obj_t* render_camera_tile(lv_obj_t* parent,
     event_data->icon_name = icon_name;
     event_data->bg_color = card_color;
     event_data->full_screen = camera_picture::tap_full_screen(tile);
-    if (entries.size() >= 2) event_data->entries = tile.flow_entities;
+    // The popup gets the entries to switch between, and a single entry with
+    // its button (#178; user 2026-12-11: one camera with a button showed
+    // none).
+    bool button = false;
+    for (const camera_entries::Entry& entry : entries) button = button || !entry.action.empty();
+    if (entries.size() >= 2 || button) event_data->entries = tile.flow_entities;
     event_data->remember_key = remember_key;
     event_data->card = card;
     event_data->icon = icon;

@@ -154,8 +154,10 @@ void place(lv_obj_t* card, lv_obj_t* obj, int x, int y) {
 }
 
 // The pill behind the circle (camera_picture_layout::head): the tile's card
-// color at the tile's transparency, with the circle's corner shape. Not a
-// surface: those take the controls' color, the circle's.
+// color at the tile's transparency, with the circle's corner shape; with
+// "Fill" the fill, following every later tint (mark_card_color,
+// tile_icon_source::refresh_discs). Not a surface: those take the controls'
+// color, the circle's.
 lv_obj_t* make_pill(lv_obj_t* card, uint8_t transparency) {
   lv_obj_t* obj = lv_obj_create(card);
   if (!obj) return nullptr;
@@ -164,7 +166,8 @@ lv_obj_t* make_pill(lv_obj_t* card, uint8_t transparency) {
   lv_obj_add_flag(obj, LV_OBJ_FLAG_EVENT_BUBBLE);
   ui_surface_style::apply_radius(obj, tile_icon_disc::radius_baseline(), 0);
   tile_icon_disc::shrink_corner_disc(obj);
-  lv_obj_set_style_bg_color(obj, lv_obj_get_style_bg_color(card, LV_PART_MAIN), 0);
+  tile_icon_disc::mark_card_color(obj);
+  lv_obj_set_style_bg_color(obj, lv_color_hex(tile_icon_disc::card_state_color(card, false)), 0);
   lv_obj_set_style_bg_opa(obj, static_cast<lv_opa_t>((kTransparencyMax - transparency) * 255 / kTransparencyMax), 0);
   return obj;
 }

@@ -2925,7 +2925,16 @@ void workerMain(void*) {
         setState(ServiceState::Disabled, Detail::None);
       }
     }
-    if (bits & kNotifyCapture) runCapture();
+    if (bits & kNotifyCapture) {
+      runCapture();
+      // A single snapshot gives its pipeline back at once (about 4.5 MB of
+      // PSRAM on the V2): held for the idle time, Home Assistant's preview on
+      // the device page left the screensaver without its composite frame, and
+      // it came up in draw bands (user 2026-12-11, b809). The exposure found
+      // stays, the next snapshot sets the pipeline up again. A wanted stream
+      // keeps it.
+      if (g_pipe.ready && !g_stream_wanted.load()) releasePipeline();
+    }
     if ((bits & kNotifyStream) && g_stream_wanted.load() && !abortRequested()) {
       g_stream_running.store(true);
       pending = runStream();

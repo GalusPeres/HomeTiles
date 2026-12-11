@@ -30,6 +30,8 @@ bool camera_popup_is_visible();
 void camera_popup_open_next_in_full_screen(bool full_screen);
 bool camera_popup_is_full_screen();
 bool camera_popup_is_busy();
+// A rebuilt Camera tile's entries reach an open popup of one of its cameras.
+void camera_popup_follow_entries(const char* record);
 void process_camera_popup();
 void camera_popup_handle_mqtt_status(const char* payload);
 void camera_popup_set_status(const char* text, bool error = false);

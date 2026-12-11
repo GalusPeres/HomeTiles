@@ -1737,6 +1737,42 @@ bool camera_popup_is_full_screen() {
   return g_camera_popup && g_camera_popup->visible && g_camera_popup->full;
 }
 
+// What of the entries the popup shows: their cameras, titles, icons and
+// buttons.
+static std::string entries_shown(const std::vector<camera_entries::Entry>& entries) {
+  std::string out;
+  for (const camera_entries::Entry& entry : entries) {
+    for (const std::string* field : {&entry.entity, &entry.title, &entry.icon, &entry.action, &entry.action_title,
+                                     &entry.action_icon}) {
+      out += *field;
+      out += '\t';
+    }
+    out += '\n';
+  }
+  return out;
+}
+
+// A rebuilt Camera tile (a Web Admin change) hands an open popup of one of
+// its cameras the new entries: the button and the switch follow at once
+// (user 2026-12-11: "sonst kann ich es nicht überprüfen"). The stream stays.
+void camera_popup_follow_entries(const char* record) {
+  CameraPopupContext* ctx = g_camera_popup;
+  if (!ctx || !ctx->visible || ctx->full) return;
+  std::vector<camera_entries::Entry> entries = camera_entries::parse(record);
+  size_t index = entries.size();
+  for (size_t i = 0; i < entries.size(); ++i) {
+    if (ctx->entity_id == entries[i].entity.c_str()) index = i;
+  }
+  if (index == entries.size() || entries_shown(entries) == entries_shown(ctx->entries)) return;
+  const ui_theme::SurfaceScope popup_scope = popup_surface::scope();
+  ctx->entries = std::move(entries);
+  ctx->entry_index = index;
+  ctx->menu_rows_stale = true;
+  if (ctx->menu_open) close_menu(ctx);
+  apply_layout(ctx);
+  show_bar(ctx);
+}
+
 bool camera_popup_is_busy() {
   return g_camera_popup &&
          (g_camera_popup->visible ||

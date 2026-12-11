@@ -185,6 +185,11 @@ assert.match(search, /if \(camera_entries::is_action_entity\(entry\.action\)\) \
 const admin = readRepoFile('src/types/camera/admin.js');
 assert.match(admin, /data-entity-picker="scenes" data-entity-empty="' \+\s*escapeHtml\(cameraText\('actionNone'\)\)/);
 assert.match(admin, /row\.action = target\.value \|\| '';\s*if \(!row\.action\) \{\s*row\.action_title = '';\s*row\.action_icon = '';\s*\}/);
+// "Auto" for the button's title: the target's name, stored as that name;
+// on, it follows a new target (user 2026-12-11).
+assert.match(admin, /function cameraActionAuto\(tab, row\) \{\s*return !!row\.action_title && row\.action_title === cameraActionName\(tab, row\);/);
+assert.match(admin, /row\.action_title = cameraActionAuto\(tab, row\) \? '' : cameraActionName\(tab, row\);/);
+assert.match(admin, /\} else if \(auto\) \{\s*row\.action_title = cameraActionName\(tab, row\);/);
 // Title and icon fields show with a button only.
 assert.match(admin, /\(row\.action \? '<div class="tile-head-row camera-entry-action-head">/);
 assert.match(admin, /if \(!before !== !row\.action\) renderCameraEntries\(tab\);\s*cameraEntriesChanged\(tab\);/);
@@ -200,6 +205,10 @@ assert.match(renderer, /std::vector<LastChoice> g_last_choices;/);
 // entry that has a button (#178; user 2026-12-11: one camera with a button
 // showed none).
 assert.match(renderer, /for \(const camera_entries::Entry& entry : entries\) button = button \|\| !entry\.action\.empty\(\);\s*if \(entries\.size\(\) >= 2 \|\| button\) event_data->entries = tile\.flow_entities;/);
+// An open popup follows a rebuilt tile's entries (its button at once).
+assert.match(renderer, /camera_popup_follow_entries\(tile\.flow_entities\.c_str\(\)\);/);
+const popupSource = readRepoFile('src/ui/popups/camera/camera_popup.cpp');
+assert.match(popupSource, /void camera_popup_follow_entries\(const char\* record\) \{[\s\S]*?if \(!ctx \|\| !ctx->visible \|\| ctx->full\) return;[\s\S]*?if \(index == entries\.size\(\) \|\| entries_shown\(entries\) == entries_shown\(ctx->entries\)\) return;[\s\S]*?ctx->entries = std::move\(entries\);\s*ctx->entry_index = index;\s*ctx->menu_rows_stale = true;\s*if \(ctx->menu_open\) close_menu\(ctx\);\s*apply_layout\(ctx\);\s*show_bar\(ctx\);/);
 assert.doesNotMatch(renderer, /configManager\.save|tileConfig\.save|prefs\./, 'Nothing is written when the popup switches');
 assert.doesNotMatch(renderer, /has no popup/);
 assert.match(renderer, /camera_picture::attach\(card, icon, title_label, tile, shown_entity\);/);

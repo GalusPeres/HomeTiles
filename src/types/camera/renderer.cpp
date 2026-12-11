@@ -258,6 +258,8 @@ lv_obj_t* render_camera_tile(lv_obj_t* parent,
     bool button = false;
     for (const camera_entries::Entry& entry : entries) button = button || !entry.action.empty();
     if (entries.size() >= 2 || button) event_data->entries = tile.flow_entities;
+    // An open popup of this tile's cameras follows the changed entries.
+    camera_popup_follow_entries(tile.flow_entities.c_str());
     event_data->remember_key = remember_key;
     event_data->card = card;
     event_data->icon = icon;

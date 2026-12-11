@@ -7,7 +7,7 @@ Last reviewed: 2026-12-11
 - Version: `version.txt`; code: `git status`, recent commits/branch; finished work: git and `docs-dev/project-history.md`
 - Device support and validation: `docs/index.md`; ESP32-P4/ESP-Hosted patches: `tools/esp-hosted-3.3.7-rx-fix/README.md`
 - Release procedure: `RELEASING.md`. Live bug status: newest GitHub issue comments; recheck online before changing an issue status.
-- Bridge publishing requires separate authorization. Docs: `docs/`, `mkdocs.yml`, `overrides/` (gh-pages).
+- Bridge publishing needs separate authorization. Docs: `docs/`, `mkdocs.yml`, `overrides/` (gh-pages).
 
 ## Releases and builds
 
@@ -15,7 +15,7 @@ Last reviewed: 2026-12-11
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - Test builds stay `v0.6.12bNNN` (System Update offers releases); beta define in `firmware_version.h`.
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build (warm: only repo headers changed, same LVGL config hash).
-- Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after a release.
+- Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag = FW_VERSION).
 
 ## Active work
@@ -26,8 +26,9 @@ Last reviewed: 2026-12-11
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
 - #116 (JC4880 camera popup ends after 18-60 min): Bridge waits 45 s per chunk ACK; reporter pending.
 - #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`, `"stream":"tcp-ack-v1"`), HW ok; lip-synced camera sound b507 ok, b508 pending.
-- Status card, head pile, "Benachrichtigungen" (b780/b787, `src/ui/status/`), Timer tile (b789): Bridge v0.9.10b8; timers V2 ok.
-- Voice: mic/wake word off on a new panel (b500), listening its own setting, the word stays; Bridge v0.9.4b6 Listening switch. HW/HA test pending. Mic button + audio settings: mockup first; #91 declined.
+- Status card, "Benachrichtigungen" (`src/ui/status/`), Timer tile (b789); timers V2 ok.
+- HA screensaver (#176, Bridge v0.9.10b9 level 9): capability `screensaver_control`, View target `screensaver`.
+- Voice: mic/wake word off on a new panel (b500), listening own setting, word stays; Bridge v0.9.4b6 Listening switch; HW/HA test pending. Mic button + audio settings: mockup first; #91 declined.
 
 ## Do not retry (rejected with evidence)
 
@@ -40,9 +41,9 @@ Last reviewed: 2026-12-11
 - S3 GT911 (fw 0x1060) steps slow drags and ignores config writes (also esp32-macropad #101).
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
 - Issue #30: a8204 markers, 20 MHz, 1-bit alone, 2.9.3 rollback. `JC-C6-slave_v2.3.2.bin` is packet mode: never flash it alone.
-- Camera: `-skip_loop_filter` (drift, PSNR 18.6 dB), key-frame-only fallback (1 FPS), H.264 decoding on the panel (no HW decoder), `-flags low_delay` (one decode thread).
-- Entity picker lists taken from the Bridge (b232-235 loop); b126 cover fade, b128/b582 frame swap (lag); Wi-Fi power saving (P4 Hosted TX asserts, S3 link drops).
-- Tab5 second DPI framebuffer by re-creating M5GFX's panel after `M5.begin()` (b795/b796): picture shifted, also with the controller asleep and after a power-off. Needs `num_fbs = 2` at M5GFX's first panel init.
+- Camera: `-skip_loop_filter` (drift, PSNR 18.6 dB), key-frame-only fallback (1 FPS), H.264 on the panel (no HW decoder), `-flags low_delay` (one thread).
+- Picker lists from the Bridge (b232-235 loop); b126 cover fade, b128/b582 frame swap (lag); Wi-Fi power saving (P4 Hosted TX asserts, S3 link drops).
+- Tab5 second DPI framebuffer by re-creating M5GFX's panel after `M5.begin()` (b795/b796): picture shifted (also asleep, after power-off); needs `num_fbs = 2` at M5GFX's first panel init.
 
 ## Hardware validation
 
@@ -72,7 +73,7 @@ Last reviewed: 2026-12-11
 - `-fno-exceptions` (-300 KiB per image), unused LVGL widgets off, Admin CSS minified. LVGL 9.6.0 (lvgl#10306, caches `hometiles-lvgl96-*`).
 - Perf: nav preload (S3 max 3 grids), S3 PCLK 12 MHz.
 - Cards/discs draw rounded fills and frame lines from kept corner masks (`rounded_corners.h`, b594).
-- Pending: artwork, sleep/wake, camera soak, memory minima, fixed screensaver picture slots (b648).
+- Pending: artwork, sleep/wake, camera soak, memory minima, fixed saver picture slots (b648).
 
 ## Camera
 

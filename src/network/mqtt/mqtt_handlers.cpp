@@ -1267,6 +1267,34 @@ static void handleSleepMainsCommand(const char* payload, size_t) {
   mqttPublishDeviceSettings();
 }
 
+// The screensaver from Home Assistant (#176): ON shows it now, OFF ends it
+// and shows Home (view_navigation.cpp). Its state is the View state's mode.
+static void handleScreensaverCommand(const char* payload, size_t) {
+  bool on = false;
+  if (!parseBoolPayload(payload, &on)) return;
+  viewNavigationScreensaver(on);
+}
+
+// The screensaver's and Back to Home's times (#176), the steps and "Nie" of
+// sleep_mains; "Nie" keeps the seconds for the next time it is switched on.
+static void handleScreensaverAfterCommand(const char* payload, size_t) {
+  bool enabled = false;
+  uint16_t seconds = 0;
+  if (!parseSleepPayload(payload, &enabled, &seconds)) return;
+  const DeviceConfig& cfg = configManager.getConfig();
+  configManager.saveScreensaverTimeout(enabled, enabled ? seconds : cfg.auto_screensaver_seconds);
+  mqttPublishDeviceSettings();
+}
+
+static void handleHomeAfterCommand(const char* payload, size_t) {
+  bool enabled = false;
+  uint16_t seconds = 0;
+  if (!parseSleepPayload(payload, &enabled, &seconds)) return;
+  const DeviceConfig& cfg = configManager.getConfig();
+  configManager.saveHomeReturn(enabled, enabled ? seconds : cfg.home_return_seconds);
+  mqttPublishDeviceSettings();
+}
+
 static void handleSleepBatteryCommand(const char* payload, size_t) {
   bool enabled = false;
   uint16_t seconds = 0;
@@ -1418,6 +1446,9 @@ static const TopicRoute kRoutes[] = {
   {TopicKey::DISPLAY_SLEEP_CMND, handleDisplaySleepCommand, false},
   {TopicKey::SLEEP_MAINS_CMND, handleSleepMainsCommand, false},
   {TopicKey::SLEEP_BAT_CMND, handleSleepBatteryCommand, false},
+  {TopicKey::SCREENSAVER_CMND, handleScreensaverCommand, false},
+  {TopicKey::SCREENSAVER_AFTER_CMND, handleScreensaverAfterCommand, false},
+  {TopicKey::HOME_AFTER_CMND, handleHomeAfterCommand, false},
   {TopicKey::CAMERA_STAT, handleCameraStatus, true},
   // The answers carry the entity id (up to 255 bytes): an alarm panel's
   // answer outgrew SMALL_BUF, was cut off, failed to parse and the code entry
@@ -2426,6 +2457,10 @@ void mqttPublishDeviceSettings() {
                 sleepLabelFromConfig(cfg.auto_sleep_enabled, cfg.auto_sleep_seconds));
   publish_state(TopicKey::SLEEP_BAT_STAT,
                 sleepLabelFromConfig(cfg.auto_sleep_battery_enabled, cfg.auto_sleep_battery_seconds));
+  publish_state(TopicKey::SCREENSAVER_AFTER_STAT,
+                sleepLabelFromConfig(cfg.auto_screensaver_enabled, cfg.auto_screensaver_seconds));
+  publish_state(TopicKey::HOME_AFTER_STAT,
+                sleepLabelFromConfig(cfg.home_return_enabled, cfg.home_return_seconds));
 }
 
 void mqttServiceLocalSensors() {

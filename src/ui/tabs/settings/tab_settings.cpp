@@ -307,6 +307,8 @@ void home_return_changed(int index, bool final) {
   const DeviceConfig& cfg = configManager.getConfig();
   const bool enabled = !sleep_index_is_never(index);
   configManager.saveHomeReturn(enabled, enabled ? sleep_seconds_from_index(index) : cfg.home_return_seconds);
+  // Home Assistant's "Back to Home after" select follows (#176).
+  mqttPublishDeviceSettings();
 }
 
 void saver_changed(int index, bool final) {
@@ -315,6 +317,8 @@ void saver_changed(int index, bool final) {
   const bool enabled = !sleep_index_is_never(index);
   configManager.saveScreensaverTimeout(
       enabled, enabled ? sleep_seconds_from_index(index) : cfg.auto_screensaver_seconds);
+  // Home Assistant's "Screensaver after" select follows (#176).
+  mqttPublishDeviceSettings();
 }
 
 void saver_brightness_changed(int percent, bool final) {

@@ -61,6 +61,14 @@ enum class TopicKey : uint8_t {
   DISPLAY_THEME_STAT,
   DISPLAY_ROTATION_CMND,
   DISPLAY_ROTATION_STAT,
+  // The screensaver from Home Assistant (#176, capability
+  // screensaver_control): show it now or end it (back to Home); its state is
+  // the View state's mode. Its time and Back to Home's like sleep_mains.
+  SCREENSAVER_CMND,
+  SCREENSAVER_AFTER_CMND,
+  SCREENSAVER_AFTER_STAT,
+  HOME_AFTER_CMND,
+  HOME_AFTER_STAT,
   COUNT
 };
 

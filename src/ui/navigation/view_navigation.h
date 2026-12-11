@@ -26,6 +26,9 @@ void viewNavigationForEachTarget(void (*visit)(const char* id, const char* label
 // Back to Home after the configured time without a touch (#163); main loop,
 // awake and asleep, with the display's last activity.
 void viewNavigationServiceHomeReturn(uint32_t last_activity_ms);
+// The screensaver from Home Assistant (#176): on shows it now, off ends a
+// shown one and shows Home.
+void viewNavigationScreensaver(bool on);
 // A popup reads its tile's colors and options once, when it opens. A grid
 // reload (a Web Admin save) replaces the tiles, so the reload asks for the
 // tile of the visible popup first and reopens that popup from the new tile

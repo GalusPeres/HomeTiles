@@ -44,6 +44,11 @@ const MqttTopicRegistry::TopicDescriptor MqttTopicRegistry::kDescriptors[] = {
   {TopicKey::DISPLAY_THEME_STAT, TopicDomain::State, "display_theme"},
   {TopicKey::DISPLAY_ROTATION_CMND, TopicDomain::Command, "display_rotation"},
   {TopicKey::DISPLAY_ROTATION_STAT, TopicDomain::State, "display_rotation"},
+  {TopicKey::SCREENSAVER_CMND, TopicDomain::Command, "screensaver"},
+  {TopicKey::SCREENSAVER_AFTER_CMND, TopicDomain::Command, "screensaver_after"},
+  {TopicKey::SCREENSAVER_AFTER_STAT, TopicDomain::State, "screensaver_after"},
+  {TopicKey::HOME_AFTER_CMND, TopicDomain::Command, "home_after"},
+  {TopicKey::HOME_AFTER_STAT, TopicDomain::State, "home_after"},
 };
 
 void MqttTopicRegistry::begin(const TopicSettings& settings) {

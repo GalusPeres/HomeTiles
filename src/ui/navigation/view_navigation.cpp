@@ -111,6 +111,9 @@ bool fullScreenSupported(const Tile& tile) {
   return tile.type == TILE_CAMERA && popupSupported(tile);
 }
 
+// The View select's screensaver (#176) for a Bridge that knows the target.
+bool screensaverTarget() { return haBridgeConfig.supportsViewScreensaver(); }
+
 String folderTarget(uint16_t folder) {
   return folder == TileConfig::rootFolderId() ? String("home")
                                              : "folder:" + String(folder);
@@ -231,6 +234,13 @@ void serviceCatalog(uint32_t now) {
   JsonObject page = options.createNestedObject();
   page["id"] = folderTarget(folder);
   page["label"] = folder == 0 ? path : path + " [f:" + String(folder) + "]";
+  // The screensaver beside Home (#176). English like Home's name; an unknown
+  // id would make older Bridges drop the whole page (screensaverTarget).
+  if (folder == TileConfig::rootFolderId() && screensaverTarget()) {
+    JsonObject saver = options.createNestedObject();
+    saver["id"] = "screensaver";
+    saver["label"] = "Screensaver";
+  }
   // A camera tile also opens straight in full screen (#65, doorbell
   // automations). A key of its own: Bridges before v0.9.0b27 ignore it, while
   // an unknown id in "targets" would make them drop the whole page.
@@ -346,7 +356,10 @@ DisplayedView displayedView() {
   const char* mode = "folder";
   bool full = false;
   if (powerManager.isInSleep()) mode = "sleep";
-  else if (is_image_screensaver_visible()) mode = "screensaver";
+  else if (is_image_screensaver_visible()) {
+    mode = "screensaver";
+    if (screensaverTarget()) current = "screensaver";
+  }
   else if (is_pin_popup_visible()) mode = "pin";
   else if (uiManager.activeTab() != 0) mode = "settings";
   else if (popupShown()) {
@@ -359,10 +372,23 @@ DisplayedView displayedView() {
   return {current, mode, full};
 }
 
+// The screensaver now (#176), over whatever shows: a pending path ends and the
+// display wakes.
+void showScreensaverNow() {
+  cancelPending();
+  auto_close.active = false;
+  powerManager.wakeFromDisplaySleep("screensaver command");
+  show_image_screensaver();
+}
+
 // Shows the catalog's target `requested` like a tap would: popups close, the
 // display wakes, and the folders on the way open step by step (servicePending).
 // False when the catalog has no such target.
 bool openTarget(const String& requested) {
+  if (requested == "screensaver" && screensaverTarget()) {
+    showScreensaverNow();
+    return true;
+  }
   uint16_t folder = 0;
   uint16_t tile_id = 0;
   bool full = false;
@@ -508,6 +534,24 @@ void viewNavigationServiceHomeReturn(uint32_t last_activity_ms) {
   uiManager.switchToFolder(TileConfig::rootFolderId());
   Serial.printf("[HomeReturn] Back to Home after %u s without a touch\n",
                 static_cast<unsigned>(cfg.home_return_seconds));
+}
+
+void viewNavigationScreensaver(bool on) {
+  if (on) {
+    showScreensaverNow();
+    return;
+  }
+  if (!is_image_screensaver_visible()) return;
+  // Off: the screensaver ends and Home shows (user 2026-12-11), like Back to
+  // Home after a quiet spell.
+  cancelPending();
+  auto_close.active = false;
+  hide_image_screensaver();
+  viewNavigationClosePopups();
+  hide_pin_popup();
+  uiManager.switchToFolder(TileConfig::rootFolderId());
+  displayManager.resetActivityTimer();
+  Serial.println("[Screensaver] Ended from Home Assistant: Home");
 }
 
 void viewNavigationSource(lv_obj_t* source) {

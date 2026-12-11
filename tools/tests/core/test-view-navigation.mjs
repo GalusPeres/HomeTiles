@@ -85,6 +85,9 @@ std::vector<uint16_t> requests;
 lv_obj_t card, object;
 bool is_pin_popup_visible(){return pin_visible;}
 bool is_image_screensaver_visible(){return screensaver;}
+// The Bridge's level 9 (#176): the View select's "screensaver" target.
+bool bridge_view_screensaver=false;
+struct {bool supportsViewScreensaver()const{return bridge_view_screensaver;}} haBridgeConfig;
 bool lv_obj_has_flag(lv_obj_t* obj,int){return obj->hidden;}
 void lv_obj_remove_event_cb(lv_obj_t*,void(*)(lv_event_t*)){}
 void lv_obj_add_event_cb(lv_obj_t*,void(*)(lv_event_t*),int,void*){}
@@ -163,6 +166,7 @@ struct Preferences {
   void end(){}
 };
 ` + definition(navigation, 'struct Pending') + ' pending;\n' + definition(navigation, 'bool popupSupported(')
+  + definition(navigation, 'bool screensaverTarget(')
   + definition(navigation, 'String folderTarget(')
   + definition(navigation, 'String boundedLabel(')
   + definition(navigation, 'const char* catalogHomeName(')
@@ -250,7 +254,10 @@ int main(){
   assert(displayedView().current==String("tile:")+String(id));
   card.hidden=true;assert(displayedView().current=="folder:2");
   sleeping=true;assert(std::string(displayedView().mode)=="sleep");sleeping=false;
-  screensaver=true;assert(displayedView().current.empty());screensaver=false;
+  screensaver=true;assert(displayedView().current.empty());
+  // A Bridge that knows the target sees the screensaver as the current view.
+  bridge_view_screensaver=true;assert(displayedView().current=="screensaver"&&std::string(displayedView().mode)=="screensaver");
+  bridge_view_screensaver=false;screensaver=false;
   prepare(1,id,{1});servicePending(600);pin_visible=false;tileConfig.active=0;
   servicePending(700);assert(!pending.active&&opens==1);
   prepare(2,id,{0,2});servicePending(800);tileConfig.revision++;

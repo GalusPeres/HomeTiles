@@ -687,11 +687,9 @@ void make_slider(MediaSlider& slider, lv_obj_t* parent, const MediaColors& c, in
 }
 
 // ---- Volume -----------------------------------------------------------------------
+// By the knob's place on the bar (volume_curve::icon_level, also the tile's).
 static uint8_t volume_icon_bucket_for_percent(int32_t pct, bool muted) {
-  if (muted || pct <= 0) return 0;
-  if (pct < 35) return 1;
-  if (pct < 70) return 2;
-  return 3;
+  return static_cast<uint8_t>(volume_curve::icon_level(static_cast<int>(pct), muted));
 }
 
 static const char* volume_icon_for_bucket(uint8_t bucket) {

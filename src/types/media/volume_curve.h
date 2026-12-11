@@ -33,4 +33,16 @@ inline int percent_at(float position) {
   return pct < 0 ? 0 : (pct > 100 ? 100 : pct);
 }
 
+// The speaker icon's level (popup and tile) by the knob's place on the bar,
+// a third of it each (user 2026-12-11 on b801: the old 35/70 % steps left
+// the low speaker over two thirds of the curved bar): 0 silent or muted,
+// 1 low (1..14 %), 2 medium (15..29 %), 3 high (from 30 %).
+inline int icon_level(int percent, bool muted) {
+  if (muted || percent <= 0) return 0;
+  const int knee = static_cast<int>(kKneeVolume * 100.0f + 0.5f);
+  if (percent * 2 < knee) return 1;
+  if (percent < knee) return 2;
+  return 3;
+}
+
 }  // namespace volume_curve

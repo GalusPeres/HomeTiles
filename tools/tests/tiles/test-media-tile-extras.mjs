@@ -32,6 +32,11 @@ int main() {
     const int step = static_cast<int>(position_of(pct / 100.0f) * 1000 + 0.5f);
     if (percent_at(step / 1000.0f) != pct) { std::printf("FAIL percent %d\n", pct); ++failures; }
   }
+  // The speaker by the bar's thirds (b801: the old 35/70 % steps).
+  check(icon_level(0, false) == 0 && icon_level(50, true) == 0, "silent or muted");
+  check(icon_level(1, false) == 1 && icon_level(14, false) == 1, "first third low");
+  check(icon_level(15, false) == 2 && icon_level(29, false) == 2, "second third medium");
+  check(icon_level(30, false) == 3 && icon_level(100, false) == 3, "last third high");
   int last = 0;
   for (int step = 0; step <= 1000; ++step) {
     const int pct = percent_at(step / 1000.0f);
@@ -43,6 +48,10 @@ int main() {
 }
 `});
 if (output !== null) assert.match(output, /^OK$/m, output);
+
+// Popup and tile take the speaker from the same thirds.
+assert.match(readRepoFile('src/ui/popups/media/media_popup.cpp'),
+  /static uint8_t volume_icon_bucket_for_percent\(int32_t pct, bool muted\) \{\s*return static_cast<uint8_t>\(volume_curve::icon_level\(static_cast<int>\(pct\), muted\)\);/);
 
 // The options in key_code like Power flow's; off by default.
 const config = readRepoFile('src/tiles/config/tile_config.h');
@@ -94,7 +103,7 @@ const openBox = fn('open_box');
 assert.match(openBox, /ex->shield = make_shield\(ex, g\);\s*ex->box = make_box\(ex, g\);/, 'the box over its shield');
 // The box's buttons press like the row's (b799: no press on the opener).
 assert.match(openBox, /else build_more_box\(ex, g\);[\s\S]*tile_icon_source::refresh_controls\(ex->card\);/);
-assert.match(fn('close_box'), /ex->box = ex->shield = ex->slider = ex->number = nullptr;/);
+assert.match(fn('close_box'), /ex->box = ex->shield = ex->opener = ex->slider = ex->number = nullptr;/);
 // Every tap acts, short or long (b799: a longer touch did nothing).
 for (const name of ['row_cb', 'item_cb', 'opener_cb', 'shield_cb']) {
   assert.match(fn(name), /if \(lv_event_get_code\(e\) != LV_EVENT_CLICKED\) return;/, name);
@@ -116,11 +125,11 @@ const check = fn('timer_cb');
 assert.match(check, /if \(!lv_obj_is_visible\(ex->card\)\) \{\s*close_box\(ex\);\s*return;\s*\}/);
 assert.match(check, /if \(!ex->dragging && lv_tick_elaps\(ex->touched_ms\) >= kCloseAfterMs\) close_box\(ex\);/);
 // The bar in the popup's colors (b799: other colors than the popup's).
-assert.match(fn('build_volume_box'), /const lv_color_t used = lv_color_hex\(fill\.tinted \? icon_rgb : ui_theme::icon\(\)\);\s*const lv_color_t knob_color = lv_color_hex\(ui_theme::icon\(\)\);/);
+assert.match(fn('build_volume_box'), /const lv_color_t used = lv_color_hex\(fill\.tinted \? icon_color_of\(ex\) : ui_theme::icon\(\)\);\s*const lv_color_t knob_color = lv_color_hex\(ui_theme::icon\(\)\);/);
 assert.match(fn('make_box'), /lv_obj_add_event_cb\(box, box_touch_cb, LV_EVENT_PRESSED, ex\);/, 'a touch restarts the 10 s');
 // The openers in the box close it, without a circle at rest (round_button
 // shows its fill only while pressed).
-assert.match(fn('build_volume_box'), /lv_obj_t\* opener = box_button\(ex, g, g\.side, [^;]*\);\s*if \(opener\) lv_obj_add_event_cb\(opener, opener_cb, LV_EVENT_CLICKED, ex\);/);
+assert.match(fn('build_volume_box'), /lv_obj_t\* opener = box_button\(ex, g, g\.side, [^;]*\);\s*ex->opener = opener;\s*if \(opener\) lv_obj_add_event_cb\(opener, opener_cb, LV_EVENT_CLICKED, ex\);/);
 assert.match(fn('build_more_box'), /lv_obj_t\* opener = box_button\(ex, g, g\.card_w - g\.side - g\.button, "dots-horizontal"\);/);
 assert.match(fn('round_button'), /lv_obj_set_style_bg_opa\(btn, LV_OPA_TRANSP, LV_PART_MAIN \| LV_STATE_DEFAULT\);\s*tile_icon_disc::mark_control\(btn\);/);
 // The volume box: the popup's bar on the curve, following the finger; the
@@ -129,9 +138,20 @@ const volumeBox = fn('build_volume_box');
 assert.match(volumeBox, /lv_slider_set_range\(ex->slider, 0, kVolumeSteps\);/);
 assert.match(volumeBox, /slider_follow::attach\(ex->slider\);\s*for \(lv_event_code_t code : \{LV_EVENT_PRESSED, LV_EVENT_VALUE_CHANGED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST\}\)/);
 const slider = fn('slider_cb');
+// The tile's speakers (row and open box) follow the knob (b801: only on open).
+assert.match(fn('volume_icon'), /switch \(volume_curve::icon_level\(pct, muted\)\)/);
+assert.match(slider, /show_number\(ex, pct\);\s*\/\/[^\n]*\n\s*show_speaker\(ex, pct, false\);\s*if \(!released\) return;/);
+assert.match(fn('show_speaker'), /set_icon\(ex->volume_button, icon\);\s*if \(ex->open == Open::Volume\) set_icon\(ex->opener, icon\);/);
 assert.match(slider, /const int pct = volume_curve::percent_at\(position\);/);
 assert.match(slider, /if \(!released\) return;\s*ex->hold_pct = pct;\s*ex->hold_since_ms = millis\(\);[\s\S]*mqttPublishMediaVolume\(ex->entity_id\.c_str\(\), pct \/ 100\.0f\);/);
 assert.match(fn('apply'), /if \(ex->hold_pct >= 0 && pct != ex->hold_pct && millis\(\) - ex->hold_since_ms < kVolumeHoldMs\) \{\s*pct = ex->hold_pct;/);
+// Shuffle and repeat on in the tile's icon color like the popup's (b801:
+// white like every icon).
+const toggles = fn('paint_toggles');
+assert.match(toggles, /const lv_color_t icon = lv_color_hex\(icon_color_of\(ex\)\);/);
+assert.match(toggles, /lv_obj_set_style_text_color\(label, on\[i\] \? icon : lv_color_hex\(ui_theme::text_secondary\(\)\), 0\);/);
+assert.match(toggles, /if \(dot\) lv_obj_set_style_bg_color\(dot, icon, 0\);/);
+assert.match(readRepoFile('src/ui/popups/media/media_popup.cpp'), /lv_obj_set_style_text_color\(label, lv_color_hex\(on \? c\.icon : c\.secondary\), 0\);/);
 // The more box: on/off, stop, shuffle, repeat (the popup menu's order), only
 // what Home Assistant offers for the player in its state, spread evenly.
 assert.match(extras, /enum Item : uint8_t \{ kPower, kStop, kShuffle, kRepeat, kItemCount \};/);

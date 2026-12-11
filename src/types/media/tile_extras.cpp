@@ -42,6 +42,7 @@ struct Extras {
   lv_obj_t* volume_button = nullptr;  // in the row
   lv_obj_t* more_button = nullptr;    // in the row
   lv_obj_t* box = nullptr;            // the open box, null while closed
+  lv_obj_t* opener = nullptr;         // its speaker or dots in its corner
   // Over the rest of the tile while a box is open: a tap there only closes
   // the box, without the tile's press (user 2026-12-11 on b799: it looked
   // like the popup opening).
@@ -123,12 +124,15 @@ int volume_pct(const Extras* ex) {
   return pct < 0 ? 0 : (pct > 100 ? 100 : pct);
 }
 
-// The popup's speaker icon for a volume (media_popup volume_icon_for_bucket).
+// The popup's speaker icon for a volume (media_popup volume_icon_for_bucket),
+// by the knob's place on the bar (volume_curve::icon_level).
 const char* volume_icon(int pct, bool muted) {
-  if (muted || pct <= 0) return "volume-off";
-  if (pct < 35) return "volume-low";
-  if (pct < 70) return "volume-medium";
-  return "volume-high";
+  switch (volume_curve::icon_level(pct, muted)) {
+    case 1: return "volume-low";
+    case 2: return "volume-medium";
+    case 3: return "volume-high";
+    default: return "volume-off";
+  }
 }
 
 void set_shown(lv_obj_t* obj, bool shown) {
@@ -193,20 +197,29 @@ void timer_cb(lv_timer_t* timer) {
 
 void box_touch_cb(lv_event_t* e) { restart_timer(static_cast<Extras*>(lv_event_get_user_data(e))); }
 
-// Shuffle and repeat like the popup (style_toggle): on in the icon color with
-// a dot under it, off the icon in the secondary color.
+// The tile's icon color (its icon label), the popup's MediaColors::icon
+// (renderer.cpp passes the same label's color as init.icon_color).
+uint32_t icon_color_of(const Extras* ex) {
+  if (!ex->icon_label) return ui_theme::icon();
+  return lv_color_to_u32(lv_obj_get_style_text_color(ex->icon_label, LV_PART_MAIN)) & 0xFFFFFF;
+}
+
+// Shuffle and repeat like the popup (style_toggle, user 2026-12-11 on b801:
+// "färbt sich nicht ein wie im Popup"): on in the tile's icon color with a
+// dot in it under the icon, off the icon in the secondary color.
 void paint_toggles(Extras* ex) {
   const bool repeat_on = ex->repeat.length() && !ex->repeat.equalsIgnoreCase("off");
   const bool on[2] = {ex->shuffle, repeat_on};
   lv_obj_t* const toggles[2] = {ex->items[kShuffle], ex->items[kRepeat]};
+  const lv_color_t icon = lv_color_hex(icon_color_of(ex));
   for (int i = 0; i < 2; ++i) {
     lv_obj_t* btn = toggles[i];
     if (!btn) continue;
     lv_obj_t* label = lv_obj_get_child(btn, 0);
-    if (label) {
-      lv_obj_set_style_text_color(label, lv_color_hex(on[i] ? ui_theme::icon() : ui_theme::text_secondary()), 0);
-    }
-    set_shown(lv_obj_get_child(btn, 1), on[i]);
+    if (label) lv_obj_set_style_text_color(label, on[i] ? icon : lv_color_hex(ui_theme::text_secondary()), 0);
+    lv_obj_t* dot = lv_obj_get_child(btn, 1);
+    if (dot) lv_obj_set_style_bg_color(dot, icon, 0);
+    set_shown(dot, on[i]);
   }
   set_icon(ex->items[kRepeat], ex->repeat.equalsIgnoreCase("one") ? "repeat-once" : "repeat");
 }
@@ -245,6 +258,13 @@ void show_number(Extras* ex, int pct) {
   if (strcmp(lv_label_get_text(ex->number), text) != 0) lv_label_set_text(ex->number, text);
 }
 
+// The row's speaker and, while its box is open, the box's.
+void show_speaker(Extras* ex, int pct, bool muted) {
+  const char* icon = volume_icon(pct, muted);
+  set_icon(ex->volume_button, icon);
+  if (ex->open == Open::Volume) set_icon(ex->opener, icon);
+}
+
 void slider_cb(lv_event_t* e) {
   Extras* ex = static_cast<Extras*>(lv_event_get_user_data(e));
   if (!ex || !ex->slider) return;
@@ -256,12 +276,13 @@ void slider_cb(lv_event_t* e) {
   const int pct = volume_curve::percent_at(position);
   ex->dragging = !released;
   show_number(ex, pct);
+  // The speaker follows the knob like the popup's (user 2026-12-11 on b801).
+  show_speaker(ex, pct, false);
   if (!released) return;
   ex->hold_pct = pct;
   ex->hold_since_ms = millis();
   ex->volume = pct / 100.0f;
   ex->muted = false;
-  set_icon(ex->volume_button, volume_icon(pct, false));
   mqttPublishMediaVolume(ex->entity_id.c_str(), pct / 100.0f);
 }
 
@@ -348,6 +369,7 @@ void build_volume_box(Extras* ex, const Geometry& g) {
   // The speaker at its place in the row, without a circle at rest (user
   // 2026-12-11); it closes the box.
   lv_obj_t* opener = box_button(ex, g, g.side, volume_icon(volume_pct(ex), ex->muted));
+  ex->opener = opener;
   if (opener) lv_obj_add_event_cb(opener, opener_cb, LV_EVENT_CLICKED, ex);
   // The popup's bar (media_popup make_slider): a track, a round cap at its
   // left end, the slider with the knob's radius as padding.
@@ -363,10 +385,7 @@ void build_volume_box(Extras* ex, const Geometry& g) {
   // fill, the used part in the icon's color when the controls take its hue,
   // else in the icon role like the knob.
   const tone_color::Fill fill = tile_icon_source::control_fill(ex->card, false);
-  const uint32_t icon_rgb =
-      ex->icon_label ? lv_color_to_u32(lv_obj_get_style_text_color(ex->icon_label, LV_PART_MAIN)) & 0xFFFFFF
-                     : ui_theme::icon();
-  const lv_color_t used = lv_color_hex(fill.tinted ? icon_rgb : ui_theme::icon());
+  const lv_color_t used = lv_color_hex(fill.tinted ? icon_color_of(ex) : ui_theme::icon());
   const lv_color_t knob_color = lv_color_hex(ui_theme::icon());
   lv_obj_t* track = lv_obj_create(ex->box);
   lv_obj_remove_style_all(track);
@@ -419,6 +438,7 @@ void build_more_box(Extras* ex, const Geometry& g) {
   // The dots at their place in the row, without a circle at rest; they close
   // the box.
   lv_obj_t* opener = box_button(ex, g, g.card_w - g.side - g.button, "dots-horizontal");
+  ex->opener = opener;
   if (opener) lv_obj_add_event_cb(opener, opener_cb, LV_EVENT_CLICKED, ex);
   // What the player offers, spread evenly from the left edge to the dots
   // (the popup menu's bottom row).
@@ -477,7 +497,7 @@ void close_box(Extras* ex, bool from_inside) {
       }
     }
   }
-  ex->box = ex->shield = ex->slider = ex->number = nullptr;
+  ex->box = ex->shield = ex->opener = ex->slider = ex->number = nullptr;
   for (lv_obj_t*& item : ex->items) item = nullptr;
   ex->open = Open::None;
   ex->dragging = false;
@@ -608,7 +628,7 @@ void apply(const MediaTileWidgets& widgets, const Report& report) {
   const bool more_shown = ex->more_button && items != 0;
   set_shown(ex->volume_button, volume_shown);
   set_shown(ex->more_button, more_shown);
-  set_icon(ex->volume_button, volume_icon(volume_pct(ex), ex->muted));
+  if (!(ex->open == Open::Volume && ex->dragging)) show_speaker(ex, volume_pct(ex), ex->muted);
   for (lv_obj_t* btn : {ex->volume_button, ex->more_button}) {
     if (!btn || lv_obj_has_state(btn, LV_STATE_DISABLED) == unavailable(ex)) continue;
     if (unavailable(ex)) lv_obj_add_state(btn, LV_STATE_DISABLED);

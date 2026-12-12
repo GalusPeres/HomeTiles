@@ -48,7 +48,7 @@
     const s = audioState.settings;
     let html = '';
     if (audioState.panel_available && s.panel) {
-      html += audioRowHtml('panel', 'tablet', t('audioThisPanel'), t('audioOwnSpeaker'), audioState.panel_volume);
+      html += audioRowHtml('panel', 'monitor-speaker', t('audioThisPanel'), t('audioOwnSpeaker'), audioState.panel_volume);
     }
     s.speakers.forEach(speaker => {
       html += audioRowHtml(speaker.entity, audioSpeakerIcon(speaker.entity), speaker.name || speaker.entity,

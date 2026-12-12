@@ -67,17 +67,20 @@ for (const [list, where] of rendered) assert.ok(remote.has(list), `${list} (${wh
 
 // Picker fields outside the tile types (an icon color's source entity, a
 // message rule's entity) search through the Bridge too: the rule's field
-// listed only the panel's released entities (user 2026-12-09). Every list
-// name written into the page is one the browser and the panel ask for.
+// listed only the panel's released entities (user 2026-12-09), the Audio
+// page's media players (user 2026-12-12). Every list name written into the
+// page is one the browser and the panel ask for.
 const pageLists = new Map();
 for (const file of ['src/web/server/render/tile_icon_colors_html.cpp', 'src/web/server/render/web_admin_html.cpp']) {
   for (const field of readRepoFile(file).matchAll(/data-entity-picker="([a-z_]+)"/g)) pageLists.set(field[1], file);
 }
-assert.deepEqual([...pageLists.keys()].sort(), ['any', 'icon_sources']);
+assert.deepEqual([...pageLists.keys()].sort(), ['any', 'icon_sources', 'media']);
 for (const [list, where] of pageLists) {
   assert.ok(remote.has(list), `${list} (${where}) is searched in the browser`);
   const known = search.split('\n').find((line) => line.includes('return haBridgeConfig.supportsSearchOnlyLists();')) || '';
-  assert.ok(known.includes(`list == "${list}"`),
+  // A search-only list, or a tile type's own (the Audio page's "media").
+  const tileList = new RegExp(`\\{"${list}", TILE_[A-Z_]+\\}`).test(search);
+  assert.ok(known.includes(`list == "${list}"`) || tileList,
     `${list} (${where}) is a list the panel asks the Bridge for`);
 }
 assert.match(readRepoFile('src/network/bridge/ha_bridge_config.h'),

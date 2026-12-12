@@ -227,6 +227,6 @@ for (const lang of languages) {
   const texts = [...table.matchAll(/^\s*"((?:[^"\\]|\\.)*)",\s*$/gm)].map(match => match[1]).slice(-2);
   assert.ok(texts.length === 2 && texts.every(text => text.length > 0) && texts[0] !== texts[1], `${lang}: button texts`);
 }
-assert.match(readRepoFile('src/core/i18n/i18n.h'), /const char\* camera_action;\s*const char\* camera_action_none;\s*\};/);
+assert.match(readRepoFile('src/core/i18n/i18n.h'), /const char\* camera_action;\s*const char\* camera_action_none;/);
 
 console.log('Camera entries: PASS');

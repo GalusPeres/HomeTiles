@@ -44,8 +44,14 @@ assert.match(card, /void on_tap\(lv_event_t\*\) \{\n\s+if \(speaker::assistCaptu
 assert.match(card, /lv_obj_add_event_cb\(g_card\.backdrop, on_tap, LV_EVENT_CLICKED, nullptr\);/);
 assert.match(card, /g_card\.card = plain\(g_card\.backdrop\);/);
 // It follows the recording and the Bridge's views.
-assert.match(card, /if \(capturing && !g_was_capturing\) \{[\s\S]{0,120}show\(Phase::Listening\);/);
+assert.match(card, /if \(capturing && !g_was_capturing\) \{[\s\S]{0,200}show\(Phase::Listening\);/);
 assert.match(card, /case assist_view::State::End:\n\s+hide\(\);/);
+// Without the Bridge's run (an older Bridge, no Home Assistant run) the card
+// goes with the recording instead of showing the dots for 20 s; a run the
+// Bridge starts itself may be announced just before the microphone opens.
+assert.match(card, /case assist_view::State::Run:\n\s+g_run_seen = true;\n\s+g_run_ms = millis\(\);/);
+assert.match(card, /if \(now - g_run_ms > kRunLeadMs\) g_run_seen = false;\n\s+show\(Phase::Listening\);/);
+assert.match(card, /g_phase == Phase::Listening\) \{\n\s+if \(g_run_seen\) \{\n\s+show\(Phase::Thinking\);\n\s+\} else \{[\s\S]{0,120}hide\(\);/);
 
 // Wiring: the views come first on the Assist topic; the loops serve the card.
 assert.match(speaker, /if \(assist_card::handleCommandPayload\(payload, length\)\) return;\n(?:\s*\/\/[^\n]*\n)*\s+if \(voice_timers::handleCommandPayload\(payload, length\)\) return;/);
@@ -74,7 +80,18 @@ assert.match(page, /if \(chime >= 0\) testAudio\('wake', 0, chime\);/);
 const out = read('src/audio/audio_out.cpp');
 assert.match(out, /read_int\(object\["wake_chime"\], -1, timer_chime::kChimeCount - 1, &chime\)/);
 assert.match(out, /buildSpeakersRequest\(panelPlays\(\), s\.speakers, s\.count, s\.duck, request, sizeof\(request\)\)/);
-assert.match(out, /speaker::setWakeChime\(chime, volume \/ 100\.0f\);/, 'at the message volume');
+// The wake word's sound, like every sound, only on the list's speakers
+// (user 2026-12-12: the panel chimed though it was not on the list): the
+// panel's own part only with the panel on the list, the media players' part
+// through the Bridge for every wake word, both at the message volume; the
+// section's Listen plays it the same way.
+assert.match(out, /const uint8_t panel_chime = panelPlays\(\) \? chime : speaker::kNoWakeChime;/);
+assert.match(out, /speaker::setWakeChime\(panel_chime, volume \/ 100\.0f\);/, 'at the message volume');
+assert.doesNotMatch(out, /speaker::setWakeChime\(chime,/);
+assert.match(out, /const uint32_t heard = speaker::wakeWordsHeard\(\);\n\s+if \(heard != g_wake_words_seen\) \{\n\s+g_wake_words_seen = heard;\n\s+if \(chime < timer_chime::kChimeCount\) send_speaker_chime\(chime, 1, volume \/ 100\.0f\);/);
+assert.match(out, /bool testWakeChime\(uint8_t chime\) \{\n\s+if \(chime >= timer_chime::kChimeCount\) return false;\n\s+if \(panelPlays\(\)\) speaker::stopChime\(\);\n\s+return playChime\(chime, 1, message_settings::get\(\)\.volume \/ 100\.0f\);/);
+assert.match(speaker, /setAssistPublic\(assist::PublicState::Wake, assist::ErrorCode::None\);\n(?:\s*\/\/[^\n]*\n)*\s+g_wake_words_heard\.fetch_add\(1\);/);
+assert.ok(speaker.indexOf('std::atomic<uint32_t> g_wake_words_heard{0};') < globalsEnd, 'the counter on every board');
 
 // --- Host program: the view contract ---------------------------------------
 function findCompiler() {

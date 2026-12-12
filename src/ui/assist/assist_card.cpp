@@ -51,6 +51,13 @@ struct Card {
 Card g_card;
 Phase g_phase = Phase::Hidden;
 bool g_was_capturing = false;
+// The Bridge announced this run ("run" view); without it nothing more comes
+// (an older Bridge, no Home Assistant run) and the card goes with the
+// recording. A run the Bridge starts itself may be announced just before the
+// microphone opens.
+bool g_run_seen = false;
+uint32_t g_run_ms = 0;
+constexpr uint32_t kRunLeadMs = 5000;
 uint32_t g_changed_ms = 0;
 uint32_t g_activity_ms = 0;
 float g_voice = 0.0f;
@@ -323,6 +330,8 @@ bool handleCommandPayload(const uint8_t* payload, size_t length) {
   }
   switch (view->state) {
     case assist_view::State::Run:
+      g_run_seen = true;
+      g_run_ms = millis();
       copy(g_pipeline, sizeof(g_pipeline), view->pipeline);
       if (g_phase != Phase::Hidden) show(g_phase);
       break;
@@ -351,9 +360,15 @@ void service() {
     g_said[0] = '\0';
     g_answer[0] = '\0';
     g_voice = 0.0f;
+    if (now - g_run_ms > kRunLeadMs) g_run_seen = false;
     show(Phase::Listening);
   } else if (!capturing && g_was_capturing && g_phase == Phase::Listening) {
-    show(Phase::Thinking);
+    if (g_run_seen) {
+      show(Phase::Thinking);
+    } else {
+      Serial.printf("%s Card closed: the Bridge sent no run\n", kLogPrefix);
+      hide();
+    }
   }
   g_was_capturing = capturing;
   if (g_phase == Phase::Hidden) return;

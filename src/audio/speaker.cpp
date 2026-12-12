@@ -106,6 +106,8 @@ std::atomic<uint32_t> g_refuse_start_until_ms{0};
 // volume (0..1).
 std::atomic<uint8_t> g_wake_chime{kNoWakeChime};
 std::atomic<float> g_wake_chime_volume{0.5f};
+// Wake words detected and sent (wakeWordsHeard()).
+std::atomic<uint32_t> g_wake_words_heard{0};
 std::atomic<uint8_t> g_assist_error{static_cast<uint8_t>(assist::ErrorCode::None)};
 std::atomic<uint32_t> g_assist_state_generation{0};
 uint32_t g_assist_published_generation = 0;
@@ -1760,6 +1762,8 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
   ++g_wake_sequence;
   setAssistStatusId(nullptr);
   setAssistPublic(assist::PublicState::Wake, assist::ErrorCode::None);
+  // The loop plays the wake chime on the Audio page's media players.
+  g_wake_words_heard.fetch_add(1);
   g_ring.clear();
   // The chime after the wake word (user 2026-12-12): the microphone closes
   // for it, since speaker and microphone share the codec, and the recording
@@ -2532,6 +2536,8 @@ void setWakeChime(uint8_t chime, float volume) {
   g_wake_chime.store(chime < timer_chime::kChimeCount ? chime : kNoWakeChime);
   g_wake_chime_volume.store(clampVolume(volume));
 }
+
+uint32_t wakeWordsHeard() { return g_wake_words_heard.load(); }
 
 bool micListening() {
   if (!kSupported) return false;

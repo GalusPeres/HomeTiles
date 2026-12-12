@@ -53,7 +53,7 @@ bool applyJson(const char* json, size_t length, const char** error);
 // media player) at `volume` percent. False when it cannot play.
 bool test(const char* target, uint8_t volume);
 // The voice assistant section's Listen: the wake word's sound `chime` once on
-// the panel at the message volume.
+// every speaker of the list at the message volume, as after a wake word.
 bool testWakeChime(uint8_t chime);
 
 // A built-in chime (timer_chime.h) on every speaker of the list: the panel's

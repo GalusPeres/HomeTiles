@@ -33,10 +33,13 @@ void defaults(Settings* s) {
   s->duck = kDefaultDuck;
 }
 
-// The wake word's sound as the speaker has it: the chime and the message
-// volume, applied once they change.
+// The wake word's sound as the speaker has it: the panel's chime (none
+// while the panel is not on the list) and the message volume, applied once
+// they change.
 uint8_t g_applied_wake_chime = 0xFE;
 uint8_t g_applied_wake_volume = 0xFF;
+// The wake words already answered with a chime on the media players.
+uint32_t g_wake_words_seen = 0;
 
 Settings* settings() {
   if (!g_settings) {
@@ -329,15 +332,19 @@ bool test(const char* target, uint8_t volume) {
   return enqueue(request);
 }
 
+// The media players' part of a chime: the Bridge plays it on each of them.
+bool send_speaker_chime(uint8_t chime, uint8_t repeats, float volume) {
+  if (!get().count) return false;
+  char request[kRequestBytes];
+  const size_t length =
+      buildChimeRequest(chime, repeats, percentOf(volume), timer_chime::kChimeCount, request, sizeof(request));
+  return length && enqueue(request);
+}
+
 bool playChime(uint8_t chime, uint8_t repeats, float volume) {
   bool played = false;
   if (panelPlays()) played = speaker::playChime(chime, repeats, volume);
-  if (get().count) {
-    char request[kRequestBytes];
-    const size_t length =
-        buildChimeRequest(chime, repeats, percentOf(volume), timer_chime::kChimeCount, request, sizeof(request));
-    if (length && enqueue(request)) played = true;
-  }
+  if (send_speaker_chime(chime, repeats, volume)) played = true;
   return played;
 }
 
@@ -354,20 +361,29 @@ String summary(const i18n::Strings& tr) {
 }
 
 bool testWakeChime(uint8_t chime) {
-  if (!panelAvailable() || chime >= timer_chime::kChimeCount) return false;
-  speaker::stopChime();
-  return speaker::playChime(chime, 1, message_settings::get().volume / 100.0f);
+  if (chime >= timer_chime::kChimeCount) return false;
+  if (panelPlays()) speaker::stopChime();
+  return playChime(chime, 1, message_settings::get().volume / 100.0f);
 }
 
 void service() {
   send_speakers_when_due();
-  // The wake word's sound at the message volume (message_settings.h).
+  // The wake word's sound at the message volume (message_settings.h), like
+  // every sound only on the list's speakers: the panel's own part plays in
+  // the speaker worker right after the word, the media players' part goes
+  // to the Bridge here.
   const uint8_t chime = get().wake_chime;
   const uint8_t volume = message_settings::get().volume;
-  if (chime != g_applied_wake_chime || volume != g_applied_wake_volume) {
-    g_applied_wake_chime = chime;
+  const uint8_t panel_chime = panelPlays() ? chime : speaker::kNoWakeChime;
+  if (panel_chime != g_applied_wake_chime || volume != g_applied_wake_volume) {
+    g_applied_wake_chime = panel_chime;
     g_applied_wake_volume = volume;
-    speaker::setWakeChime(chime, volume / 100.0f);
+    speaker::setWakeChime(panel_chime, volume / 100.0f);
+  }
+  const uint32_t heard = speaker::wakeWordsHeard();
+  if (heard != g_wake_words_seen) {
+    g_wake_words_seen = heard;
+    if (chime < timer_chime::kChimeCount) send_speaker_chime(chime, 1, volume / 100.0f);
   }
 }
 

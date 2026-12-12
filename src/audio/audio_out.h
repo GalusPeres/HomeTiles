@@ -52,8 +52,9 @@ bool applyJson(const char* json, size_t length, const char** error);
 // The Listen button: the test chime once on `target` (kPanelTarget or a
 // media player) at `volume` percent. False when it cannot play.
 bool test(const char* target, uint8_t volume);
-// The voice assistant section's Listen: the wake word's sound `chime` once on
-// every speaker of the list at the message volume, as after a wake word.
+// The voice assistant section's Listen: the wake word's sound `chime` (a
+// timer chime or timer_chime::kShortBeep) once on the panel at the message
+// volume, where it plays after a wake word.
 bool testWakeChime(uint8_t chime);
 
 // A built-in chime (timer_chime.h) on every speaker of the list: the panel's

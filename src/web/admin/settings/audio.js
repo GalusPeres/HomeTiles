@@ -62,10 +62,13 @@
     if (addSpeaker) addSpeaker.hidden = s.speakers.length >= AUDIO_MAX_SPEAKERS;
     const sub = document.querySelector('.settings-nav-item[data-settings-page="audio"] .settings-nav-sub');
     if (sub) sub.textContent = audioSummary(audioState);
-    // The voice assistant (boards with a microphone): the wake word's sound
-    // and the music while Assist listens.
+    // The voice assistant (boards with a microphone): the wake word's sound,
+    // which plays on the panel itself (only with a speaker of its own), and
+    // the music while Assist listens.
     const assist = audioEl('audioAssist');
     if (assist) assist.hidden = !audioState.assist;
+    const wakeRow = audioEl('audioWakeRow');
+    if (wakeRow) wakeRow.hidden = !audioState.panel_available;
     const chime = audioEl('audioWakeChime');
     if (chime) chime.value = String(Number.isInteger(s.wake_chime) ? s.wake_chime : -1);
     const duck = audioEl('audioDuck');

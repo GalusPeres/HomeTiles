@@ -155,7 +155,13 @@ int main() {
   ChimeSynth bad;
   assert(!bad.begin(kChimeCount, 1) && bad.done());
   assert(!bad.begin(0, 0));
-  for (uint8_t c = 0; c < kChimeCount; ++c) {
+  // The wake word's short beep: off the wire's sound ids, 120 ms.
+  static_assert(kShortBeep >= kChimeCount, "the beep is no timer sound");
+  assert(spec(kShortBeep) != nullptr && lengthMs(kShortBeep) == 120);
+  std::vector<uint8_t> ids;
+  for (uint8_t c = 0; c < kChimeCount; ++c) ids.push_back(c);
+  ids.push_back(kShortBeep);
+  for (const uint8_t c : ids) {
     // Twice with the gap: both chimes plus the gap, in blocks of 100.
     ChimeSynth twice;
     assert(twice.begin(c, 2));
@@ -190,6 +196,8 @@ const CHIMES = [
   {tone: 'softbell', notes: [{f: 880, t: 0, d: 1800, g: 0.9}], level: 0.565},
   {tone: 'marimba', notes: [{f: 523.3, t: 0, d: 350, g: 0.9}, {f: 659.3, t: 120, d: 350, g: 0.9}, {f: 784, t: 240, d: 350, g: 0.9}, {f: 1046.5, t: 360, d: 600, g: 0.9}], level: 0.335},
   {tone: 'bell', notes: [{f: 659.3, t: 0, d: 600, g: 0.85}, {f: 523.3, t: 450, d: 600, g: 0.85}, {f: 587.3, t: 900, d: 600, g: 0.85}, {f: 392, t: 1350, d: 1200, g: 0.9}], level: 0.552},
+  // The wake word's short beep (timer_chime::kShortBeep).
+  {tone: 'beep', notes: [{f: 1318.5, t: 0, d: 120, g: 0.55}], level: 0.97},
 ];
 const SINE = new Float64Array(257);
 for (let i = 0; i <= 256; i++) SINE[i] = Math.sin(2 * Math.PI * i / 256);

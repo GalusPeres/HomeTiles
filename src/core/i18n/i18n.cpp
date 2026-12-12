@@ -851,9 +851,10 @@ static const Strings kStringsDe = {
     "Assist",
     "Ich höre zu …",
     "Sprachassistent",
-    "Ton beim Aktivierungswort:",
+    "Ton am Panel nach dem Aktivierungswort:",
     "Aus",
     "Musik beim Zuhören:",
+    "Kurzer Ton",
 };
 
 static const Strings kStringsEn = {
@@ -1700,9 +1701,10 @@ static const Strings kStringsEn = {
     "Assist",
     "Listening …",
     "Voice assistant",
-    "Sound for the wake word:",
+    "Panel sound after the wake word:",
     "Off",
     "Music while listening:",
+    "Short beep",
 };
 
 static const Strings kStringsFr = {
@@ -2549,9 +2551,10 @@ static const Strings kStringsFr = {
     "Assist",
     "J’écoute …",
     "Assistant vocal",
-    "Son du mot d’activation :",
+    "Son du panneau après le mot d’activation :",
     "Désactivé",
     "Musique pendant l’écoute :",
+    "Bip court",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3816,9 +3819,10 @@ static const Strings kStringsPl = {
     "Assist",
     "Słucham …",
     "Asystent głosowy",
-    "Dźwięk słowa aktywującego:",
+    "Dźwięk panelu po słowie aktywującym:",
     "Wył.",
     "Muzyka podczas słuchania:",
+    "Krótki sygnał",
 };
 
 static const Strings kStringsCs = {
@@ -4635,9 +4639,10 @@ static const Strings kStringsCs = {
     "Assist",
     "Poslouchám …",
     "Hlasový asistent",
-    "Zvuk aktivačního slova:",
+    "Zvuk panelu po aktivačním slově:",
     "Vypnuto",
     "Hudba při poslechu:",
+    "Krátké pípnutí",
 };
 
 static const Strings kStringsEs = {
@@ -5454,9 +5459,10 @@ static const Strings kStringsEs = {
     "Assist",
     "Te escucho …",
     "Asistente de voz",
-    "Sonido de la palabra de activación:",
+    "Sonido del panel tras la palabra de activación:",
     "Apagado",
     "Música mientras escucha:",
+    "Pitido corto",
 };
 
 static const Strings kStringsSk = {
@@ -6273,9 +6279,10 @@ static const Strings kStringsSk = {
     "Assist",
     "Počúvam …",
     "Hlasový asistent",
-    "Zvuk aktivačného slova:",
+    "Zvuk panela po aktivačnom slove:",
     "Vypnuté",
     "Hudba počas počúvania:",
+    "Krátke pípnutie",
 };
 
 static const Strings kStringsRu = {
@@ -7121,9 +7128,10 @@ static const Strings kStringsRu = {
     "Assist",
     "Слушаю …",
     "Голосовой ассистент",
-    "Звук слова активации:",
+    "Звук панели после слова активации:",
     "Выкл.",
     "Музыка во время прослушивания:",
+    "Короткий сигнал",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8520,9 +8528,10 @@ static const Strings kStringsIt = {
     "Assist",
     "Ti ascolto …",
     "Assistente vocale",
-    "Suono della parola di attivazione:",
+    "Suono del pannello dopo la parola di attivazione:",
     "Spento",
     "Musica durante l’ascolto:",
+    "Bip breve",
 };
 
 static const LocaleProfile kLocaleIt = {

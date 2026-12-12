@@ -2572,19 +2572,22 @@ autocomplete="new-password" value=")html";
     html += R"html(</button></div>
 </div>)html";
   }
-  // The voice assistant (user 2026-12-12): the wake word's sound and the
-  // music while Assist listens; settings/audio.js shows it on boards with a
-  // microphone ("assist" in /api/audio).
+  // The voice assistant (user 2026-12-12): the wake word's sound on the
+  // panel (64: timer_chime::kShortBeep) and the music while Assist listens;
+  // settings/audio.js shows it on boards with a microphone ("assist" in
+  // /api/audio), the sound only with a speaker of the panel's own.
   html += R"html(
 <div class="settings-section" id="audioAssist" hidden>
 <div class="section-title">)html";
   appendHtmlEscaped(html, tr.audio_assist);
   html += R"html(</div>
 <div class="settings-grid">
-<div><label for="audioWakeChime">)html";
+<div id="audioWakeRow"><label for="audioWakeChime">)html";
   appendHtmlEscaped(html, tr.audio_wake_sound);
   html += R"html(</label><div class="sound-row"><select id="audioWakeChime"><option value="-1">)html";
   appendHtmlEscaped(html, tr.audio_sound_off);
+  html += R"html(</option><option value="64">)html";
+  appendHtmlEscaped(html, tr.audio_short_beep);
   html += R"html(</option><option value="0">)html";
   appendHtmlEscaped(html, tr.notify_chime_rising);
   html += R"html(</option><option value="1">)html";

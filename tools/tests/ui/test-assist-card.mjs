@@ -61,7 +61,7 @@ assert.match(ino, /if \(assist_card::serviceSleep\(\)\) \{/);
 
 // The wake word's sound plays before the recording: the codec does one at a
 // time. A start for a wake word the card cancelled is ignored.
-assert.match(speaker, /if \(wake_chime < timer_chime::kChimeCount && g_codec_ready\.load\(\)\) \{\n\s+closeInput\(\);[\s\S]{0,200}renderChime\([\s\S]{0,80}\n\s+if \(openInput\(\) != assist::ErrorCode::None\) \{/);
+assert.match(speaker, /if \(timer_chime::spec\(wake_chime\) && g_codec_ready\.load\(\)\) \{\n\s+closeInput\(\);[\s\S]{0,200}renderChime\([\s\S]{0,80}\n\s+if \(openInput\(\) != assist::ErrorCode::None\) \{/);
 assert.match(speaker, /if \(static_cast<int32_t>\(g_refuse_start_until_ms\.load\(\) - millis\(\)\) > 0\) \{/);
 assert.match(speaker, /activeWakeWords\(\) != mask \|\| g_assist_cancel\.load\(\) != cancel\) \{/);
 // Every board compiles the card's accessors (S3 without a speaker too).
@@ -78,20 +78,37 @@ const page = read('src/web/admin/settings/audio.js');
 assert.match(page, /if \(assist\) assist\.hidden = !audioState\.assist;/);
 assert.match(page, /if \(chime >= 0\) testAudio\('wake', 0, chime\);/);
 const out = read('src/audio/audio_out.cpp');
-assert.match(out, /read_int\(object\["wake_chime"\], -1, timer_chime::kChimeCount - 1, &chime\)/);
+assert.match(out, /read_int\(object\["wake_chime"\], -1, 0xFF, &chime\) \|\| !valid_wake_chime\(chime\)/);
+assert.match(out, /return chime == -1 \|\| \(chime >= 0 && chime <= 0xFF && timer_chime::spec\(static_cast<uint8_t>\(chime\)\)\);/);
 assert.match(out, /buildSpeakersRequest\(panelPlays\(\), s\.speakers, s\.count, s\.duck, request, sizeof\(request\)\)/);
-// The wake word's sound, like every sound, only on the list's speakers
-// (user 2026-12-12: the panel chimed though it was not on the list): the
-// panel's own part only with the panel on the list, the media players' part
-// through the Bridge for every wake word, both at the message volume; the
-// section's Listen plays it the same way.
-assert.match(out, /const uint8_t panel_chime = panelPlays\(\) \? chime : speaker::kNoWakeChime;/);
-assert.match(out, /speaker::setWakeChime\(panel_chime, volume \/ 100\.0f\);/, 'at the message volume');
-assert.doesNotMatch(out, /speaker::setWakeChime\(chime,/);
-assert.match(out, /const uint32_t heard = speaker::wakeWordsHeard\(\);\n\s+if \(heard != g_wake_words_seen\) \{\n\s+g_wake_words_seen = heard;\n\s+if \(chime < timer_chime::kChimeCount\) send_speaker_chime\(chime, 1, volume \/ 100\.0f\);/);
-assert.match(out, /bool testWakeChime\(uint8_t chime\) \{\n\s+if \(chime >= timer_chime::kChimeCount\) return false;\n\s+if \(panelPlays\(\)\) speaker::stopChime\(\);\n\s+return playChime\(chime, 1, message_settings::get\(\)\.volume \/ 100\.0f\);/);
-assert.match(speaker, /setAssistPublic\(assist::PublicState::Wake, assist::ErrorCode::None\);\n(?:\s*\/\/[^\n]*\n)*\s+g_wake_words_heard\.fetch_add\(1\);/);
-assert.ok(speaker.indexOf('std::atomic<uint32_t> g_wake_words_heard{0};') < globalsEnd, 'the counter on every board');
+// The wake word's sound always plays on the panel itself, whatever the list
+// says (user 2026-12-12: on a media player it came late and the microphone
+// recorded it); the microphone starts after it. The section's Listen plays it
+// there too, and the row shows only with a speaker of the panel's own.
+assert.match(out, /const uint8_t chime = panelAvailable\(\) \? get\(\)\.wake_chime : speaker::kNoWakeChime;/);
+assert.match(out, /speaker::setWakeChime\(chime, volume \/ 100\.0f\);/, 'at the message volume');
+assert.doesNotMatch(out, /panelPlays\(\) \? chime|wakeWordsHeard|send_speaker_chime/);
+assert.doesNotMatch(speaker, /g_wake_words_heard/);
+assert.match(out, /bool testWakeChime\(uint8_t chime\) \{\n\s+if \(!panelAvailable\(\) \|\| !timer_chime::spec\(chime\)\) return false;\n\s+speaker::stopChime\(\);\n\s+return speaker::playChime\(chime, 1, message_settings::get\(\)\.volume \/ 100\.0f\);/);
+assert.match(speaker, /if \(timer_chime::spec\(wake_chime\) && g_codec_ready\.load\(\)\) \{/);
+assert.match(speaker, /g_wake_chime\.store\(timer_chime::spec\(chime\) \? chime : kNoWakeChime\);/);
+assert.match(html, /<option value="64">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_short_beep\);/, 'the short beep right after Off');
+assert.match(html, /<div id="audioWakeRow"><label for="audioWakeChime">/);
+assert.match(page, /if \(wakeRow\) wakeRow\.hidden = !audioState\.panel_available;/);
+const audioTest = read('src/web/server/handlers/web_admin_audio.cpp');
+assert.match(audioTest, /const long chime = digits && chime_text\.toInt\(\) <= 0xFF \? chime_text\.toInt\(\) : -1;/);
+// The short beep: one short note, off the wire's sound ids.
+const chimes = read('src/audio/timer_chime.h');
+assert.match(chimes, /constexpr uint8_t kShortBeep = 0x40;/);
+assert.match(chimes, /constexpr ChimeSpec kShortBeepSpec = \{"short_beep", &kBeep, \{\{1318\.5f, 0, 120, 0\.55f\}\}, 1, 0\.97f\};/);
+assert.match(chimes, /if \(chime == kShortBeep\) return &kShortBeepSpec;/);
+const i18n = read('src/core/i18n/i18n.cpp');
+for (const [table, wake, beep] of [['kStringsDe', 'Ton am Panel nach dem Aktivierungswort:', 'Kurzer Ton'],
+  ['kStringsEn', 'Panel sound after the wake word:', 'Short beep']]) {
+  const start = i18n.indexOf(`static const Strings ${table} = {`);
+  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-4).map((l) => l.trim());
+  assert.deepEqual([tail[0], tail[3]], [`"${wake}",`, `"${beep}",`], table);
+}
 
 // --- Host program: the view contract ---------------------------------------
 function findCompiler() {

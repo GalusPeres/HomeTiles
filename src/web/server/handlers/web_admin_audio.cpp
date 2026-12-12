@@ -43,7 +43,10 @@ void WebAdminServer::handleAudioTest() {
   if (target == "wake") {
     String chime_text = server.arg("chime");
     chime_text.trim();
-    const long chime = chime_text.length() == 1 && isDigit(chime_text[0]) ? chime_text.toInt() : -1;
+    // A timer chime or the short beep (timer_chime::kShortBeep).
+    bool digits = chime_text.length() > 0 && chime_text.length() <= 3;
+    for (size_t i = 0; digits && i < chime_text.length(); ++i) digits = isDigit(chime_text[i]);
+    const long chime = digits && chime_text.toInt() <= 0xFF ? chime_text.toInt() : -1;
     if (chime < 0 || !audio_out::testWakeChime(static_cast<uint8_t>(chime))) {
       web_admin_handlers::sendJsonError(server, 409, "Speaker is not available");
       return;

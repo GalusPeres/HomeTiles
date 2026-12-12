@@ -130,16 +130,13 @@ uint8_t micLevelPercent();
 // The card's tap: ends the recording, and a start that comes for the wake
 // word just cancelled is ignored. Loop task.
 void cancelAssist();
-// The chime right after a wake word on the panel's own speaker (a
-// timer_chime id; kNoWakeChime: none) at `volume` (0..1, the message
-// volume). It plays before the recording starts: the microphone and the
-// speaker share the codec. audio_out sets it only while the panel is on the
-// Audio page's list. Loop task.
+// The chime right after a wake word, always on the panel's own speaker (a
+// timer_chime id or timer_chime::kShortBeep; kNoWakeChime: none) at
+// `volume` (0..1, the message volume). It plays before the recording
+// starts: the microphone and the speaker share the codec, so nothing of it
+// is recorded. Loop task.
 constexpr uint8_t kNoWakeChime = 0xFF;
 void setWakeChime(uint8_t chime, float volume);
-// Wake words detected and sent to the Bridge since boot; audio_out plays the
-// wake chime on the Audio page's media players for each new one. Any task.
-uint32_t wakeWordsHeard();
 
 // OTA or restart: stops playback and capture, switches the amplifier off and
 // releases I2S. Waits a bounded time for the worker. Later commands are

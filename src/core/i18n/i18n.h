@@ -1064,12 +1064,13 @@ struct Strings {
   const char* assist_title;
   const char* assist_listening;
   // The Audio page's section for the voice assistant (boards with a
-  // microphone): the wake word's sound (with Off and the message sounds) and
-  // the music's volume while Assist listens.
+  // microphone): the wake word's sound on the panel (Off, the short beep and
+  // the message sounds) and the music's volume while Assist listens.
   const char* audio_assist;
   const char* audio_wake_sound;
   const char* audio_sound_off;
   const char* audio_duck;
+  const char* audio_short_beep;
 };
 
 // Locale-specific display rules and short runtime strings shared by

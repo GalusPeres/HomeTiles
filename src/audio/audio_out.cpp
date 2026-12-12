@@ -84,10 +84,13 @@ bool read_int(JsonVariantConst value, long min_value, long max_value, long* out)
   return true;
 }
 
-// The whole settings object into `out`; `panel_volume` is -1 without one.
-bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, const char** error) {
+// The whole settings object into `out`; `panel_volume` and `panel_limit`
+// are -1 without one.
+bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, long* panel_limit,
+                   const char** error) {
   defaults(out);
   if (panel_volume) *panel_volume = -1;
+  if (panel_limit) *panel_limit = -1;
   if (!object["panel"].is<bool>()) {
     *error = "panel";
     return false;
@@ -100,6 +103,14 @@ bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, co
       return false;
     }
     if (panel_volume) *panel_volume = volume;
+  }
+  if (!object["panel_limit"].isNull()) {
+    long limit = 0;
+    if (!read_int(object["panel_limit"], speaker::kMinVolumeLimitPercent, 100, &limit)) {
+      *error = "panel_limit";
+      return false;
+    }
+    if (panel_limit) *panel_limit = limit;
   }
   JsonArrayConst speakers = object["speakers"].as<JsonArrayConst>();
   if (speakers.isNull() || speakers.size() > kMaxSpeakers) {
@@ -209,7 +220,7 @@ void begin() {
   if (!loaded) return;
   const char* error = "invalid JSON";
   if (parse_error == DeserializationError::Ok && doc.is<JsonObjectConst>() &&
-      read_settings(doc.as<JsonObjectConst>(), loaded, nullptr, &error)) {
+      read_settings(doc.as<JsonObjectConst>(), loaded, nullptr, nullptr, &error)) {
     *s = *loaded;
   } else {
     Serial.printf("%s %s ignored: %s\n", kLogPrefix, kFile, error);
@@ -234,6 +245,11 @@ void appendJson(String& out) {
   out += panelAvailable() ? "true" : "false";
   out += ",\"panel_volume\":";
   out += String(static_cast<unsigned>(percentOf(speaker::volume())));
+  // The highest volume (#182) and the board's own, 0 without a speaker.
+  out += ",\"panel_limit\":";
+  out += String(static_cast<unsigned>(speaker::volumeLimitPercent()));
+  out += ",\"panel_limit_default\":";
+  out += String(static_cast<unsigned>(speaker::defaultVolumeLimitPercent()));
   out += ",\"settings\":";
   append_settings_json(out, get());
   out += '}';
@@ -250,7 +266,8 @@ bool applyJson(const char* json, size_t length, const char** error) {
   Settings* next = new_settings();
   if (!next) return false;
   long panel_volume = -1;
-  const bool valid = read_settings(doc.as<JsonObjectConst>(), next, &panel_volume, error);
+  long panel_limit = -1;
+  const bool valid = read_settings(doc.as<JsonObjectConst>(), next, &panel_volume, &panel_limit, error);
   bool stored = false;
   if (valid) {
     stored = store(*next);
@@ -265,6 +282,7 @@ bool applyJson(const char* json, size_t length, const char** error) {
   }
   free(next);
   if (stored && panel_volume >= 0 && panelAvailable()) speaker::setVolume(panel_volume / 100.0f);
+  if (stored && panel_limit >= 0 && panelAvailable()) speaker::setVolumeLimitPercent(static_cast<uint8_t>(panel_limit));
   return stored;
 }
 

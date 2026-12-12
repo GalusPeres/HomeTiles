@@ -91,6 +91,9 @@ std::atomic<bool> g_mic_ready{false};
 std::atomic<bool> g_mic_enabled{false};
 // ES7210 mic gain step (stored), applied whenever the input opens.
 std::atomic<uint8_t> g_mic_gain{kDefaultMicGainStep};
+// The Audio page's highest volume in percent (stored); 0: the board's own
+// limit (speaker_board::kVolumeLimit).
+std::atomic<uint8_t> g_volume_limit_pct{0};
 std::atomic<uint8_t> g_assist_state{static_cast<uint8_t>(assist::PublicState::Idle)};
 std::atomic<uint8_t> g_assist_error{static_cast<uint8_t>(assist::ErrorCode::None)};
 std::atomic<uint32_t> g_assist_state_generation{0};
@@ -137,6 +140,7 @@ constexpr const char* kPrefsWakeWordsKey = "wake_words";
 constexpr const char* kPrefsWakeListenKey = "wake_listen";
 constexpr const char* kPrefsMicKey = "mic_on";
 constexpr const char* kPrefsMicGainKey = "mic_gain";
+constexpr const char* kPrefsVolumeLimitKey = "vol_limit";
 // Volume sliders send many steps; store once they settle and nothing plays
 // (flash writes stall both cores and would click in the output).
 constexpr uint32_t kPersistDelayMs = 3000;
@@ -349,8 +353,10 @@ void setAmp(bool on) {
 void applyVolumeIfChanged() {
   if (!g_codec_ready.load()) return;
   const bool override = g_volume_override >= 0.0f;
+  // The Audio page's highest volume, else the board's own limit (#182).
+  const uint8_t limit_pct = g_volume_limit_pct.load();
   const uint8_t reg = limitedVolumeRegister(override ? g_volume_override : g_volume.load(),
-                                            speaker_board::kVolumeLimit);
+                                            limit_pct ? limit_pct / 100.0f : speaker_board::kVolumeLimit);
   if (reg != g_applied_volume_reg && audio_board::setOutputVolumeRegister(reg) == ESP_OK) {
     g_applied_volume_reg = reg;
   }
@@ -1908,6 +1914,7 @@ void storeSettings() {
   prefs.putBool(kPrefsWakeListenKey, g_wake_listen.load());
   prefs.putBool(kPrefsMicKey, g_mic_enabled.load());
   prefs.putUChar(kPrefsMicGainKey, g_mic_gain.load());
+  prefs.putUChar(kPrefsVolumeLimitKey, g_volume_limit_pct.load());
   if (!BatchedNvsWrite::finish(prefs)) {
     Serial.printf("%s Could not save the speaker settings\n", kLogPrefix);
   }
@@ -2045,6 +2052,8 @@ void begin() {
     g_mic_enabled.store(prefs.getBool(kPrefsMicKey, false));
     const uint8_t gain = prefs.getUChar(kPrefsMicGainKey, kDefaultMicGainStep);
     g_mic_gain.store(gain > kMaxMicGainStep ? kDefaultMicGainStep : gain);
+    const uint8_t limit = prefs.getUChar(kPrefsVolumeLimitKey, 0);
+    g_volume_limit_pct.store(limit >= kMinVolumeLimitPercent && limit <= 100 ? limit : 0);
     prefs.end();
   }
   g_request_mutex = xSemaphoreCreateMutex();
@@ -2359,6 +2368,33 @@ void setVolume(float volume) {
 }
 
 uint8_t micGainStep() { return g_mic_gain.load(); }
+
+uint8_t defaultVolumeLimitPercent() {
+#if defined(HOMETILES_SPEAKER)
+  return static_cast<uint8_t>(speaker_board::kVolumeLimit * 100.0f + 0.5f);
+#else
+  return 0;
+#endif
+}
+
+uint8_t volumeLimitPercent() {
+  const uint8_t limit = g_volume_limit_pct.load();
+  return limit ? limit : defaultVolumeLimitPercent();
+}
+
+void setVolumeLimitPercent(uint8_t percent) {
+#if defined(HOMETILES_SPEAKER)
+  if (percent < kMinVolumeLimitPercent) percent = kMinVolumeLimitPercent;
+  if (percent > 100) percent = 100;
+  if (g_volume_limit_pct.exchange(percent) == percent) return;
+  g_persist_pending = true;
+  g_persist_due_ms = millis() + kPersistDelayMs;
+  // The codec takes the new register on the worker, like a volume change.
+  if (g_worker) notifyWorker(kNotifyVolume);
+#else
+  (void)percent;
+#endif
+}
 
 void setMicGainStep(uint8_t step) {
 #if defined(HOMETILES_SPEAKER)

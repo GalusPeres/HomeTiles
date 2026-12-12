@@ -846,6 +846,8 @@ static const Strings kStringsDe = {
     "Eigener Lautsprecher",
     "Lautsprecher hinzufügen",
     "Stumm",
+    "Lautsprecher des Panels",
+    "Höchste Lautstärke:",
 };
 
 static const Strings kStringsEn = {
@@ -1687,6 +1689,8 @@ static const Strings kStringsEn = {
     "Built-in speaker",
     "Add speaker",
     "Silent",
+    "Panel speaker",
+    "Highest volume:",
 };
 
 static const Strings kStringsFr = {
@@ -2528,6 +2532,8 @@ static const Strings kStringsFr = {
     "Haut-parleur intégré",
     "Ajouter un haut-parleur",
     "Silencieux",
+    "Haut-parleur du panneau",
+    "Volume maximal :",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3787,6 +3793,8 @@ static const Strings kStringsPl = {
     "Wbudowany głośnik",
     "Dodaj głośnik",
     "Wyciszony",
+    "Głośnik panelu",
+    "Najwyższa głośność:",
 };
 
 static const Strings kStringsCs = {
@@ -4598,6 +4606,8 @@ static const Strings kStringsCs = {
     "Vestavěný reproduktor",
     "Přidat reproduktor",
     "Ztlumeno",
+    "Reproduktor panelu",
+    "Nejvyšší hlasitost:",
 };
 
 static const Strings kStringsEs = {
@@ -5409,6 +5419,8 @@ static const Strings kStringsEs = {
     "Altavoz integrado",
     "Añadir altavoz",
     "Silencio",
+    "Altavoz del panel",
+    "Volumen máximo:",
 };
 
 static const Strings kStringsSk = {
@@ -6220,6 +6232,8 @@ static const Strings kStringsSk = {
     "Vstavaný reproduktor",
     "Pridať reproduktor",
     "Stlmené",
+    "Reproduktor panelu",
+    "Najvyššia hlasitosť:",
 };
 
 static const Strings kStringsRu = {
@@ -7060,6 +7074,8 @@ static const Strings kStringsRu = {
     "Встроенный динамик",
     "Добавить динамик",
     "Без звука",
+    "Динамик панели",
+    "Максимальная громкость:",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8451,6 +8467,8 @@ static const Strings kStringsIt = {
     "Altoparlante integrato",
     "Aggiungi altoparlante",
     "Silenzioso",
+    "Altoparlante del pannello",
+    "Volume massimo:",
 };
 
 static const LocaleProfile kLocaleIt = {

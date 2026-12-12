@@ -85,6 +85,15 @@ inline uint16_t micGainTenthsDb(uint8_t step) {
 uint8_t micGainStep();
 void setMicGainStep(uint8_t step);
 
+// The Audio page's highest volume (#182): how loud the loudest setting plays,
+// in percent of the codec's scale. The board's own limit (speaker_board.h
+// kVolumeLimit, Guition 60 %) until the user sets one; every sound follows
+// it, the chimes too. Stored. 0 on boards without a speaker. Loop task.
+constexpr uint8_t kMinVolumeLimitPercent = 20;
+uint8_t volumeLimitPercent();
+uint8_t defaultVolumeLimitPercent();
+void setVolumeLimitPercent(uint8_t percent);
+
 // Voice timer chimes (timer_chime.h), generated on the worker: plays the
 // built-in chime `chime` `repeats` times (with a short gap) at the timer
 // volume `volume` (0..1, unmuted; the media volume and mute return after it).

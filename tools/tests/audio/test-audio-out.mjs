@@ -69,8 +69,22 @@ const scripts = read('src/web/server/render/web_admin_scripts.cpp');
 for (const key of ['audioThisPanel', 'audioOwnSpeaker', 'audioPanelShort', 'audioNone', 'audioListen', 'audioVolume']) {
   assert.match(scripts, new RegExp(`appendJsEntry\\("${key}", tr\\.`), `${key} is exported to the page`);
 }
-assert.match(page, /if \(audioState\.panel_available\) body\.panel_volume = audioState\.panel_volume;/);
+assert.match(page, /if \(audioState\.panel_available\) \{\n\s+body\.panel_volume = audioState\.panel_volume;/);
 assert.match(page, /const AUDIO_ENTITY = \/\^media_player\\\.\[a-z0-9_\]\+\$\/;/);
+
+// The panel's highest volume (#182): the board's own limit until the Audio
+// page sets one, stored, and every sound follows it.
+const speakerSource = read('src/audio/speaker.cpp');
+assert.match(speakerSource, /limitedVolumeRegister\(override \? g_volume_override : g_volume\.load\(\),\n\s+limit_pct \? limit_pct \/ 100\.0f : speaker_board::kVolumeLimit\);/);
+assert.match(speakerSource, /prefs\.putUChar\(kPrefsVolumeLimitKey, g_volume_limit_pct\.load\(\)\);/);
+assert.match(speakerSource, /g_volume_limit_pct\.store\(limit >= kMinVolumeLimitPercent && limit <= 100 \? limit : 0\);/);
+assert.match(speakerSource, /if \(g_volume_limit_pct\.exchange\(percent\) == percent\) return;[\s\S]{0,200}notifyWorker\(kNotifyVolume\);/);
+assert.match(module, /if \(stored && panel_limit >= 0 && panelAvailable\(\)\) speaker::setVolumeLimitPercent/);
+assert.match(module, /read_int\(object\["panel_limit"\], speaker::kMinVolumeLimitPercent, 100, &limit\)/);
+assert.match(html, /if \(audio_out::panelAvailable\(\)\) \{\n\s+html \+= R"html\(\n<div class="settings-section" id="audioPanelSpeaker">/);
+assert.match(html, /<input type="range" id="audioLimit" min="20" max="100"/);
+assert.match(page, /audioEl\('audioLimitListen'\)\?\.addEventListener\('click', \(\) => testAudio\('panel', 100\)\);/,
+             'Listen plays the loudest the panel plays now');
 
 // --- Host program: the request builders -------------------------------------
 function findCompiler() {

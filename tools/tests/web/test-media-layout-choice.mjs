@@ -60,7 +60,8 @@ const declared = [...structBody.matchAll(/const char\* (\w+);/g)].map(match => m
 // (#159, 2026-12-11).
 const after = ['week_start_label', 'settings_system', 'media_tile_extras', 'media_tile_volume', 'media_tile_more',
   'camera_action', 'camera_action_none', 'audio_title', 'audio_speakers', 'audio_play_on', 'audio_this_panel',
-  'audio_panel_short', 'audio_own_speaker', 'audio_add_speaker', 'audio_none'];
+  'audio_panel_short', 'audio_own_speaker', 'audio_add_speaker', 'audio_none', 'audio_panel_speaker',
+  'audio_max_volume'];
 assert.deepEqual(declared.slice(-fields.length - after.length, -after.length), fields, 'the media texts end the Strings schema');
 assert.deepEqual(declared.slice(-after.length), after);
 const i18n = read('src/core/i18n/i18n.cpp');

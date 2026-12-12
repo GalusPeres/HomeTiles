@@ -1055,6 +1055,10 @@ struct Strings {
   const char* audio_own_speaker;
   const char* audio_add_speaker;
   const char* audio_none;
+  // Its section for the panel's own speaker (#182, user 2026-12-12): the
+  // heading and the highest volume, with Listen (notify_listen).
+  const char* audio_panel_speaker;
+  const char* audio_max_volume;
 };
 
 // Locale-specific display rules and short runtime strings shared by

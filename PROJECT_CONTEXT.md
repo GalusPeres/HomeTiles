@@ -24,10 +24,9 @@ Last reviewed: 2026-12-11
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill. "Zuletzt gewählt" RAM. Bergfex: no.
 - Power flow tile 28 ("Leistungsfluss", `src/types/power_flow/`, picture 65): nodes in `/_tile_flow_entities`, options in key_code, node tap = Sensor popup; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
-- #116 (JC4880 camera popup ends after 18-60 min): Bridge waits 45 s per chunk ACK; reporter pending.
 - #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`, `"stream":"tcp-ack-v1"`), HW ok; lip-synced camera sound b507 ok, b508 pending.
 - Status card, "Benachrichtigungen" (`src/ui/status/`), Timer tile (b789); timers V2 ok.
-- HA screensaver (#176, Bridge v0.9.10b9 level 9): capability `screensaver_control`, View target `screensaver`.
+- Audio page (b815 `audio_out.h`, Bridge `sound_targets.py`/`timer_host.py` 0.9.11b4): sounds on panel + HA media players, limit #182, timers on S3 (`timers`). HW pending.
 - Voice: mic/wake word off on a new panel (b500), listening own setting, word stays; Bridge v0.9.4b6 Listening switch; HW/HA test pending. Mic button + audio settings: mockup first; #91 declined.
 
 ## Do not retry (rejected with evidence)

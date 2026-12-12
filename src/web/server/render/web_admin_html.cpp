@@ -2555,7 +2555,24 @@ autocomplete="new-password" value=")html";
   appendHtmlEscaped(html, String("+ ") + tr.audio_add_speaker);
   html += R"html("></div>
 </div>
-</div>
+</div>)html";
+  // The panel's own speaker (#182): its highest volume, only on boards with
+  // one.
+  if (audio_out::panelAvailable()) {
+    html += R"html(
+<div class="settings-section" id="audioPanelSpeaker">
+<div class="section-title">)html";
+    appendHtmlEscaped(html, tr.audio_panel_speaker);
+    html += R"html(</div>
+<label for="audioLimit">)html";
+    appendHtmlEscaped(html, tr.audio_max_volume);
+    html += R"html(</label>
+<div class="sound-row audio-limit"><input type="range" id="audioLimit" min="20" max="100" step="5" value="60"><span class="vol" id="audioLimitValue">60 %</span><button class="btn btn-secondary" type="button" id="audioLimitListen">)html";
+    appendHtmlEscaped(html, tr.notify_listen);
+    html += R"html(</button></div>
+</div>)html";
+  }
+  html += R"html(
 </section>
 
 <!-- Local GPIO / relay / temperature assignments -->

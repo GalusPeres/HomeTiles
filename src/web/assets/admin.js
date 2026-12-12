@@ -2527,6 +2527,14 @@ async function saveGestureEdge(select) {
     if (addSpeaker) addSpeaker.hidden = s.speakers.length >= AUDIO_MAX_SPEAKERS;
     const sub = document.querySelector('.settings-nav-item[data-settings-page="audio"] .settings-nav-sub');
     if (sub) sub.textContent = audioSummary(audioState);
+    // The panel's highest volume (#182); the section exists only with a
+    // speaker of its own.
+    const limit = audioEl('audioLimit');
+    if (limit && Number.isInteger(audioState.panel_limit) && audioState.panel_limit > 0) {
+      limit.value = String(audioState.panel_limit);
+      const label = audioEl('audioLimitValue');
+      if (label) label.textContent = audioState.panel_limit + ' %';
+    }
   }
 
   function applyAudioState(state) {
@@ -2555,7 +2563,12 @@ async function saveGestureEdge(select) {
     const sequence = ++audioSaveSequence;
     const s = audioState.settings;
     const body = {panel: !!s.panel, speakers: s.speakers.map(({entity, name, volume}) => ({entity, name, volume}))};
-    if (audioState.panel_available) body.panel_volume = audioState.panel_volume;
+    if (audioState.panel_available) {
+      body.panel_volume = audioState.panel_volume;
+      if (Number.isInteger(audioState.panel_limit) && audioState.panel_limit > 0) {
+        body.panel_limit = audioState.panel_limit;
+      }
+    }
     try {
       const response = await fetch('/api/audio', {
         method: 'POST',
@@ -2648,6 +2661,17 @@ async function saveGestureEdge(select) {
       renderAudio();
       saveAudioSoon(0);
     });
+    const limit = audioEl('audioLimit');
+    limit?.addEventListener('input', () => {
+      if (!audioState) return;
+      const value = Math.max(20, Math.min(100, Math.round(Number(limit.value) || 0)));
+      const label = audioEl('audioLimitValue');
+      if (label) label.textContent = value + ' %';
+      audioState.panel_limit = value;
+      saveAudioSoon(400);
+    });
+    // The loudest the panel plays now: the test sound at full volume.
+    audioEl('audioLimitListen')?.addEventListener('click', () => testAudio('panel', 100));
     add.addEventListener('change', () => {
       const entity = add.value;
       if (!entity || !audioState) return;

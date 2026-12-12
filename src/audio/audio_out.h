@@ -40,7 +40,8 @@ bool anyOutput();
 void appendJson(String& out);
 // The page's whole settings object. Nothing is stored unless every value is
 // valid; `error` then names the first bad one (English, for the log). A
-// "panel_volume" sets the panel's volume.
+// "panel_volume" sets the panel's volume, a "panel_limit" its highest volume
+// (speaker.h, #182).
 bool applyJson(const char* json, size_t length, const char** error);
 // The Listen button: the test chime once on `target` (kPanelTarget or a
 // media player) at `volume` percent. False when it cannot play.

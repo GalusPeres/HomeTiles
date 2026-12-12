@@ -4346,6 +4346,8 @@ select.setup-from:hover { background-color:#333333; }
 .audio-add .btn { width:auto; margin:0; }
 .audio-add-speaker { flex:0 1 320px; min-width:220px; }
 .audio-add-speaker[hidden], .audio-add-panel[hidden] { display:none; }
+#audioPanelSpeaker { margin-top:16px; }
+.audio-limit { max-width:560px; }
 @media (max-width: 640px) {
   .audio-row { flex-wrap:wrap; border-radius:22px; }
   .audio-row .msg-text { flex:1 1 0; }

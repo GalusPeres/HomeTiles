@@ -58,6 +58,7 @@
 #include "src/video/camera_transport.h"
 #include "src/audio/speaker.h"
 #include "src/audio/audio_out.h"
+#include "src/ui/assist/assist_card.h"
 #include "src/network/secure/command_channel.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/tiles/config/new_panel_tiles.h"
@@ -1461,6 +1462,11 @@ void loop() {
       command_channel::service();
       // Drops the camera pictures while the display sleeps.
       camera_picture::service();
+      // A wake word wakes the display for the Assist card.
+      if (assist_card::serviceSleep()) {
+        was_asleep = false;
+        return;
+      }
       // A finished voice timer wakes the display for its alert card.
       if (timer_ui::serviceSleep()) {
         was_asleep = false;
@@ -1652,6 +1658,7 @@ void loop() {
     speaker::service();
     audio_out::service();
     timer_ui::service();
+    assist_card::service();
     head_stack::service();
     message_settings::service();
     command_channel::service();

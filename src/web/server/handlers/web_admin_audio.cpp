@@ -39,6 +39,18 @@ void WebAdminServer::handleAudio() {
 void WebAdminServer::handleAudioTest() {
   webAdminMarkActivity();
   const String target = server.arg("target");
+  // The voice assistant's Listen: target=wake&chime=<id>.
+  if (target == "wake") {
+    String chime_text = server.arg("chime");
+    chime_text.trim();
+    const long chime = chime_text.length() == 1 && isDigit(chime_text[0]) ? chime_text.toInt() : -1;
+    if (chime < 0 || !audio_out::testWakeChime(static_cast<uint8_t>(chime))) {
+      web_admin_handlers::sendJsonError(server, 409, "Speaker is not available");
+      return;
+    }
+    send_state(server);
+    return;
+  }
   String volume_text = server.arg("volume");
   volume_text.trim();
   bool digits = volume_text.length() > 0 && volume_text.length() <= 3;

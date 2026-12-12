@@ -2572,7 +2572,37 @@ autocomplete="new-password" value=")html";
     html += R"html(</button></div>
 </div>)html";
   }
+  // The voice assistant (user 2026-12-12): the wake word's sound and the
+  // music while Assist listens; settings/audio.js shows it on boards with a
+  // microphone ("assist" in /api/audio).
   html += R"html(
+<div class="settings-section" id="audioAssist" hidden>
+<div class="section-title">)html";
+  appendHtmlEscaped(html, tr.audio_assist);
+  html += R"html(</div>
+<div class="settings-grid">
+<div><label for="audioWakeChime">)html";
+  appendHtmlEscaped(html, tr.audio_wake_sound);
+  html += R"html(</label><div class="sound-row"><select id="audioWakeChime"><option value="-1">)html";
+  appendHtmlEscaped(html, tr.audio_sound_off);
+  html += R"html(</option><option value="0">)html";
+  appendHtmlEscaped(html, tr.notify_chime_rising);
+  html += R"html(</option><option value="1">)html";
+  appendHtmlEscaped(html, tr.notify_chime_kitchen);
+  html += R"html(</option><option value="2">)html";
+  appendHtmlEscaped(html, tr.notify_chime_bell);
+  html += R"html(</option><option value="3">)html";
+  appendHtmlEscaped(html, tr.notify_chime_marimba);
+  html += R"html(</option><option value="4">)html";
+  appendHtmlEscaped(html, tr.notify_chime_westminster);
+  html += R"html(</option></select><button class="btn btn-secondary" type="button" id="audioWakeListen">)html";
+  appendHtmlEscaped(html, tr.notify_listen);
+  html += R"html(</button></div></div>
+<div><label for="audioDuck">)html";
+  appendHtmlEscaped(html, tr.audio_duck);
+  html += R"html(</label><div class="sound-row"><input type="range" id="audioDuck" min="0" max="100" step="5" value="30"><span class="vol" id="audioDuckValue">30 %</span></div></div>
+</div>
+</div>
 </section>
 
 <!-- Local GPIO / relay / temperature assignments -->

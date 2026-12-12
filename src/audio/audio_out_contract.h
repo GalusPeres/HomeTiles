@@ -7,11 +7,14 @@
 //
 // MQTT contract, {base}/stat/sound, panel -> Bridge, QoS 0, not retained
 // (HomeTiles Bridge sound_targets.py):
-//   {"v":1,"op":"speakers","panel":true,
+//   {"v":1,"op":"speakers","panel":true,duck:30,
 //    "speakers":[{"entity":"media_player.living_room","volume":40}]}
 //       on every connect and after every change. The Bridge plays Assist's
 //       answers on these speakers and, with "panel":false, no longer on the
-//       panel itself.
+//       panel itself. While Assist listens and answers, the speakers that
+//       play music go to duck percent of their volume (100: unchanged);
+//       the key is written unquoted here so the icon scan of
+//       tools/generate-icon-files.mjs does not take it for an icon name.
 //   {"v":1,"op":"chime","chime":3,"repeats":2,"volume":75}
 //       a built-in chime (timer_chime.h id) `repeats` times on every speaker
 //       of the list, at the speaker's volume times "volume" percent. The
@@ -34,6 +37,8 @@ constexpr size_t kEntityBytes = 96;
 // The name the picker showed, for the page and the settings list.
 constexpr size_t kNameBytes = 64;
 constexpr uint8_t kDefaultVolume = 50;
+// The music's volume while Assist listens, in percent of its own.
+constexpr uint8_t kDefaultDuck = 30;
 // The Listen button's sound: timer_chime::Chime::Marimba.
 constexpr uint8_t kTestChime = 3;
 constexpr uint8_t kMaxRepeats = 4;
@@ -92,14 +97,15 @@ inline bool appendNumber(char* out, size_t size, size_t* used, unsigned value) {
 }
 
 // The "speakers" request; 0 when it does not fit or an entity is invalid.
-inline size_t buildSpeakersRequest(bool panel, const Speaker* speakers, size_t count, char* out, size_t size) {
-  if (!out || !size || count > kMaxSpeakers || (count && !speakers)) return 0;
+inline size_t buildSpeakersRequest(bool panel, const Speaker* speakers, size_t count, uint8_t duck, char* out,
+                                   size_t size) {
+  if (!out || !size || count > kMaxSpeakers || (count && !speakers) || duck > 100) return 0;
   size_t used = 0;
   out[0] = '\0';
   bool ok = appendText(out, size, &used, "{\"v\":") && appendNumber(out, size, &used, kProtocolVersion) &&
             appendText(out, size, &used, ",\"op\":\"speakers\",\"panel\":") &&
-            appendText(out, size, &used, panel ? "true" : "false") &&
-            appendText(out, size, &used, ",\"speakers\":[");
+            appendText(out, size, &used, panel ? "true" : "false") && appendText(out, size, &used, ",\"duck\":") &&
+            appendNumber(out, size, &used, duck) && appendText(out, size, &used, ",\"speakers\":[");
   for (size_t i = 0; ok && i < count; ++i) {
     if (!validEntity(speakers[i].entity) || speakers[i].volume > 100) return 0;
     ok = (i == 0 || appendText(out, size, &used, ",")) && appendText(out, size, &used, "{\"entity\":\"") &&

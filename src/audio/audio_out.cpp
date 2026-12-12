@@ -9,6 +9,7 @@
 #include "src/devices/device.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
+#include "src/ui/status/message_settings.h"
 
 namespace audio_out {
 namespace {
@@ -28,7 +29,14 @@ bool g_connected = false;
 void defaults(Settings* s) {
   memset(s, 0, sizeof(*s));
   s->panel = true;
+  s->wake_chime = speaker::kNoWakeChime;
+  s->duck = kDefaultDuck;
 }
+
+// The wake word's sound as the speaker has it: the chime and the message
+// volume, applied once they change.
+uint8_t g_applied_wake_chime = 0xFE;
+uint8_t g_applied_wake_volume = 0xFF;
 
 Settings* settings() {
   if (!g_settings) {
@@ -62,6 +70,10 @@ void append_json_string(String& out, const char* text) {
 void append_settings_json(String& out, const Settings& s) {
   out += "{\"panel\":";
   out += s.panel ? "true" : "false";
+  out += ",\"wake_chime\":";
+  out += s.wake_chime < timer_chime::kChimeCount ? String(s.wake_chime) : String("-1");
+  out += ",\"duck_percent\":";
+  out += String(s.duck);
   out += ",\"speakers\":[";
   for (uint8_t i = 0; i < s.count; ++i) {
     if (i) out += ',';
@@ -111,6 +123,22 @@ bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, lo
       return false;
     }
     if (panel_limit) *panel_limit = limit;
+  }
+  if (!object["wake_chime"].isNull()) {
+    long chime = 0;
+    if (!read_int(object["wake_chime"], -1, timer_chime::kChimeCount - 1, &chime)) {
+      *error = "wake_chime";
+      return false;
+    }
+    out->wake_chime = chime < 0 ? speaker::kNoWakeChime : static_cast<uint8_t>(chime);
+  }
+  if (!object["duck_percent"].isNull()) {
+    long duck = 0;
+    if (!read_int(object["duck_percent"], 0, 100, &duck)) {
+      *error = "duck_percent";
+      return false;
+    }
+    out->duck = static_cast<uint8_t>(duck);
   }
   JsonArrayConst speakers = object["speakers"].as<JsonArrayConst>();
   if (speakers.isNull() || speakers.size() > kMaxSpeakers) {
@@ -188,7 +216,7 @@ void send_speakers_when_due() {
   if (!connected || !g_sync_pending || static_cast<int32_t>(millis() - g_sync_due_ms) < 0) return;
   const Settings& s = get();
   char request[kRequestBytes];
-  const size_t length = buildSpeakersRequest(panelPlays(), s.speakers, s.count, request, sizeof(request));
+  const size_t length = buildSpeakersRequest(panelPlays(), s.speakers, s.count, s.duck, request, sizeof(request));
   if (!length) {
     Serial.printf("%s Speaker list not sent: invalid\n", kLogPrefix);
     g_sync_pending = false;
@@ -229,7 +257,7 @@ void begin() {
 }
 
 const Settings& get() {
-  static Settings fallback = {true, 0, {}};
+  static Settings fallback = {true, 0, {}, speaker::kNoWakeChime, kDefaultDuck};
   const Settings* s = settings();
   return s ? *s : fallback;
 }
@@ -250,6 +278,9 @@ void appendJson(String& out) {
   out += String(static_cast<unsigned>(speaker::volumeLimitPercent()));
   out += ",\"panel_limit_default\":";
   out += String(static_cast<unsigned>(speaker::defaultVolumeLimitPercent()));
+  // The voice assistant's section, on boards with a microphone.
+  out += ",\"assist\":";
+  out += speaker::micCapability() ? "true" : "false";
   out += ",\"settings\":";
   append_settings_json(out, get());
   out += '}';
@@ -322,6 +353,22 @@ String summary(const i18n::Strings& tr) {
   return out;
 }
 
-void service() { send_speakers_when_due(); }
+bool testWakeChime(uint8_t chime) {
+  if (!panelAvailable() || chime >= timer_chime::kChimeCount) return false;
+  speaker::stopChime();
+  return speaker::playChime(chime, 1, message_settings::get().volume / 100.0f);
+}
+
+void service() {
+  send_speakers_when_due();
+  // The wake word's sound at the message volume (message_settings.h).
+  const uint8_t chime = get().wake_chime;
+  const uint8_t volume = message_settings::get().volume;
+  if (chime != g_applied_wake_chime || volume != g_applied_wake_volume) {
+    g_applied_wake_chime = chime;
+    g_applied_wake_volume = volume;
+    speaker::setWakeChime(chime, volume / 100.0f);
+  }
+}
 
 }  // namespace audio_out

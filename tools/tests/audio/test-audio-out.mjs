@@ -138,15 +138,17 @@ int main() {
   memcpy(speakers[1].entity, "media_player.kitchen", sizeof("media_player.kitchen"));
   speakers[1].volume = 100;
   char request[kRequestBytes];
-  size_t length = buildSpeakersRequest(true, speakers, 2, request, sizeof(request));
+  size_t length = buildSpeakersRequest(true, speakers, 2, kDefaultDuck, request, sizeof(request));
   assert(length == strlen(request));
   std::printf("%s\n", request);
-  length = buildSpeakersRequest(false, speakers, 0, request, sizeof(request));
+  length = buildSpeakersRequest(false, speakers, 0, 100, request, sizeof(request));
   std::printf("%s\n", request);
   speakers[1].volume = 101;
-  assert(buildSpeakersRequest(true, speakers, 2, request, sizeof(request)) == 0);
-  assert(buildSpeakersRequest(true, speakers, kMaxSpeakers + 1, request, sizeof(request)) == 0);
-  assert(buildSpeakersRequest(true, speakers, 1, request, 20) == 0);
+  assert(buildSpeakersRequest(true, speakers, 2, 30, request, sizeof(request)) == 0);
+  speakers[1].volume = 100;
+  assert(buildSpeakersRequest(true, speakers, 2, 101, request, sizeof(request)) == 0);
+  assert(buildSpeakersRequest(true, speakers, kMaxSpeakers + 1, 30, request, sizeof(request)) == 0);
+  assert(buildSpeakersRequest(true, speakers, 1, 30, request, 20) == 0);
 
   length = buildChimeRequest(3, 2, 75, 5, request, sizeof(request));
   assert(length);
@@ -172,9 +174,9 @@ assert.equal(build.status, 0, `contract did not compile:\n${build.stdout}${build
 const run = spawnSync(exe, [], {encoding: 'utf8'});
 assert.equal(run.status, 0, `contract failed:\n${run.stdout}${run.stderr}`);
 assert.deepEqual(run.stdout.trim().split(/\r?\n/), [
-  '{"v":1,"op":"speakers","panel":true,"speakers":[{"entity":"media_player.living_room","volume":40},' +
+  '{"v":1,"op":"speakers","panel":true,"duck":30,"speakers":[{"entity":"media_player.living_room","volume":40},' +
     '{"entity":"media_player.kitchen","volume":100}]}',
-  '{"v":1,"op":"speakers","panel":false,"speakers":[]}',
+  '{"v":1,"op":"speakers","panel":false,"duck":100,"speakers":[]}',
   '{"v":1,"op":"chime","chime":3,"repeats":2,"volume":75}',
   '{"v":1,"op":"test","entity":"media_player.living_room","volume":40}',
 ]);

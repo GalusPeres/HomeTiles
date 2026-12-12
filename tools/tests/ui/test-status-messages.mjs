@@ -28,7 +28,7 @@ assert.match(channel, /strcmp\(header\.name, panel_message::kSealedDataName\) ==
 assert.match(channel, /speaker::isAssistCommandTopic\(topic\) \|\|\n\s+panel_messages::isCommandTopic\(topic\);/);
 // Every panel announces the capability; the Bridge creates its notify entity.
 assert.match(read('src/network/bridge/ha_bridge_config.cpp'), /json \+= ",\\"messages\\":true";/);
-assert.match(read('HomeTiles.ino'), /timer_ui::service\(\);\n\s+head_stack::service\(\);/);
+assert.match(read('HomeTiles.ino'), /timer_ui::service\(\);\n\s+assist_card::service\(\);\n\s+head_stack::service\(\);/);
 
 // The list: bounded, validated, replaced as a whole, ages counted on.
 const store = read('src/ui/status/panel_messages.cpp');

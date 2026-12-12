@@ -120,6 +120,22 @@ bool micCapability();
 // row. Loop task.
 bool micListening();
 
+// The Assist card (src/ui/assist/assist_card.h, user 2026-12-12): the
+// microphone records for Assist, from the wake word until the session ends.
+// Any task.
+bool assistCapturing();
+// The voice's level while it records, 0..100, smoothed (the card's bars).
+// Any task.
+uint8_t micLevelPercent();
+// The card's tap: ends the recording, and a start that comes for the wake
+// word just cancelled is ignored. Loop task.
+void cancelAssist();
+// The chime right after a wake word (a timer_chime id; kNoWakeChime: none)
+// at `volume` (0..1, the message volume). It plays before the recording
+// starts: the microphone and the speaker share the codec. Loop task.
+constexpr uint8_t kNoWakeChime = 0xFF;
+void setWakeChime(uint8_t chime, float volume);
+
 // OTA or restart: stops playback and capture, switches the amplifier off and
 // releases I2S. Waits a bounded time for the worker. Later commands are
 // ignored.

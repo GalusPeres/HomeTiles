@@ -2527,6 +2527,18 @@ async function saveGestureEdge(select) {
     if (addSpeaker) addSpeaker.hidden = s.speakers.length >= AUDIO_MAX_SPEAKERS;
     const sub = document.querySelector('.settings-nav-item[data-settings-page="audio"] .settings-nav-sub');
     if (sub) sub.textContent = audioSummary(audioState);
+    // The voice assistant (boards with a microphone): the wake word's sound
+    // and the music while Assist listens.
+    const assist = audioEl('audioAssist');
+    if (assist) assist.hidden = !audioState.assist;
+    const chime = audioEl('audioWakeChime');
+    if (chime) chime.value = String(Number.isInteger(s.wake_chime) ? s.wake_chime : -1);
+    const duck = audioEl('audioDuck');
+    if (duck && Number.isInteger(s.duck_percent)) {
+      duck.value = String(s.duck_percent);
+      const label = audioEl('audioDuckValue');
+      if (label) label.textContent = s.duck_percent + ' %';
+    }
     // The panel's highest volume (#182); the section exists only with a
     // speaker of its own.
     const limit = audioEl('audioLimit');
@@ -2562,7 +2574,9 @@ async function saveGestureEdge(select) {
     if (!audioState) return false;
     const sequence = ++audioSaveSequence;
     const s = audioState.settings;
-    const body = {panel: !!s.panel, speakers: s.speakers.map(({entity, name, volume}) => ({entity, name, volume}))};
+    const body = {panel: !!s.panel, wake_chime: Number.isInteger(s.wake_chime) ? s.wake_chime : -1,
+                  duck_percent: Number.isInteger(s.duck_percent) ? s.duck_percent : 30,
+                  speakers: s.speakers.map(({entity, name, volume}) => ({entity, name, volume}))};
     if (audioState.panel_available) {
       body.panel_volume = audioState.panel_volume;
       if (Number.isInteger(audioState.panel_limit) && audioState.panel_limit > 0) {
@@ -2597,14 +2611,16 @@ async function saveGestureEdge(select) {
     return element?.closest?.('.audio-row')?.dataset.audioTarget || '';
   }
 
-  async function testAudio(target, volume) {
+  async function testAudio(target, volume, chime) {
     // The speaker list reaches the Bridge with the save: it goes first.
     if (audioSaveTimer && !(await saveAudioNow())) return;
     try {
       const response = await fetch('/api/audio/test', {
         method: 'POST',
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: new URLSearchParams({target, volume: String(volume)}).toString()
+        body: new URLSearchParams(Number.isInteger(chime)
+          ? {target, volume: String(volume), chime: String(chime)}
+          : {target, volume: String(volume)}).toString()
       });
       const state = await response.json().catch(() => ({}));
       if (!response.ok || !state.success) throw new Error('HTTP ' + response.status);
@@ -2672,6 +2688,24 @@ async function saveGestureEdge(select) {
     });
     // The loudest the panel plays now: the test sound at full volume.
     audioEl('audioLimitListen')?.addEventListener('click', () => testAudio('panel', 100));
+    audioEl('audioWakeChime')?.addEventListener('change', event => {
+      if (!audioState) return;
+      audioState.settings.wake_chime = Number(event.target.value);
+      saveAudioSoon(0);
+    });
+    audioEl('audioWakeListen')?.addEventListener('click', () => {
+      const chime = Number(audioEl('audioWakeChime')?.value);
+      if (chime >= 0) testAudio('wake', 0, chime);
+    });
+    const duck = audioEl('audioDuck');
+    duck?.addEventListener('input', () => {
+      if (!audioState) return;
+      const value = Math.max(0, Math.min(100, Math.round(Number(duck.value) || 0)));
+      const label = audioEl('audioDuckValue');
+      if (label) label.textContent = value + ' %';
+      audioState.settings.duck_percent = value;
+      saveAudioSoon(400);
+    });
     add.addEventListener('change', () => {
       const entity = add.value;
       if (!entity || !audioState) return;

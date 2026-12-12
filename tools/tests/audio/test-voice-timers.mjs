@@ -16,7 +16,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const speaker = read('src/audio/speaker.cpp');
 // On every board (user 2026-12-12): first in the handler, before the
 // speaker-only part and its 256-byte microphone command parser.
-assert.match(speaker, /void handleAssistCommandPayload\(const uint8_t\* payload, size_t length, bool sealed\) \{\n(?:\s*\/\/[^\n]*\n)*\s+if \(voice_timers::handleCommandPayload\(payload, length\)\) return;\n#if defined\(HOMETILES_SPEAKER\)/,
+assert.match(speaker, /void handleAssistCommandPayload\(const uint8_t\* payload, size_t length, bool sealed\) \{\n(?:\s*\/\/[^\n]*\n)*\s+if \(assist_card::handleCommandPayload\(payload, length\)\) return;\n(?:\s*\/\/[^\n]*\n)*\s+if \(voice_timers::handleCommandPayload\(payload, length\)\) return;\n#if defined\(HOMETILES_SPEAKER\)/,
              'timer messages are taken before the 256-byte microphone command parser, on every board');
 assert.match(speaker, /const char\* assistCommandTopic\(\) \{\n\s+const char\* topic = mqttTopics\.topic\(TopicKey::ASSIST_CMND\);/,
              'every board subscribes to the timer commands');

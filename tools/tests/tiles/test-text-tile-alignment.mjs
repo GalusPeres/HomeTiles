@@ -52,7 +52,7 @@ for (const [table, words] of Object.entries({kStringsEn: ['"Horizontal"', '"Vert
   const start = i18n.indexOf(`static const Strings ${table} = {`);
   const body = i18n.slice(start, i18n.indexOf('};', start));
   // Near the table's end (the page texts, b413, came after them).
-  const tail = body.slice(-1400);
+  const tail = body.slice(-1800);
   for (const word of words) assert.ok(tail.includes(word), `${table} ${word}`);
 }
 

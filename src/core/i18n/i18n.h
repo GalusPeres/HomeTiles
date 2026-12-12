@@ -1059,6 +1059,17 @@ struct Strings {
   // heading and the highest volume, with Listen (notify_listen).
   const char* audio_panel_speaker;
   const char* audio_max_volume;
+  // The Assist card (assist_card.h, user 2026-12-12): its title and the line
+  // under the bars while it listens.
+  const char* assist_title;
+  const char* assist_listening;
+  // The Audio page's section for the voice assistant (boards with a
+  // microphone): the wake word's sound (with Off and the message sounds) and
+  // the music's volume while Assist listens.
+  const char* audio_assist;
+  const char* audio_wake_sound;
+  const char* audio_sound_off;
+  const char* audio_duck;
 };
 
 // Locale-specific display rules and short runtime strings shared by

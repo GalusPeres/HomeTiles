@@ -10,6 +10,7 @@
 #include "src/audio/voice_timer_contract.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
+#include "src/ui/assist/assist_card.h"
 #include "src/ui/timers/voice_timers.h"
 
 #if defined(HOMETILES_SPEAKER)
@@ -95,6 +96,16 @@ std::atomic<uint8_t> g_mic_gain{kDefaultMicGainStep};
 // limit (speaker_board::kVolumeLimit).
 std::atomic<uint8_t> g_volume_limit_pct{0};
 std::atomic<uint8_t> g_assist_state{static_cast<uint8_t>(assist::PublicState::Idle)};
+// The Assist card (assist_card.h): the voice's level while recording
+// (0..100, smoothed), the card's cancel (bumped; a wake word handoff ends)
+// and until when a start is ignored after it.
+std::atomic<uint8_t> g_mic_level_pct{0};
+std::atomic<uint32_t> g_assist_cancel{0};
+std::atomic<uint32_t> g_refuse_start_until_ms{0};
+// The chime after a wake word (timer_chime id, kNoWakeChime: none) and its
+// volume (0..1).
+std::atomic<uint8_t> g_wake_chime{kNoWakeChime};
+std::atomic<float> g_wake_chime_volume{0.5f};
 std::atomic<uint8_t> g_assist_error{static_cast<uint8_t>(assist::ErrorCode::None)};
 std::atomic<uint32_t> g_assist_state_generation{0};
 uint32_t g_assist_published_generation = 0;
@@ -1456,6 +1467,22 @@ assist::ErrorCode openInput() {
 
 // Reads one 20 ms stereo chunk into g_mono. Returns the mono sample count,
 // or -1 when the microphone stopped answering.
+// The card's bars: the chunk's RMS as 0..100 (-55 .. -15 dBFS), quick up,
+// slower down.
+void updateMicLevel(const int16_t* samples, int count) {
+  if (count <= 0) return;
+  double sum = 0.0;
+  for (int i = 0; i < count; ++i) sum += static_cast<double>(samples[i]) * samples[i];
+  const double rms = sqrt(sum / count) / 32768.0;
+  const double db = rms > 0.0 ? 20.0 * log10(rms) : -120.0;
+  int target = static_cast<int>((db + 55.0) * 100.0 / 40.0 + 0.5);
+  if (target < 0) target = 0;
+  if (target > 100) target = 100;
+  const int current = g_mic_level_pct.load();
+  const int next = target > current ? target : current - (current - target + 3) / 4;
+  g_mic_level_pct.store(static_cast<uint8_t>(next < 0 ? 0 : next));
+}
+
 int readMono() {
   size_t bytes_read = 0;
   const esp_err_t read =
@@ -1573,6 +1600,7 @@ void captureSession(const AssistRequest& request, uint32_t generation, bool hand
       result = assist::ErrorCode::MicUnavailable;
       break;
     }
+    updateMicLevel(g_mono, frames);
     // A ring that overflows means MQTT has not kept up for seconds; stop
     // instead of dropping audio in the middle of a sentence.
     if (!g_ring.write(g_mono, static_cast<size_t>(frames))) {
@@ -1585,6 +1613,7 @@ void captureSession(const AssistRequest& request, uint32_t generation, bool hand
                    kBacklogFramesPerRead);
   }
   closeInput();
+  g_mic_level_pct.store(0);
   // Whatever is still buffered goes out as far as the queue takes it. Every
   // session ends with a frame carrying the last flag, also after an error;
   // it may hold the remaining samples or none.
@@ -1732,6 +1761,23 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
   setAssistStatusId(nullptr);
   setAssistPublic(assist::PublicState::Wake, assist::ErrorCode::None);
   g_ring.clear();
+  // The chime after the wake word (user 2026-12-12): the microphone closes
+  // for it, since speaker and microphone share the codec, and the recording
+  // begins after it; a start that arrived meanwhile waits in the bits.
+  const uint8_t wake_chime = g_wake_chime.load();
+  if (wake_chime < timer_chime::kChimeCount && g_codec_ready.load()) {
+    closeInput();
+    g_chime_volume.store(g_wake_chime_volume.load());
+    g_chime_active.store(true);
+    renderChime(static_cast<uint16_t>(wake_chime | (1u << 8)), g_stop_generation.load());
+    if (openInput() != assist::ErrorCode::None) {
+      g_ring.clear();
+      setAssistPublic(assist::PublicState::Idle, assist::ErrorCode::None);
+      g_wake_resume_ms = millis() + kWakeRetryMs;
+      return false;
+    }
+  }
+  const uint32_t cancel = g_assist_cancel.load();
   const uint32_t detected_ms = millis();
   for (;;) {
     const uint32_t pending = takeNotifications();
@@ -1745,8 +1791,9 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
       }
     }
     if ((pending & (kNotifyPlay | kNotifyShutdown)) || g_shutdown.load() ||
-        activeWakeWords() != mask) {
+        activeWakeWords() != mask || g_assist_cancel.load() != cancel) {
       Serial.printf("%s Wake word handoff abandoned\n", kLogPrefix);
+      g_mic_level_pct.store(0);
       closeInput();
       g_ring.clear();
       setAssistPublic(assist::PublicState::Idle, assist::ErrorCode::None);
@@ -1768,6 +1815,7 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
       g_wake_resume_ms = millis() + kWakeRetryMs;
       return false;
     }
+    updateMicLevel(g_mono, frames);
     // The ring holds more than the handoff window, so this never drops.
     g_ring.write(g_mono, static_cast<size_t>(frames));
   }
@@ -2236,8 +2284,10 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
 }
 
 void handleAssistCommandPayload(const uint8_t* payload, size_t length, bool sealed) {
-  // Voice timers share the Assist topic (voice_timer_contract.h); their
-  // lists are longer than the microphone commands. Every board has them.
+  // The Assist card's views (assist_view_contract.h) and the voice timers
+  // share the Assist topic; both are longer than the microphone commands.
+  if (assist_card::handleCommandPayload(payload, length)) return;
+  // Voice timers (voice_timer_contract.h): every board has them.
   if (voice_timers::handleCommandPayload(payload, length)) return;
 #if defined(HOMETILES_SPEAKER)
   if (!g_worker || g_shutdown.load() || !g_request_mutex) return;
@@ -2302,6 +2352,12 @@ void handleAssistCommandPayload(const uint8_t* payload, size_t length, bool seal
   }
   switch (command.kind) {
     case assist::CommandKind::Start: {
+      // The card was tapped away right after the wake word: this start
+      // belongs to it and stays unanswered (the Bridge ends without audio).
+      if (static_cast<int32_t>(g_refuse_start_until_ms.load() - millis()) > 0) {
+        Serial.printf("%s Assist start ignored: cancelled on the panel\n", kLogPrefix);
+        return;
+      }
       if (xSemaphoreTake(g_request_mutex, pdMS_TO_TICKS(50)) != pdTRUE) return;
       memcpy(g_assist_request.id, command.id, sizeof(g_assist_request.id));
       g_assist_request.max_ms = command.max_ms;
@@ -2448,6 +2504,34 @@ uint32_t cameraSyncDelayMs() {
 }
 
 bool micCapability() { return kSupported && g_mic_ready.load(); }
+
+bool assistCapturing() {
+  if (!kSupported) return false;
+  const uint8_t state = g_assist_state.load();
+  return state == static_cast<uint8_t>(assist::PublicState::Listening) ||
+         state == static_cast<uint8_t>(assist::PublicState::Wake);
+}
+
+uint8_t micLevelPercent() { return g_mic_level_pct.load(); }
+
+void cancelAssist() {
+#if defined(HOMETILES_SPEAKER)
+  if (!g_worker || !g_request_mutex) return;
+  g_refuse_start_until_ms.store(millis() + assist::kWakeHandoffMs);
+  if (xSemaphoreTake(g_request_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    g_assist_pending.store(false);
+    xSemaphoreGive(g_request_mutex);
+  }
+  g_assist_cancel.fetch_add(1);
+  g_capture_generation.fetch_add(1);
+  notifyWorker(kNotifyAssist);
+#endif
+}
+
+void setWakeChime(uint8_t chime, float volume) {
+  g_wake_chime.store(chime < timer_chime::kChimeCount ? chime : kNoWakeChime);
+  g_wake_chime_volume.store(clampVolume(volume));
+}
 
 bool micListening() {
   if (!kSupported) return false;

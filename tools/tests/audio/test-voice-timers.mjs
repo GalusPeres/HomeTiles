@@ -14,8 +14,15 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 // --- Wiring (no compiler needed) -------------------------------------------
 const speaker = read('src/audio/speaker.cpp');
-assert.match(speaker, /if \(voice_timers::handleCommandPayload\(payload, length\)\) return;\n\s+assist::Command command;/,
-             'timer messages are taken before the 256-byte microphone command parser');
+// On every board (user 2026-12-12): first in the handler, before the
+// speaker-only part and its 256-byte microphone command parser.
+assert.match(speaker, /void handleAssistCommandPayload\(const uint8_t\* payload, size_t length, bool sealed\) \{\n(?:\s*\/\/[^\n]*\n)*\s+if \(voice_timers::handleCommandPayload\(payload, length\)\) return;\n#if defined\(HOMETILES_SPEAKER\)/,
+             'timer messages are taken before the 256-byte microphone command parser, on every board');
+assert.match(speaker, /const char\* assistCommandTopic\(\) \{\n\s+const char\* topic = mqttTopics\.topic\(TopicKey::ASSIST_CMND\);/,
+             'every board subscribes to the timer commands');
+assert.match(read('src/ui/timers/voice_timers.cpp'), /bool supported\(\) \{ return true; \}/, 'timers on every board');
+assert.match(read('src/network/bridge/ha_bridge_config.cpp'), /json \+= ",\\"timers\\":true";/,
+             'the Bridge learns that the panel keeps timers');
 assert.match(speaker, /constexpr uint32_t kNotifyChime = 1u << 5;/);
 assert.match(speaker, /if \(bits & kNotifyChime\)/);
 assert.match(speaker, /void renderChime\(uint16_t request, uint32_t generation\)/);

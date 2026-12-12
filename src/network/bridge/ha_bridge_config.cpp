@@ -372,6 +372,10 @@ String HaBridgeConfig::buildJsonPayload(const char* device_id,
   // Home Assistant's Screensaver switch and its two times (#176): the Bridge
   // creates them for this panel.
   json += ",\"screensaver_control\":true";
+  // Home Assistant's timers on every board (voice_timers.h): a Bridge that
+  // knows this passes them on also without the Assist satellite, with the
+  // Timer sound and Timer volume settings (user 2026-12-12).
+  json += ",\"timers\":true";
   json += "}";
   if (data.has_editable_lists) {
     json += ",\"numbers\":";

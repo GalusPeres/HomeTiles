@@ -2115,8 +2115,9 @@ bool isCommandTopic(const char* topic) {
   return command && topic && strcmp(topic, command) == 0;
 }
 
+// Every board: the voice timers share this topic (voice_timer_contract.h),
+// also on boards without a speaker or microphone.
 const char* assistCommandTopic() {
-  if (!kSupported) return nullptr;
   const char* topic = mqttTopics.topic(TopicKey::ASSIST_CMND);
   return topic && *topic ? topic : nullptr;
 }
@@ -2226,11 +2227,11 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
 }
 
 void handleAssistCommandPayload(const uint8_t* payload, size_t length, bool sealed) {
+  // Voice timers share the Assist topic (voice_timer_contract.h); their
+  // lists are longer than the microphone commands. Every board has them.
+  if (voice_timers::handleCommandPayload(payload, length)) return;
 #if defined(HOMETILES_SPEAKER)
   if (!g_worker || g_shutdown.load() || !g_request_mutex) return;
-  // Voice timers share the Assist topic (voice_timer_contract.h); their
-  // lists are longer than the microphone commands.
-  if (voice_timers::handleCommandPayload(payload, length)) return;
   assist::Command command;
   assist::parseCommand(reinterpret_cast<const char*>(payload), length, &command);
   if (command.status != assist::CommandStatus::Ok) {

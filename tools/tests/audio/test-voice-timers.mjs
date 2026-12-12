@@ -109,6 +109,11 @@ for (const [, lang, block] of tables) {
   for (const value of values) assert.ok(value.length > 0, `${lang} has every timer text`);
 }
 
+// The alert card's line under its head starts and ends inside the card like
+// the status card's (user 2026-12-12).
+assert.match(read('src/ui/timers/timer_ui.cpp'), /const int line_inset = popup_layout::scale\(8\);\n\s+lv_obj_t\* line = plain\(card\);\n\s+lv_obj_set_pos\(line, line_inset, band\);\n\s+lv_obj_set_size\(line, card_w - 2 \* line_inset, 1\);/);
+assert.match(read('src/ui/status/status_menu.cpp'), /hairline\(card, s\(8\), p\.band, p\.card_w - 2 \* s\(8\)\);/);
+
 // --- Host programs -----------------------------------------------------------
 function findCompiler() {
   for (const candidate of [process.env.CXX, 'clang++', 'g++', 'c++'].filter(Boolean)) {

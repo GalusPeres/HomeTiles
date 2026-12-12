@@ -199,7 +199,7 @@ assert.match(dots, /const bool mic = configManager\.getConfig\(\)\.head_mic_dot 
 assert.match(dots, /#if defined\(DEVICE_LAYOUT_480X480\)[\s\S]*?return right;\s*#else/);
 assert.match(dots, /const uint32_t colors\[\] = \{kCameraDot, kMicDot\};/);
 assert.doesNotMatch(bar, /add_camera_circle|camera_circle_event/);
-assert.match(read('src/ui/tabs/tiles/home_bar.h'), /constexpr uint32_t kCameraDot = 0x22C55E;\s*constexpr uint32_t kMicDot = 0xF59E0B;/);
+assert.match(read('src/ui/tabs/tiles/home_bar.h'), /constexpr uint32_t kCameraDot = 0x22C55E;\s*constexpr uint32_t kMicDot = 0x4DA3FF;/);
 assert.match(read('src/ui/status/status_menu.cpp'), /void on_camera_end\(lv_event_t\*\) \{ local_camera::endStream\(\); \}/);
 assert.match(read('src/ui/tabs/tiles/home_bar.h'), /constexpr uint32_t kCameraRed = 0xC62828;/);
 assert.match(indicator, /constexpr uint32_t kRed = home_bar::kCameraRed;/);

@@ -290,9 +290,12 @@ void show_ringing() {
   lv_label_set_text(name, first.name[0] ? TimerName(first).text : tr().timer_done_title);
   lv_obj_set_pos(name, name_x, (band - lv_font_get_line_height(popup_layout::font24())) / 2);
 
+  // Inset like the status card's (user 2026-12-12): it starts and ends a
+  // little inside the card, not at its edge.
+  const int line_inset = popup_layout::scale(8);
   lv_obj_t* line = plain(card);
-  lv_obj_set_pos(line, 0, band);
-  lv_obj_set_size(line, card_w, 1);
+  lv_obj_set_pos(line, line_inset, band);
+  lv_obj_set_size(line, card_w - 2 * line_inset, 1);
   lv_obj_set_style_bg_color(line, ui_surface_style::frame_line_for(surface), 0);
   lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
 

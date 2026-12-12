@@ -135,10 +135,10 @@ bool is_dots(const lv_obj_t* obj);
 // The built-in camera's red (camera_indicator.h): its stripe.
 constexpr uint32_t kCameraRed = 0xC62828;
 // The head's dots before the time and their rows on the status card: green
-// while the built-in camera streams, orange while the microphone records
-// (the Web Admin's standard green and amber).
+// while the built-in camera streams, Assist's blue while the microphone
+// records (user 2026-12-12: the listening card is blue, so is its dot).
 constexpr uint32_t kCameraDot = 0x22C55E;
-constexpr uint32_t kMicDot = 0xF59E0B;
+constexpr uint32_t kMicDot = 0x4DA3FF;
 
 // A screen row inside the head (the head bar layouts only): a swipe down
 // from there pulls the pages' overview or the status card open

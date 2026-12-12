@@ -408,6 +408,13 @@ void writeSilence(uint32_t ms) {
   }
 }
 
+// How long the DMA buffers hold audio that is written but not yet played.
+uint32_t queuedOutputMs() {
+  if (!g_tx || g_tx_rate == 0) return 0;
+  const uint32_t frames = g_tx_live ? kLiveDmaDescriptors * kLiveDmaFrames : kDmaDescriptors * kDmaFrames;
+  return frames * 1000u / g_tx_rate + 1u;
+}
+
 void closeOutput() {
   if (!g_tx) return;
   writeSilence(kSilenceMs);
@@ -1352,10 +1359,19 @@ void renderChime(uint16_t request, uint32_t generation) {
     return;
   }
   int16_t block[256];
+  bool finished = false;
   while (!stopRequested(generation)) {
     const size_t frames = synth.render(block, sizeof(block) / sizeof(block[0]));
-    if (frames == 0 || !writeFrames(block, frames)) break;
+    if (frames == 0) {
+      finished = true;
+      break;
+    }
+    if (!writeFrames(block, frames)) break;
   }
+  // The DMA buffers still hold the chime's last ~170 ms: they play out
+  // before the amplifier goes off (the 120 ms wake beep was cut completely),
+  // and the wake word's recording starts only after the sound.
+  if (finished) writeSilence(queuedOutputMs());
   closeOutput();
   g_volume_override = -1.0f;
   applyVolumeIfChanged();

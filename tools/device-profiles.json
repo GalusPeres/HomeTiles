@@ -480,7 +480,7 @@
       "minimumRevision": 301,
       "maximumRevision": 399,
       "rxVariant": "repo-a8204",
-      "elfFlags": "",
+      "elfFlags": "-Wl,--wrap=esp_hosted_get_default_sdio_config",
       "publish": true,
       "ciOrder": 29,
       "ciLabel": "Guition JC1060P470C V3 (ESP32-P4 v3.1 or newer, experimental)",

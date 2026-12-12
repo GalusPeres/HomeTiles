@@ -332,7 +332,10 @@ if (-not $isNativeS3) {
     if ($Profile -eq 'guition_jc4880p443_portrait_rev3' -and -not $hasJc8012SdioWrapper) {
         throw "JC4880P443 rev3 SDIO configuration wrapper missing from $firmwareMap"
     }
-    if ($Profile -ne 'guition_jc8012p4a1' -and $Profile -ne 'waveshare_7b_rev3' -and $Profile -ne 'guition_jc4880p443_portrait_rev3' -and $hasJc8012SdioWrapper) {
+    if ($Profile -eq 'guition_jc1060p470c_v3' -and -not $hasJc8012SdioWrapper) {
+        throw "JC1060P470C V3 SDIO configuration wrapper missing from $firmwareMap"
+    }
+    if ($Profile -ne 'guition_jc8012p4a1' -and $Profile -ne 'waveshare_7b_rev3' -and $Profile -ne 'guition_jc4880p443_portrait_rev3' -and $Profile -ne 'guition_jc1060p470c_v3' -and $hasJc8012SdioWrapper) {
         throw "Unexpected SDIO configuration wrapper found in $firmwareMap"
     }
 }

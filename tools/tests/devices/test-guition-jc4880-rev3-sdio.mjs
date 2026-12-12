@@ -25,14 +25,15 @@ assert.equal(getBuildProfile('guition_jc4880p443_portrait_rev3').elfFlags, flag)
 assert.equal(getBuildProfile('guition_jc4880p443_portrait').elfFlags, '', 'the JC4880 before v3.0 keeps 40 MHz');
 const withWrapper = releaseProfiles.filter((profile) => profile.elfFlags.includes('esp_hosted_get_default_sdio_config'))
   .map((profile) => profile.key).sort();
-assert.deepEqual(withWrapper, ['guition_jc4880p443_portrait_rev3', 'guition_jc8012p4a1', 'waveshare_touch_lcd_7b_rev3']);
+assert.deepEqual(withWrapper, ['guition_jc1060p470c_v3', 'guition_jc4880p443_portrait_rev3', 'guition_jc8012p4a1',
+  'waveshare_touch_lcd_7b_rev3']);
 
 // The release workflow and the local build link and check the same.
 const workflow = read('.github/workflows/firmware.yml');
 assert.match(workflow, /elif \[ "\$\{profile\}" = "guition_jc4880p443_portrait_rev3" \]; then\n[^\n]*\n\s+elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config"\n/);
-assert.match(workflow, /\|\| \[ "\$\{profile\}" = "guition_jc4880p443_portrait_rev3" \]; then\n\s+grep -F -q "__wrap_esp_hosted_get_default_sdio_config"/);
+assert.match(workflow, /\|\| \[ "\$\{profile\}" = "guition_jc4880p443_portrait_rev3" \] \|\| \[ "\$\{profile\}" = "guition_jc1060p470c_v3" \]; then\n\s+grep -F -q "__wrap_esp_hosted_get_default_sdio_config"/);
 const localBuild = read('tools/build-firmware-local.ps1');
 assert.match(localBuild, /\$Profile -eq 'guition_jc4880p443_portrait_rev3' -and -not \$hasJc8012SdioWrapper/);
-assert.match(localBuild, /-and \$Profile -ne 'guition_jc4880p443_portrait_rev3' -and \$hasJc8012SdioWrapper/);
+assert.match(localBuild, /-and \$Profile -ne 'guition_jc4880p443_portrait_rev3' -and [^\n]*\$hasJc8012SdioWrapper/);
 
 console.log('Guition JC4880P443 rev3: SDIO 20 MHz, only this build');

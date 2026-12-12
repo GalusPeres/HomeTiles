@@ -149,9 +149,10 @@ Places places() {
   p.card_y = head.center_y - head.disc / 2 - nav.frame;
   p.body_y = p.band + s(4);
   // The sliders, a line, the list (three rows and the fourth peeking out),
-  // the bottom row.
-  const int sliders = (p.volume ? 2 : 1) * s(72);
-  p.nav_y = p.body_y + sliders + s(13) + s(264) + s(16);
+  // the bottom row. Always room for both sliders: without the volume slider
+  // (no speaker of its own) the list takes its place, so the card is as tall
+  // as on every other board (user 2026-12-12: the S3's was a row shorter).
+  p.nav_y = p.body_y + 2 * s(72) + s(13) + s(264) + s(16);
   p.card_h = p.nav_y + s(68) + s(19);
   return p;
 }
@@ -752,7 +753,8 @@ void build_status(lv_obj_t* card, const Places& p) {
   // stands in the head (live_marks()).
   const int list_x = p.pad + row_inset();
   const int list_w = p.card_w - 2 * list_x;
-  lv_obj_t* list = row_list(card, list_x, y, list_w, s(264));
+  // Without the volume slider the list reaches one slider row further.
+  lv_obj_t* list = row_list(card, list_x, y, list_w, s(264) + (p.volume ? 0 : s(72)));
   g_state.list = list;
   g_state.list_x = list_x;
   g_state.list_y = y;

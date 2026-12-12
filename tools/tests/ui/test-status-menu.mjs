@@ -78,7 +78,10 @@ assert.doesNotMatch(list, /grad|lv_obj_set_style_radius\(list, [^,]+, 0\)/);
 // a row's circle stays under the slider icons (user 2026-12-09).
 assert.match(card, /int row_inset\(\) \{ return s\(4\); \}/);
 assert.match(card, /lv_obj_set_pos\(icon, side \+ row_inset\(\), /);
-assert.match(card, /const int list_x = p\.pad \+ row_inset\(\);\s+const int list_w = p\.card_w - 2 \* list_x;\s+lv_obj_t\* list = row_list\(card, list_x, y, list_w, s\(264\)\);/);
+assert.match(card, /const int list_x = p\.pad \+ row_inset\(\);\s+const int list_w = p\.card_w - 2 \* list_x;\s+(?:\/\/[^\n]*\n\s+)*lv_obj_t\* list = row_list\(card, list_x, y, list_w, s\(264\) \+ \(p\.volume \? 0 : s\(72\)\)\);/);
+// The card is as tall on every board (user 2026-12-12: the S3's, without the
+// volume slider, was a row shorter than the 4B's): the list takes its place.
+assert.match(card, /p\.nav_y = p\.body_y \+ 2 \* s\(72\) \+ s\(13\) \+ s\(264\) \+ s\(16\);/);
 // It scrolls like the Media popup's library list (user 2026-12-09): a thin
 // round scrollbar right of the rows, a rubber band at its ends, momentum.
 assert.ok(list.includes('lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);'));

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <nvs.h>
 #include <nvs_flash.h>
+#include "src/audio/audio_out.h"
 #include "src/core/config/config_manager.h"
 #include "src/network/bridge/ha_bridge_config.h"
 #include "src/network/network_manager.h"
@@ -1874,10 +1875,13 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   appendHtmlEscaped(html, tr.notify_rules_note);
   html += R"html(</div>
 </div>)html";
-  // Only where the panel can play it.
-  if (speaker::supported()) {
+  // Shown where a sound can play: the panel's own speaker or a media player
+  // on the Audio page (audio_out.h); notifications.js follows later changes.
+  {
     html += R"html(
-<div class="settings-section" id="notifySoundSection">
+<div class="settings-section" id="notifySoundSection")html";
+    if (!audio_out::anyOutput()) html += " hidden";
+    html += R"html(>
 <div class="section-title">)html";
   appendHtmlEscaped(html, tr.notify_sound_title);
   html += R"html(</div>
@@ -2054,6 +2058,9 @@ static void appendSettingsTabHtml(String& html, const DeviceConfig& cfg,
 <div class="settings-nav-sep" aria-hidden="true"></div>)html";
   appendSettingsNavItem(html, "notifications", "#EF5350", "bell", tr.notify_title,
                         String(tr.notify_rules_title) + " \xC2\xB7 " + tr.notify_sound_title);
+  // Where the sounds play, on every board (audio_out.h): the short line
+  // names the speakers.
+  appendSettingsNavItem(html, "audio", "#5C6BC0", "volume-high", tr.audio_title, audio_out::summary(tr));
   appendSettingsNavItem(html, "io", "#FF8A65", "electric-switch", tr.admin_io,
                         String(tr.tile_type_switch) + " \xC2\xB7 " + tr.admin_io_temperature);
   if (camera) {
@@ -2528,6 +2535,27 @@ autocomplete="new-password" value=")html";
 <section class="settings-page" data-settings-page="notifications">)html";
   appendNotificationSettingsHtml(html, tr);
   html += R"html(
+</section>
+
+<!-- Audio: the speakers the panel's sounds play on (audio_out.h). -->
+<section class="settings-page" data-settings-page="audio">
+<div class="settings-section" id="audioSpeakers">
+<div class="section-title">)html";
+  appendHtmlEscaped(html, tr.audio_speakers);
+  html += R"html(</div>
+<label for="audioAddSpeaker_picker">)html";
+  appendHtmlEscaped(html, tr.audio_play_on);
+  html += R"html(</label>
+<div id="audioList" class="msg-list audio-list"></div>
+<div class="audio-add">
+<button class="btn btn-secondary audio-add-panel" type="button" id="audioAddPanel" hidden><i class="mdi mdi-plus"></i> )html";
+  appendHtmlEscaped(html, tr.audio_this_panel);
+  html += R"html(</button>
+<div class="audio-add-speaker"><input type="hidden" id="audioAddSpeaker" data-entity-picker="media" data-entity-empty=")html";
+  appendHtmlEscaped(html, String("+ ") + tr.audio_add_speaker);
+  html += R"html("></div>
+</div>
+</div>
 </section>
 
 <!-- Local GPIO / relay / temperature assignments -->

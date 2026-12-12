@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "src/audio/audio_out.h"
 #include "src/audio/speaker.h"
 #include "src/audio/timer_chime.h"
 #include "src/core/power/power_manager.h"
@@ -282,11 +283,13 @@ void sync() {
 }
 
 // A sound for a message or a rule, unless sounds are off or it is quiet time.
+// It plays on the Audio page's speakers (audio_out.h): the panel's own and
+// Home Assistant media players.
 void chime(const Settings& s, int8_t own) {
-  if (!s.sound || !speaker::supported() || speaker::chimePlaying()) return;
+  if (!s.sound || !audio_out::anyOutput() || speaker::chimePlaying()) return;
   if (panel_message::inQuietTime(s.quiet_from, s.quiet_to, minute_of_day())) return;
   const uint8_t id = own >= 0 && own < timer_chime::kChimeCount ? static_cast<uint8_t>(own) : s.chime;
-  speaker::playChime(id, 1, s.volume / 100.0f);
+  audio_out::playChime(id, 1, s.volume / 100.0f);
 }
 
 // What a message that just arrived sets off: its rule's view, its pill over
@@ -442,9 +445,9 @@ bool applyJson(const char* json, size_t length, const char** error) {
 }
 
 bool preview(uint8_t chime, uint8_t volume) {
-  if (!speaker::supported() || chime >= timer_chime::kChimeCount || volume > 100) return false;
+  if (!audio_out::anyOutput() || chime >= timer_chime::kChimeCount || volume > 100) return false;
   speaker::stopChime();
-  return speaker::playChime(chime, 1, volume / 100.0f);
+  return audio_out::playChime(chime, 1, volume / 100.0f);
 }
 
 bool testRule(bool sound, int8_t own_chime, const char* open, uint16_t close_s) {

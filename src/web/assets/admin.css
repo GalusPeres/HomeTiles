@@ -4334,4 +4334,21 @@ select.setup-from:hover { background-color:#333333; }
 .sound-row input[type="range"] { accent-color:var(--accent); margin:0; }
 .sound-row .btn { width:auto; margin:0; }
 .sound-row .vol { width:48px; text-align:right; color:#ddd; }
+/* Settings page "Audio" (settings/audio.js): a speaker as a message row with
+   its volume, Listen and remove; under the list the two ways to add one. */
+.audio-list[hidden] { display:none; }
+.audio-row { padding-right:8px; }
+.audio-row .msg-text { flex:0 1 190px; }
+.audio-row .audio-volume { flex:1 1 140px; min-width:0; }
+.audio-row .audio-volume .vol { flex:none; }
+.audio-row .btn { width:auto; flex:none; margin:0; }
+.audio-add { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; }
+.audio-add .btn { width:auto; margin:0; }
+.audio-add-speaker { flex:0 1 320px; min-width:220px; }
+.audio-add-speaker[hidden], .audio-add-panel[hidden] { display:none; }
+@media (max-width: 640px) {
+  .audio-row { flex-wrap:wrap; border-radius:22px; }
+  .audio-row .msg-text { flex:1 1 0; }
+  .audio-row .audio-volume { order:3; flex:1 1 100%; padding:0 8px 6px 56px; }
+}
 #notifyRulesSection.is-off .msg-list { opacity:0.45; }

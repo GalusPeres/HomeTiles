@@ -269,6 +269,10 @@
     if (!Array.isArray(state.settings.rules)) state.settings.rules = [];
     notifyState = state;
     const settings = state.settings;
+    // A sound plays on the panel's own speaker or a media player of the Audio
+    // page; without either the section stays away.
+    const soundSection = notifyEl('notifySoundSection');
+    if (soundSection) soundSection.hidden = !state.speaker;
     document.querySelectorAll('[data-notify]').forEach(field => {
       const key = field.dataset.notify;
       if (!key || !(key in settings)) return;

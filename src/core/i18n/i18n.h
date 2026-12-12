@@ -1042,6 +1042,19 @@ struct Strings {
   // shows for it (a scene, script or button) and the picker's empty field.
   const char* camera_action;
   const char* camera_action_none;
+  // Web Admin settings page "Audio" (user 2026-12-12, audio_out.h): where the
+  // panel's sounds play (its own speaker, Home Assistant media players), each
+  // with its volume, Listen (notify_listen) and remove (notify_remove); the
+  // settings list's entry with its short line ("Panel", or "Silent" without
+  // any speaker).
+  const char* audio_title;
+  const char* audio_speakers;
+  const char* audio_play_on;
+  const char* audio_this_panel;
+  const char* audio_panel_short;
+  const char* audio_own_speaker;
+  const char* audio_add_speaker;
+  const char* audio_none;
 };
 
 // Locale-specific display rules and short runtime strings shared by

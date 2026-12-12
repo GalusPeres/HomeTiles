@@ -57,6 +57,7 @@
 #include "src/video/local_camera/local_camera.h"
 #include "src/video/camera_transport.h"
 #include "src/audio/speaker.h"
+#include "src/audio/audio_out.h"
 #include "src/network/secure/command_channel.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/tiles/config/new_panel_tiles.h"
@@ -1152,6 +1153,9 @@ void setup() {
   // Speaker playback (exact speaker profiles); the codec probe also needs
   // the touch-owned I2C bus.
   speaker::begin();
+  // The Audio page's speakers (audio_out.h); the Bridge gets them on its
+  // connect.
+  audio_out::begin();
   // The Notifications page's settings; the Bridge gets them on its connect.
   message_settings::begin();
   Serial.flush();
@@ -1453,6 +1457,7 @@ void loop() {
       mqtt_process_inbound_queue();
       local_camera::service();
       speaker::service();
+      audio_out::service();
       command_channel::service();
       // Drops the camera pictures while the display sleeps.
       camera_picture::service();
@@ -1645,6 +1650,7 @@ void loop() {
     viewNavigationService();
     local_camera::service();
     speaker::service();
+    audio_out::service();
     timer_ui::service();
     head_stack::service();
     message_settings::service();

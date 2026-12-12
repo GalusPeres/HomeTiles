@@ -838,6 +838,14 @@ static const Strings kStringsDe = {
     "Weitere Knöpfe",
     "Knopf",
     "Kein Knopf",
+    "Audio",
+    "Lautsprecher",
+    "Abspielen auf:",
+    "Dieses Panel",
+    "Panel",
+    "Eigener Lautsprecher",
+    "Lautsprecher hinzufügen",
+    "Stumm",
 };
 
 static const Strings kStringsEn = {
@@ -1671,6 +1679,14 @@ static const Strings kStringsEn = {
     "More buttons",
     "Button",
     "No button",
+    "Audio",
+    "Speakers",
+    "Play on:",
+    "This panel",
+    "Panel",
+    "Built-in speaker",
+    "Add speaker",
+    "Silent",
 };
 
 static const Strings kStringsFr = {
@@ -2504,6 +2520,14 @@ static const Strings kStringsFr = {
     "Plus de boutons",
     "Bouton",
     "Aucun bouton",
+    "Audio",
+    "Haut-parleurs",
+    "Lire sur :",
+    "Ce panneau",
+    "Panneau",
+    "Haut-parleur intégré",
+    "Ajouter un haut-parleur",
+    "Silencieux",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3755,6 +3779,14 @@ static const Strings kStringsPl = {
     "Więcej przycisków",
     "Przycisk",
     "Bez przycisku",
+    "Audio",
+    "Głośniki",
+    "Odtwarzaj na:",
+    "Ten panel",
+    "Panel",
+    "Wbudowany głośnik",
+    "Dodaj głośnik",
+    "Wyciszony",
 };
 
 static const Strings kStringsCs = {
@@ -4558,6 +4590,14 @@ static const Strings kStringsCs = {
     "Další tlačítka",
     "Tlačítko",
     "Bez tlačítka",
+    "Zvuk",
+    "Reproduktory",
+    "Přehrávat na:",
+    "Tento panel",
+    "Panel",
+    "Vestavěný reproduktor",
+    "Přidat reproduktor",
+    "Ztlumeno",
 };
 
 static const Strings kStringsEs = {
@@ -5361,6 +5401,14 @@ static const Strings kStringsEs = {
     "Más botones",
     "Botón",
     "Sin botón",
+    "Audio",
+    "Altavoces",
+    "Reproducir en:",
+    "Este panel",
+    "Panel",
+    "Altavoz integrado",
+    "Añadir altavoz",
+    "Silencio",
 };
 
 static const Strings kStringsSk = {
@@ -6164,6 +6212,14 @@ static const Strings kStringsSk = {
     "Ďalšie tlačidlá",
     "Tlačidlo",
     "Bez tlačidla",
+    "Zvuk",
+    "Reproduktory",
+    "Prehrávať na:",
+    "Tento panel",
+    "Panel",
+    "Vstavaný reproduktor",
+    "Pridať reproduktor",
+    "Stlmené",
 };
 
 static const Strings kStringsRu = {
@@ -6996,6 +7052,14 @@ static const Strings kStringsRu = {
     "Ещё кнопки",
     "Кнопка",
     "Без кнопки",
+    "Звук",
+    "Динамики",
+    "Воспроизводить на:",
+    "Эта панель",
+    "Панель",
+    "Встроенный динамик",
+    "Добавить динамик",
+    "Без звука",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8379,6 +8443,14 @@ static const Strings kStringsIt = {
     "Altri pulsanti",
     "Pulsante",
     "Nessun pulsante",
+    "Audio",
+    "Altoparlanti",
+    "Riproduci su:",
+    "Questo pannello",
+    "Pannello",
+    "Altoparlante integrato",
+    "Aggiungi altoparlante",
+    "Silenzioso",
 };
 
 static const LocaleProfile kLocaleIt = {

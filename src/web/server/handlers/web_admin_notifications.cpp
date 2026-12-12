@@ -1,6 +1,6 @@
 #include "src/web/server/web_admin.h"
 
-#include "src/audio/speaker.h"
+#include "src/audio/audio_out.h"
 #include "src/audio/timer_chime.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
@@ -33,8 +33,10 @@ void append_target(const char* id, const char* label, bool full, void* context) 
 }
 
 void append_state_json(String& json) {
+  // A sound can play: the panel's own speaker or a media player on the
+  // Audio page (audio_out.h).
   json += "{\"success\":true,\"speaker\":";
-  json += speaker::supported() ? "true" : "false";
+  json += audio_out::anyOutput() ? "true" : "false";
   // The views a rule can open (view_navigation.h); "ready" is false while
   // the panel still collects them after a start or a change.
   json += ",\"targets\":{\"ready\":";

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "src/audio/audio_out.h"
 #include "src/audio/speaker.h"
 #include "src/audio/timer_chime.h"
 #include "src/core/config/config_manager.h"
@@ -444,7 +445,8 @@ void ring_step() {
   }
   uint32_t round_ms = kBridgeRoundMs;
   if (sound < timer_chime::kChimeCount) {
-    if (!speaker::playChime(sound, 2, voice_timers::volumePercent() / 100.0f)) {
+    // On the Audio page's speakers: the panel's own and media players.
+    if (!audio_out::playChime(sound, 2, voice_timers::volumePercent() / 100.0f)) {
       g_ring.next_ms = now + 1000;
       return;
     }

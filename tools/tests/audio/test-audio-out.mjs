@@ -23,8 +23,11 @@ assert.match(topics, /\{TopicKey::SOUND_STAT, TopicDomain::State, "sound"\}/);
 // panel's own (the ESP32-S3 boards).
 const messages = read('src/ui/status/message_settings.cpp');
 assert.match(messages, /void chime\(const Settings& s, int8_t own\) \{\n\s+if \(!s\.sound \|\| !audio_out::anyOutput\(\)/);
-assert.match(messages, /audio_out::playChime\(id, 1, s\.volume \/ 100\.0f\);/);
-assert.match(messages, /bool preview\([^)]*\) \{\n\s+if \(!audio_out::anyOutput\(\)[\s\S]*?return audio_out::playChime\(chime, 1, volume \/ 100\.0f\);/);
+// Every speaker plays the message sound at its own volume (user 2026-12-12:
+// the Notifications page has no volume of its own any more).
+assert.match(messages, /audio_out::playChime\(id, 1, 1\.0f\);/);
+assert.match(messages, /bool preview\([^)]*\) \{\n\s+if \(!audio_out::anyOutput\(\)[\s\S]*?return audio_out::playChime\(chime, 1, 1\.0f\);/);
+assert.doesNotMatch(read('src/web/server/render/web_admin_html.cpp'), /id="notifyVolume"/);
 assert.doesNotMatch(messages, /speaker::playChime/, 'no message sound bypasses the speaker list');
 const timers = read('src/ui/timers/timer_ui.cpp');
 assert.match(timers, /audio_out::playChime\(sound, 2, voice_timers::volumePercent\(\) \/ 100\.0f\)/);
@@ -36,8 +39,16 @@ assert.match(notifyHandler, /"speaker\\":";\n\s+json \+= audio_out::anyOutput\(\
 // The module: the panel's part plays here, the media players through the
 // Bridge; the list goes on connect and after each change.
 const module = read('src/audio/audio_out.cpp');
-assert.match(module, /bool playChime\([^)]*\) \{\n\s+bool played = false;\n\s+if \(panelPlays\(\)\) played = speaker::playChime\(chime, repeats, volume\);/);
-assert.match(module, /buildChimeRequest\(chime, repeats, percentOf\(volume\), timer_chime::kChimeCount/);
+// One list with three switches (user 2026-12-12): message sounds on the
+// message speakers, each at its own volume; the Bridge hears of every chime
+// so it can lower the lowering speakers; a stored list without switches
+// keeps every switch on.
+assert.match(module, /bool playChime\([^)]*\) \{\n\s+bool played = false;\n\s+if \(panelPlays\(\)\) played = play_on_panel\(chime, repeats, factor\);\n\s+if \(send_chime\(chime, repeats, factor, kRoleNotify\)/);
+assert.match(module, /buildChimeRequest\(chime, repeats, percentOf\(factor\), timer_chime::kChimeCount, role, request, sizeof\(request\)\)/);
+assert.match(module, /const float volume = speaker::volume\(\) \* \(factor < 0\.0f/);
+assert.match(module, /uint8_t out = kAllRoles;/);
+assert.match(module, /bool panelPlays\(\) \{ return panelAvailable\(\) && get\(\)\.panel && \(get\(\)\.panel_roles & kRoleNotify\); \}/);
+assert.match(module, /bool panelAssist\(\) \{ return panelAvailable\(\) && get\(\)\.panel && \(get\(\)\.panel_roles & kRoleAssist\); \}/);
 assert.match(module, /bool panelAvailable\(\) \{ return speaker::supported\(\); \}/);
 assert.match(module, /if \(connected && !g_connected\) \{\n\s+g_sync_pending = true;/);
 assert.match(module, /\/\/ The Bridge gets the new list at once\.\n\s+g_sync_pending = true;/);
@@ -61,12 +72,13 @@ assert.equal(bundle.indexOf('src/web/admin/settings/audio.js'),
 assert.match(read('src/web/admin/settings/pages.js'),
              /if \(activeSettingsPage === 'audio'\) window\.setTimeout\(initAudio, 0\);/);
 const page = read('src/web/admin/settings/audio.js');
-for (const key of ['audioThisPanel', 'audioOwnSpeaker', 'audioPanelShort', 'audioNone', 'audioListen', 'audioVolume',
+for (const key of ['audioThisPanel', 'audioPanelShort', 'audioNone', 'audioListen', 'audioVolume',
                    'notifyRemove']) {
   assert.match(page, new RegExp(`t\\('${key}'\\)`), `${key} comes from the central translations`);
 }
 const scripts = read('src/web/server/render/web_admin_scripts.cpp');
-for (const key of ['audioThisPanel', 'audioOwnSpeaker', 'audioPanelShort', 'audioNone', 'audioListen', 'audioVolume']) {
+for (const key of ['audioThisPanel', 'audioPanelShort', 'audioNone', 'audioListen', 'audioVolume', 'audioRoleNotify',
+                   'audioRoleAssist', 'audioRoleDuck']) {
   assert.match(scripts, new RegExp(`appendJsEntry\\("${key}", tr\\.`), `${key} is exported to the page`);
 }
 assert.match(page, /if \(audioState\.panel_available\) \{\n\s+body\.panel_volume = audioState\.panel_volume;/);
@@ -135,28 +147,39 @@ int main() {
   Speaker speakers[2] = {};
   memcpy(speakers[0].entity, "media_player.living_room", sizeof("media_player.living_room"));
   speakers[0].volume = 40;
+  speakers[0].roles = kAllRoles;
   memcpy(speakers[1].entity, "media_player.kitchen", sizeof("media_player.kitchen"));
   speakers[1].volume = 100;
+  speakers[1].roles = kRoleAssist;
   char request[kRequestBytes];
-  size_t length = buildSpeakersRequest(true, speakers, 2, kDefaultDuck, request, sizeof(request));
+  size_t length = buildSpeakersRequest(true, kRoleNotify | kRoleDuck, speakers, 2, kDefaultDuck, request,
+                                       sizeof(request));
   assert(length == strlen(request));
   std::printf("%s\n", request);
-  length = buildSpeakersRequest(false, speakers, 0, 100, request, sizeof(request));
+  length = buildSpeakersRequest(false, kAllRoles, speakers, 0, 100, request, sizeof(request));
   std::printf("%s\n", request);
   speakers[1].volume = 101;
-  assert(buildSpeakersRequest(true, speakers, 2, 30, request, sizeof(request)) == 0);
+  assert(buildSpeakersRequest(true, kAllRoles, speakers, 2, 30, request, sizeof(request)) == 0);
   speakers[1].volume = 100;
-  assert(buildSpeakersRequest(true, speakers, 2, 101, request, sizeof(request)) == 0);
-  assert(buildSpeakersRequest(true, speakers, kMaxSpeakers + 1, 30, request, sizeof(request)) == 0);
-  assert(buildSpeakersRequest(true, speakers, 1, 30, request, 20) == 0);
+  assert(buildSpeakersRequest(true, kAllRoles, speakers, 2, 101, request, sizeof(request)) == 0);
+  assert(buildSpeakersRequest(true, kAllRoles, speakers, kMaxSpeakers + 1, 30, request, sizeof(request)) == 0);
+  assert(buildSpeakersRequest(true, kAllRoles, speakers, 1, 30, request, 20) == 0);
 
-  length = buildChimeRequest(3, 2, 75, 5, request, sizeof(request));
+  length = buildChimeRequest(3, 2, 75, 5, kRoleNotify, request, sizeof(request));
   assert(length);
   std::printf("%s\n", request);
-  assert(buildChimeRequest(5, 1, 50, 5, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, 0, 50, 5, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, kMaxRepeats + 1, 50, 5, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, 1, 101, 5, request, sizeof(request)) == 0);
+  length = buildChimeRequest(0, 1, 100, 5, kRoleAssist, request, sizeof(request));
+  assert(length);
+  std::printf("%s\n", request);
+  assert(buildChimeRequest(5, 1, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 0, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, kMaxRepeats + 1, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 1, 101, 5, kRoleNotify, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 1, 50, 5, kRoleDuck, request, sizeof(request)) == 0);
+
+  length = buildDuckTestRequest(request, sizeof(request));
+  assert(length);
+  std::printf("%s\n", request);
 
   length = buildTestRequest("media_player.living_room", 40, request, sizeof(request));
   assert(length);
@@ -174,10 +197,14 @@ assert.equal(build.status, 0, `contract did not compile:\n${build.stdout}${build
 const run = spawnSync(exe, [], {encoding: 'utf8'});
 assert.equal(run.status, 0, `contract failed:\n${run.stdout}${run.stderr}`);
 assert.deepEqual(run.stdout.trim().split(/\r?\n/), [
-  '{"v":1,"op":"speakers","panel":true,"duck":30,"speakers":[{"entity":"media_player.living_room","volume":40},' +
-    '{"entity":"media_player.kitchen","volume":100}]}',
-  '{"v":1,"op":"speakers","panel":false,"duck":100,"speakers":[]}',
-  '{"v":1,"op":"chime","chime":3,"repeats":2,"volume":75}',
+  '{"v":1,"op":"speakers","panel":true,"panel_notify":true,"panel_assist":false,"panel_lower":true,"duck":30,' +
+    '"speakers":[{"entity":"media_player.living_room","volume":40,"notify":true,"assist":true,"lower":true},' +
+    '{"entity":"media_player.kitchen","volume":100,"notify":false,"assist":true,"lower":false}]}',
+  '{"v":1,"op":"speakers","panel":false,"panel_notify":false,"panel_assist":false,"panel_lower":false,"duck":100,' +
+    '"speakers":[]}',
+  '{"v":1,"op":"chime","chime":3,"repeats":2,"volume":75,"role":"notify"}',
+  '{"v":1,"op":"chime","chime":0,"repeats":1,"volume":100,"role":"assist"}',
+  '{"v":1,"op":"duck_test"}',
   '{"v":1,"op":"test","entity":"media_player.living_room","volume":40}',
 ]);
 

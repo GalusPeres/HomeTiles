@@ -37,7 +37,7 @@ assert.match(settings, /if \(!panel_messages::takeNew\(&message\)\) return false
 assert.match(settings, /if \(!s\.sound \|\| !audio_out::anyOutput\(\) \|\| speaker::chimePlaying\(\)\) return;\n\s+if \(panel_message::inQuietTime\(s\.quiet_from, s\.quiet_to, minute_of_day\(\)\)\) return;/);
 assert.match(settings, /if \(!message\.quiet\) chime\(s, rule \? rule->chime : panel_message::kRuleChimeDefault\);/);
 // A rule's own sound, else the one of all messages.
-assert.match(settings, /const uint8_t id = own >= 0 && own < timer_chime::kChimeCount \? static_cast<uint8_t>\(own\) : s\.chime;\n\s+audio_out::playChime\(id, 1, s\.volume \/ 100\.0f\);/);
+assert.match(settings, /const uint8_t id = own >= 0 && own < timer_chime::kChimeCount \? static_cast<uint8_t>\(own\) : s\.chime;\n(?:\s*\/\/[^\n]*\n)*\s+audio_out::playChime\(id, 1, 1\.0f\);/);
 // What a rule does when it comes true (user 2026-12-10): the Bridge's
 // message "rule_<n>" is the signal; the panel opens the rule's view, which
 // always wakes the display, and shows the message's pill over a popup unless
@@ -121,8 +121,11 @@ assert.match(handler, /web_admin_handlers::appendJsonEscaped\(json, String\(mess
 const html = read('src/web/server/render/web_admin_html.cpp');
 assert.match(html, /appendSettingsNavItem\(html, "notifications", "#EF5350", "bell", tr\.notify_title,/);
 assert.match(html, /<section class="settings-page" data-settings-page="notifications">\)html";\n\s+appendNotificationSettingsHtml\(html, tr\);/);
+// The message sound plays at each speaker's own volume (Audio page, user
+// 2026-12-12): the page has no volume field; the stored value stays.
+assert.doesNotMatch(html, /data-notify="volume"/);
 for (const key of ['panel', 'ha', 'rules_on', 'sound', 'chime', 'volume', 'quiet_from', 'quiet_to', 'shake', 'shake_s', 'wake']) {
-  assert.match(html, new RegExp(`data-notify="${key}"`), key);
+  if (key !== 'volume') assert.match(html, new RegExp(`data-notify="${key}"`), key);
   assert.match(settings, new RegExp(`"${key}"`), `${key} is read`);
   assert.match(settings, new RegExp(`\\\\"${key}\\\\":`), `${key} is written`);
 }

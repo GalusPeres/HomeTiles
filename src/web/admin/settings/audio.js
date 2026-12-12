@@ -1,10 +1,14 @@
-  // Settings page "Audio" (audio_out.h, user 2026-12-12): the speakers the
-  // panel's sounds play on, each with its volume, Listen and remove. "This
-  // panel" is the panel's own speaker (only where there is one, its volume is
-  // the panel's); the others are Home Assistant media players added with the
-  // entity picker. The server renders the frame and labels; this code fills
-  // in /api/audio, draws the rows and saves each change at once.
+  // Settings page "Audio" (audio_out.h, user 2026-12-12): one list of
+  // speakers, each with its volume, three switches (message and timer
+  // sounds, Assist, lowering), Listen and remove. "This panel" is the panel's
+  // own speaker (only where there is one, its volume is the panel's); the
+  // others are Home Assistant media players added with the entity picker.
+  // The server renders the frame and labels; this code fills in /api/audio,
+  // draws the rows and saves each change at once.
   const AUDIO_MAX_SPEAKERS = 4;
+  // The switches as the settings store them (prefix "panel_" for the panel).
+  const AUDIO_ROLES = [['notify', 'mdi-bell', 'audioRoleNotify'], ['assist', 'mdi-microphone', 'audioRoleAssist'],
+                       ['lower', 'mdi-volume-minus', 'audioRoleDuck']];
   const AUDIO_DEFAULT_VOLUME = 50;
   const AUDIO_ENTITY = /^media_player\.[a-z0-9_]+$/;
   let audioState = null;
@@ -24,13 +28,26 @@
     return parts.length ? parts.join(' · ') : t('audioNone');
   }
 
-  function audioRowHtml(target, icon, title, sub, volume) {
+  // A switch is on unless stored as false (lists from before the switches).
+  function audioRoleOn(entry, prefix, role) {
+    return entry[prefix + role] !== false;
+  }
+
+  function audioRowHtml(target, icon, title, volume, entry, prefix) {
     const value = Math.max(0, Math.min(100, Math.round(Number(volume) || 0)));
+    const roles = AUDIO_ROLES.map(([role, roleIcon, label]) => {
+      if (role === 'assist' && !audioState.assist) return '';
+      const on = audioRoleOn(entry, prefix, role);
+      return '<button class="audio-role' + (on ? ' on' : '') + '" type="button" data-audio-role="' + role +
+        '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + escapeHtml(t(label)) + '" aria-label="' +
+        escapeHtml(t(label)) + '"><i class="mdi ' + roleIcon + '"></i></button>';
+    }).join('');
     return '<div class="msg-row audio-row" data-audio-target="' + escapeHtml(target) + '">' +
       '<span class="msg-disc"><i class="mdi mdi-' + escapeHtml(icon) + '"></i></span>' +
-      '<span class="msg-text"><b>' + escapeHtml(title) + '</b><span>' + escapeHtml(sub) + '</span></span>' +
+      '<span class="msg-text"><b>' + escapeHtml(title) + '</b></span>' +
       '<div class="sound-row audio-volume"><input type="range" min="0" max="100" step="5" value="' + value +
       '" aria-label="' + escapeHtml(t('audioVolume')) + '"><span class="vol">' + value + ' %</span></div>' +
+      '<span class="audio-roles">' + roles + '</span>' +
       '<button class="btn btn-secondary audio-listen" type="button">' + escapeHtml(t('audioListen')) + '</button>' +
       '<button class="msg-x" type="button" aria-label="' + escapeHtml(t('notifyRemove')) + '" title="' +
       escapeHtml(t('notifyRemove')) + '"><i class="mdi mdi-close"></i></button></div>';
@@ -48,11 +65,11 @@
     const s = audioState.settings;
     let html = '';
     if (audioState.panel_available && s.panel) {
-      html += audioRowHtml('panel', 'monitor-speaker', t('audioThisPanel'), t('audioOwnSpeaker'), audioState.panel_volume);
+      html += audioRowHtml('panel', 'monitor-speaker', t('audioThisPanel'), audioState.panel_volume, s, 'panel_');
     }
     s.speakers.forEach(speaker => {
       html += audioRowHtml(speaker.entity, audioSpeakerIcon(speaker.entity), speaker.name || speaker.entity,
-                           speaker.entity, speaker.volume);
+                           speaker.volume, speaker, '');
     });
     list.innerHTML = html;
     list.hidden = !html;
@@ -62,20 +79,24 @@
     if (addSpeaker) addSpeaker.hidden = s.speakers.length >= AUDIO_MAX_SPEAKERS;
     const sub = document.querySelector('.settings-nav-item[data-settings-page="audio"] .settings-nav-sub');
     if (sub) sub.textContent = audioSummary(audioState);
-    // The voice assistant (boards with a microphone): the wake word's sound,
-    // which plays on the panel itself (only with a speaker of its own), and
-    // the music while Assist listens.
-    const assist = audioEl('audioAssist');
-    if (assist) assist.hidden = !audioState.assist;
-    const wakeRow = audioEl('audioWakeRow');
-    if (wakeRow) wakeRow.hidden = !audioState.panel_available;
+    // Assist (boards with a microphone): its switch, the legend's entry and
+    // the Tones section with the wake word's sound.
+    const tones = audioEl('audioTones');
+    if (tones) tones.hidden = !audioState.assist;
+    const legend = audioEl('audioLegendAssist');
+    if (legend) legend.hidden = !audioState.assist;
     const chime = audioEl('audioWakeChime');
-    if (chime) chime.value = String(Number.isInteger(s.wake_chime) ? s.wake_chime : -1);
+    if (chime) {
+      const value = Number.isInteger(s.wake_chime) && s.wake_chime >= 0 && s.wake_chime <= 4 ? s.wake_chime : -1;
+      chime.value = String(value);
+    }
+    // How much lower the music goes: the store keeps the volume it goes to.
     const duck = audioEl('audioDuck');
     if (duck && Number.isInteger(s.duck_percent)) {
-      duck.value = String(s.duck_percent);
+      const lower = 100 - s.duck_percent;
+      duck.value = String(lower);
       const label = audioEl('audioDuckValue');
-      if (label) label.textContent = s.duck_percent + ' %';
+      if (label) label.textContent = lower + ' %';
     }
     // The panel's highest volume (#182); the section exists only with a
     // speaker of its own.
@@ -112,9 +133,13 @@
     if (!audioState) return false;
     const sequence = ++audioSaveSequence;
     const s = audioState.settings;
-    const body = {panel: !!s.panel, wake_chime: Number.isInteger(s.wake_chime) ? s.wake_chime : -1,
-                  duck_percent: Number.isInteger(s.duck_percent) ? s.duck_percent : 30,
-                  speakers: s.speakers.map(({entity, name, volume}) => ({entity, name, volume}))};
+    const roles = (entry, prefix) => Object.fromEntries(AUDIO_ROLES.map(([role]) =>
+      [prefix + role, audioRoleOn(entry, prefix, role)]));
+    const body = Object.assign({panel: !!s.panel, wake_chime: Number.isInteger(s.wake_chime) ? s.wake_chime : -1,
+                                duck_percent: Number.isInteger(s.duck_percent) ? s.duck_percent : 30,
+                                speakers: s.speakers.map(entry => Object.assign(
+                                  {entity: entry.entity, name: entry.name, volume: entry.volume}, roles(entry, '')))},
+                               roles(s, 'panel_'));
     if (audioState.panel_available) {
       body.panel_volume = audioState.panel_volume;
       if (Number.isInteger(audioState.panel_limit) && audioState.panel_limit > 0) {
@@ -200,6 +225,17 @@
         testAudio(target, Number(slider?.value) || 0);
         return;
       }
+      const role = button.dataset.audioRole;
+      if (role) {
+        const entry = target === 'panel' ? audioState.settings
+          : audioState.settings.speakers.find(speaker => speaker.entity === target);
+        if (!entry) return;
+        const prefix = target === 'panel' ? 'panel_' : '';
+        entry[prefix + role] = !audioRoleOn(entry, prefix, role);
+        renderAudio();
+        saveAudioSoon(0);
+        return;
+      }
       if (!button.classList.contains('msg-x')) return;
       if (target === 'panel') {
         audioState.settings.panel = false;
@@ -212,6 +248,7 @@
     audioEl('audioAddPanel')?.addEventListener('click', () => {
       if (!audioState) return;
       audioState.settings.panel = true;
+      AUDIO_ROLES.forEach(([role]) => { audioState.settings['panel_' + role] = true; });
       renderAudio();
       saveAudioSoon(0);
     });
@@ -238,12 +275,14 @@
     const duck = audioEl('audioDuck');
     duck?.addEventListener('input', () => {
       if (!audioState) return;
-      const value = Math.max(0, Math.min(100, Math.round(Number(duck.value) || 0)));
+      const lower = Math.max(0, Math.min(100, Math.round(Number(duck.value) || 0)));
       const label = audioEl('audioDuckValue');
-      if (label) label.textContent = value + ' %';
-      audioState.settings.duck_percent = value;
+      if (label) label.textContent = lower + ' %';
+      audioState.settings.duck_percent = 100 - lower;
       saveAudioSoon(400);
     });
+    // The lowering's Test: the test chime while the lowering speakers go down.
+    audioEl('audioDuckTest')?.addEventListener('click', () => testAudio('lower', 0));
     add.addEventListener('change', () => {
       const entity = add.value;
       if (!entity || !audioState) return;
@@ -252,7 +291,7 @@
           speakers.length < AUDIO_MAX_SPEAKERS) {
         const entry = entityPickerEntryFor(add, entity);
         speakers.push({entity, name: String(entry?.label || entry?.name || '').slice(0, 60),
-                       volume: AUDIO_DEFAULT_VOLUME});
+                       volume: AUDIO_DEFAULT_VOLUME, notify: true, assist: true, lower: true});
         renderAudio();
         saveAudioSoon(0);
       }

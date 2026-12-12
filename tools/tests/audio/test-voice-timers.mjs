@@ -25,7 +25,7 @@ assert.match(read('src/network/bridge/ha_bridge_config.cpp'), /json \+= ",\\"tim
              'the Bridge learns that the panel keeps timers');
 assert.match(speaker, /constexpr uint32_t kNotifyChime = 1u << 5;/);
 assert.match(speaker, /if \(bits & kNotifyChime\)/);
-assert.match(speaker, /void renderChime\(uint16_t request, uint32_t generation\)/);
+assert.match(speaker, /void renderChime\(uint16_t request, uint32_t generation,\n\s+const std::atomic<uint32_t>\* stop = &g_stop_generation\)/);
 // A stop that arrives while the chime's output opens still ends it.
 assert.match(speaker, /g_chime_active\.store\(true\);\n\s*const uint16_t chime = g_chime_request\.exchange\(kNoChime\);/);
 assert.match(speaker, /g_stop_generation\.fetch_add\(1\);\n\s*g_chime_request\.store\(static_cast<uint16_t>\(chime \| \(repeats << 8\)\)\);/);
@@ -155,13 +155,7 @@ int main() {
   ChimeSynth bad;
   assert(!bad.begin(kChimeCount, 1) && bad.done());
   assert(!bad.begin(0, 0));
-  // The wake word's short beep: off the wire's sound ids, 120 ms.
-  static_assert(kShortBeep >= kChimeCount, "the beep is no timer sound");
-  assert(spec(kShortBeep) != nullptr && lengthMs(kShortBeep) == 120);
-  std::vector<uint8_t> ids;
-  for (uint8_t c = 0; c < kChimeCount; ++c) ids.push_back(c);
-  ids.push_back(kShortBeep);
-  for (const uint8_t c : ids) {
+  for (uint8_t c = 0; c < kChimeCount; ++c) {
     // Twice with the gap: both chimes plus the gap, in blocks of 100.
     ChimeSynth twice;
     assert(twice.begin(c, 2));
@@ -196,8 +190,6 @@ const CHIMES = [
   {tone: 'softbell', notes: [{f: 880, t: 0, d: 1800, g: 0.9}], level: 0.565},
   {tone: 'marimba', notes: [{f: 523.3, t: 0, d: 350, g: 0.9}, {f: 659.3, t: 120, d: 350, g: 0.9}, {f: 784, t: 240, d: 350, g: 0.9}, {f: 1046.5, t: 360, d: 600, g: 0.9}], level: 0.335},
   {tone: 'bell', notes: [{f: 659.3, t: 0, d: 600, g: 0.85}, {f: 523.3, t: 450, d: 600, g: 0.85}, {f: 587.3, t: 900, d: 600, g: 0.85}, {f: 392, t: 1350, d: 1200, g: 0.9}], level: 0.552},
-  // The wake word's short beep (timer_chime::kShortBeep).
-  {tone: 'beep', notes: [{f: 1318.5, t: 0, d: 120, g: 0.55}], level: 0.97},
 ];
 const SINE = new Float64Array(257);
 for (let i = 0; i <= 256; i++) SINE[i] = Math.sin(2 * Math.PI * i / 256);

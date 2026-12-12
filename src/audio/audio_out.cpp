@@ -9,7 +9,6 @@
 #include "src/devices/device.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
-#include "src/ui/status/message_settings.h"
 
 namespace audio_out {
 namespace {
@@ -29,19 +28,20 @@ bool g_connected = false;
 void defaults(Settings* s) {
   memset(s, 0, sizeof(*s));
   s->panel = true;
+  s->panel_roles = kAllRoles;
   s->wake_chime = speaker::kNoWakeChime;
   s->duck = kDefaultDuck;
 }
 
-// The wake word's sound as the speaker has it: the chime and the message
+// The wake word's sound as the speaker has it: the chime and the panel's
 // volume, applied once they change.
 uint8_t g_applied_wake_chime = 0xFE;
 uint8_t g_applied_wake_volume = 0xFF;
+// The wake words already answered with the sound on the Assist media players.
+uint32_t g_wake_words_seen = 0;
 
-// A wake sound the panel can play: off (-1), a timer chime or the short beep.
-bool valid_wake_chime(long chime) {
-  return chime == -1 || (chime >= 0 && chime <= 0xFF && timer_chime::spec(static_cast<uint8_t>(chime)));
-}
+// A wake sound: off (-1) or a timer chime.
+bool valid_wake_chime(long chime) { return chime == -1 || (chime >= 0 && chime < timer_chime::kChimeCount); }
 
 Settings* settings() {
   if (!g_settings) {
@@ -70,11 +70,27 @@ void append_json_string(String& out, const char* text) {
   out += '"';
 }
 
-// The stored part: the panel's switch and the media players. The panel's
+void append_roles_json(String& out, const char* prefix, uint8_t roles) {
+  out += ",\"";
+  out += prefix;
+  out += "notify\":";
+  out += (roles & kRoleNotify) ? "true" : "false";
+  out += ",\"";
+  out += prefix;
+  out += "assist\":";
+  out += (roles & kRoleAssist) ? "true" : "false";
+  out += ",\"";
+  out += prefix;
+  out += "lower\":";
+  out += (roles & kRoleDuck) ? "true" : "false";
+}
+
+// The stored part: the panel's switches and the media players. The panel's
 // volume is the speaker's own (speaker.h).
 void append_settings_json(String& out, const Settings& s) {
   out += "{\"panel\":";
   out += s.panel ? "true" : "false";
+  append_roles_json(out, "panel_", s.panel_roles);
   out += ",\"wake_chime\":";
   out += timer_chime::spec(s.wake_chime) ? String(s.wake_chime) : String("-1");
   out += ",\"duck_percent\":";
@@ -88,9 +104,29 @@ void append_settings_json(String& out, const Settings& s) {
     append_json_string(out, s.speakers[i].name);
     out += ",\"volume\":";
     out += String(s.speakers[i].volume);
+    append_roles_json(out, "", s.speakers[i].roles);
     out += '}';
   }
   out += "]}";
+}
+
+// The three switches; a missing one is on (lists from before the switches
+// played everything everywhere). False for a value that is not a boolean.
+bool read_roles(JsonVariantConst object, const char* prefix, uint8_t* roles) {
+  static const struct {
+    const char* name;
+    uint8_t bit;
+  } kRoles[] = {{"notify", kRoleNotify}, {"assist", kRoleAssist}, {"lower", kRoleDuck}};
+  uint8_t out = kAllRoles;
+  for (const auto& role : kRoles) {
+    const String key = String(prefix) + role.name;
+    JsonVariantConst value = object[key];
+    if (value.isNull()) continue;
+    if (!value.is<bool>()) return false;
+    if (!value.as<bool>()) out &= static_cast<uint8_t>(~role.bit);
+  }
+  *roles = out;
+  return true;
 }
 
 bool read_int(JsonVariantConst value, long min_value, long max_value, long* out) {
@@ -113,6 +149,10 @@ bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, lo
     return false;
   }
   out->panel = object["panel"].as<bool>();
+  if (!read_roles(object, "panel_", &out->panel_roles)) {
+    *error = "panel roles";
+    return false;
+  }
   if (!object["panel_volume"].isNull()) {
     long volume = 0;
     if (!read_int(object["panel_volume"], 0, 100, &volume)) {
@@ -131,10 +171,9 @@ bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, lo
   }
   if (!object["wake_chime"].isNull()) {
     long chime = 0;
-    if (!read_int(object["wake_chime"], -1, 0xFF, &chime) || !valid_wake_chime(chime)) {
-      *error = "wake_chime";
-      return false;
-    }
+    // A sound that is gone (the short beep of b819) is off; the rest of the
+    // list stays.
+    if (!read_int(object["wake_chime"], -1, 0xFF, &chime) || !valid_wake_chime(chime)) chime = -1;
     out->wake_chime = chime < 0 ? speaker::kNoWakeChime : static_cast<uint8_t>(chime);
   }
   if (!object["duck_percent"].isNull()) {
@@ -170,6 +209,10 @@ bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, lo
     // Without a name the page shows the entity id.
     if (!copyName(name, speaker.name)) speaker.name[0] = '\0';
     speaker.volume = static_cast<uint8_t>(volume);
+    if (!read_roles(entry, "", &speaker.roles)) {
+      *error = "speaker roles";
+      return false;
+    }
     ++out->count;
   }
   return true;
@@ -221,7 +264,8 @@ void send_speakers_when_due() {
   if (!connected || !g_sync_pending || static_cast<int32_t>(millis() - g_sync_due_ms) < 0) return;
   const Settings& s = get();
   char request[kRequestBytes];
-  const size_t length = buildSpeakersRequest(panelPlays(), s.speakers, s.count, s.duck, request, sizeof(request));
+  const size_t length = buildSpeakersRequest(panelAvailable() && s.panel, s.panel_roles, s.speakers, s.count, s.duck,
+                                             request, sizeof(request));
   if (!length) {
     Serial.printf("%s Speaker list not sent: invalid\n", kLogPrefix);
     g_sync_pending = false;
@@ -232,6 +276,31 @@ void send_speakers_when_due() {
     return;
   }
   g_sync_pending = false;
+}
+
+// The media players' part of a chime, for the speakers with `role`; the
+// Bridge also lowers the lowering speakers while it plays, so it goes out
+// whenever the list has a media player.
+bool send_chime(uint8_t chime, uint8_t repeats, float factor, uint8_t role) {
+  if (!get().count) return false;
+  char request[kRequestBytes];
+  const size_t length =
+      buildChimeRequest(chime, repeats, percentOf(factor), timer_chime::kChimeCount, role, request, sizeof(request));
+  return length && enqueue(request);
+}
+
+bool any_media_with(uint8_t role) {
+  const Settings& s = get();
+  for (uint8_t i = 0; i < s.count; ++i) {
+    if (s.speakers[i].roles & role) return true;
+  }
+  return false;
+}
+
+// The panel's own speaker plays a chime at its own volume times `factor`.
+bool play_on_panel(uint8_t chime, uint8_t repeats, float factor) {
+  const float volume = speaker::volume() * (factor < 0.0f ? 0.0f : factor > 1.0f ? 1.0f : factor);
+  return speaker::playChime(chime, repeats, volume);
 }
 
 }  // namespace
@@ -262,16 +331,18 @@ void begin() {
 }
 
 const Settings& get() {
-  static Settings fallback = {true, 0, {}, speaker::kNoWakeChime, kDefaultDuck};
+  static Settings fallback = {true, kAllRoles, 0, {}, speaker::kNoWakeChime, kDefaultDuck};
   const Settings* s = settings();
   return s ? *s : fallback;
 }
 
 bool panelAvailable() { return speaker::supported(); }
 
-bool panelPlays() { return panelAvailable() && get().panel; }
+bool panelPlays() { return panelAvailable() && get().panel && (get().panel_roles & kRoleNotify); }
 
-bool anyOutput() { return panelPlays() || get().count > 0; }
+bool panelAssist() { return panelAvailable() && get().panel && (get().panel_roles & kRoleAssist); }
+
+bool anyOutput() { return panelPlays() || any_media_with(kRoleNotify); }
 
 void appendJson(String& out) {
   out += "{\"panel_available\":";
@@ -334,21 +405,16 @@ bool test(const char* target, uint8_t volume) {
   return enqueue(request);
 }
 
-bool playChime(uint8_t chime, uint8_t repeats, float volume) {
+bool playChime(uint8_t chime, uint8_t repeats, float factor) {
   bool played = false;
-  if (panelPlays()) played = speaker::playChime(chime, repeats, volume);
-  if (get().count) {
-    char request[kRequestBytes];
-    const size_t length =
-        buildChimeRequest(chime, repeats, percentOf(volume), timer_chime::kChimeCount, request, sizeof(request));
-    if (length && enqueue(request)) played = true;
-  }
+  if (panelPlays()) played = play_on_panel(chime, repeats, factor);
+  if (send_chime(chime, repeats, factor, kRoleNotify) && any_media_with(kRoleNotify)) played = true;
   return played;
 }
 
 String summary(const i18n::Strings& tr) {
   String out;
-  if (panelPlays()) out += tr.audio_panel_short;
+  if (panelAvailable() && get().panel) out += tr.audio_panel_short;
   const Settings& s = get();
   for (uint8_t i = 0; i < s.count; ++i) {
     if (out.length()) out += " \xC2\xB7 ";
@@ -359,23 +425,47 @@ String summary(const i18n::Strings& tr) {
 }
 
 bool testWakeChime(uint8_t chime) {
-  if (!panelAvailable() || !timer_chime::spec(chime)) return false;
-  speaker::stopChime();
-  return speaker::playChime(chime, 1, message_settings::get().volume / 100.0f);
+  if (chime >= timer_chime::kChimeCount) return false;
+  bool played = false;
+  if (panelAssist()) {
+    speaker::stopChime();
+    played = play_on_panel(chime, 1, 1.0f);
+  }
+  if (send_chime(chime, 1, 1.0f, kRoleAssist) && any_media_with(kRoleAssist)) played = true;
+  return played;
+}
+
+bool testDuck() {
+  bool played = false;
+  if (panelPlays()) {
+    speaker::stopChime();
+    played = play_on_panel(kTestChime, 1, 1.0f);
+  }
+  if (get().count) {
+    char request[kRequestBytes];
+    if (buildDuckTestRequest(request, sizeof(request)) && enqueue(request)) played = true;
+  }
+  return played;
 }
 
 void service() {
   send_speakers_when_due();
-  // The wake word's sound at the message volume (message_settings.h), always
-  // on the panel itself whatever the list says (user 2026-12-12): it comes
-  // right after the word, and the microphone starts after it. On a media
-  // player it came late and the microphone recorded it.
-  const uint8_t chime = panelAvailable() ? get().wake_chime : speaker::kNoWakeChime;
-  const uint8_t volume = message_settings::get().volume;
+  // The wake word's sound on the Assist speakers (user 2026-12-12: where the
+  // list says, never secretly on the panel): the panel's own plays it right
+  // after the word with the microphone closed, at the panel's volume; the
+  // media players get it through the Bridge for every wake word.
+  const uint8_t wake = get().wake_chime;
+  const uint8_t chime = panelAssist() && timer_chime::spec(wake) ? wake : speaker::kNoWakeChime;
+  const uint8_t volume = percentOf(speaker::volume());
   if (chime != g_applied_wake_chime || volume != g_applied_wake_volume) {
     g_applied_wake_chime = chime;
     g_applied_wake_volume = volume;
     speaker::setWakeChime(chime, volume / 100.0f);
+  }
+  const uint32_t heard = speaker::wakeWordsHeard();
+  if (heard != g_wake_words_seen) {
+    g_wake_words_seen = heard;
+    if (wake < timer_chime::kChimeCount && any_media_with(kRoleAssist)) send_chime(wake, 1, 1.0f, kRoleAssist);
   }
 }
 

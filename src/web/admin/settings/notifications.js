@@ -650,7 +650,7 @@
     notifyEl('notifyRuleListen').addEventListener('click', () => {
       const own = Number(notifyEl('notifyRuleChime').value);
       notifyAction('action=preview&chime=' + encodeURIComponent(own >= 0 ? own : notifyEl('notifyChime').value) +
-        '&volume=' + encodeURIComponent(notifyEl('notifyVolume').value));
+        '&volume=100');
     });
     // The rule on the panel as the fields stand, without saving: its
     // message (text, the shown icon, color and fill), its sound, its view.
@@ -668,8 +668,7 @@
     const listen = notifyEl('notifyListen');
     if (listen) {
       listen.addEventListener('click', () => notifyAction('action=preview&chime=' +
-        encodeURIComponent(notifyEl('notifyChime').value) + '&volume=' +
-        encodeURIComponent(notifyEl('notifyVolume').value)));
+        encodeURIComponent(notifyEl('notifyChime').value) + '&volume=100'));
     }
   }
 

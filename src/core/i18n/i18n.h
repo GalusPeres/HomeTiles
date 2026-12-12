@@ -1049,7 +1049,7 @@ struct Strings {
   // any speaker).
   const char* audio_title;
   const char* audio_speakers;
-  const char* audio_play_on;
+  const char* audio_role_notify;
   const char* audio_this_panel;
   const char* audio_panel_short;
   const char* audio_own_speaker;
@@ -1063,14 +1063,17 @@ struct Strings {
   // under the bars while it listens.
   const char* assist_title;
   const char* assist_listening;
-  // The Audio page's section for the voice assistant (boards with a
-  // microphone): the wake word's sound on the panel (Off, the short beep and
-  // the message sounds) and the music's volume while Assist listens.
-  const char* audio_assist;
-  const char* audio_wake_sound;
+  // The Audio page (user 2026-12-12, one list): the speakers' three
+  // switches (message and timer sounds, Assist, lowering; the lowering's is
+  // also its section's title), the Tones section with the wake word's sound
+  // (with Off), and the lowering's amount with its Test button.
+  const char* audio_role_assist;
+  const char* audio_wake_word;
   const char* audio_sound_off;
-  const char* audio_duck;
-  const char* audio_short_beep;
+  const char* audio_role_duck;
+  const char* audio_tones;
+  const char* audio_strength;
+  const char* audio_test;
 };
 
 // Locale-specific display rules and short runtime strings shared by

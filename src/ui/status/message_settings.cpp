@@ -289,7 +289,8 @@ void chime(const Settings& s, int8_t own) {
   if (!s.sound || !audio_out::anyOutput() || speaker::chimePlaying()) return;
   if (panel_message::inQuietTime(s.quiet_from, s.quiet_to, minute_of_day())) return;
   const uint8_t id = own >= 0 && own < timer_chime::kChimeCount ? static_cast<uint8_t>(own) : s.chime;
-  audio_out::playChime(id, 1, s.volume / 100.0f);
+  // Each speaker plays it at its own volume (Audio page, user 2026-12-12).
+  audio_out::playChime(id, 1, 1.0f);
 }
 
 // What a message that just arrived sets off: its rule's view, its pill over
@@ -447,7 +448,7 @@ bool applyJson(const char* json, size_t length, const char** error) {
 bool preview(uint8_t chime, uint8_t volume) {
   if (!audio_out::anyOutput() || chime >= timer_chime::kChimeCount || volume > 100) return false;
   speaker::stopChime();
-  return audio_out::playChime(chime, 1, volume / 100.0f);
+  return audio_out::playChime(chime, 1, 1.0f);
 }
 
 bool testRule(bool sound, int8_t own_chime, const char* open, uint16_t close_s) {

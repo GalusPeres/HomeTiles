@@ -4334,23 +4334,37 @@ select.setup-from:hover { background-color:#333333; }
 .sound-row input[type="range"] { accent-color:var(--accent); margin:0; }
 .sound-row .btn { width:auto; margin:0; }
 .sound-row .vol { width:48px; text-align:right; color:#ddd; }
-/* Settings page "Audio" (settings/audio.js): a speaker as a message row with
-   its volume, Listen and remove; under the list the two ways to add one. */
+/* Settings page "Audio" (settings/audio.js, build/design-mockups/audio-page-3):
+   one list, a speaker as a message row with its volume, three switches,
+   Listen and remove; single settings as one line (label, control, value,
+   button). Sliders, values and buttons share their columns. */
 .audio-list[hidden] { display:none; }
-.audio-row { padding-right:8px; }
+.audio-row { padding-right:8px; gap:12px; }
 .audio-row .msg-text { flex:0 1 190px; }
-.audio-row .audio-volume { flex:1 1 140px; min-width:0; }
+.audio-row .audio-volume { flex:1 1 120px; min-width:0; }
 .audio-row .audio-volume .vol { flex:none; }
 .audio-row .btn { width:auto; flex:none; margin:0; }
+.audio-row .audio-listen, .audio-field .audio-field-btn { min-width:98px; }
+.audio-roles { display:flex; gap:6px; flex:none; }
+.audio-role { width:36px; height:36px; border-radius:50%; border:1px solid #444; background:transparent; color:#777;
+  display:inline-flex; align-items:center; justify-content:center; font-size:19px; cursor:pointer; padding:0; flex:none; }
+.audio-role.on { background:var(--accent); border-color:var(--accent); color:#0e0e0e; }
+.audio-legend { display:flex; flex-wrap:wrap; gap:6px 18px; color:#9a9a9a; font-size:13px; margin:2px 0 10px; }
+.audio-legend i { font-size:16px; vertical-align:-2px; margin-right:4px; color:#bbb; }
+.audio-legend [hidden] { display:none; }
 .audio-add { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; }
 .audio-add .btn { width:auto; margin:0; }
-.audio-add-speaker { flex:0 1 320px; min-width:220px; }
+.audio-add-speaker { flex:0 1 324px; min-width:220px; }
 .audio-add-speaker[hidden], .audio-add-panel[hidden] { display:none; }
-#audioPanelSpeaker { margin-top:16px; }
-.audio-limit { max-width:560px; }
+.audio-field { gap:12px; padding-right:8px; }
+.audio-field > .audio-field-label { flex:0 0 250px; margin:0; }
+.audio-field select { flex:1; min-width:0; height:44px; border-radius:10px; padding:10px 40px 10px 12px; }
+.audio-label-icon { font-size:17px; vertical-align:-2px; margin-right:6px; color:#bbb; }
 @media (max-width: 640px) {
   .audio-row { flex-wrap:wrap; border-radius:22px; }
   .audio-row .msg-text { flex:1 1 0; }
   .audio-row .audio-volume { order:3; flex:1 1 100%; padding:0 8px 6px 56px; }
+  .audio-field { flex-wrap:wrap; }
+  .audio-field > .audio-field-label { flex:1 1 100%; }
 }
 #notifyRulesSection.is-off .msg-list { opacity:0.45; }

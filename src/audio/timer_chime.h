@@ -84,17 +84,7 @@ constexpr ChimeSpec kChimes[kChimeCount] = {
      0.552f},
 };
 
-// The wake word's short beep (user 2026-12-12): one short note right after
-// the word, on the panel only, so the microphone starts after it. Not a
-// timer sound: its id stays off the wire (voice_timer_contract.h sound ids
-// follow the catalog).
-constexpr uint8_t kShortBeep = 0x40;
-constexpr ChimeSpec kShortBeepSpec = {"short_beep", &kBeep, {{1318.5f, 0, 120, 0.55f}}, 1, 0.97f};
-
-inline const ChimeSpec* spec(uint8_t chime) {
-  if (chime == kShortBeep) return &kShortBeepSpec;
-  return chime < kChimeCount ? &kChimes[chime] : nullptr;
-}
+inline const ChimeSpec* spec(uint8_t chime) { return chime < kChimeCount ? &kChimes[chime] : nullptr; }
 
 // Length of one chime in ms (its last note's end).
 inline uint32_t lengthMs(uint8_t chime) {

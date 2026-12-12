@@ -6,22 +6,29 @@
 // answers, the timer alarm and the message sound. Pure and host-testable.
 //
 // MQTT contract, {base}/stat/sound, panel -> Bridge, QoS 0, not retained
-// (HomeTiles Bridge sound_targets.py):
-//   {"v":1,"op":"speakers","panel":true,duck:30,
-//    "speakers":[{"entity":"media_player.living_room","volume":40}]}
-//       on every connect and after every change. The Bridge plays Assist's
-//       answers on these speakers and, with "panel":false, no longer on the
-//       panel itself. While Assist listens and answers, the speakers that
-//       play music go to duck percent of their volume (100: unchanged);
-//       the key is written unquoted here so the icon scan of
-//       tools/generate-icon-files.mjs does not take it for an icon name.
-//   {"v":1,"op":"chime","chime":3,"repeats":2,"volume":75}
-//       a built-in chime (timer_chime.h id) `repeats` times on every speaker
-//       of the list, at the speaker's volume times "volume" percent. The
-//       panel plays its own part itself.
+// (HomeTiles Bridge sound_targets.py). Keys a word-only icon scan could take
+// for icon names are written unquoted here (tools/generate-icon-files.mjs).
+//   {"v":1,"op":"speakers","panel":true,"panel_notify":true,
+//    "panel_assist":false,"panel_lower":true,duck:30,"speakers":[
+//    {"entity":"media_player.living_room","volume":40,"notify":true,
+//     "assist":true,"lower":true}]}
+//       on every connect and after every change. Each speaker, the panel
+//       too, has three switches: message and timer sounds, Assist (the wake
+//       word's sound and the spoken answers), and lowering: while any of
+//       these sounds plays and while Assist listens, the lowering speakers
+//       that play music go to duck percent of their volume (100: unchanged)
+//       and come back afterwards. "panel" repeats panel_notify for a Bridge
+//       without the switches, which then plays everything everywhere.
+//   {"v":1,"op":"chime","chime":3,"repeats":2,"volume":75,"role":"notify"}
+//       a built-in chime (timer_chime.h id) `repeats` times on the speakers
+//       with that switch (notify or assist), at the speaker's volume times
+//       "volume" percent. The panel plays its own part itself.
 //   {"v":1,"op":"test","entity":"media_player.living_room","volume":40}
-//       the page's Listen button: the test chime once on this one speaker
-//       at this volume.
+//       a row's Listen button: the test chime once on this one speaker at
+//       this volume.
+//   {"v":1,"op":"duck_test"}
+//       the lowering's Test button: the lowering speakers go down while the
+//       test chime plays on the message speakers, then back.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -45,10 +52,19 @@ constexpr uint8_t kMaxRepeats = 4;
 constexpr size_t kRequestBytes = 640;
 constexpr const char* kPanelTarget = "panel";
 
+// What a speaker of the list does (user 2026-12-12, one list with three
+// switches): the message and timer sounds, Assist (the wake word's sound and
+// the spoken answers), and being lowered while those play or Assist listens.
+constexpr uint8_t kRoleNotify = 1u << 0;
+constexpr uint8_t kRoleAssist = 1u << 1;
+constexpr uint8_t kRoleDuck = 1u << 2;
+constexpr uint8_t kAllRoles = kRoleNotify | kRoleAssist | kRoleDuck;
+
 struct Speaker {
   char entity[kEntityBytes];
   char name[kNameBytes];
   uint8_t volume;  // percent
+  uint8_t roles;   // kRole* bits
 };
 
 // "media_player.<object id>" with Home Assistant's object id characters.
@@ -96,32 +112,57 @@ inline bool appendNumber(char* out, size_t size, size_t* used, unsigned value) {
   return appendText(out, size, used, number);
 }
 
+inline bool appendRoles(char* out, size_t size, size_t* used, const char* prefix, uint8_t roles) {
+  return appendText(out, size, used, prefix) && appendText(out, size, used, "notify\":") &&
+         appendText(out, size, used, (roles & kRoleNotify) ? "true" : "false") &&
+         appendText(out, size, used, prefix) && appendText(out, size, used, "assist\":") &&
+         appendText(out, size, used, (roles & kRoleAssist) ? "true" : "false") &&
+         appendText(out, size, used, prefix) && appendText(out, size, used, "lower\":") &&
+         appendText(out, size, used, (roles & kRoleDuck) ? "true" : "false");
+}
+
 // The "speakers" request; 0 when it does not fit or an entity is invalid.
-inline size_t buildSpeakersRequest(bool panel, const Speaker* speakers, size_t count, uint8_t duck, char* out,
-                                   size_t size) {
+// "panel" stays the panel's message sounds for a Bridge without the roles.
+inline size_t buildSpeakersRequest(bool panel, uint8_t panel_roles, const Speaker* speakers, size_t count,
+                                   uint8_t duck, char* out, size_t size) {
   if (!out || !size || count > kMaxSpeakers || (count && !speakers) || duck > 100) return 0;
+  const uint8_t own = panel ? panel_roles : 0;
   size_t used = 0;
   out[0] = '\0';
   bool ok = appendText(out, size, &used, "{\"v\":") && appendNumber(out, size, &used, kProtocolVersion) &&
             appendText(out, size, &used, ",\"op\":\"speakers\",\"panel\":") &&
-            appendText(out, size, &used, panel ? "true" : "false") && appendText(out, size, &used, ",\"duck\":") &&
+            appendText(out, size, &used, (own & kRoleNotify) ? "true" : "false") &&
+            appendRoles(out, size, &used, ",\"panel_", own) && appendText(out, size, &used, ",\"duck\":") &&
             appendNumber(out, size, &used, duck) && appendText(out, size, &used, ",\"speakers\":[");
   for (size_t i = 0; ok && i < count; ++i) {
     if (!validEntity(speakers[i].entity) || speakers[i].volume > 100) return 0;
     ok = (i == 0 || appendText(out, size, &used, ",")) && appendText(out, size, &used, "{\"entity\":\"") &&
          appendText(out, size, &used, speakers[i].entity) && appendText(out, size, &used, "\",\"volume\":") &&
-         appendNumber(out, size, &used, speakers[i].volume) && appendText(out, size, &used, "}");
+         appendNumber(out, size, &used, speakers[i].volume) &&
+         appendRoles(out, size, &used, ",\"", speakers[i].roles) && appendText(out, size, &used, "}");
   }
   ok = ok && appendText(out, size, &used, "]}");
   return ok ? used : 0;
 }
 
-// The "chime" request; 0 for an invalid value.
-inline size_t buildChimeRequest(uint8_t chime, uint8_t repeats, uint8_t volume, uint8_t chime_count, char* out,
-                                size_t size) {
+// The "chime" request for the speakers with `role` (kRoleNotify: message
+// and timer sounds, kRoleAssist: the wake word's sound); 0 for an invalid
+// value. The Bridge also lowers the kRoleDuck speakers while it plays.
+inline size_t buildChimeRequest(uint8_t chime, uint8_t repeats, uint8_t volume, uint8_t chime_count, uint8_t role,
+                                char* out, size_t size) {
   if (!out || !size || chime >= chime_count || repeats == 0 || repeats > kMaxRepeats || volume > 100) return 0;
-  const int length = snprintf(out, size, "{\"v\":%u,\"op\":\"chime\",\"chime\":%u,\"repeats\":%u,\"volume\":%u}",
-                              kProtocolVersion, chime, repeats, volume);
+  if (role != kRoleNotify && role != kRoleAssist) return 0;
+  const int length =
+      snprintf(out, size, "{\"v\":%u,\"op\":\"chime\",\"chime\":%u,\"repeats\":%u,\"volume\":%u,\"role\":\"%s\"}",
+               kProtocolVersion, chime, repeats, volume, role == kRoleAssist ? "assist" : "notify");
+  return length > 0 && static_cast<size_t>(length) < size ? static_cast<size_t>(length) : 0;
+}
+
+// The lowering's Test button: the Bridge lowers the kRoleDuck speakers and
+// plays the test chime on the kRoleNotify ones meanwhile.
+inline size_t buildDuckTestRequest(char* out, size_t size) {
+  if (!out || !size) return 0;
+  const int length = snprintf(out, size, "{\"v\":%u,\"op\":\"duck_test\"}", kProtocolVersion);
   return length > 0 && static_cast<size_t>(length) < size ? static_cast<size_t>(length) : 0;
 }
 

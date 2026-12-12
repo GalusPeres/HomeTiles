@@ -106,6 +106,8 @@ std::atomic<uint32_t> g_refuse_start_until_ms{0};
 // volume (0..1).
 std::atomic<uint8_t> g_wake_chime{kNoWakeChime};
 std::atomic<float> g_wake_chime_volume{0.5f};
+// Wake words detected and sent (wakeWordsHeard()).
+std::atomic<uint32_t> g_wake_words_heard{0};
 std::atomic<uint8_t> g_assist_error{static_cast<uint8_t>(assist::ErrorCode::None)};
 std::atomic<uint32_t> g_assist_state_generation{0};
 uint32_t g_assist_published_generation = 0;
@@ -266,6 +268,10 @@ float g_volume_override = -1.0f;
 std::atomic<bool> g_chime_active{false};
 // Bumped by stop, a newer play and shutdown; a clip ends when it changed.
 std::atomic<uint32_t> g_stop_generation{0};
+// Stops only the wake word's chime: a tap on the Assist card or a shutdown.
+// The Bridge's Assist start bumps g_stop_generation right after the wake
+// word, which cut the chime off most of the time.
+std::atomic<uint32_t> g_wake_chime_stop{0};
 std::atomic<bool> g_shutdown{false};
 std::atomic<uint32_t> g_shutdown_ack{0};
 
@@ -1343,7 +1349,8 @@ void playRequest(const PlayRequest& request, uint8_t* stream_memory) {
 // into the output; a newer play or stop (the stop generation) ends it.
 // g_chime_active is already set (the worker's loop), so a stop arriving
 // while the output opens still ends it.
-void renderChime(uint16_t request, uint32_t generation) {
+void renderChime(uint16_t request, uint32_t generation,
+                 const std::atomic<uint32_t>* stop = &g_stop_generation) {
   timer_chime::ChimeSynth synth;
   if (!synth.begin(static_cast<uint8_t>(request & 0xFF), static_cast<uint8_t>(request >> 8)) ||
       !g_codec_ready.load()) {
@@ -1360,7 +1367,7 @@ void renderChime(uint16_t request, uint32_t generation) {
   }
   int16_t block[256];
   bool finished = false;
-  while (!stopRequested(generation)) {
+  while (!g_shutdown.load() && stop->load() == generation) {
     const size_t frames = synth.render(block, sizeof(block) / sizeof(block[0]));
     if (frames == 0) {
       finished = true;
@@ -1776,6 +1783,8 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
   ++g_wake_sequence;
   setAssistStatusId(nullptr);
   setAssistPublic(assist::PublicState::Wake, assist::ErrorCode::None);
+  // The loop plays the wake chime on the Assist media players.
+  g_wake_words_heard.fetch_add(1);
   g_ring.clear();
   // The chime after the wake word (user 2026-12-12): the microphone closes
   // for it, since speaker and microphone share the codec, and the recording
@@ -1785,7 +1794,7 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
     closeInput();
     g_chime_volume.store(g_wake_chime_volume.load());
     g_chime_active.store(true);
-    renderChime(static_cast<uint16_t>(wake_chime | (1u << 8)), g_stop_generation.load());
+    renderChime(static_cast<uint16_t>(wake_chime | (1u << 8)), g_wake_chime_stop.load(), &g_wake_chime_stop);
     if (openInput() != assist::ErrorCode::None) {
       g_ring.clear();
       setAssistPublic(assist::PublicState::Idle, assist::ErrorCode::None);
@@ -2540,6 +2549,7 @@ void cancelAssist() {
   }
   g_assist_cancel.fetch_add(1);
   g_capture_generation.fetch_add(1);
+  g_wake_chime_stop.fetch_add(1);
   notifyWorker(kNotifyAssist);
 #endif
 }
@@ -2548,6 +2558,8 @@ void setWakeChime(uint8_t chime, float volume) {
   g_wake_chime.store(timer_chime::spec(chime) ? chime : kNoWakeChime);
   g_wake_chime_volume.store(clampVolume(volume));
 }
+
+uint32_t wakeWordsHeard() { return g_wake_words_heard.load(); }
 
 bool micListening() {
   if (!kSupported) return false;

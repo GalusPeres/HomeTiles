@@ -26,7 +26,7 @@ Last reviewed: 2026-12-11
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
 - #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`, `"stream":"tcp-ack-v1"`), HW ok; lip-synced camera sound b507 ok, b508 pending.
 - Status card, "Benachrichtigungen" (`src/ui/status/`), Timer tile (b789); timers V2 ok.
-- Audio page (b815 `audio_out.h`, Bridge `sound_targets.py`/`timer_host.py` 0.9.11b4): sounds on panel + HA media players, limit #182, timers on S3 (`timers`). HW pending.
+- Audio page (b817 `audio_out.h`, Bridge `sound_targets.py`/`timer_host.py` 0.9.11b7): sounds on panel + HA players, limit #182, S3 timers, Assist card/ducking. HW pending.
 - Voice: mic/wake word off on a new panel (b500), listening own setting, word stays; Bridge v0.9.4b6 Listening switch; HW/HA test pending. Mic button + audio settings: mockup first; #91 declined.
 
 ## Do not retry (rejected with evidence)

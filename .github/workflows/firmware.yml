@@ -1,7 +1,9 @@
 # Release workflow: update FW_VERSION in version.txt, commit, create the
 # matching vX.Y.Z tag, then push the tag. Release builds run only on tag pushes;
 # the tag must exactly match FW_VERSION, as checked below. A manual S3 draft
-# repair rebuilds only S3 assets at the existing version. See RELEASING.md.
+# repair rebuilds only S3 assets at the existing version. A manual run with a
+# board key builds only that board as a test artifact; the other matrix jobs
+# skip every step. See RELEASING.md.
 name: Firmware builds
 
 on:
@@ -12,6 +14,11 @@ on:
     inputs:
       repair_s3_release:
         description: 'Existing draft release to repair with only the three S3 profiles (empty builds all candidates)'
+        type: string
+        required: false
+        default: ''
+      board:
+        description: 'Build only this board as a test artifact (its key, for example guition_jc1060p470c_v3); empty builds all'
         type: string
         required: false
         default: ''
@@ -41,6 +48,22 @@ jobs:
         env:
           REPAIR_RELEASE: ${{ inputs.repair_s3_release }}
         run: node tools/repair-s3-release.mjs --validate
+
+      - name: Validate requested single-board build
+        if: inputs.board != ''
+        env:
+          BOARD: ${{ inputs.board }}
+          REPAIR_RELEASE: ${{ inputs.repair_s3_release }}
+        run: |
+          if [ -n "${REPAIR_RELEASE}" ]; then
+            echo "A single-board build cannot be combined with an S3 release repair" >&2
+            exit 1
+          fi
+          if ! printf '%s' "${BOARD}" | grep -Eq '^[a-z0-9_]+$' ||
+             ! grep -Eq "^            key: ${BOARD}\$" .github/workflows/firmware.yml; then
+            echo "Unknown board key: ${BOARD}" >&2
+            exit 1
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -329,21 +352,21 @@ jobs:
 
     steps:
       - name: Check out repository
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         uses: actions/checkout@v4
 
       - name: Set up Arduino CLI
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         uses: arduino/setup-arduino-cli@v2
 
       - name: Set up Node.js
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         uses: actions/setup-node@v4
         with:
           node-version: "24"
 
       - name: Restore Arduino cache
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         uses: actions/cache@v4
         with:
           path: |
@@ -352,7 +375,7 @@ jobs:
           key: ${{ env.ARDUINO_CACHE_KEY }}
 
       - name: Configure Arduino CLI
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         shell: bash
         run: |
           arduino-cli config init --overwrite
@@ -361,7 +384,7 @@ jobs:
           arduino-cli lib list
 
       - name: Apply target-specific ESP-Hosted 3.3.7 fixes
-        if: matrix.rx_variant != 'native-s3' && !inputs.repair_s3_release
+        if: matrix.rx_variant != 'native-s3' && !inputs.repair_s3_release && (!inputs.board || inputs.board == matrix.key)
         shell: bash
         run: |
           set -euo pipefail
@@ -409,7 +432,7 @@ jobs:
       # The panel keeps refreshing during flash writes (no blue flash):
       # tools/esp-idf-3.3.7-p4-cache-safe/README.md.
       - name: Apply cache-safe P4 display and camera DMA objects
-        if: matrix.rx_variant != 'native-s3' && !inputs.repair_s3_release
+        if: matrix.rx_variant != 'native-s3' && !inputs.repair_s3_release && (!inputs.board || inputs.board == matrix.key)
         shell: bash
         run: |
           set -euo pipefail
@@ -450,7 +473,7 @@ jobs:
           fi
 
       - name: Compile firmware
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -582,12 +605,12 @@ jobs:
       # partition (release-helper/factory-icon-file.js), so a freshly flashed
       # panel needs no download for its icons.
       - name: Build the icon files for the factory image
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         shell: bash
         run: node tools/generate-icon-files.mjs --files-only --out build/icons
 
       - name: Package firmware binaries
-        if: ${{ !inputs.repair_s3_release || matrix.rx_variant == 'native-s3' }}
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
         shell: bash
         run: |
           node release-helper/package-ci-build.js \
@@ -652,7 +675,7 @@ jobs:
           exit 1
 
       - name: Upload firmware artifact
-        if: (matrix.publish || matrix.candidate) && (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3')
+        if: (matrix.publish || matrix.candidate) && (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key)
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.candidate && format('candidate-{0}', matrix.key) || format('firmware-{0}', matrix.key) }}

@@ -57,7 +57,7 @@ Last reviewed: 2026-12-13
 
 ## P4 network, issues #37/#38
 
-- ESP-Hosted backports: alloc/PSRAM, sync RPC UID routing, `a8204f9` RX recovery (`repo-a8204` baseline; safeguards = recovery). `fix/p4-hosted-rx` b826 (#181/#168): 3.x RX, RPC NULL checks, start guard; V2 ok, V3/JC4880 open.
+- ESP-Hosted backports: alloc/PSRAM, sync RPC UID routing, `a8204f9` RX recovery (`repo-a8204` base; safeguards = recovery). b826 (#181/#168): 3.x RX, RPC NULL checks, start guard; V2 ok (C6 2.3.2), V3 ok (C6 3.1.0), JC4880 open.
 - Issue #30 fix (v0.6.10): exact V1 keeps 1-bit/40 MHz and splits large RX into 512-byte CMD53 reads.
 - Flash-write blue flash: cache-safe DSI/DMA/CSI objects (`tools/esp-idf-3.3.7-p4-cache-safe`).
 - #38: reporter SKU10153001-V2 vs maintainer SKU10153002-V2. Exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails, a failed V2 mount stays final until restart, init cause open. Interrupt-WDT cause unproven.

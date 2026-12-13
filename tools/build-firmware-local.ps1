@@ -289,6 +289,15 @@ if (-not $isNativeS3) {
     if (-not $sdioRxRecoveryMarker) {
         throw "ESP-Hosted PKT_LEN/pending RX recovery marker missing from $firmwareBin"
     }
+    # The release SDIO object parks a finished read for the drain task and
+    # skips empty windows (ESP-Hosted 3.x backport, rx-drain-wait-empty-window.patch).
+    # The 8-inch short-tail experiment keeps its older object.
+    $sdioRxSlotWaitMarker = $firmwareStrings |
+        Select-String -SimpleMatch 'HomeTiles SDIO RX parks reads for the drain task and skips empty windows (ESP-Hosted 3.x)'
+    if ($resolvedEspHostedRxVariant -ne 'repo-short-tail' -and
+        -not $sdioRxSlotWaitMarker) {
+        throw "ESP-Hosted RX slot-wait marker missing from $firmwareBin"
+    }
     $sdioRxShortTailMarker = $firmwareStrings |
         Select-String -SimpleMatch 'HomeTiles SDIO RX 512-byte padding disabled (CMD53 short tail, 4-byte aligned)'
     if ($resolvedEspHostedRxVariant -eq 'repo-short-tail' -and

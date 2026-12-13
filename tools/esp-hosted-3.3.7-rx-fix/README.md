@@ -107,8 +107,9 @@ silently promoted to every ESP32-P4 image:
   only as a clearly named, non-release Waveshare 8-inch A/B artifact until a
   24-48 hour camera soak has passed without a wedge.
 - `repo-a8204` uses the checked-in `baseline-a8204` SDIO object while retaining
-  the common RPC, allocation, PSRAM, PKT_LEN, and pending-drain fixes. It is the
-  default published release variant for the other ESP32-P4 targets.
+  the common RPC, allocation, PSRAM, PKT_LEN, and pending-drain fixes, plus the
+  ESP-Hosted 3.x RX backport below. It is the default published release
+  variant for the other ESP32-P4 targets.
 - `repo-guition-jc8012-rx-single-block` uses the `repo-a8204` SDIO driver plus
   the field-validated single-block port object. It is selected automatically
   only for `guition_jc8012p4a1`, whose profile is fixed to pre-v3 P4 silicon.
@@ -123,9 +124,9 @@ explicitly. GitHub Actions verifies the final per-device binary markers. The
 baseline and device-specific object hashes are:
 
 - `baseline-a8204/esp32p4-libs/sdio_drv.c.obj`
-  - SHA-256: `544aa1cb70ed77dad73eff11efc2d3faa1ccc9cda64dcf291bcd55aa50a3764f`
+  - SHA-256: `88854a5305ab3feccbdaa38e771968ee7a6538f94ca3756dfc349a725c83e9a4`
 - `baseline-a8204/esp32p4_es-libs/sdio_drv.c.obj`
-  - SHA-256: `0549005b2e710f3ac98795049f4a1a1cb8c74a070c7801d66039be13144f1c53`
+  - SHA-256: `53bea906510c820384db4bace79fb4b85af8e3397947eaed0c59ef89ac85f032`
 - `baseline-a8204/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj`
   - SHA-256: `e6b84ebf980aa117ab73333b459d1c683a7803aee87e988592246202c5b8b598`
 - `guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj`
@@ -146,6 +147,51 @@ baseline and device-specific object hashes are:
   - SHA-256: `ca63bcf8c5da34d14f65bc4f729cc55b49b38c60cf6493c03b9ee41eb3da6cab`
 - `esp32p4_es-libs/port_esp_hosted_host_os.c.obj`
   - SHA-256: `d4d88a04edcd6f7de78f63a75df0d296ba0531ffc3182e73795ce3a687043ab4`
+
+## ESP-Hosted 3.x RX backport (issues #181, #168)
+
+`rx-drain-wait-empty-window.patch` brings two receive rules from ESP-Hosted
+3.x (`host/mcu/eh_host_mcu_transport/src/eh_host_bus_sdio.c`, v3.1.0) to the
+release SDIO object. The field logs of the JC1060P470C V3 (#181) and the
+JC4880P443 rev3 (#168) lost the C6's RPC answers about 430 ms after the
+link started, at 40, 20 and 10 MHz alike:
+
+- A header with zero length and zero offset is an empty read window
+  ("phantom RX read" in 3.x). 2.11.6 logged it as "Dropping packet(s) from
+  stream" plus "Failed to push data to rx queue" from the drain task. Each
+  ERROR line kept that task busy for milliseconds. The window is now skipped
+  quietly, with a rate-limited count.
+- When a read is complete but the drain task still owns the other buffer,
+  2.11.6 discarded the whole read ("task still writing Rx data to queue!"),
+  RPC answers included. The read task now parks the read for up to 40 ms, as
+  3.x does. The bus stays idle meanwhile, so the C6 keeps later frames in its
+  send queue. It drops only when the drain task is stuck past that time.
+- Remaining stream drops log the 12 header bytes. Every new line is
+  rate-limited (first four hits, then powers of two). The start marker is
+  `HomeTiles SDIO RX parks reads for the drain task and skips empty windows
+  (ESP-Hosted 3.x)`.
+
+Rebuild recipe, verified on 2026-12-13:
+
+- Start from 2.11.6 `sdio_drv.c`.
+- Apply the `sdio_drv.c` parts of the upstream commits a914274, 971cf0d and
+  d7ebe00a, then `issue-167-sdio-workarounds.patch` and
+  `pkt-len-pending-rx-recovery.patch`.
+- Build with each variant's `flags/` response files and
+  `qio_qspi/include` plus `-Os`.
+- The result matched the previous `baseline-a8204` objects for both variants
+  opcode-for-opcode with identical symbols. The only differences were the
+  `__FILE__` path-string offsets.
+- This patch then changes only `sdio_read_task`, `sdio_data_to_rx_buf_task`
+  (with the inlined stream parser), `bus_deinit_internal` and the counters. It
+  adds no undefined symbol and builds cleanly with `-Wall -Wextra`.
+- `rx-drain-wait-empty-window.patch`
+  - SHA-256: `20de19514e5ea78a188c07f09b98fbd4dff5ecb9d4a6179019fb1e5365fbaa82`
+- patched `sdio_drv.c` source
+  - SHA-256: `065bbbdbcd757b39843bf655c82c2a92274be4039a5dd663283940f52a03349f`
+
+The 8-inch short-tail experiment keeps its older object and does not carry
+this backport.
 
 ## RPC synchronization and UID routing
 

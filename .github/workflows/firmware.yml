@@ -564,6 +564,8 @@ jobs:
             done
             grep -a -F -q "HomeTiles RPC sync serialization active" "${firmware_bin}"
             grep -a -F -q "HomeTiles SDIO RX recovery active (a8204f9 raw PKT_LEN + pending drain)" "${firmware_bin}"
+            # ESP-Hosted 3.x RX backport (rx-drain-wait-empty-window.patch).
+            grep -a -F -q "HomeTiles SDIO RX parks reads for the drain task and skips empty windows (ESP-Hosted 3.x)" "${firmware_bin}"
             # Only the cache-safe DW-GDMA object checks callbacks for IRAM.
             grep -a -F -q "on_full_trans_done not in IRAM" "${firmware_bin}"
 

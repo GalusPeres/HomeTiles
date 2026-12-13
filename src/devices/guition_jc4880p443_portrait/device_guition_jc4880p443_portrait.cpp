@@ -38,7 +38,11 @@ namespace {
 constexpr gpio_num_t kBacklightPin = GPIO_NUM_23;
 constexpr ledc_channel_t kBacklightChannel = LEDC_CHANNEL_0;
 constexpr ledc_timer_t kBacklightTimer = LEDC_TIMER_1;
-constexpr uint32_t kBacklightFreq = 5000;
+// The board's MP3202 boost driver dims through its EN pin; its datasheet
+// (MP3202DJ-LF-Z-MS) asks for an unfiltered 20 kHz to 1 MHz PWM. At 5 kHz the
+// panel whined audibly between 0 and 100 % (issue #168). The other Guition
+// P4 boards run their backlight at 20 kHz as well.
+constexpr uint32_t kBacklightFreq = 20000;
 constexpr ledc_timer_bit_t kBacklightBits = LEDC_TIMER_10_BIT;
 constexpr bool kBacklightActiveLow = false;
 constexpr uint8_t kBacklightInputMin = 1;

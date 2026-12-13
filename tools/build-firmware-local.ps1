@@ -169,6 +169,11 @@ $elfFlags = $buildProfile.elfFlags
 if ($isNativeS3) {
     $iramScript = (Join-Path $PSScriptRoot 's3-lvgl-iram\lvgl-iram.ld').Replace('\', '/')
     $elfFlags = ("$elfFlags -Wl,-T,$iramScript").Trim()
+} else {
+    # Every ESP32-P4 build finishes a Wi-Fi start that lost the C6's MAC answer
+    # before the station comes up (issue #181,
+    # src/network/hosted_wifi_start_guard.cpp), as the release workflow does.
+    $elfFlags = ("$elfFlags -Wl,--wrap=esp_netif_action_connected").Trim()
 }
 
 # The SDK flag file enables -fexceptions for all C++ code, but HomeTiles never
@@ -349,6 +354,11 @@ if (-not $isNativeS3) {
     }
     if ($Profile -ne 'guition_jc8012p4a1' -and $Profile -ne 'waveshare_7b_rev3' -and $Profile -ne 'guition_jc4880p443_portrait_rev3' -and $hasJc8012SdioWrapper) {
         throw "Unexpected SDIO configuration wrapper found in $firmwareMap"
+    }
+    $hasWifiStartGuard = (Test-Path -LiteralPath $firmwareMap) -and
+        ((Get-Content -LiteralPath $firmwareMap -Raw).Contains('__wrap_esp_netif_action_connected'))
+    if (-not $hasWifiStartGuard) {
+        throw "Wi-Fi start guard (esp_netif_action_connected wrapper) missing from $firmwareMap"
     }
 }
 

@@ -527,6 +527,11 @@ jobs:
           # (tools/s3-lvgl-iram, measured b716-b735), as the local build does.
           if [ "${{ matrix.rx_variant }}" = "native-s3" ]; then
             elf_flags="${elf_flags} -Wl,-T,${GITHUB_WORKSPACE}/tools/s3-lvgl-iram/lvgl-iram.ld"
+          else
+            # Every ESP32-P4: a Wi-Fi start that lost the C6's MAC answer is
+            # finished before the station comes up (issue #181,
+            # src/network/hosted_wifi_start_guard.cpp).
+            elf_flags="${elf_flags} -Wl,--wrap=esp_netif_action_connected"
           fi
           # The SDK flag file enables -fexceptions for all C++ code, but
           # HomeTiles never throws or catches; the unwind tables only cost
@@ -592,6 +597,8 @@ jobs:
               echo "Unexpected SDIO configuration wrapper found in ${{ matrix.label }}" >&2
               exit 1
             fi
+            # Issue #181: the half-started Wi-Fi station guard is linked.
+            grep -F -q "__wrap_esp_netif_action_connected" "${firmware_map}"
 
             obsolete_marker="PKT_LEN reg all-ones (bus read error); dropping read"
             if grep -a -F -q "${obsolete_marker}" "${firmware_bin}"; then

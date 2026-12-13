@@ -571,6 +571,8 @@ jobs:
             grep -a -F -q "HomeTiles SDIO RX recovery active (a8204f9 raw PKT_LEN + pending drain)" "${firmware_bin}"
             # ESP-Hosted 3.x RX backport (rx-drain-wait-empty-window.patch).
             grep -a -F -q "HomeTiles SDIO RX parks reads for the drain task and skips empty windows (ESP-Hosted 3.x)" "${firmware_bin}"
+            # Frames padded to 4 bytes by C6 firmware 3.x (rx-frame-padding.patch).
+            grep -a -F -q "HomeTiles SDIO RX follows 4-byte frame padding (co-processor firmware 3.x)" "${firmware_bin}"
             # RPC wrappers never copy from a missing answer (rpc-missing-response-checks.patch).
             grep -a -F -q "HomeTiles RPC %s: no answer from the co-processor, nothing copied" "${firmware_bin}"
             # The C6 version line survives Arduino's log macros (src/network/hosted_wifi_start_guard.cpp).

@@ -124,9 +124,9 @@ explicitly. GitHub Actions verifies the final per-device binary markers. The
 baseline and device-specific object hashes are:
 
 - `baseline-a8204/esp32p4-libs/sdio_drv.c.obj`
-  - SHA-256: `88854a5305ab3feccbdaa38e771968ee7a6538f94ca3756dfc349a725c83e9a4`
+  - SHA-256: `2ffab952ee9ca2eae4a54b67de45556acc841e0095802f945ad5d444dc340d8d`
 - `baseline-a8204/esp32p4_es-libs/sdio_drv.c.obj`
-  - SHA-256: `53bea906510c820384db4bace79fb4b85af8e3397947eaed0c59ef89ac85f032`
+  - SHA-256: `177379e5acda837c0dbc566f77ad1810e02ddba64bfa36b49b422d29bdafb316`
 - `baseline-a8204/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj`
   - SHA-256: `e6b84ebf980aa117ab73333b459d1c683a7803aee87e988592246202c5b8b598`
 - `guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj`
@@ -192,6 +192,34 @@ Rebuild recipe, verified on 2026-12-13:
 
 The 8-inch short-tail experiment keeps its older object and does not carry
 this backport.
+
+## Frame padding of co-processor firmware 3.x (issue #181)
+
+`rx-frame-padding.patch` applies on top of the backport above. The C6
+firmware 3.1.0 of the JC1060P470C V3 pads every frame of a read to a 4-byte
+boundary; 3.x hosts read them in `sdio_push_aggr_to_queue`, which advances by
+`(packet_size + 3) & ~3`. The 2.11.6 stream parser reads frames back to back,
+landed one to three bytes early and dropped the rest of the read. The b826
+field log shows it: `len[1]>max[1524] OR offset[521] != exp[12], Drop` with
+`remaining=538` is two padding bytes, a 533-byte frame and three more.
+
+- When the bytes at the read position cannot start a frame, up to three zero
+  bytes are skipped if a frame that fits the rest of the read follows them.
+- Fewer bytes than a header at the end of a read are padding. The parser no
+  longer reads a header from the stale bytes behind them.
+- Back-to-back frames (C6 firmware 2.3.2) never take the new path: it runs
+  only where the old parser dropped the read.
+- The line `HomeTiles SDIO RX frame padding skipped` is rate-limited like the
+  other markers. The start marker is `HomeTiles SDIO RX follows 4-byte frame
+  padding (co-processor firmware 3.x)`.
+
+Built like the backport above. No undefined symbol is added, and the normal
+and `-Wall -Wextra` builds are byte-identical.
+
+- `rx-frame-padding.patch`
+  - SHA-256: `9edef328d455b15172b6da7cc74cc2ed5373f8f259e5258d1354bf6949b1d671`
+- patched `sdio_drv.c` source
+  - SHA-256: `7864e00f8ee4acd3bb015a0bf158ee2d4e21a1c7b75e1965e234c0aea87273e8`
 
 ## RPC synchronization and UID routing
 

@@ -31,23 +31,34 @@ const keys = [...matrix.matchAll(/^            key: ([a-z0-9_]+)$/gm)].map((matc
 assert.equal(keys.length, [...matrix.matchAll(/^\s+- label: /gm)].length, 'one key per matrix entry');
 assert.ok(keys.includes('guition_jc1060p470c_v3'));
 
-// Every build step carries the board condition, except the two that run only
-// for a release tag or an S3 repair, where no board is given.
+// Every build step carries the board condition, except the release-tag check,
+// which runs only for a tag or an S3 repair, and the private symbol archive,
+// which also keeps the chosen board's ELF of a test run (issue #181).
 const build = workflow.slice(workflow.indexOf('\n  build:\n'), workflow.indexOf('\n  repair-s3-release:\n'));
 const steps = build.split(/\n      - name: /).slice(1);
 assert.ok(steps.length >= 12);
-const releaseOnly = ['Verify release tag matches firmware version', 'Archive private debug symbols'];
 for (const step of steps) {
   const name = step.split('\n')[0];
   const condition = (step.match(/\n        if: ([^\n]+)/) || [])[1];
   assert.ok(condition, `${name} has a condition`);
-  if (releaseOnly.includes(name)) {
+  if (name === 'Verify release tag matches firmware version') {
     assert.match(condition, /startsWith\(github\.ref, 'refs\/tags\/'\)/, name);
     assert.doesNotMatch(condition, /inputs\.board/, name);
     continue;
   }
+  if (name === 'Archive private debug symbols') {
+    assert.equal(
+      condition,
+      "((startsWith(github.ref, 'refs/tags/') || inputs.repair_s3_release) && matrix.publish && (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3')) || (inputs.board != '' && inputs.board == matrix.key)",
+    );
+    // A test run files its symbols under its own run id, never under a tag.
+    assert.match(step, /RELEASE_TAG: \$\{\{ inputs\.repair_s3_release \|\| \(inputs\.board != '' && format\('test-run-\{0\}', github\.run_id\)\) \|\| github\.ref_name \}\}/);
+    continue;
+  }
   assert.ok(condition.includes('(!inputs.board || inputs.board == matrix.key)'), `${name} runs only for the chosen board`);
 }
+// The public test artifact keeps carrying only the images.
+assert.match(build, /- name: Upload firmware artifact\n[\s\S]*?path: build\/releases\/\*\.bin\n/);
 // The release and repair jobs are unchanged: tags and the S3 repair only.
 assert.match(workflow, /\n  release:\n[\s\S]*?\n    if: startsWith\(github\.ref, 'refs\/tags\/'\)\n/);
 assert.match(workflow, /\n  repair-s3-release:\n[\s\S]*?\n    if: github\.event_name == 'workflow_dispatch' && inputs\.repair_s3_release != ''\n/);

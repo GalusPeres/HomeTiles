@@ -4,6 +4,7 @@
 #include "src/core/security/ht_crypto.h"
 #include "src/network/transport/network_transport.h"
 #include "src/network/wifi_event_log_limit.h"
+#include "src/network/hosted_wifi_start_guard.h"
 #include "src/core/config/config_manager.h"
 #include "src/network/mqtt/mqtt_handlers.h"
 #include "src/network/mqtt/mqtt_topics.h"
@@ -20,7 +21,6 @@
 #include "src/ui/status/panel_messages.h"
 #include <atomic>
 #include <esp_heap_caps.h>
-#include <esp_log.h>
 #include <esp_random.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -176,28 +176,6 @@ static void logWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
     Serial.printf("[WiFi] Event: %s\n", line);
   }
 }
-
-#if defined(CONFIG_ESP_WIFI_REMOTE_ENABLED) && CONFIG_ESP_WIFI_REMOTE_ENABLED
-// Once per boot: the ESP-Hosted host version and the C6 firmware version the
-// core read at ESP-Hosted start (no new RPC). New boards ship different C6
-// firmware (issues #168, #181). ERROR level so the line also reaches the
-// console on boards whose Serial is the other port.
-static void logCoprocessorVersionOnce() {
-  static bool logged = false;
-  if (logged) return;
-  logged = true;
-  uint32_t host[3] = {};
-  uint32_t c6[3] = {};
-  hostedGetHostVersion(&host[0], &host[1], &host[2]);
-  hostedGetSlaveVersion(&c6[0], &c6[1], &c6[2]);
-  const bool reported = c6[0] || c6[1] || c6[2];
-  ESP_LOGE("HomeTiles", "ESP-Hosted host %lu.%lu.%lu, C6 firmware %lu.%lu.%lu%s",
-           static_cast<unsigned long>(host[0]), static_cast<unsigned long>(host[1]),
-           static_cast<unsigned long>(host[2]), static_cast<unsigned long>(c6[0]),
-           static_cast<unsigned long>(c6[1]), static_cast<unsigned long>(c6[2]),
-           reported ? "" : " (not reported)");
-}
-#endif
 
 static void applyWifiAutoReconnectPolicy() {
 #if defined(CONFIG_ESP_WIFI_REMOTE_ENABLED) && CONFIG_ESP_WIFI_REMOTE_ENABLED
@@ -667,7 +645,7 @@ bool HomeTilesNetworkManager::ensureWifiStationStarted() {
     }
     logNetworkHeap("after-WiFi.mode");
 #if defined(CONFIG_ESP_WIFI_REMOTE_ENABLED) && CONFIG_ESP_WIFI_REMOTE_ENABLED
-    logCoprocessorVersionOnce();
+    hometiles_log_coprocessor_version_once();
 #endif
   }
 

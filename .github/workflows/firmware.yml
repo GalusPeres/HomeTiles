@@ -573,6 +573,8 @@ jobs:
             grep -a -F -q "HomeTiles SDIO RX parks reads for the drain task and skips empty windows (ESP-Hosted 3.x)" "${firmware_bin}"
             # RPC wrappers never copy from a missing answer (rpc-missing-response-checks.patch).
             grep -a -F -q "HomeTiles RPC %s: no answer from the co-processor, nothing copied" "${firmware_bin}"
+            # The C6 version line survives Arduino's log macros (src/network/hosted_wifi_start_guard.cpp).
+            grep -a -F -q "ESP-Hosted host %lu.%lu.%lu, C6 firmware" "${firmware_bin}"
             # Only the cache-safe DW-GDMA object checks callbacks for IRAM.
             grep -a -F -q "on_full_trans_done not in IRAM" "${firmware_bin}"
 

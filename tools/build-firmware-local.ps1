@@ -309,6 +309,12 @@ if (-not $isNativeS3) {
     if (-not $rpcMissingAnswerMarker) {
         throw "ESP-Hosted RPC missing-answer checks missing from $firmwareBin"
     }
+    # The C6 version line survives Arduino's log macros (src/network/hosted_wifi_start_guard.cpp).
+    $coprocessorVersionMarker = $firmwareStrings |
+        Select-String -SimpleMatch 'ESP-Hosted host %lu.%lu.%lu, C6 firmware'
+    if (-not $coprocessorVersionMarker) {
+        throw "C6 firmware version line missing from $firmwareBin"
+    }
     $sdioRxShortTailMarker = $firmwareStrings |
         Select-String -SimpleMatch 'HomeTiles SDIO RX 512-byte padding disabled (CMD53 short tail, 4-byte aligned)'
     if ($resolvedEspHostedRxVariant -eq 'repo-short-tail' -and

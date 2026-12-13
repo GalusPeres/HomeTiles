@@ -15,11 +15,18 @@
 // started is started here first, with its MAC asked again. Without a MAC it
 // stays down and disconnects, so the next connection tries again. While the
 // interface is down, wlanif_input() frees every received frame.
+//
+// The C6 version line lives here too. This file must not include Arduino.h
+// (or WiFi.h): Arduino's esp32-hal-log.h turns ESP_LOGE into log_e, which a
+// DebugLevel=none build compiles to nothing (b825 lost the line that way).
 
 #include <sdkconfig.h>
 
 #if defined(CONFIG_ESP_WIFI_REMOTE_ENABLED) && CONFIG_ESP_WIFI_REMOTE_ENABLED
 
+#include "src/network/hosted_wifi_start_guard.h"
+
+#include <esp32-hal-hosted.h>
 #include <esp_err.h>
 #include <esp_event.h>
 #include <esp_log.h>
@@ -74,6 +81,23 @@ extern "C" void __wrap_esp_netif_action_connected(void* esp_netif,
     ESP_LOGE(kTag, "Wi-Fi station started late: its start had no MAC from the C6");
   }
   __real_esp_netif_action_connected(esp_netif, base, event_id, data);
+}
+
+void hometiles_log_coprocessor_version_once() {
+  static bool logged = false;
+  if (logged) return;
+  logged = true;
+  // The versions the core read at ESP-Hosted start (no new RPC).
+  uint32_t host[3] = {};
+  uint32_t c6[3] = {};
+  hostedGetHostVersion(&host[0], &host[1], &host[2]);
+  hostedGetSlaveVersion(&c6[0], &c6[1], &c6[2]);
+  const bool reported = c6[0] || c6[1] || c6[2];
+  ESP_LOGE(kTag, "ESP-Hosted host %lu.%lu.%lu, C6 firmware %lu.%lu.%lu%s",
+           static_cast<unsigned long>(host[0]), static_cast<unsigned long>(host[1]),
+           static_cast<unsigned long>(host[2]), static_cast<unsigned long>(c6[0]),
+           static_cast<unsigned long>(c6[1]), static_cast<unsigned long>(c6[2]),
+           reported ? "" : " (not reported)");
 }
 
 #endif

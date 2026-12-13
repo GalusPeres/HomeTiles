@@ -427,8 +427,8 @@ void ring_step() {
     return;
   }
   const uint8_t sound = voice_timers::sound();
-  // Sound off or the timer volume at 0: the card and the spoken sentence only.
-  const bool silent = sound == voice_timer::kSoundOff || voice_timers::volumePercent() == 0;
+  // Sound off: the card and the spoken sentence only.
+  const bool silent = sound == voice_timer::kSoundOff;
   // Home Assistant says which timer finished once the first round ended.
   if (!g_ring.spoke && (g_ring.rounds > 0 || silent) &&
       static_cast<int32_t>(now - g_ring.first_round_end_ms) >= 0 && !speaker::chimePlaying()) {
@@ -448,14 +448,16 @@ void ring_step() {
   }
   uint32_t round_ms = kBridgeRoundMs;
   if (sound < timer_chime::kTimerChimeCount) {
-    // On the Audio page's speakers: the panel's own and media players.
-    if (!audio_out::playChime(sound, 2, voice_timers::volumePercent() / 100.0f)) {
+    // On the Audio page's speakers: the panel's own and media players, each
+    // at its volume times the timer's boost (user 2026-12-13: a timer is
+    // never quieter than the other sounds).
+    if (!audio_out::playChime(sound, 2, 1.0f, voice_timers::boostPercent())) {
       g_ring.next_ms = now + 1000;
       return;
     }
     round_ms = 2 * timer_chime::lengthMs(sound) + timer_chime::kRepeatGapMs;
   } else {
-    voice_timers::requestAction("play_sound", g_ring.timers[0].id);
+    voice_timers::requestPlaySound(g_ring.timers[0].id);
   }
   if (g_ring.rounds == 0) g_ring.first_round_end_ms = now + round_ms;
   ++g_ring.rounds;

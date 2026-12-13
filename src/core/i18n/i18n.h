@@ -1082,6 +1082,10 @@ struct Strings {
   // The Audio page's fourth switch, the wake word's sound (user
   // 2026-12-13); audio_role_assist is then Assist's spoken answer.
   const char* audio_role_wake;
+  // The Tones section's timer rows (user 2026-12-13): the finished timer's
+  // sound and its volume, a boost on each speaker's volume.
+  const char* audio_timer;
+  const char* audio_timer_volume;
 };
 
 // Locale-specific display rules and short runtime strings shared by

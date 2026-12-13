@@ -20,19 +20,25 @@
 //           "name" is optional (UTF-8, cut to kMaxNameBytes).
 //       {"v":1,"op":"timer_done","id":"<id>","total":600,"name":"Pasta"}
 //           A timer of this panel finished: the panel rings.
-//       {"v":1,"op":"timer_sound","sound":"rising_three","volume":60}
-//           The sound for finished timers (kSoundIds) and the timer volume
-//           in percent (optional; the chimes play at it, unmuted, whatever
-//           the media volume is; 0 = silent). "bridge" = the Bridge
-//           plays the user's own file when the panel asks ("play_sound"); "off" =
-//           silent. Kept in RAM; the Bridge sends it on every connect.
+//       {"v":1,"op":"timer_files","files":["gong.mp3",...]}
+//           The user's own timer sounds in <config>/hometiles/sounds (at most
+//           kMaxFiles, each name at most kFileBytes - 1 bytes), on every
+//           connect and after a "files" request. Kept in RAM for the Audio
+//           page's Timer list.
+//       {"v":1,"op":"timer_sound",...}   (Bridges before 0.9.11b13) Home
+//           Assistant's Timer sound and Timer volume: ignored, the panel
+//           keeps both on its Audio page (user 2026-12-13).
 //   {base}/stat/assist_timer   panel -> Bridge, not retained:
 //       {"v":1,"op":"start","seconds":300}           a touch preset
 //       {"v":1,"op":"start","seconds":60,"name":"Pasta"}  +1 min on a finished one
 //       {"v":1,"op":"pause"|"resume"|"cancel","id":"<id>"}
 //       {"v":1,"op":"add","id":"<id>","seconds":60}
 //       {"v":1,"op":"speak","id":"<id>"}   say "<name> timer is done" now
-//       {"v":1,"op":"play_sound","id":"<id>"}    play the user's own sound now
+//       {"v":1,"op":"play_sound","id":"<id>","file":"gong.mp3","boost":150}
+//           play the user's own file now on the Audio page's speakers, at
+//           their volume times "boost" percent (the Listen button sends id
+//           "listen"); older Bridges play their own Timer sound choice
+//       {"v":1,"op":"files"}   send the own sounds again (the Audio page)
 //   Timer ids are Home Assistant's (ULIDs): [0-9A-Za-z]{1,32}.
 
 #include <stddef.h>
@@ -62,7 +68,16 @@ constexpr size_t kSoundCount = sizeof(kSoundIds) / sizeof(kSoundIds[0]);
 constexpr uint8_t kSoundOff = 5;
 constexpr uint8_t kSoundBridge = 6;
 constexpr uint8_t kDefaultSound = 0;
-constexpr uint8_t kDefaultVolumePercent = 60;
+// The timer's volume (user 2026-12-13): a boost on each speaker's own
+// volume, never quieter than the other sounds; capped at full volume.
+constexpr uint8_t kMinBoostPercent = 100;
+constexpr uint8_t kMaxBoostPercent = 200;
+constexpr uint8_t kDefaultBoostPercent = 150;
+// The user's own sounds the Bridge lists (its MAX_PANEL_FILES).
+constexpr size_t kMaxFiles = 16;
+constexpr size_t kFileBytes = 65;
+// The Listen button's play_sound id (no timer of its own).
+constexpr const char* kListenId = "listen";
 
 struct Timer {
   char id[kMaxIdChars + 1];
@@ -77,7 +92,7 @@ struct TimerList {
   Timer timers[kMaxTimers];
 };
 
-enum class Op : uint8_t { None, Timers, Done, Sound };
+enum class Op : uint8_t { None, Timers, Done, Sound, Files };
 
 inline bool validId(const char* id, size_t length) {
   if (!id || length == 0 || length > kMaxIdChars) return false;
@@ -103,6 +118,7 @@ inline Op opOf(const char* json, size_t length) {
   if (spanEquals(json, begin, end, "timers")) return Op::Timers;
   if (spanEquals(json, begin, end, "timer_done")) return Op::Done;
   if (spanEquals(json, begin, end, "timer_sound")) return Op::Sound;
+  if (spanEquals(json, begin, end, "timer_files")) return Op::Files;
   return Op::None;
 }
 
@@ -270,19 +286,59 @@ inline int soundIndex(const char* id, size_t length) {
   return -1;
 }
 
-// {"op":"timer_sound"}: the sound index, -1 for an unknown id.
-inline int parseSound(const char* json, size_t length) {
-  int b = 0, e = 0;
-  if (!hometiles_json::stringSpan(json, static_cast<int>(length), "sound", &b, &e)) return -1;
-  return soundIndex(json + b, static_cast<size_t>(e - b));
+// An own sound's file name as the Bridge accepts it (voice_timers.py
+// valid_sound_file_name): 1..kFileBytes - 1 bytes, no path, no leading dot,
+// no control characters, an audio extension.
+inline bool validFileName(const char* name) {
+  if (!name || !*name || name[0] == '.') return false;
+  const size_t length = strlen(name);
+  if (length >= kFileBytes) return false;
+  for (size_t i = 0; i < length; ++i) {
+    const unsigned char c = static_cast<unsigned char>(name[i]);
+    if (c < 0x20 || c == '/' || c == '\\') return false;
+  }
+  static const char* const kExtensions[] = {".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a"};
+  for (const char* extension : kExtensions) {
+    const size_t n = strlen(extension);
+    if (length <= n) continue;
+    bool same = true;
+    for (size_t i = 0; i < n && same; ++i) {
+      char c = name[length - n + i];
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+      same = c == extension[i];
+    }
+    if (same) return true;
+  }
+  return false;
 }
 
-// {"op":"timer_sound"}: the timer volume in percent (0..100), -1 without one.
-inline int parseSoundVolume(const char* json, size_t length) {
-  float value = 0;
-  if (!hometiles_json::number(json, static_cast<int>(length), "volume", &value)) return -1;
-  if (!(value >= 0.0f)) return -1;  // also NaN
-  return value > 100.0f ? 100 : static_cast<int>(value + 0.5f);
+// {"op":"timer_files"}: the valid names of "files" into out (at most
+// kMaxFiles); false when the list is missing (the old list stays).
+inline bool parseFiles(const char* json, size_t length, char (*out)[kFileBytes], uint8_t* count) {
+  *count = 0;
+  const int len = static_cast<int>(length);
+  int i = hometiles_json::arrayStart(json, len, "files");
+  if (i < 0) return false;
+  ++i;  // past the bracket
+  while (i < len && *count < kMaxFiles) {
+    const char c = json[i];
+    if (c == ' ' || c == ',' || c == '\n' || c == '\r' || c == '\t') {
+      ++i;
+      continue;
+    }
+    if (c != '"') break;  // the end of the list, or not a list of names
+    int end = i + 1;
+    while (end < len && !hometiles_json::isUnescapedQuote(json, end)) ++end;
+    if (end >= len) break;
+    char name[kFileBytes * 2];
+    unescape(json, i + 1, end, name, sizeof(name));
+    if (validFileName(name)) {
+      memcpy(out[*count], name, strlen(name) + 1);
+      ++*count;
+    }
+    i = end + 1;
+  }
+  return true;
 }
 
 // Seconds left now for a timer received `elapsed_ms` ago.
@@ -355,13 +411,32 @@ inline size_t buildStart(uint32_t seconds, const char* name, char* out, size_t s
                 size);
 }
 
-// op: pause, resume, cancel, speak or play_sound.
+// op: pause, resume, cancel or speak.
 inline size_t buildAction(const char* op, const char* id, char* out, size_t size) {
-  static const char* const kOps[] = {"pause", "resume", "cancel", "speak", "play_sound"};
+  static const char* const kOps[] = {"pause", "resume", "cancel", "speak"};
   bool known = false;
   for (const char* candidate : kOps) known = known || (op && strcmp(op, candidate) == 0);
   if (!known || !id || !validId(id, strlen(id))) return 0;
   return finish(snprintf(out, size, "{\"v\":%d,\"op\":\"%s\",\"id\":\"%s\"}", kProtocolVersion, op, id), size);
+}
+
+// The user's own sound `file` for timer `id` (or kListenId), at the
+// speakers' volume times `boost` percent.
+inline size_t buildPlaySound(const char* id, const char* file, uint8_t boost, char* out, size_t size) {
+  if (!id || !validId(id, strlen(id)) || !validFileName(file) || boost < kMinBoostPercent ||
+      boost > kMaxBoostPercent) {
+    return 0;
+  }
+  char escaped[kFileBytes * 2];
+  if (!escapeName(file, escaped, sizeof(escaped))) return 0;
+  return finish(snprintf(out, size, "{\"v\":%d,\"op\":\"play_sound\",\"id\":\"%s\",\"file\":\"%s\",\"boost\":%u}",
+                         kProtocolVersion, id, escaped, static_cast<unsigned>(boost)),
+                size);
+}
+
+// Asks the Bridge for the own sounds again.
+inline size_t buildFilesRequest(char* out, size_t size) {
+  return finish(snprintf(out, size, "{\"v\":%d,\"op\":\"files\"}", kProtocolVersion), size);
 }
 
 inline size_t buildAdd(const char* id, uint32_t seconds, char* out, size_t size) {

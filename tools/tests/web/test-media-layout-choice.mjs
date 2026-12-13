@@ -57,13 +57,14 @@ const structBody = header.slice(header.indexOf('struct Strings {'), header.index
 const declared = [...structBody.matchAll(/const char\* (\w+);/g)].map(match => match[1]);
 // Only later texts follow them: the Localization week start label and the
 // Settings System name (both 2026-10-29), the Media tile's extra controls
-// (#159, 2026-12-11), the Audio page and the wake sounds (2026-12-13).
+// (#159, 2026-12-11), the Audio page, the wake sounds and the timer's rows
+// (2026-12-13).
 const after = ['week_start_label', 'settings_system', 'media_tile_extras', 'media_tile_volume', 'media_tile_more',
   'camera_action', 'camera_action_none', 'audio_title', 'audio_speakers', 'audio_role_notify', 'audio_this_panel',
   'audio_panel_short', 'audio_own_speaker', 'audio_add_speaker', 'audio_none', 'audio_panel_speaker',
   'audio_max_volume', 'assist_title', 'assist_listening', 'audio_role_assist', 'audio_wake_word', 'audio_sound_off',
   'audio_role_duck', 'audio_tones', 'audio_strength', 'audio_test', 'audio_wake_two', 'audio_wake_ping',
-  'audio_wake_three', 'audio_role_wake'];
+  'audio_wake_three', 'audio_role_wake', 'audio_timer', 'audio_timer_volume'];
 assert.deepEqual(declared.slice(-fields.length - after.length, -after.length), fields, 'the media texts end the Strings schema');
 assert.deepEqual(declared.slice(-after.length), after);
 const i18n = read('src/core/i18n/i18n.cpp');

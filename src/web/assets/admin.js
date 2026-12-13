@@ -2478,6 +2478,13 @@ async function saveGestureEdge(select) {
   // The wake word's and the answer's switches need a microphone on the panel.
   const AUDIO_MIC_ROLES = ['wake', 'assist'];
   const AUDIO_DEFAULT_VOLUME = 50;
+  // The timer's volume: a boost on each speaker's volume (user 2026-12-13).
+  const AUDIO_TIMER_BOOST_MIN = 100;
+  const AUDIO_TIMER_BOOST_MAX = 200;
+  const AUDIO_TIMER_BOOST_DEFAULT = 150;
+  // The user's own timer sounds are options "file:<name>"; the built-in
+  // ones keep their ids (voice_timer::kSoundIds).
+  const AUDIO_TIMER_FILE = 'file:';
   const AUDIO_ENTITY = /^media_player\.[a-z0-9_]+$/;
   let audioState = null;
   let audioBound = false;
@@ -2548,9 +2555,9 @@ async function saveGestureEdge(select) {
     const sub = document.querySelector('.settings-nav-item[data-settings-page="audio"] .settings-nav-sub');
     if (sub) sub.textContent = audioSummary(audioState);
     // Assist (boards with a microphone): its switch, the legend's entry and
-    // the Tones section with the wake word's sound.
-    const tones = audioEl('audioTones');
-    if (tones) tones.hidden = !audioState.assist;
+    // the wake word's sound in the Tones section.
+    const wakeRow = audioEl('audioWakeRow');
+    if (wakeRow) wakeRow.hidden = !audioState.assist;
     ['audioLegendWake', 'audioLegendAssist'].forEach(id => {
       const legend = audioEl(id);
       if (legend) legend.hidden = !audioState.assist;
@@ -2561,6 +2568,7 @@ async function saveGestureEdge(select) {
       chime.value = String(Number.isInteger(s.wake_chime) ? s.wake_chime : -1);
       if (chime.selectedIndex < 0) chime.value = '-1';
     }
+    renderAudioTimer();
     // How much lower the music goes: the store keeps the volume it goes to.
     const duck = audioEl('audioDuck');
     if (duck && Number.isInteger(s.duck_percent)) {
@@ -2576,6 +2584,36 @@ async function saveGestureEdge(select) {
       limit.value = String(audioState.panel_limit);
       const label = audioEl('audioLimitValue');
       if (label) label.textContent = audioState.panel_limit + ' %';
+    }
+  }
+
+  // The Timer rows: the sound (built-in, the Bridge's own sounds, Off) and
+  // the boost.
+  function renderAudioTimer() {
+    const s = audioState.settings;
+    const select = audioEl('audioTimerSound');
+    if (select) {
+      select.querySelectorAll('option[data-audio-file]').forEach(option => option.remove());
+      const files = Array.isArray(audioState.timer_files) ? audioState.timer_files.slice() : [];
+      // A chosen sound the Bridge does not list (yet) stays shown.
+      if (s.timer_sound === 'bridge' && s.timer_file && !files.includes(s.timer_file)) files.push(s.timer_file);
+      // Off, the built-in sounds (server-rendered), then the own ones.
+      files.forEach(name => {
+        const option = document.createElement('option');
+        option.value = AUDIO_TIMER_FILE + name;
+        option.textContent = name;
+        option.dataset.audioFile = '1';
+        select.appendChild(option);
+      });
+      select.value = s.timer_sound === 'bridge' ? AUDIO_TIMER_FILE + (s.timer_file || '') : String(s.timer_sound || '');
+      if (select.selectedIndex < 0) select.value = 'rising_three';
+    }
+    const boost = audioEl('audioTimerBoost');
+    if (boost) {
+      const value = Number.isInteger(s.timer_boost) ? s.timer_boost : AUDIO_TIMER_BOOST_DEFAULT;
+      boost.value = String(value);
+      const label = audioEl('audioTimerBoostValue');
+      if (label) label.textContent = value + ' %';
     }
   }
 
@@ -2608,6 +2646,9 @@ async function saveGestureEdge(select) {
       [prefix + role, audioRoleOn(entry, prefix, role)]));
     const body = Object.assign({panel: !!s.panel, wake_chime: Number.isInteger(s.wake_chime) ? s.wake_chime : -1,
                                 duck_percent: Number.isInteger(s.duck_percent) ? s.duck_percent : 30,
+                                timer_sound: String(s.timer_sound || 'rising_three'),
+                                timer_file: String(s.timer_file || ''),
+                                timer_boost: Number.isInteger(s.timer_boost) ? s.timer_boost : AUDIO_TIMER_BOOST_DEFAULT,
                                 speakers: s.speakers.map(entry => Object.assign(
                                   {entity: entry.entity, name: entry.name, volume: entry.volume}, roles(entry, '')))},
                                roles(s, 'panel_'));
@@ -2743,6 +2784,32 @@ async function saveGestureEdge(select) {
       const chime = Number(audioEl('audioWakeChime')?.value);
       if (chime >= 0) testAudio('wake', 0, chime);
     });
+    audioEl('audioTimerSound')?.addEventListener('change', event => {
+      if (!audioState) return;
+      const value = String(event.target.value || '');
+      if (value.startsWith(AUDIO_TIMER_FILE)) {
+        audioState.settings.timer_sound = 'bridge';
+        audioState.settings.timer_file = value.slice(AUDIO_TIMER_FILE.length);
+      } else {
+        audioState.settings.timer_sound = value;
+        audioState.settings.timer_file = '';
+      }
+      saveAudioSoon(0);
+    });
+    const timerBoost = audioEl('audioTimerBoost');
+    timerBoost?.addEventListener('input', () => {
+      if (!audioState) return;
+      const value = Math.max(AUDIO_TIMER_BOOST_MIN, Math.min(AUDIO_TIMER_BOOST_MAX,
+                                                             Math.round(Number(timerBoost.value) || 0)));
+      const label = audioEl('audioTimerBoostValue');
+      if (label) label.textContent = value + ' %';
+      audioState.settings.timer_boost = value;
+      saveAudioSoon(400);
+    });
+    // The stored timer sound once, as a finished timer plays it.
+    audioEl('audioTimerListen')?.addEventListener('click', () => {
+      if (audioEl('audioTimerSound')?.value !== 'off') testAudio('timer_sound', 0);
+    });
     const duck = audioEl('audioDuck');
     duck?.addEventListener('input', () => {
       if (!audioState) return;
@@ -2773,7 +2840,11 @@ async function saveGestureEdge(select) {
 
   function initAudio() {
     bindAudio();
-    if (audioBound) loadAudio();
+    if (!audioBound) return;
+    loadAudio();
+    // Opening the page asks the Bridge for the own timer sounds: once more
+    // when its list has had time to arrive.
+    setTimeout(loadAudio, 1500);
   }
 
   let fileManagerLoaded = false;

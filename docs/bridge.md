@@ -225,8 +225,7 @@ The Bridge adds these entities to the display's Home Assistant device while the 
 | **Assistant** | The Assist pipeline the display uses. |
 | **Finished speaking detection** | How quickly a request ends after you stop speaking. |
 | **Microphone** | Off on a new display. Turning it on from Home Assistant needs a [paired](#encrypted-commands) display. |
-| **Timer sound** | The sound of a finished [voice timer](tiles.md#timer): five built-in sounds, off, or your own files in `<config>/hometiles/sounds`. Bridge v0.9.10. |
-| **Timer volume** | 0 to 100 %; the timer sound plays at this level whatever the media volume is. Bridge v0.9.10. |
+The sound and volume of a finished [voice timer](tiles.md#timer) are set in the Web Admin under **Settings → Audio**: five built-in sounds, off, or your own files in `<config>/hometiles/sounds`, and how much louder than the other sounds it rings (100 to 200 % of each speaker's volume). HomeTiles and Bridge v0.9.11; with older firmware the Bridge still adds **Timer sound** and **Timer volume** to Home Assistant.
 
 Voice timers ("set a timer for 10 minutes named pasta") show in the display's head bar; pause, resume, +1 min and cancel on the display act on Home Assistant's timer.
 

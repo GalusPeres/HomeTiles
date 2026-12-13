@@ -2580,11 +2580,14 @@ autocomplete="new-password" value=")html";
   html += R"html("></div>
 </div>
 </div>
-<div class="settings-section" id="audioTones" hidden>
+<div class="settings-section" id="audioTones">
 <div class="section-title">)html";
   appendHtmlEscaped(html, tr.audio_tones);
+  // The wake word's sound only on boards with a microphone; the timer's
+  // sound and volume on every board (user 2026-12-13,
+  // build/design-mockups/audio-page-5).
   html += R"html(</div>
-<div class="sound-row audio-field"><label class="audio-field-label" for="audioWakeChime"><i class="mdi mdi-microphone audio-label-icon"></i>)html";
+<div class="sound-row audio-field" id="audioWakeRow" hidden><label class="audio-field-label" for="audioWakeChime"><i class="mdi mdi-microphone audio-label-icon"></i>)html";
   appendHtmlEscaped(html, tr.audio_wake_word);
   html += R"html(</label><select id="audioWakeChime"><option value="-1">)html";
   appendHtmlEscaped(html, tr.audio_sound_off);
@@ -2596,6 +2599,31 @@ autocomplete="new-password" value=")html";
   html += R"html(</option><option value="7">)html";
   appendHtmlEscaped(html, tr.audio_wake_three);
   html += R"html(</option></select><button class="btn btn-secondary audio-field-btn" type="button" id="audioWakeListen">)html";
+  appendHtmlEscaped(html, tr.notify_listen);
+  // The timer's sounds in voice_timer::kSoundIds ids; settings/audio.js adds
+  // the user's own sounds the Bridge lists ("file:<name>").
+  html += R"html(</button></div>
+<div class="sound-row audio-field"><label class="audio-field-label" for="audioTimerSound"><i class="mdi mdi-timer-outline audio-label-icon"></i>)html";
+  appendHtmlEscaped(html, tr.audio_timer);
+  html += R"html(</label><select id="audioTimerSound"><option value="off">)html";
+  appendHtmlEscaped(html, tr.audio_sound_off);
+  html += R"html(</option><option value="rising_three">)html";
+  appendHtmlEscaped(html, tr.notify_chime_rising);
+  html += R"html(</option><option value="kitchen_beep">)html";
+  appendHtmlEscaped(html, tr.notify_chime_kitchen);
+  html += R"html(</option><option value="soft_bell">)html";
+  appendHtmlEscaped(html, tr.notify_chime_bell);
+  html += R"html(</option><option value="marimba">)html";
+  appendHtmlEscaped(html, tr.notify_chime_marimba);
+  html += R"html(</option><option value="westminster">)html";
+  appendHtmlEscaped(html, tr.notify_chime_westminster);
+  html += R"html(</option></select><button class="btn btn-secondary audio-field-btn" type="button" id="audioTimerListen">)html";
+  appendHtmlEscaped(html, tr.notify_listen);
+  html += R"html(</button></div>
+<div class="sound-row audio-field"><label class="audio-field-label" for="audioTimerBoost"><i class="mdi mdi-volume-high audio-label-icon"></i>)html";
+  appendHtmlEscaped(html, tr.audio_timer_volume);
+  html += R"html(</label><input type="range" id="audioTimerBoost" min="100" max="200" step="10" value="150"><span class="vol" id="audioTimerBoostValue">150 %</span><button class="btn btn-secondary audio-field-btn audio-field-gap" type="button" tabindex="-1" aria-hidden="true">)html";
+  // An invisible twin of Listen keeps the value under the other values.
   appendHtmlEscaped(html, tr.notify_listen);
   html += R"html(</button></div>
 </div>

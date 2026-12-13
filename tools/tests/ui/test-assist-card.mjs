@@ -78,7 +78,10 @@ assert.ok(speaker.indexOf('std::atomic<uint8_t> g_mic_level_pct{0};') < globalsE
 // the Tones section with the wake word's sound (boards with a microphone),
 // the lowering as its own section with Test, the speakers' Assist switch.
 const html = read('src/web/server/render/web_admin_html.cpp');
-assert.match(html, /<div class="settings-section" id="audioTones" hidden>/);
+// The Tones section on every board (the timer's rows, user 2026-12-13); the
+// wake word's row only with a microphone.
+assert.match(html, /<div class="settings-section" id="audioTones">/);
+assert.match(html, /<div class="sound-row audio-field" id="audioWakeRow" hidden><label class="audio-field-label" for="audioWakeChime">/);
 assert.match(html, /<select id="audioWakeChime"><option value="-1">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_sound_off\);\n\s+(?:\s*\/\/[^\n]*\n)*\s+html \+= R"html\(<\/option><option value="5">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_wake_two\);/,
              'Off, then the three short wake sounds (user 2026-12-13)');
 assert.match(html, /<option value="7">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_wake_three\);\n\s+html \+= R"html\(<\/option><\/select>/);
@@ -86,7 +89,7 @@ assert.match(html, /<div class="settings-section" id="audioDuckSection">/);
 assert.match(html, /<input type="range" id="audioDuck" min="0" max="100" step="5" value="70">/);
 assert.match(html, /id="audioDuckTest">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_test\);/);
 const page = read('src/web/admin/settings/audio.js');
-assert.match(page, /if \(tones\) tones\.hidden = !audioState\.assist;/);
+assert.match(page, /if \(wakeRow\) wakeRow\.hidden = !audioState\.assist;/);
 // Four switches (user 2026-12-13): the wake word's sound and the answer only
 // with a microphone.
 assert.match(page, /\['wake', 'mdi-microphone', 'audioRoleWake'\],\n\s+\['assist', 'mdi-account-voice', 'audioRoleAssist'\]/);
@@ -138,7 +141,8 @@ const i18n = read('src/core/i18n/i18n.cpp');
 for (const [table, words] of [['kStringsDe', ['"Assist-Antwort",', '"Aktivierungswort:",', '"Aus",', '"Absenken",', '"Töne",', '"Stärke:",', '"Testen",', '"Zweiklang",', '"Ping",', '"Dreiklang",', '"Aktivierungswort",']],
   ['kStringsEn', ['"Assist answer",', '"Wake word:",', '"Off",', '"Lower music",', '"Sounds",', '"Amount:",', '"Test",', '"Two tones",', '"Ping",', '"Three tones",', '"Wake word",']]]) {
   const start = i18n.indexOf(`static const Strings ${table} = {`);
-  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-11).map((l) => l.trim());
+  // The timer's two rows follow them (user 2026-12-13).
+  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-13, -2).map((l) => l.trim());
   assert.deepEqual(tail, words, table);
 }
 

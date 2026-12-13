@@ -30,7 +30,8 @@ assert.match(messages, /bool preview\([^)]*\) \{\n\s+if \(!audio_out::anyOutput\
 assert.doesNotMatch(read('src/web/server/render/web_admin_html.cpp'), /id="notifyVolume"/);
 assert.doesNotMatch(messages, /speaker::playChime/, 'no message sound bypasses the speaker list');
 const timers = read('src/ui/timers/timer_ui.cpp');
-assert.match(timers, /audio_out::playChime\(sound, 2, voice_timers::volumePercent\(\) \/ 100\.0f\)/);
+// A timer plays at each speaker's volume times its boost (user 2026-12-13).
+assert.match(timers, /audio_out::playChime\(sound, 2, 1\.0f, voice_timers::boostPercent\(\)\)/);
 assert.doesNotMatch(timers, /speaker::playChime/, 'the timer alarm plays on the speaker list');
 const notifyHandler = read('src/web/server/handlers/web_admin_notifications.cpp');
 assert.match(notifyHandler, /"speaker\\":";\n\s+json \+= audio_out::anyOutput\(\)/,
@@ -43,9 +44,10 @@ const module = read('src/audio/audio_out.cpp');
 // message speakers, each at its own volume; the Bridge hears of every chime
 // so it can lower the lowering speakers; a stored list without switches
 // keeps every switch on.
-assert.match(module, /bool playChime\([^)]*\) \{\n\s+bool played = false;\n\s+if \(panelPlays\(\)\) played = play_on_panel\(chime, repeats, factor\);\n\s+if \(send_chime\(chime, repeats, factor, kRoleNotify\)/);
-assert.match(module, /buildChimeRequest\(chime, repeats, percentOf\(factor\), timer_chime::kChimeCount, role, request, sizeof\(request\)\)/);
-assert.match(module, /const float volume = speaker::volume\(\) \* \(factor < 0\.0f/);
+assert.match(module, /bool playChime\([^)]*\) \{\n(?:[^\n]*\n){2}\s+bool played = false;\n\s+if \(panelPlays\(\)\) played = play_on_panel\(chime, repeats, factor \* boost \/ 100\.0f\);\n\s+if \(send_chime\(chime, repeats, factor, kRoleNotify, boost\)/);
+assert.match(module, /buildChimeRequest\(chime, repeats, percentOf\(factor\), timer_chime::kChimeCount, role, boost,\n\s+request, sizeof\(request\)\)/);
+// A boost may take the panel's volume above 1: it is capped at full volume.
+assert.match(module, /const float volume = speaker::volume\(\) \* \(factor < 0\.0f \? 0\.0f : factor\);\n\s+return speaker::playChime\(chime, repeats, volume > 1\.0f \? 1\.0f : volume\);/);
 assert.match(module, /uint8_t out = kAllRoles;/);
 assert.match(module, /bool panelPlays\(\) \{ return panelAvailable\(\) && get\(\)\.panel && \(get\(\)\.panel_roles & kRoleNotify\); \}/);
 assert.match(module, /bool panelAssist\(\) \{ return panelAvailable\(\) && get\(\)\.panel && \(get\(\)\.panel_roles & kRoleAssist\); \}/);
@@ -165,19 +167,27 @@ int main() {
   assert(buildSpeakersRequest(true, kAllRoles, speakers, kMaxSpeakers + 1, 30, request, sizeof(request)) == 0);
   assert(buildSpeakersRequest(true, kAllRoles, speakers, 1, 30, request, 20) == 0);
 
-  length = buildChimeRequest(3, 2, 75, 5, kRoleNotify, request, sizeof(request));
+  length = buildChimeRequest(3, 2, 75, 5, kRoleNotify, kNoBoost, request, sizeof(request));
   assert(length);
   std::printf("%s\n", request);
   // The wake word's sound: its own switch, "assist" on the wire (user 2026-12-13).
-  length = buildChimeRequest(0, 1, 100, 5, kRoleWake, request, sizeof(request));
+  length = buildChimeRequest(0, 1, 100, 5, kRoleWake, kNoBoost, request, sizeof(request));
   assert(length);
   std::printf("%s\n", request);
-  assert(buildChimeRequest(5, 1, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, 0, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, kMaxRepeats + 1, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, 1, 101, 5, kRoleNotify, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, 1, 50, 5, kRoleDuck, request, sizeof(request)) == 0);
-  assert(buildChimeRequest(1, 1, 50, 5, kRoleAssist, request, sizeof(request)) == 0);
+  // A timer: louder by its boost (user 2026-12-13), an extra key older
+  // Bridges ignore.
+  length = buildChimeRequest(1, 2, 100, 5, kRoleNotify, 150, request, sizeof(request));
+  assert(length);
+  std::printf("%s\n", request);
+  assert(buildChimeRequest(1, 2, 100, 5, kRoleNotify, kMaxBoost, request, sizeof(request)));
+  assert(buildChimeRequest(1, 2, 100, 5, kRoleNotify, kNoBoost - 1, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 2, 100, 5, kRoleNotify, kMaxBoost + 1, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(5, 1, 50, 5, kRoleNotify, kNoBoost, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 0, 50, 5, kRoleNotify, kNoBoost, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, kMaxRepeats + 1, 50, 5, kRoleNotify, kNoBoost, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 1, 101, 5, kRoleNotify, kNoBoost, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 1, 50, 5, kRoleDuck, kNoBoost, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 1, 50, 5, kRoleAssist, kNoBoost, request, sizeof(request)) == 0);
   // The longest list fits the request and the Bridge's 1024 bytes.
   {
     Speaker longest[kMaxSpeakers] = {};
@@ -221,6 +231,7 @@ assert.deepEqual(run.stdout.trim().split(/\r?\n/), [
     '"speakers":[]}',
   '{"v":1,"op":"chime","chime":3,"repeats":2,"volume":75,"role":"notify"}',
   '{"v":1,"op":"chime","chime":0,"repeats":1,"volume":100,"role":"assist"}',
+  '{"v":1,"op":"chime","chime":1,"repeats":2,"volume":100,"role":"notify","boost":150}',
   '{"v":1,"op":"duck_test"}',
   '{"v":1,"op":"test","entity":"media_player.living_room","volume":40}',
 ]);

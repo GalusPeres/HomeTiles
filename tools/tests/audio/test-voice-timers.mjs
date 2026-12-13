@@ -63,12 +63,13 @@ assert.match(read('src/ui/navigation/view_navigation.cpp'),
   assert.match(timers, /elapsed_ms < timer\.left_s \* 1000u \+ kLocalFinishGraceMs/);
   assert.match(ui, /void service\(\) \{\n  if \(!voice_timers::supported\(\)\) return;\n  voice_timers::checkExpired\(\);/);
 }
-// A timer's own sound from the Bridge plays at the timer volume, unmuted.
+// A timer's own sound from the Bridge plays at the panel's volume times the
+// timer's boost (user 2026-12-13).
 {
   const request = read('src/audio/speaker_request.h');
   assert.match(request, /out->timer = !out->live && strncmp\(url_text, "tcp:\/\/", 6\) == 0 && timer\.is<bool>\(\) && timer\.as<bool>\(\);/);
   const spk = read('src/audio/speaker.cpp');
-  assert.match(spk, /g_request->volume_override = command\.timer \? voice_timers::volumePercent\(\) \/ 100\.0f : -1\.0f;/);
+  assert.match(spk, /g_request->volume_override =\n\s+command\.timer \? clampVolume\(g_volume\.load\(\) \* voice_timers::boostPercent\(\) \/ 100\.0f\) : -1\.0f;/);
   assert.match(spk, /g_volume_override = request\.volume_override >= 0\.0f \? clampVolume\(request\.volume_override\) : -1\.0f;/);
   assert.match(spk, /closeOutput\(\);\n  if \(g_volume_override >= 0\.0f\) \{\n    g_volume_override = -1\.0f;\n    applyVolumeIfChanged\(\);/);
 }
@@ -255,10 +256,10 @@ lines.forEach((line, index) => {
   assert.ok(CHIMES[index].notes.every((n) => n.f <= 1600), `chime ${index} has a note above 1.6 kHz`);
 });
 
-// The timer volume reaches the chime, and the media volume returns after it.
+// The timer's boost reaches the chime, and the media volume returns after it.
 {
   const ui = read('src/ui/timers/timer_ui.cpp');
-  assert.match(ui, /playChime\(sound, 2, voice_timers::volumePercent\(\) \/ 100\.0f\)/);
+  assert.match(ui, /playChime\(sound, 2, 1\.0f, voice_timers::boostPercent\(\)\)/);
   const spk = read('src/audio/speaker.cpp');
   assert.match(spk, /g_volume_override = g_chime_volume\.load\(\);/);
   assert.match(spk, /closeOutput\(\);\n  g_volume_override = -1\.0f;\n  applyVolumeIfChanged\(\);/);
@@ -342,18 +343,11 @@ int main() {
   assert(std::string(done.name) == "Eggs" && done.total_s == 600 && done.left_s == 0 && !done.active);
   assert(!parseDone("{\"op\":\"timer_done\",\"id\":\"\"}", 30, &done));
 
-  assert(parseSound("{\"op\":\"timer_sound\",\"sound\":\"westminster\"}", 43) == 4);
-  assert(parseSound("{\"op\":\"timer_sound\",\"sound\":\"bridge\"}", 38) == kSoundBridge);
-  assert(parseSound("{\"op\":\"timer_sound\",\"sound\":\"off\"}", 35) == kSoundOff);
-  assert(parseSound("{\"op\":\"timer_sound\",\"sound\":\"loud\"}", 36) == -1);
-  {
-    auto volume = [](const char* text) { return parseSoundVolume(text, strlen(text)); };
-    assert(volume("{\"op\":\"timer_sound\",\"sound\":\"marimba\",\"volume\":45}") == 45);
-    assert(volume("{\"op\":\"timer_sound\",\"sound\":\"marimba\",\"volume\":0}") == 0);
-    assert(volume("{\"op\":\"timer_sound\",\"sound\":\"marimba\",\"volume\":250}") == 100);
-    assert(volume("{\"op\":\"timer_sound\",\"sound\":\"marimba\",\"volume\":-5}") == -1);
-    assert(volume("{\"op\":\"timer_sound\",\"sound\":\"marimba\"}") == -1);
-  }
+  // The sound ids the Audio page stores (user 2026-12-13).
+  assert(soundIndex("westminster", 11) == 4);
+  assert(soundIndex("bridge", 6) == kSoundBridge);
+  assert(soundIndex("off", 3) == kSoundOff);
+  assert(soundIndex("loud", 4) == -1);
 
   Timer running = timers.timers[0];
   running.left_s = 272;
@@ -381,7 +375,8 @@ int main() {
   assert(buildStart(kMaxSeconds + 1, nullptr, out, sizeof(out)) == 0);
   assert(buildAction("pause", "A1", out, sizeof(out)) && std::string(out) == "{\"v\":1,\"op\":\"pause\",\"id\":\"A1\"}");
   assert(buildAction("speak", "A1", out, sizeof(out)));
-  assert(buildAction("play_sound", "A1", out, sizeof(out)));
+  // The own sound goes with its file and the boost (user 2026-12-13).
+  assert(buildAction("play_sound", "A1", out, sizeof(out)) == 0);
   assert(buildAction("explode", "A1", out, sizeof(out)) == 0);
   assert(buildAction("cancel", "A-1", out, sizeof(out)) == 0);
   assert(buildAdd("A1", 60, out, sizeof(out)) && std::string(out) == "{\"v\":1,\"op\":\"add\",\"id\":\"A1\",\"seconds\":60}");

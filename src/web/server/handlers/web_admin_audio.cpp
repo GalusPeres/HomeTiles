@@ -1,6 +1,7 @@
 #include "src/web/server/web_admin.h"
 
 #include "src/audio/audio_out.h"
+#include "src/ui/timers/voice_timers.h"
 #include "src/web/server/handlers/web_admin_handler_utils.h"
 
 namespace {
@@ -30,6 +31,10 @@ void WebAdminServer::handleAudio() {
       web_admin_handlers::sendJsonError(server, 400, "Invalid audio settings");
       return;
     }
+  } else {
+    // The page opened: the Bridge lists the user's own timer sounds again
+    // (the page asks once more a moment later).
+    voice_timers::requestFiles();
   }
   send_state(server);
 }
@@ -48,6 +53,16 @@ void WebAdminServer::handleAudioTest() {
     for (size_t i = 0; digits && i < chime_text.length(); ++i) digits = isDigit(chime_text[i]);
     const long chime = digits && chime_text.toInt() <= 0xFF ? chime_text.toInt() : -1;
     if (chime < 0 || !audio_out::testWakeChime(static_cast<uint8_t>(chime))) {
+      web_admin_handlers::sendJsonError(server, 409, "Speaker is not available");
+      return;
+    }
+    send_state(server);
+    return;
+  }
+  // The Timer row's Listen: target=timer_sound, the stored timer sound once
+  // (the bare word timer is an icon name to tools/generate-icon-files.mjs).
+  if (target == "timer_sound") {
+    if (!audio_out::testTimer()) {
       web_admin_handlers::sendJsonError(server, 409, "Speaker is not available");
       return;
     }

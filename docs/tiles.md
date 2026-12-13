@@ -655,7 +655,7 @@ Works with the display's voice timers, the ones you set by voice through its Ass
 <figcaption>Timer tiles at the bottom, their timers on the Status card</figcaption>
 </figure>
 
-The icon is timer amber unless the tile has its own color. Running timers show in the [head bar](device-ui.md#notifications-and-timers) with pause, +1 min and cancel; a timer's icon follows its name (a pot for pasta, a cup for tea, a washing machine for laundry). When a timer ends, the display rings with the Bridge's **Timer sound** and **Timer volume** and shows an alert card with **Stop**.
+The icon is timer amber unless the tile has its own color. Running timers show in the [head bar](device-ui.md#notifications-and-timers) with pause, +1 min and cancel; a timer's icon follows its name (a pot for pasta, a cup for tea, a washing machine for laundry). When a timer ends, the display rings with the **Timer** sound and **Timer volume** of its Audio settings and shows an alert card with **Stop**.
 
 ## Local Tiles
 

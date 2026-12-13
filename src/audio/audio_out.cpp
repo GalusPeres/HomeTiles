@@ -9,6 +9,7 @@
 #include "src/devices/device.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
+#include "src/ui/timers/voice_timers.h"
 
 namespace audio_out {
 namespace {
@@ -31,6 +32,8 @@ void defaults(Settings* s) {
   s->panel_roles = kAllRoles;
   s->wake_chime = timer_chime::kDefaultWakeChime;
   s->duck = kDefaultDuck;
+  s->timer_sound = voice_timer::kDefaultSound;
+  s->timer_boost = voice_timer::kDefaultBoostPercent;
 }
 
 // The wake word's sound as the speaker has it: the chime and the panel's
@@ -99,6 +102,13 @@ void append_settings_json(String& out, const Settings& s) {
   out += timer_chime::spec(s.wake_chime) ? String(s.wake_chime) : String("-1");
   out += ",\"duck_percent\":";
   out += String(s.duck);
+  out += ",\"timer_sound\":";
+  append_json_string(out, voice_timer::kSoundIds[s.timer_sound < voice_timer::kSoundCount ? s.timer_sound
+                                                                                         : voice_timer::kDefaultSound]);
+  out += ",\"timer_file\":";
+  append_json_string(out, s.timer_file);
+  out += ",\"timer_boost\":";
+  out += String(s.timer_boost);
   out += ",\"speakers\":[";
   for (uint8_t i = 0; i < s.count; ++i) {
     if (i) out += ',';
@@ -192,6 +202,28 @@ bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, lo
       return false;
     }
     out->duck = static_cast<uint8_t>(duck);
+  }
+  // The timer's sound and volume (user 2026-12-13); a list without them
+  // keeps the defaults, an unknown sound is the default one.
+  if (!object["timer_sound"].isNull()) {
+    const char* id = object["timer_sound"].is<const char*>() ? object["timer_sound"].as<const char*>() : "";
+    const int sound = voice_timer::soundIndex(id, strlen(id));
+    const char* file = object["timer_file"].is<const char*>() ? object["timer_file"].as<const char*>() : nullptr;
+    if (sound == voice_timer::kSoundBridge && voice_timer::validFileName(file)) {
+      out->timer_sound = voice_timer::kSoundBridge;
+      strncpy(out->timer_file, file, sizeof(out->timer_file) - 1);
+      out->timer_file[sizeof(out->timer_file) - 1] = '\0';
+    } else if (sound >= 0 && sound != voice_timer::kSoundBridge) {
+      out->timer_sound = static_cast<uint8_t>(sound);
+    }
+  }
+  if (!object["timer_boost"].isNull()) {
+    long boost = 0;
+    if (!read_int(object["timer_boost"], voice_timer::kMinBoostPercent, voice_timer::kMaxBoostPercent, &boost)) {
+      *error = "timer_boost";
+      return false;
+    }
+    out->timer_boost = static_cast<uint8_t>(boost);
   }
   JsonArrayConst speakers = object["speakers"].as<JsonArrayConst>();
   if (speakers.isNull() || speakers.size() > kMaxSpeakers) {
@@ -290,11 +322,11 @@ void send_speakers_when_due() {
 // The media players' part of a chime, for the speakers with `role`; the
 // Bridge also lowers the lowering speakers while it plays, so it goes out
 // whenever the list has a media player.
-bool send_chime(uint8_t chime, uint8_t repeats, float factor, uint8_t role) {
+bool send_chime(uint8_t chime, uint8_t repeats, float factor, uint8_t role, uint8_t boost = kNoBoost) {
   if (!get().count) return false;
   char request[kRequestBytes];
-  const size_t length =
-      buildChimeRequest(chime, repeats, percentOf(factor), timer_chime::kChimeCount, role, request, sizeof(request));
+  const size_t length = buildChimeRequest(chime, repeats, percentOf(factor), timer_chime::kChimeCount, role, boost,
+                                          request, sizeof(request));
   return length && enqueue(request);
 }
 
@@ -306,10 +338,12 @@ bool any_media_with(uint8_t role) {
   return false;
 }
 
-// The panel's own speaker plays a chime at its own volume times `factor`.
+// The panel's own speaker plays a chime at its own volume times `factor`
+// (a timer's boost may take it above 1), at most full volume; the panel's
+// highest volume still applies (speaker.h).
 bool play_on_panel(uint8_t chime, uint8_t repeats, float factor) {
-  const float volume = speaker::volume() * (factor < 0.0f ? 0.0f : factor > 1.0f ? 1.0f : factor);
-  return speaker::playChime(chime, repeats, volume);
+  const float volume = speaker::volume() * (factor < 0.0f ? 0.0f : factor);
+  return speaker::playChime(chime, repeats, volume > 1.0f ? 1.0f : volume);
 }
 
 }  // namespace
@@ -340,7 +374,12 @@ void begin() {
 }
 
 const Settings& get() {
-  static Settings fallback = {true, kAllRoles, 0, {}, speaker::kNoWakeChime, kDefaultDuck};
+  static Settings fallback = [] {
+    Settings s;
+    defaults(&s);
+    s.wake_chime = speaker::kNoWakeChime;
+    return s;
+  }();
   const Settings* s = settings();
   return s ? *s : fallback;
 }
@@ -370,7 +409,16 @@ void appendJson(String& out) {
   out += speaker::micCapability() ? "true" : "false";
   out += ",\"settings\":";
   append_settings_json(out, get());
-  out += '}';
+  // The user's own timer sounds as the Bridge listed them; "timer_files_known"
+  // false until it did (a Bridge before 0.9.11b13 never does).
+  out += ",\"timer_files_known\":";
+  out += voice_timers::filesKnown() ? "true" : "false";
+  out += ",\"timer_files\":[";
+  for (uint8_t i = 0; i < voice_timers::fileCount(); ++i) {
+    if (i) out += ',';
+    append_json_string(out, voice_timers::fileAt(i));
+  }
+  out += "]}";
 }
 
 bool applyJson(const char* json, size_t length, const char** error) {
@@ -416,11 +464,21 @@ bool test(const char* target, uint8_t volume) {
   return enqueue(request);
 }
 
-bool playChime(uint8_t chime, uint8_t repeats, float factor) {
+bool playChime(uint8_t chime, uint8_t repeats, float factor, uint8_t boost) {
+  if (boost < kNoBoost) boost = kNoBoost;
+  if (boost > kMaxBoost) boost = kMaxBoost;
   bool played = false;
-  if (panelPlays()) played = play_on_panel(chime, repeats, factor);
-  if (send_chime(chime, repeats, factor, kRoleNotify) && any_media_with(kRoleNotify)) played = true;
+  if (panelPlays()) played = play_on_panel(chime, repeats, factor * boost / 100.0f);
+  if (send_chime(chime, repeats, factor, kRoleNotify, boost) && any_media_with(kRoleNotify)) played = true;
   return played;
+}
+
+bool testTimer() {
+  const uint8_t sound = voice_timers::sound();
+  if (sound == voice_timer::kSoundOff) return false;
+  if (sound == voice_timer::kSoundBridge) return voice_timers::requestPlaySound(voice_timer::kListenId);
+  if (panelPlays()) speaker::stopChime();
+  return playChime(sound, 1, 1.0f, voice_timers::boostPercent());
 }
 
 String summary(const i18n::Strings& tr) {

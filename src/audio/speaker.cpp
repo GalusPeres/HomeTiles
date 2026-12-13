@@ -2256,7 +2256,10 @@ void handleCommandPayload(const uint8_t* payload, size_t length) {
       g_request->live = command.live;
       g_request->lead_ms = command.lead_ms;
       g_request->restart = command.restart;
-      g_request->volume_override = command.timer ? voice_timers::volumePercent() / 100.0f : -1.0f;
+      // A timer's own sound plays at the panel's volume times the timer's
+      // boost (user 2026-12-13), at most full volume.
+      g_request->volume_override =
+          command.timer ? clampVolume(g_volume.load() * voice_timers::boostPercent() / 100.0f) : -1.0f;
       g_play_pending.store(true);
       g_pause_requested.store(false);
       // Playback ends a capture session or a start that has not begun.

@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "src/audio/audio_out_contract.h"
+#include "src/audio/voice_timer_contract.h"
 #include "src/core/i18n/i18n.h"
 
 // The Web Admin settings page "Audio" (user 2026-12-12): one list of
@@ -30,6 +31,15 @@ struct Settings {
   // The lowered music's volume, in percent of its own (the page shows how
   // much lower: 100 - duck).
   uint8_t duck;
+  // The finished timer's sound (user 2026-12-13, Tones section): a
+  // voice_timer::kSoundIds index; kSoundBridge plays timer_file, one of the
+  // user's own sounds the Bridge lists. Home Assistant's Timer sound and
+  // Timer volume went away with this.
+  uint8_t timer_sound;
+  // The timer's volume: the speakers' own volume times this percent
+  // (voice_timer::kMinBoostPercent..kMaxBoostPercent), at most full volume.
+  uint8_t timer_boost;
+  char timer_file[voice_timer::kFileBytes];
 };
 
 // Reads the stored settings; defaults without a file (the panel's own
@@ -66,10 +76,14 @@ bool testWakeChime(uint8_t chime);
 bool testDuck();
 
 // A message or timer chime (timer_chime.h) on the message speakers, each at
-// its own volume times `factor` (0..1): the panel's own plays it here, the
-// media players through the Bridge, which also lowers the lowering
+// its own volume times `factor` (0..1) times `boost` percent (a timer's,
+// kNoBoost..kMaxBoost; at most full volume): the panel's own plays it here,
+// the media players through the Bridge, which also lowers the lowering
 // speakers meanwhile. True when it plays anywhere.
-bool playChime(uint8_t chime, uint8_t repeats, float factor);
+bool playChime(uint8_t chime, uint8_t repeats, float factor, uint8_t boost = kNoBoost);
+// The Tones section's Timer Listen: the stored timer sound once, as a
+// finished timer plays it. False when it cannot play.
+bool testTimer();
 
 // The settings list's short line: "Panel · Living room", or "Silent".
 String summary(const i18n::Strings& tr);

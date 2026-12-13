@@ -26,7 +26,10 @@
 //       with that switch, at the speaker's volume times "volume" percent:
 //       role notify for the message and timer sounds, role assist for the
 //       wake word's sound (the wake switch; Bridges up to 0.9.11b10 take the
-//       Assist switch). The panel plays its own part itself.
+//       Assist switch). The panel plays its own part itself. A timer adds
+//       "boost":150 (100..200, user 2026-12-13): louder than the other
+//       sounds, at most the speaker's full volume; Bridges before 0.9.11b13
+//       ignore it and play the timer like a message.
 //   {"v":1,"op":"test","entity":"media_player.living_room","volume":40}
 //       a row's Listen button: the test chime once on this one speaker at
 //       this volume.
@@ -53,6 +56,9 @@ constexpr uint8_t kDefaultDuck = 30;
 // The Listen button's sound: timer_chime::Chime::Marimba.
 constexpr uint8_t kTestChime = 3;
 constexpr uint8_t kMaxRepeats = 4;
+// A chime's boost on the speakers' volume: none, and the timer's highest.
+constexpr uint8_t kNoBoost = 100;
+constexpr uint8_t kMaxBoost = 200;
 // The longest request: four speakers with the longest ids and four switches
 // each (about 860 bytes); the Bridge takes up to 1024.
 constexpr size_t kRequestBytes = 1024;
@@ -158,12 +164,15 @@ inline size_t buildSpeakersRequest(bool panel, uint8_t panel_roles, const Speake
 // and timer sounds, kRoleWake: the wake word's sound, "assist" on the wire
 // as Bridge 0.9.11b9 named it); 0 for an invalid value. The Bridge also lowers the kRoleDuck speakers while it plays.
 inline size_t buildChimeRequest(uint8_t chime, uint8_t repeats, uint8_t volume, uint8_t chime_count, uint8_t role,
-                                char* out, size_t size) {
+                                uint8_t boost, char* out, size_t size) {
   if (!out || !size || chime >= chime_count || repeats == 0 || repeats > kMaxRepeats || volume > 100) return 0;
   if (role != kRoleNotify && role != kRoleWake) return 0;
+  if (boost < kNoBoost || boost > kMaxBoost) return 0;
+  char extra[16] = "";
+  if (boost != kNoBoost) snprintf(extra, sizeof(extra), ",\"boost\":%u", boost);
   const int length =
-      snprintf(out, size, "{\"v\":%u,\"op\":\"chime\",\"chime\":%u,\"repeats\":%u,\"volume\":%u,\"role\":\"%s\"}",
-               kProtocolVersion, chime, repeats, volume, role == kRoleWake ? "assist" : "notify");
+      snprintf(out, size, "{\"v\":%u,\"op\":\"chime\",\"chime\":%u,\"repeats\":%u,\"volume\":%u,\"role\":\"%s\"%s}",
+               kProtocolVersion, chime, repeats, volume, role == kRoleWake ? "assist" : "notify", extra);
   return length > 0 && static_cast<size_t>(length) < size ? static_cast<size_t>(length) : 0;
 }
 

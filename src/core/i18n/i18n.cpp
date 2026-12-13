@@ -861,6 +861,8 @@ static const Strings kStringsDe = {
     "Ping",
     "Dreiklang",
     "Aktivierungswort",
+    "Timer:",
+    "Timer-Lautstärke:",
 };
 
 static const Strings kStringsEn = {
@@ -1717,6 +1719,8 @@ static const Strings kStringsEn = {
     "Ping",
     "Three tones",
     "Wake word",
+    "Timer:",
+    "Timer volume:",
 };
 
 static const Strings kStringsFr = {
@@ -2573,6 +2577,8 @@ static const Strings kStringsFr = {
     "Ping",
     "Trois notes",
     "Mot d’activation",
+    "Minuteur :",
+    "Volume du minuteur :",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3847,6 +3853,8 @@ static const Strings kStringsPl = {
     "Ping",
     "Trzy tony",
     "Słowo aktywujące",
+    "Minutnik:",
+    "Głośność minutnika:",
 };
 
 static const Strings kStringsCs = {
@@ -4673,6 +4681,8 @@ static const Strings kStringsCs = {
     "Ping",
     "Tři tóny",
     "Aktivační slovo",
+    "Časovač:",
+    "Hlasitost časovače:",
 };
 
 static const Strings kStringsEs = {
@@ -5499,6 +5509,8 @@ static const Strings kStringsEs = {
     "Ping",
     "Tres tonos",
     "Palabra de activación",
+    "Temporizador:",
+    "Volumen del temporizador:",
 };
 
 static const Strings kStringsSk = {
@@ -6325,6 +6337,8 @@ static const Strings kStringsSk = {
     "Ping",
     "Tri tóny",
     "Aktivačné slovo",
+    "Časovač:",
+    "Hlasitosť časovača:",
 };
 
 static const Strings kStringsRu = {
@@ -7180,6 +7194,8 @@ static const Strings kStringsRu = {
     "Пинг",
     "Три тона",
     "Слово активации",
+    "Таймер:",
+    "Громкость таймера:",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8586,6 +8602,8 @@ static const Strings kStringsIt = {
     "Ping",
     "Tre toni",
     "Parola di attivazione",
+    "Timer:",
+    "Volume del timer:",
 };
 
 static const LocaleProfile kLocaleIt = {

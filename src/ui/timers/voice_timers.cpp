@@ -4,6 +4,7 @@
 #include <esp_heap_caps.h>
 #include <string.h>
 
+#include "src/audio/audio_out.h"
 #include "src/audio/speaker.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
@@ -28,12 +29,18 @@ struct State {
   uint8_t finished_count;
   char recent[kMaxRecent][voice_timer::kMaxIdChars + 1];
   uint8_t recent_next;
+  // The user's own sounds the Bridge listed.
+  char files[voice_timer::kMaxFiles][voice_timer::kFileBytes];
+  uint8_t file_count;
+  bool files_known;
 };
 State* g_state = nullptr;
 uint32_t g_generation = 0;
-uint8_t g_sound = voice_timer::kDefaultSound;
-uint8_t g_volume_percent = voice_timer::kDefaultVolumePercent;
 uint32_t g_log_ms = 0;
+// The Audio page asks for the own sounds when it opens: at most this often.
+constexpr uint32_t kFilesRequestMs = 5000;
+uint32_t g_files_request_ms = 0;
+bool g_sound_ignored_logged = false;
 uint32_t g_expiry_check_ms = 0;
 
 State* state() {
@@ -146,16 +153,24 @@ bool handleCommandPayload(const uint8_t* payload, size_t length) {
       }
       break;
     }
-    case voice_timer::Op::Sound: {
-      const int sound = voice_timer::parseSound(text, length);
-      if (sound >= 0) {
-        if (g_sound != sound) Serial.printf("%s Sound %s\n", kLogPrefix, voice_timer::kSoundIds[sound]);
-        g_sound = static_cast<uint8_t>(sound);
-      } else if (logDue()) {
-        Serial.printf("%s Unknown timer sound ignored\n", kLogPrefix);
+    case voice_timer::Op::Sound:
+      // A Bridge before 0.9.11b13: the Audio page keeps the sound now.
+      if (!g_sound_ignored_logged) {
+        g_sound_ignored_logged = true;
+        Serial.printf("%s Timer sound from Home Assistant ignored: set on the Audio page\n", kLogPrefix);
       }
-      const int volume = voice_timer::parseSoundVolume(text, length);
-      if (volume >= 0) g_volume_percent = static_cast<uint8_t>(volume);
+      break;
+    case voice_timer::Op::Files: {
+      uint8_t count = 0;
+      if (voice_timer::parseFiles(text, length, s->files, &count)) {
+        if (!s->files_known || count != s->file_count) {
+          Serial.printf("%s %u own sound(s) on the Bridge\n", kLogPrefix, static_cast<unsigned>(count));
+        }
+        s->file_count = count;
+        s->files_known = true;
+      } else if (logDue()) {
+        Serial.printf("%s Own sound list ignored: no list\n", kLogPrefix);
+      }
       break;
     }
   }
@@ -201,9 +216,30 @@ bool takeFinished(voice_timer::Timer* out) {
 
 bool hasFinished() { return g_state && g_state->finished_count > 0; }
 
-uint8_t sound() { return g_sound; }
+uint8_t sound() {
+  const audio_out::Settings& settings = audio_out::get();
+  if (settings.timer_sound != voice_timer::kSoundBridge) {
+    return settings.timer_sound < voice_timer::kSoundCount ? settings.timer_sound : voice_timer::kDefaultSound;
+  }
+  for (uint8_t i = 0; i < fileCount(); ++i) {
+    if (strcmp(g_state->files[i], settings.timer_file) == 0) return voice_timer::kSoundBridge;
+  }
+  return voice_timer::kDefaultSound;
+}
 
-uint8_t volumePercent() { return g_volume_percent; }
+const char* soundFile() { return sound() == voice_timer::kSoundBridge ? audio_out::get().timer_file : ""; }
+
+uint8_t boostPercent() {
+  const uint8_t boost = audio_out::get().timer_boost;
+  if (boost < voice_timer::kMinBoostPercent) return voice_timer::kMinBoostPercent;
+  return boost > voice_timer::kMaxBoostPercent ? voice_timer::kMaxBoostPercent : boost;
+}
+
+bool filesKnown() { return g_state && g_state->files_known; }
+
+uint8_t fileCount() { return g_state && g_state->files_known ? g_state->file_count : 0; }
+
+const char* fileAt(uint8_t index) { return index < fileCount() ? g_state->files[index] : ""; }
 
 bool requestStart(uint32_t seconds, const char* name) {
   char payload[160];
@@ -213,6 +249,22 @@ bool requestStart(uint32_t seconds, const char* name) {
 bool requestAction(const char* op, const char* id) {
   char payload[96];
   return publish(payload, voice_timer::buildAction(op, id, payload, sizeof(payload)));
+}
+
+bool requestPlaySound(const char* id) {
+  char payload[256];
+  return publish(payload, voice_timer::buildPlaySound(id, soundFile(), boostPercent(), payload, sizeof(payload)));
+}
+
+void requestFiles() {
+  const uint32_t now = millis();
+  if (g_files_request_ms && now - g_files_request_ms < kFilesRequestMs) return;
+  const char* topic = mqttTopics.topic(TopicKey::ASSIST_TIMER_STAT);
+  if (!topic || !*topic || !networkManager.isMqttConnected()) return;
+  char payload[48];
+  const size_t length = voice_timer::buildFilesRequest(payload, sizeof(payload));
+  // Not a finger's request: no log line each time the page opens.
+  if (length && networkManager.mqttEnqueuePublish(topic, payload, false)) g_files_request_ms = now;
 }
 
 bool requestAdd(const char* id, uint32_t seconds) {

@@ -43,16 +43,29 @@ void checkExpired();
 bool takeFinished(voice_timer::Timer* out);
 bool hasFinished();
 
-// The sound for finished timers (voice_timer::kSoundIds index).
+// The sound for finished timers (voice_timer::kSoundIds index), as the
+// Audio page keeps it (audio_out.h): an own sound the Bridge does not list
+// (gone, or no Bridge list yet) rings with the default chime instead.
 uint8_t sound();
-// The timer volume in percent (0 = silent).
-uint8_t volumePercent();
+// The own sound's file name for kSoundBridge, else "".
+const char* soundFile();
+// The timer's boost on the speakers' volume in percent (100..200).
+uint8_t boostPercent();
+
+// The user's own sounds the Bridge listed (voice_timer "timer_files").
+bool filesKnown();
+uint8_t fileCount();
+const char* fileAt(uint8_t index);
 
 // Requests to the Bridge ({base}/stat/assist_timer); false when nothing
 // could be queued (no Bridge connection, invalid argument).
 bool requestStart(uint32_t seconds, const char* name = nullptr);
-// op: pause, resume, cancel, speak or play_sound.
+// op: pause, resume, cancel or speak.
 bool requestAction(const char* op, const char* id);
+// The own sound (soundFile()) for timer `id`, or voice_timer::kListenId.
+bool requestPlaySound(const char* id);
+// The own sounds again (the Audio page opened); at most every few seconds.
+void requestFiles();
 bool requestAdd(const char* id, uint32_t seconds);
 
 }  // namespace voice_timers

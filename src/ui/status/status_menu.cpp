@@ -1,6 +1,7 @@
 #include "src/ui/status/status_menu.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -112,8 +113,50 @@ struct State {
   lv_timer_t* keeper = nullptr;
 };
 State g_state;
-// The length the Timer tab starts, kept between openings.
+// The length the Timer tab starts, kept between openings and restarts (user
+// 2026-12-13: after a restart it was back at 5 min). Stored in seconds when
+// the Timer tab goes and the length changed: one flash write per change.
 int g_length[kFieldCount] = {0, 5, 0};
+constexpr const char* kLengthPrefsNamespace = "status_card";
+constexpr const char* kLengthPrefsKey = "timer_len";
+bool g_length_loaded = false;
+uint32_t g_length_stored = 0;  // seconds as stored, 0 = none
+
+uint32_t length_seconds() {
+  return static_cast<uint32_t>(g_length[0]) * 3600u + static_cast<uint32_t>(g_length[1]) * 60u +
+         static_cast<uint32_t>(g_length[2]);
+}
+
+// The stored length, read once before the Timer tab first shows it; none
+// or an invalid one keeps 5 min.
+void load_length() {
+  if (g_length_loaded) return;
+  g_length_loaded = true;
+  Preferences prefs;
+  if (!prefs.begin(kLengthPrefsNamespace, true)) return;
+  const uint32_t seconds = prefs.getUInt(kLengthPrefsKey, 0);
+  prefs.end();
+  if (!seconds || seconds > voice_timer::kMaxSeconds ||
+      seconds / 3600u >= static_cast<uint32_t>(kFieldLimit[0])) {
+    return;
+  }
+  g_length[0] = static_cast<int>(seconds / 3600u);
+  g_length[1] = static_cast<int>(seconds / 60u % 60u);
+  g_length[2] = static_cast<int>(seconds % 60u);
+  g_length_stored = seconds;
+}
+
+void save_length() {
+  if (!g_length_loaded) return;
+  const uint32_t seconds = length_seconds();
+  if (!seconds || seconds == g_length_stored) return;
+  Preferences prefs;
+  if (!prefs.begin(kLengthPrefsNamespace, false)) return;
+  prefs.putUInt(kLengthPrefsKey, seconds);
+  prefs.end();
+  g_length_stored = seconds;
+  Serial.printf("[Status] Timer length kept: %lu s\n", static_cast<unsigned long>(seconds));
+}
 
 // Where everything sits, in card pixels unless noted.
 struct Places {
@@ -348,8 +391,7 @@ void on_preset(lv_event_t* event) {
 }
 
 void on_start(lv_event_t*) {
-  start_timer(static_cast<uint32_t>(g_length[0]) * 3600u + static_cast<uint32_t>(g_length[1]) * 60u +
-              static_cast<uint32_t>(g_length[2]));
+  start_timer(length_seconds());
 }
 
 // A field of the length is the Date/Time popup's clock roller
@@ -771,6 +813,7 @@ void build_timer(lv_obj_t* card, const Places& p) {
   const uint32_t surface_pressed = settings_style::from_icon_card(c.card, timer_ui::kAmber, true);
   // Only a new timer's length and the presets; the running ones are on the
   // Status tab.
+  load_length();
   int y = p.band + s(64);
 
   // The length to set and its start.
@@ -963,6 +1006,8 @@ void teardown() {
   g_state.row_count = 0;
   for (MessageRow& row : g_state.messages) row = MessageRow{};
   g_state.message_count = 0;
+  // The Timer tab went (closed, changed to Status, sleep): its length stays.
+  save_length();
 }
 
 // The brightness and the volume the sliders start at.

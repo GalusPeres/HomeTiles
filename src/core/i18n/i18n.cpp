@@ -857,6 +857,9 @@ static const Strings kStringsDe = {
     "Töne",
     "Stärke:",
     "Testen",
+    "Zweiklang",
+    "Ping",
+    "Dreiklang",
 };
 
 static const Strings kStringsEn = {
@@ -1709,6 +1712,9 @@ static const Strings kStringsEn = {
     "Sounds",
     "Amount:",
     "Test",
+    "Two tones",
+    "Ping",
+    "Three tones",
 };
 
 static const Strings kStringsFr = {
@@ -2561,6 +2567,9 @@ static const Strings kStringsFr = {
     "Sons",
     "Intensité :",
     "Tester",
+    "Deux notes",
+    "Ping",
+    "Trois notes",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3831,6 +3840,9 @@ static const Strings kStringsPl = {
     "Dźwięki",
     "Siła:",
     "Testuj",
+    "Dwa tony",
+    "Ping",
+    "Trzy tony",
 };
 
 static const Strings kStringsCs = {
@@ -4653,6 +4665,9 @@ static const Strings kStringsCs = {
     "Zvuky",
     "Síla:",
     "Vyzkoušet",
+    "Dva tóny",
+    "Ping",
+    "Tři tóny",
 };
 
 static const Strings kStringsEs = {
@@ -5475,6 +5490,9 @@ static const Strings kStringsEs = {
     "Sonidos",
     "Intensidad:",
     "Probar",
+    "Dos tonos",
+    "Ping",
+    "Tres tonos",
 };
 
 static const Strings kStringsSk = {
@@ -6297,6 +6315,9 @@ static const Strings kStringsSk = {
     "Zvuky",
     "Sila:",
     "Vyskúšať",
+    "Dva tóny",
+    "Ping",
+    "Tri tóny",
 };
 
 static const Strings kStringsRu = {
@@ -7148,6 +7169,9 @@ static const Strings kStringsRu = {
     "Звуки",
     "Сила:",
     "Проверить",
+    "Два тона",
+    "Пинг",
+    "Три тона",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8550,6 +8574,9 @@ static const Strings kStringsIt = {
     "Suoni",
     "Intensità:",
     "Prova",
+    "Due toni",
+    "Ping",
+    "Tre toni",
 };
 
 static const LocaleProfile kLocaleIt = {

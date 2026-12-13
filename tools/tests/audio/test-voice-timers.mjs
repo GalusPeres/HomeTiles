@@ -151,7 +151,11 @@ const chimeOut = compileAndRun('chimes', String.raw`
 using namespace timer_chime;
 int main() {
   assert(lengthMs(0) == 1260 && lengthMs(1) == 760 && lengthMs(2) == 1800);
-  assert(lengthMs(3) == 960 && lengthMs(4) == 2550 && lengthMs(5) == 0);
+  assert(lengthMs(3) == 960 && lengthMs(4) == 2550);
+  // The wake word's short sounds (user 2026-12-13).
+  assert(lengthMs(5) == 285 && lengthMs(6) == 260 && lengthMs(7) == 310 && lengthMs(8) == 0);
+  assert(kTimerChimeCount == 5 && kFirstWakeChime == 5 && kDefaultWakeChime == 5);
+  assert(!isWakeChime(4) && isWakeChime(5) && isWakeChime(7) && !isWakeChime(8));
   ChimeSynth bad;
   assert(!bad.begin(kChimeCount, 1) && bad.done());
   assert(!bad.begin(0, 0));
@@ -183,6 +187,9 @@ const TONES = {
   pure: {partials: [[1, 1], [2, 0.12]], decayMs: 380},
   beep: {partials: [[1, 1], [2, 0.08]], decayMs: 250},
   marimba: {partials: [[1, 1], [4, 0.1]], decayMs: 220},
+  wakeTwo: {partials: [[1, 1], [2, 0.1]], decayMs: 160},
+  wakePing: {partials: [[1, 1], [2, 0.2], [3, 0.06]], decayMs: 120},
+  wakeThree: {partials: [[1, 1], [2, 0.1]], decayMs: 120},
 };
 const CHIMES = [
   {tone: 'pure', notes: [{f: 1046.5, t: 0, d: 500, g: 0.8}, {f: 1318.5, t: 180, d: 500, g: 0.8}, {f: 1568, t: 360, d: 900, g: 0.85}], level: 0.333},
@@ -190,6 +197,9 @@ const CHIMES = [
   {tone: 'softbell', notes: [{f: 880, t: 0, d: 1800, g: 0.9}], level: 0.565},
   {tone: 'marimba', notes: [{f: 523.3, t: 0, d: 350, g: 0.9}, {f: 659.3, t: 120, d: 350, g: 0.9}, {f: 784, t: 240, d: 350, g: 0.9}, {f: 1046.5, t: 360, d: 600, g: 0.9}], level: 0.335},
   {tone: 'bell', notes: [{f: 659.3, t: 0, d: 600, g: 0.85}, {f: 523.3, t: 450, d: 600, g: 0.85}, {f: 587.3, t: 900, d: 600, g: 0.85}, {f: 392, t: 1350, d: 1200, g: 0.9}], level: 0.552},
+  {tone: 'wakeTwo', notes: [{f: 784, t: 0, d: 120, g: 0.85}, {f: 1174.7, t: 95, d: 190, g: 0.9}], level: 0.465},
+  {tone: 'wakePing', notes: [{f: 1318.5, t: 0, d: 260, g: 0.9}], level: 0.709},
+  {tone: 'wakeThree', notes: [{f: 1046.5, t: 0, d: 90, g: 0.8}, {f: 1318.5, t: 70, d: 90, g: 0.8}, {f: 1568, t: 140, d: 170, g: 0.85}], level: 0.556},
 ];
 const SINE = new Float64Array(257);
 for (let i = 0; i <= 256; i++) SINE[i] = Math.sin(2 * Math.PI * i / 256);

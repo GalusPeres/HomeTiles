@@ -145,7 +145,7 @@ void WebAdminServer::handleNotificationAction() {
     long close_s = 0;
     if (whole_rule &&
         ((open.length() && !panel_message::validOpenTarget(open.c_str())) ||
-         (server.hasArg("chime") && !read_number(server, "chime", 0, timer_chime::kChimeCount - 1, &own_chime)) ||
+         (server.hasArg("chime") && !read_number(server, "chime", 0, timer_chime::kTimerChimeCount - 1, &own_chime)) ||
          (server.hasArg("close") &&
           !read_number(server, "close", 0, static_cast<long>(panel_message::kMaxRuleCloseSeconds), &close_s)))) {
       web_admin_handlers::sendJsonError(server, 400, "Invalid test rule");
@@ -175,7 +175,7 @@ void WebAdminServer::handleNotificationAction() {
   } else if (action == "preview") {
     long chime = 0;
     long volume = 0;
-    if (!read_number(server, "chime", 0, timer_chime::kChimeCount - 1, &chime) ||
+    if (!read_number(server, "chime", 0, timer_chime::kTimerChimeCount - 1, &chime) ||
         !read_number(server, "volume", 0, 100, &volume)) {
       web_admin_handlers::sendJsonError(server, 400, "Invalid sound value");
       return;

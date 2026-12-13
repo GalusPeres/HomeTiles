@@ -307,6 +307,27 @@ void copy(char* out, size_t size, const char* text) {
   snprintf(out, size, "%s", text ? text : "");
 }
 
+const char* phase_name(Phase phase) {
+  switch (phase) {
+    case Phase::Hidden: return "hidden";
+    case Phase::Listening: return "listening";
+    case Phase::Thinking: return "thinking";
+    case Phase::Answer: return "answer";
+  }
+  return "?";
+}
+
+const char* view_name(assist_view::State state) {
+  switch (state) {
+    case assist_view::State::Run: return "run";
+    case assist_view::State::Heard: return "heard";
+    case assist_view::State::Answer: return "answer";
+    case assist_view::State::End: return "end";
+    case assist_view::State::None: break;
+  }
+  return "none";
+}
+
 }  // namespace
 
 bool handleCommandPayload(const uint8_t* payload, size_t length) {
@@ -325,9 +346,14 @@ bool handleCommandPayload(const uint8_t* payload, size_t length) {
   const bool parsed = view && assist_view::parse(text, length, view);
   heap_caps_free(text);
   if (!parsed) {
+    Serial.printf("%s Invalid view from the Bridge ignored (%u bytes)\n", kLogPrefix, static_cast<unsigned>(length));
     if (view) heap_caps_free(view);
     return true;  // a view, just not a valid one
   }
+  // One line per view (a run sends four): where the card was when it came.
+  Serial.printf("%s View %s from the Bridge (card %s%s, %u characters)\n", kLogPrefix, view_name(view->state),
+                phase_name(g_phase), speaker::assistCapturing() ? ", recording" : "",
+                static_cast<unsigned>(strlen(view->text)));
   switch (view->state) {
     case assist_view::State::Run:
       g_run_seen = true;
@@ -361,9 +387,11 @@ void service() {
     g_answer[0] = '\0';
     g_voice = 0.0f;
     if (now - g_run_ms > kRunLeadMs) g_run_seen = false;
+    Serial.printf("%s Card shown: listening (Bridge run %s)\n", kLogPrefix, g_run_seen ? "announced" : "not yet announced");
     show(Phase::Listening);
   } else if (!capturing && g_was_capturing && g_phase == Phase::Listening) {
     if (g_run_seen) {
+      Serial.printf("%s Recording over: thinking%s\n", kLogPrefix, g_said[0] ? ", heard text waiting" : "");
       show(Phase::Thinking);
     } else {
       Serial.printf("%s Card closed: the Bridge sent no run\n", kLogPrefix);

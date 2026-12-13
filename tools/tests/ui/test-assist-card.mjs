@@ -44,14 +44,14 @@ assert.match(card, /void on_tap\(lv_event_t\*\) \{\n\s+if \(speaker::assistCaptu
 assert.match(card, /lv_obj_add_event_cb\(g_card\.backdrop, on_tap, LV_EVENT_CLICKED, nullptr\);/);
 assert.match(card, /g_card\.card = plain\(g_card\.backdrop\);/);
 // It follows the recording and the Bridge's views.
-assert.match(card, /if \(capturing && !g_was_capturing\) \{[\s\S]{0,200}show\(Phase::Listening\);/);
+assert.match(card, /if \(capturing && !g_was_capturing\) \{[\s\S]{0,400}show\(Phase::Listening\);/);
 assert.match(card, /case assist_view::State::End:\n\s+hide\(\);/);
 // Without the Bridge's run (an older Bridge, no Home Assistant run) the card
 // goes with the recording instead of showing the dots for 20 s; a run the
 // Bridge starts itself may be announced just before the microphone opens.
 assert.match(card, /case assist_view::State::Run:\n\s+g_run_seen = true;\n\s+g_run_ms = millis\(\);/);
-assert.match(card, /if \(now - g_run_ms > kRunLeadMs\) g_run_seen = false;\n\s+show\(Phase::Listening\);/);
-assert.match(card, /g_phase == Phase::Listening\) \{\n\s+if \(g_run_seen\) \{\n\s+show\(Phase::Thinking\);\n\s+\} else \{[\s\S]{0,120}hide\(\);/);
+assert.match(card, /if \(now - g_run_ms > kRunLeadMs\) g_run_seen = false;\n(?:\s*Serial\.printf\([^\n]*\n)?\s+show\(Phase::Listening\);/);
+assert.match(card, /g_phase == Phase::Listening\) \{\n\s+if \(g_run_seen\) \{\n(?:\s*Serial\.printf\([^\n]*\n)?\s+show\(Phase::Thinking\);\n\s+\} else \{[\s\S]{0,120}hide\(\);/);
 
 // Wiring: the views come first on the Assist topic; the loops serve the card.
 assert.match(speaker, /if \(assist_card::handleCommandPayload\(payload, length\)\) return;\n(?:\s*\/\/[^\n]*\n)*\s+if \(voice_timers::handleCommandPayload\(payload, length\)\) return;/);
@@ -73,8 +73,9 @@ assert.ok(speaker.indexOf('std::atomic<uint8_t> g_mic_level_pct{0};') < globalsE
 // the lowering as its own section with Test, the speakers' Assist switch.
 const html = read('src/web/server/render/web_admin_html.cpp');
 assert.match(html, /<div class="settings-section" id="audioTones" hidden>/);
-assert.match(html, /<select id="audioWakeChime"><option value="-1">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_sound_off\);\n\s+html \+= R"html\(<\/option><option value="0">/,
-             'Off, then the five chimes (no short beep)');
+assert.match(html, /<select id="audioWakeChime"><option value="-1">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_sound_off\);\n\s+(?:\s*\/\/[^\n]*\n)*\s+html \+= R"html\(<\/option><option value="5">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_wake_two\);/,
+             'Off, then the three short wake sounds (user 2026-12-13)');
+assert.match(html, /<option value="7">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_wake_three\);\n\s+html \+= R"html\(<\/option><\/select>/);
 assert.match(html, /<div class="settings-section" id="audioDuckSection">/);
 assert.match(html, /<input type="range" id="audioDuck" min="0" max="100" step="5" value="70">/);
 assert.match(html, /id="audioDuckTest">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_test\);/);
@@ -96,7 +97,16 @@ assert.match(out, /buildSpeakersRequest\(panelAvailable\(\) && s\.panel, s\.pane
 assert.match(out, /const uint8_t chime = panelAssist\(\) && timer_chime::spec\(wake\) \? wake : speaker::kNoWakeChime;/);
 assert.match(out, /const uint8_t volume = percentOf\(speaker::volume\(\)\);/);
 assert.match(out, /speaker::setWakeChime\(chime, volume \/ 100\.0f\);/);
-assert.match(out, /if \(wake < timer_chime::kChimeCount && any_media_with\(kRoleAssist\)\) send_chime\(wake, 1, 1\.0f, kRoleAssist\);/);
+assert.match(out, /if \(wake < timer_chime::kChimeCount && any_media_with\(kRoleAssist\)\) \{\n\s+const bool sent = send_chime\(wake, 1, 1\.0f, kRoleAssist\);/);
+// The short wake sounds (user 2026-12-13): the default, and a timer chime
+// chosen before becomes it; Listen takes only them.
+assert.match(out, /s->wake_chime = timer_chime::kDefaultWakeChime;/);
+assert.match(out, /if \(chime >= 0 && !timer_chime::isWakeChime\(static_cast<uint8_t>\(chime\)\)\) chime = timer_chime::kDefaultWakeChime;/);
+assert.match(out, /bool testWakeChime\(uint8_t chime\) \{\n\s+if \(!timer_chime::isWakeChime\(chime\)\) return false;/);
+assert.match(page, /if \(chime\.selectedIndex < 0\) chime\.value = '-1';/);
+// Diagnostics for the card (user 2026-12-13: heard and answer never showed).
+assert.match(card, /Serial\.printf\("%s View %s from the Bridge/);
+assert.match(speaker, /Wake chime %u played at/);
 assert.match(out, /bool testWakeChime\(uint8_t chime\) \{[\s\S]{0,200}if \(panelAssist\(\)\) \{[\s\S]{0,120}send_chime\(chime, 1, 1\.0f, kRoleAssist\)/);
 assert.match(speaker, /setAssistPublic\(assist::PublicState::Wake, assist::ErrorCode::None\);\n(?:\s*\/\/[^\n]*\n)*\s+g_wake_words_heard\.fetch_add\(1\);/);
 assert.ok(speaker.indexOf('std::atomic<uint32_t> g_wake_words_heard{0};') < globalsEnd, 'the counter on every board');
@@ -110,10 +120,10 @@ assert.match(speaker, /g_wake_chime\.store\(timer_chime::spec\(chime\) \? chime 
 const audioTest = read('src/web/server/handlers/web_admin_audio.cpp');
 assert.match(audioTest, /if \(target == "lower"\) \{\n\s+if \(!audio_out::testDuck\(\)\) \{/);
 const i18n = read('src/core/i18n/i18n.cpp');
-for (const [table, words] of [['kStringsDe', ['"Assist",', '"Aktivierungswort:",', '"Aus",', '"Absenken",', '"Töne",', '"Stärke:",', '"Testen",']],
-  ['kStringsEn', ['"Assist",', '"Wake word:",', '"Off",', '"Lower music",', '"Sounds",', '"Amount:",', '"Test",']]]) {
+for (const [table, words] of [['kStringsDe', ['"Assist",', '"Aktivierungswort:",', '"Aus",', '"Absenken",', '"Töne",', '"Stärke:",', '"Testen",', '"Zweiklang",', '"Ping",', '"Dreiklang",']],
+  ['kStringsEn', ['"Assist",', '"Wake word:",', '"Off",', '"Lower music",', '"Sounds",', '"Amount:",', '"Test",', '"Two tones",', '"Ping",', '"Three tones",']]]) {
   const start = i18n.indexOf(`static const Strings ${table} = {`);
-  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-7).map((l) => l.trim());
+  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-10).map((l) => l.trim());
   assert.deepEqual(tail, words, table);
 }
 

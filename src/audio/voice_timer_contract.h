@@ -54,8 +54,8 @@ constexpr size_t kMaxPayloadBytes = 2048;
 // Longest timer Home Assistant can hold here: 24 h (longer is clamped).
 constexpr uint32_t kMaxSeconds = 24u * 3600u;
 
-// Sound ids, stable on the wire; the first kChimeCount are the built-in
-// chimes in timer_chime::Chime order.
+// Sound ids, stable on the wire; the first timer_chime::kTimerChimeCount are
+// the built-in chimes in timer_chime::Chime order.
 constexpr const char* kSoundIds[] = {"rising_three", "kitchen_beep", "soft_bell", "marimba",
                                      "westminster",  "off",          "bridge"};
 constexpr size_t kSoundCount = sizeof(kSoundIds) / sizeof(kSoundIds[0]);

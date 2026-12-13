@@ -29,7 +29,7 @@ void defaults(Settings* s) {
   memset(s, 0, sizeof(*s));
   s->panel = true;
   s->panel_roles = kAllRoles;
-  s->wake_chime = speaker::kNoWakeChime;
+  s->wake_chime = timer_chime::kDefaultWakeChime;
   s->duck = kDefaultDuck;
 }
 
@@ -174,6 +174,9 @@ bool read_settings(JsonObjectConst object, Settings* out, long* panel_volume, lo
     // A sound that is gone (the short beep of b819) is off; the rest of the
     // list stays.
     if (!read_int(object["wake_chime"], -1, 0xFF, &chime) || !valid_wake_chime(chime)) chime = -1;
+    // A timer chime chosen before the wake sounds existed becomes the
+    // default wake sound (user 2026-12-13: the long chimes delayed listening).
+    if (chime >= 0 && !timer_chime::isWakeChime(static_cast<uint8_t>(chime))) chime = timer_chime::kDefaultWakeChime;
     out->wake_chime = chime < 0 ? speaker::kNoWakeChime : static_cast<uint8_t>(chime);
   }
   if (!object["duck_percent"].isNull()) {
@@ -425,7 +428,7 @@ String summary(const i18n::Strings& tr) {
 }
 
 bool testWakeChime(uint8_t chime) {
-  if (chime >= timer_chime::kChimeCount) return false;
+  if (!timer_chime::isWakeChime(chime)) return false;
   bool played = false;
   if (panelAssist()) {
     speaker::stopChime();
@@ -465,7 +468,11 @@ void service() {
   const uint32_t heard = speaker::wakeWordsHeard();
   if (heard != g_wake_words_seen) {
     g_wake_words_seen = heard;
-    if (wake < timer_chime::kChimeCount && any_media_with(kRoleAssist)) send_chime(wake, 1, 1.0f, kRoleAssist);
+    if (wake < timer_chime::kChimeCount && any_media_with(kRoleAssist)) {
+      const bool sent = send_chime(wake, 1, 1.0f, kRoleAssist);
+      Serial.printf("%s Wake chime %u %s the Assist speakers\n", kLogPrefix, static_cast<unsigned>(wake),
+                    sent ? "sent to" : "not sent to");
+    }
   }
 }
 

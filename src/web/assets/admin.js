@@ -2551,8 +2551,9 @@ async function saveGestureEdge(select) {
     if (legend) legend.hidden = !audioState.assist;
     const chime = audioEl('audioWakeChime');
     if (chime) {
-      const value = Number.isInteger(s.wake_chime) && s.wake_chime >= 0 && s.wake_chime <= 4 ? s.wake_chime : -1;
-      chime.value = String(value);
+      // A sound the list does not offer shows as Off.
+      chime.value = String(Number.isInteger(s.wake_chime) ? s.wake_chime : -1);
+      if (chime.selectedIndex < 0) chime.value = '-1';
     }
     // How much lower the music goes: the store keeps the volume it goes to.
     const duck = audioEl('audioDuck');

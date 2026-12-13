@@ -447,7 +447,7 @@ void ring_step() {
     return;
   }
   uint32_t round_ms = kBridgeRoundMs;
-  if (sound < timer_chime::kChimeCount) {
+  if (sound < timer_chime::kTimerChimeCount) {
     // On the Audio page's speakers: the panel's own and media players.
     if (!audio_out::playChime(sound, 2, voice_timers::volumePercent() / 100.0f)) {
       g_ring.next_ms = now + 1000;

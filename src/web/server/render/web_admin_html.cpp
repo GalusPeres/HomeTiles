@@ -2586,16 +2586,13 @@ autocomplete="new-password" value=")html";
   appendHtmlEscaped(html, tr.audio_wake_word);
   html += R"html(</label><select id="audioWakeChime"><option value="-1">)html";
   appendHtmlEscaped(html, tr.audio_sound_off);
-  html += R"html(</option><option value="0">)html";
-  appendHtmlEscaped(html, tr.notify_chime_rising);
-  html += R"html(</option><option value="1">)html";
-  appendHtmlEscaped(html, tr.notify_chime_kitchen);
-  html += R"html(</option><option value="2">)html";
-  appendHtmlEscaped(html, tr.notify_chime_bell);
-  html += R"html(</option><option value="3">)html";
-  appendHtmlEscaped(html, tr.notify_chime_marimba);
-  html += R"html(</option><option value="4">)html";
-  appendHtmlEscaped(html, tr.notify_chime_westminster);
+  // The wake word's own short sounds (timer_chime.h ids 5..7).
+  html += R"html(</option><option value="5">)html";
+  appendHtmlEscaped(html, tr.audio_wake_two);
+  html += R"html(</option><option value="6">)html";
+  appendHtmlEscaped(html, tr.audio_wake_ping);
+  html += R"html(</option><option value="7">)html";
+  appendHtmlEscaped(html, tr.audio_wake_three);
   html += R"html(</option></select><button class="btn btn-secondary audio-field-btn" type="button" id="audioWakeListen">)html";
   appendHtmlEscaped(html, tr.notify_listen);
   html += R"html(</button></div>

@@ -1792,6 +1792,7 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
   const uint8_t wake_chime = g_wake_chime.load();
   if (timer_chime::spec(wake_chime) && g_codec_ready.load()) {
     closeInput();
+    const uint32_t chime_ms = millis();
     g_chime_volume.store(g_wake_chime_volume.load());
     g_chime_active.store(true);
     renderChime(static_cast<uint16_t>(wake_chime | (1u << 8)), g_wake_chime_stop.load(), &g_wake_chime_stop);
@@ -1801,6 +1802,12 @@ bool handleWakeDetection(const char* word, const String& topic, uint32_t mask, u
       g_wake_resume_ms = millis() + kWakeRetryMs;
       return false;
     }
+    Serial.printf("%s Wake chime %u played at %.0f %%, microphone open again after %lu ms\n", kLogPrefix,
+                  static_cast<unsigned>(wake_chime), static_cast<double>(g_wake_chime_volume.load() * 100.0f),
+                  static_cast<unsigned long>(millis() - chime_ms));
+  } else {
+    Serial.printf("%s No wake chime on the panel (%s)\n", kLogPrefix,
+                  g_codec_ready.load() ? "off, or the panel has no Assist switch" : "no codec");
   }
   const uint32_t cancel = g_assist_cancel.load();
   const uint32_t detected_ms = millis();

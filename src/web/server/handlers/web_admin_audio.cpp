@@ -43,7 +43,7 @@ void WebAdminServer::handleAudioTest() {
   if (target == "wake") {
     String chime_text = server.arg("chime");
     chime_text.trim();
-    // A timer chime id.
+    // A wake sound id (timer_chime.h).
     bool digits = chime_text.length() > 0 && chime_text.length() <= 3;
     for (size_t i = 0; digits && i < chime_text.length(); ++i) digits = isDigit(chime_text[i]);
     const long chime = digits && chime_text.toInt() <= 0xFF ? chime_text.toInt() : -1;

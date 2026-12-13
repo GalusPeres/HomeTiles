@@ -1074,6 +1074,11 @@ struct Strings {
   const char* audio_tones;
   const char* audio_strength;
   const char* audio_test;
+  // The wake word's own short sounds (timer_chime.h WakeTwo, WakePing,
+  // WakeThree; user 2026-12-13).
+  const char* audio_wake_two;
+  const char* audio_wake_ping;
+  const char* audio_wake_three;
 };
 
 // Locale-specific display rules and short runtime strings shared by

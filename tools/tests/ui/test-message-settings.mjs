@@ -37,7 +37,7 @@ assert.match(settings, /if \(!panel_messages::takeNew\(&message\)\) return false
 assert.match(settings, /if \(!s\.sound \|\| !audio_out::anyOutput\(\) \|\| speaker::chimePlaying\(\)\) return;\n\s+if \(panel_message::inQuietTime\(s\.quiet_from, s\.quiet_to, minute_of_day\(\)\)\) return;/);
 assert.match(settings, /if \(!message\.quiet\) chime\(s, rule \? rule->chime : panel_message::kRuleChimeDefault\);/);
 // A rule's own sound, else the one of all messages.
-assert.match(settings, /const uint8_t id = own >= 0 && own < timer_chime::kChimeCount \? static_cast<uint8_t>\(own\) : s\.chime;\n(?:\s*\/\/[^\n]*\n)*\s+audio_out::playChime\(id, 1, 1\.0f\);/);
+assert.match(settings, /const uint8_t id = own >= 0 && own < timer_chime::kTimerChimeCount \? static_cast<uint8_t>\(own\) : s\.chime;\n(?:\s*\/\/[^\n]*\n)*\s+audio_out::playChime\(id, 1, 1\.0f\);/);
 // What a rule does when it comes true (user 2026-12-10): the Bridge's
 // message "rule_<n>" is the signal; the panel opens the rule's view, which
 // always wakes the display, and shows the message's pill over a popup unless

@@ -14,6 +14,7 @@
 #include "src/video/local_camera/local_camera_contract.h"
 #include "src/video/local_camera/local_camera_request.h"
 #include "src/video/local_camera/local_camera_stream_contract.h"
+#include "src/video/local_camera/sensor_retry.h"
 
 #if defined(HOMETILES_LOCAL_CAMERA)
 #include <math.h>
@@ -1223,10 +1224,16 @@ bool ensureSensor(bool report_state) {
   }
   g_sensor_identified = true;
   const bool turned = windowWanted();
-  err = loadSensorMode(g_sensor, turned);
+  // The mode table goes over the same shared bus as the probe: one failed
+  // write is retried with the whole table, as the probe is.
+  uint8_t mode_attempts = 0;
+  do {
+    if (mode_attempts != 0) vTaskDelay(pdMS_TO_TICKS(kProbeRetryDelayMs));
+    err = loadSensorMode(g_sensor, turned);
+  } while (err != ESP_OK && ++mode_attempts < kProbeAttempts);
   if (err != ESP_OK) {
-    Serial.printf("[LocalCam] Sensor %s mode setup failed: %s\n", kMode.name,
-                  esp_err_to_name(err));
+    Serial.printf("[LocalCam] Sensor %s mode setup failed after %u attempts: %s\n", kMode.name,
+                  static_cast<unsigned>(kProbeAttempts), esp_err_to_name(err));
     releaseSensor();
     if (report_state) publishWorkerState(ServiceState::Error, Detail::SensorInitFailed);
     return false;
@@ -1589,6 +1596,11 @@ bool stopStreaming() {
     g_pipe.csi_running = false;
   }
   if (!standby) {
+    static uint32_t log_ms = 0;
+    if (logDue(&log_ms, kErrorLogIntervalMs)) {
+      Serial.printf("[LocalCam] Sensor %s did not enter standby after the stream: state error\n",
+                    kMode.name);
+    }
     g_sensor_ready = false;
     publishWorkerState(ServiceState::Error, Detail::SensorInitFailed);
   }
@@ -2887,6 +2899,8 @@ uint32_t runStream() {
 void workerMain(void*) {
   // Notifications that arrived during a stream run and still need handling.
   uint32_t pending = 0;
+  // An error no longer waits for a restart: the worker tries the sensor again.
+  local_camera_retry::Tracker retry;
   for (;;) {
     TickType_t wait = portMAX_DELAY;
     if (g_pipe.ready) {
@@ -2894,6 +2908,11 @@ void workerMain(void*) {
       wait = idle_ms >= kPipelineIdleReleaseMs
                  ? 0
                  : pdMS_TO_TICKS(kPipelineIdleReleaseMs - idle_ms);
+    }
+    const uint32_t retry_ms = retry.remainingMs(
+        g_enabled.load(), currentState() == ServiceState::Error, millis());
+    if (retry_ms != UINT32_MAX && pdMS_TO_TICKS(retry_ms) < wait) {
+      wait = pdMS_TO_TICKS(retry_ms);
     }
     if (pending) wait = 0;
     uint32_t bits = 0;
@@ -2942,6 +2961,18 @@ void workerMain(void*) {
     }
     if ((bits & kNotifyStream) && !g_stream_running.load()) g_stream_wanted.store(false);
     if (bits & kNotifyRelease) releasePipeline();
+    if (!g_capture_busy.load() &&
+        retry.remainingMs(g_enabled.load(), currentState() == ServiceState::Error, millis()) == 0) {
+      const Detail detail = static_cast<Detail>(g_detail.load());
+      Serial.printf("[LocalCam] Error state (%s): trying the sensor again, retry %u\n",
+                    detailName(detail), static_cast<unsigned>(retry.failed_retries + 1));
+      // A sensor that kept streaming is released first; the probe then
+      // starts it with a software reset.
+      releaseAll();
+      const bool recovered = ensureSensor(true);
+      retry.retried(recovered, millis());
+      if (recovered) Serial.println("[LocalCam] Sensor back after the error");
+    }
     if (g_pipe.ready && !g_capture_busy.load() &&
         static_cast<uint32_t>(millis() - g_last_used_ms) >= kPipelineIdleReleaseMs) {
       releasePipeline();

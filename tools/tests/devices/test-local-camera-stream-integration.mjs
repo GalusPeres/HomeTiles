@@ -142,7 +142,7 @@ assert.equal((service.match(/config\.sub_sample = jpegSubsampling\(\);/g) || [])
 assert.match(service, /constexpr bool kDefaultIsStrip = kMode\.frame_height > kMode\.frame_width;/);
 assert.match(service, /bool windowWanted\(\) \{ return \(statusRotate\(\) != 0\) != kDefaultIsStrip; \}/);
 assert.match(service, /return sensor\.loadDefaultMode\(kMode\.mirror, turned\);/);
-assert.match(service, /const bool turned = windowWanted\(\);\s*err = loadSensorMode\(g_sensor, turned\);/);
+assert.match(service, /const bool turned = windowWanted\(\);[\s\S]{0,400}?err = loadSensorMode\(g_sensor, turned\);/);
 assert.match(svc('runStream'), /if \(!ensureSensor\(true\) \|\| !ensureSensorWindow\(\)\) \{/);
 assert.match(service, /if \(!ensureSensorWindow\(\)\) \{\s*\*detail = Detail::SensorInitFailed;/);
 assert.match(service, /if \(g_stream_running\.load\(\) && windowWanted\(\) != windowTurned\(\)\) g_stream_wanted\.store\(false\);/);

@@ -31,7 +31,7 @@ for (const [table, word] of [['kStringsEn', '"Transparent"'], ['kStringsDe', '"T
   ['kStringsPl', '"Przezroczysty"']]) {
   const start = i18n.indexOf(`static const Strings ${table} = {`);
   // Near the table's end (the page texts, b413, came after it).
-  assert.ok(i18n.slice(start, i18n.indexOf('};', start)).slice(-1100).includes(word), `${table} ${word}`);
+  assert.ok(i18n.slice(start, i18n.indexOf('};', start)).slice(-1700).includes(word), `${table} ${word}`);
 }
 
 // New Clocks and Texts: Transparent, no frame line.

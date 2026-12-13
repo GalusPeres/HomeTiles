@@ -15,8 +15,8 @@
 
 namespace voice_timers {
 
-// Exact-profile capability: speaker boards (the timers come through the
-// Assist satellite, which needs the speaker and microphone).
+// Every board: the timers come from Home Assistant through the Bridge; the
+// alarm rings on the Audio page's speakers (audio_out.h).
 bool supported();
 
 // A timer message on the Assist command topic; false for anything else

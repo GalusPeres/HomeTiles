@@ -159,6 +159,16 @@ void appendAdminScripts(String& html) {
   appendJsEntry("notifyRuleNoMessage", tr.notify_rule_no_message);
   appendJsEntry("notifyRuleEdit", tr.notify_rule_edit);
   appendJsEntry("notifyRemove", tr.notify_remove);
+  appendJsEntry("audioThisPanel", tr.audio_this_panel);
+  appendJsEntry("audioOwnSpeaker", tr.audio_own_speaker);
+  appendJsEntry("audioPanelShort", tr.audio_panel_short);
+  appendJsEntry("audioNone", tr.audio_none);
+  appendJsEntry("audioListen", tr.notify_listen);
+  appendJsEntry("audioVolume", tr.notify_volume);
+  appendJsEntry("audioRoleNotify", tr.audio_role_notify);
+  appendJsEntry("audioRoleWake", tr.audio_role_wake);
+  appendJsEntry("audioRoleAssist", tr.audio_role_assist);
+  appendJsEntry("audioRoleDuck", tr.audio_role_duck);
   appendJsEntry("notifySourcePanel", tr.notify_source_panel);
   appendJsEntry("notifySourceRule", tr.notify_source_rule);
   appendJsEntry("ioSwitch", tr.tile_type_switch);

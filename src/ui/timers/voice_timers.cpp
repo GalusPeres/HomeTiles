@@ -99,7 +99,11 @@ void removeTimer(State* s, const char* id) {
 
 }  // namespace
 
-bool supported() { return speaker::supported(); }
+// Every board (user 2026-12-12): Home Assistant keeps the timers, the Bridge
+// passes them on (the satellite, or its timer host on a board without a
+// microphone), and the alarm plays on the Audio page's speakers
+// (audio_out.h) or only shows its card.
+bool supported() { return true; }
 
 bool handleCommandPayload(const uint8_t* payload, size_t length) {
   if (!payload || length == 0 || length > voice_timer::kMaxPayloadBytes) return false;

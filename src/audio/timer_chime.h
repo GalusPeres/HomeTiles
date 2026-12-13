@@ -19,10 +19,28 @@
 
 namespace timer_chime {
 
-// Chimes in the order of their stable ids (voice_timer_contract.h sound ids
-// 0..4). Appended only.
-enum class Chime : uint8_t { RisingThree = 0, KitchenBeep, SoftBell, Marimba, Westminster, Count };
+// Chimes in the order of their stable ids. Appended only. The first five are
+// the timer and message sounds (voice_timer_contract.h sound ids 0..4); the
+// wake word's sounds follow (audio_out.h wake_chime).
+enum class Chime : uint8_t {
+  RisingThree = 0,
+  KitchenBeep,
+  SoftBell,
+  Marimba,
+  Westminster,
+  WakeTwo,
+  WakePing,
+  WakeThree,
+  Count
+};
 constexpr uint8_t kChimeCount = static_cast<uint8_t>(Chime::Count);
+// The timer and message sounds.
+constexpr uint8_t kTimerChimeCount = static_cast<uint8_t>(Chime::WakeTwo);
+// The wake word's sounds: about 0.3 s, since the microphone listens only
+// after the sound (user 2026-12-13: the 1.8 s soft bell delayed listening).
+constexpr uint8_t kFirstWakeChime = static_cast<uint8_t>(Chime::WakeTwo);
+constexpr uint8_t kDefaultWakeChime = kFirstWakeChime;
+inline bool isWakeChime(uint8_t chime) { return chime >= kFirstWakeChime && chime < kChimeCount; }
 
 constexpr uint32_t kSampleRate = 22050;
 constexpr size_t kMaxNotes = 4;
@@ -63,6 +81,9 @@ constexpr Tone kBeep = {{{1.0f, 1.0f}, {2.0f, 0.08f}, {0, 0}}, 2, 250};
 constexpr Tone kSoftBell = {{{1.0f, 1.0f}, {2.76f, 0.25f}, {5.4f, 0.08f}}, 3, 700};
 constexpr Tone kMarimba = {{{1.0f, 1.0f}, {4.0f, 0.1f}, {0, 0}}, 2, 220};
 constexpr Tone kBell = {{{1.0f, 1.0f}, {2.0f, 0.35f}, {3.0f, 0.12f}}, 3, 420};
+constexpr Tone kWakeTwo = {{{1.0f, 1.0f}, {2.0f, 0.1f}, {0, 0}}, 2, 160};
+constexpr Tone kWakePing = {{{1.0f, 1.0f}, {2.0f, 0.2f}, {3.0f, 0.06f}}, 3, 120};
+constexpr Tone kWakeThree = {{{1.0f, 1.0f}, {2.0f, 0.1f}, {0, 0}}, 2, 120};
 
 constexpr ChimeSpec kChimes[kChimeCount] = {
     {"rising_three", &kPure, {{1046.5f, 0, 500, 0.8f}, {1318.5f, 180, 500, 0.8f}, {1568.0f, 360, 900, 0.85f}}, 3, 0.333f},
@@ -82,6 +103,13 @@ constexpr ChimeSpec kChimes[kChimeCount] = {
      {{659.3f, 0, 600, 0.85f}, {523.3f, 450, 600, 0.85f}, {587.3f, 900, 600, 0.85f}, {392.0f, 1350, 1200, 0.9f}},
      4,
      0.552f},
+    {"wake_two", &kWakeTwo, {{784.0f, 0, 120, 0.85f}, {1174.7f, 95, 190, 0.9f}}, 2, 0.465f},
+    {"wake_ping", &kWakePing, {{1318.5f, 0, 260, 0.9f}}, 1, 0.709f},
+    {"wake_three",
+     &kWakeThree,
+     {{1046.5f, 0, 90, 0.8f}, {1318.5f, 70, 90, 0.8f}, {1568.0f, 140, 170, 0.85f}},
+     3,
+     0.556f},
 };
 
 inline const ChimeSpec* spec(uint8_t chime) { return chime < kChimeCount ? &kChimes[chime] : nullptr; }

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "src/audio/audio_out.h"
 #include "src/audio/speaker.h"
 #include "src/audio/timer_chime.h"
 #include "src/core/power/power_manager.h"
@@ -112,7 +113,7 @@ bool read_rule(JsonVariantConst entry, Rule* out) {
   out->message = true;
   if (!read_bool(object, "message", &out->message)) return false;
   long chime = panel_message::kRuleChimeDefault;
-  if (!read_int(object, "chime", panel_message::kRuleChimeDefault, timer_chime::kChimeCount - 1, &chime)) return false;
+  if (!read_int(object, "chime", panel_message::kRuleChimeDefault, timer_chime::kTimerChimeCount - 1, &chime)) return false;
   out->chime = static_cast<int8_t>(chime);
   const char* open = text_of(object["open"]);
   if (open && !fits(open, sizeof(out->open))) return false;
@@ -145,7 +146,7 @@ bool read_settings(JsonObjectConst object, const Settings& base, Settings* out, 
   else if (!read_bool(object, "ha", &out->home_assistant)) bad = "ha";
   else if (!read_bool(object, "rules_on", &out->rules_on)) bad = "rules_on";
   else if (!read_bool(object, "sound", &out->sound)) bad = "sound";
-  else if (!read_int(object, "chime", 0, timer_chime::kChimeCount - 1, &chime)) bad = "chime";
+  else if (!read_int(object, "chime", 0, timer_chime::kTimerChimeCount - 1, &chime)) bad = "chime";
   else if (!read_int(object, "volume", 0, 100, &volume)) bad = "volume";
   else if (!read_int(object, "quiet_from", kNoQuietTime, kMinutesPerDay - 1, &quiet_from)) bad = "quiet_from";
   else if (!read_int(object, "quiet_to", kNoQuietTime, kMinutesPerDay - 1, &quiet_to)) bad = "quiet_to";
@@ -282,11 +283,14 @@ void sync() {
 }
 
 // A sound for a message or a rule, unless sounds are off or it is quiet time.
+// It plays on the Audio page's speakers (audio_out.h): the panel's own and
+// Home Assistant media players.
 void chime(const Settings& s, int8_t own) {
-  if (!s.sound || !speaker::supported() || speaker::chimePlaying()) return;
+  if (!s.sound || !audio_out::anyOutput() || speaker::chimePlaying()) return;
   if (panel_message::inQuietTime(s.quiet_from, s.quiet_to, minute_of_day())) return;
-  const uint8_t id = own >= 0 && own < timer_chime::kChimeCount ? static_cast<uint8_t>(own) : s.chime;
-  speaker::playChime(id, 1, s.volume / 100.0f);
+  const uint8_t id = own >= 0 && own < timer_chime::kTimerChimeCount ? static_cast<uint8_t>(own) : s.chime;
+  // Each speaker plays it at its own volume (Audio page, user 2026-12-12).
+  audio_out::playChime(id, 1, 1.0f);
 }
 
 // What a message that just arrived sets off: its rule's view, its pill over
@@ -442,9 +446,9 @@ bool applyJson(const char* json, size_t length, const char** error) {
 }
 
 bool preview(uint8_t chime, uint8_t volume) {
-  if (!speaker::supported() || chime >= timer_chime::kChimeCount || volume > 100) return false;
+  if (!audio_out::anyOutput() || chime >= timer_chime::kTimerChimeCount || volume > 100) return false;
   speaker::stopChime();
-  return speaker::playChime(chime, 1, volume / 100.0f);
+  return audio_out::playChime(chime, 1, 1.0f);
 }
 
 bool testRule(bool sound, int8_t own_chime, const char* open, uint16_t close_s) {

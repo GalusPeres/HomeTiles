@@ -85,6 +85,15 @@ inline uint16_t micGainTenthsDb(uint8_t step) {
 uint8_t micGainStep();
 void setMicGainStep(uint8_t step);
 
+// The Audio page's highest volume (#182): how loud the loudest setting plays,
+// in percent of the codec's scale. The board's own limit (speaker_board.h
+// kVolumeLimit, Guition 60 %) until the user sets one; every sound follows
+// it, the chimes too. Stored. 0 on boards without a speaker. Loop task.
+constexpr uint8_t kMinVolumeLimitPercent = 20;
+uint8_t volumeLimitPercent();
+uint8_t defaultVolumeLimitPercent();
+void setVolumeLimitPercent(uint8_t percent);
+
 // Voice timer chimes (timer_chime.h), generated on the worker: plays the
 // built-in chime `chime` `repeats` times (with a short gap) at the timer
 // volume `volume` (0..1, unmuted; the media volume and mute return after it).
@@ -110,6 +119,27 @@ bool micCapability();
 // word listens. The head's orange dot (home_bar.cpp) and the status card's
 // row. Loop task.
 bool micListening();
+
+// The Assist card (src/ui/assist/assist_card.h, user 2026-12-12): the
+// microphone records for Assist, from the wake word until the session ends.
+// Any task.
+bool assistCapturing();
+// The voice's level while it records, 0..100, smoothed (the card's bars).
+// Any task.
+uint8_t micLevelPercent();
+// The card's tap: ends the recording, and a start that comes for the wake
+// word just cancelled is ignored. Loop task.
+void cancelAssist();
+// The chime right after a wake word on the panel's own speaker (a
+// timer_chime id; kNoWakeChime: none) at `volume` (0..1, the panel's
+// volume); audio_out sets it while the panel is an Assist speaker. It plays
+// before the recording starts: the microphone and the speaker share the
+// codec, so nothing of it is recorded. Loop task.
+constexpr uint8_t kNoWakeChime = 0xFF;
+void setWakeChime(uint8_t chime, float volume);
+// Wake words detected and sent to the Bridge since boot; audio_out plays the
+// wake chime on the Assist media players for each new one. Any task.
+uint32_t wakeWordsHeard();
 
 // OTA or restart: stops playback and capture, switches the amplifier off and
 // releases I2S. Waits a bounded time for the worker. Later commands are

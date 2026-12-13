@@ -282,6 +282,12 @@ bool WebAdminServer::start() {
               guarded(withStorageHold([this]() { this->handleNotifications(); })));
     server.on("/api/notifications/action", HTTP_POST,
               guarded([this]() { this->handleNotificationAction(); }));
+    server.on("/api/audio", HTTP_GET,
+              guarded([this]() { this->handleAudio(); }));
+    server.on("/api/audio", HTTP_POST,
+              guarded(withStorageHold([this]() { this->handleAudio(); })));
+    server.on("/api/audio/test", HTTP_POST,
+              guarded([this]() { this->handleAudioTest(); }));
     server.on("/api/local-camera", HTTP_GET,
               guarded([this]() { this->handleLocalCamera(); }));
     server.on("/api/local-camera", HTTP_POST,

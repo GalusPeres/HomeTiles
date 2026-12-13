@@ -269,6 +269,10 @@
     if (!Array.isArray(state.settings.rules)) state.settings.rules = [];
     notifyState = state;
     const settings = state.settings;
+    // A sound plays on the panel's own speaker or a media player of the Audio
+    // page; without either the section stays away.
+    const soundSection = notifyEl('notifySoundSection');
+    if (soundSection) soundSection.hidden = !state.speaker;
     document.querySelectorAll('[data-notify]').forEach(field => {
       const key = field.dataset.notify;
       if (!key || !(key in settings)) return;
@@ -646,7 +650,7 @@
     notifyEl('notifyRuleListen').addEventListener('click', () => {
       const own = Number(notifyEl('notifyRuleChime').value);
       notifyAction('action=preview&chime=' + encodeURIComponent(own >= 0 ? own : notifyEl('notifyChime').value) +
-        '&volume=' + encodeURIComponent(notifyEl('notifyVolume').value));
+        '&volume=100');
     });
     // The rule on the panel as the fields stand, without saving: its
     // message (text, the shown icon, color and fill), its sound, its view.
@@ -664,8 +668,7 @@
     const listen = notifyEl('notifyListen');
     if (listen) {
       listen.addEventListener('click', () => notifyAction('action=preview&chime=' +
-        encodeURIComponent(notifyEl('notifyChime').value) + '&volume=' +
-        encodeURIComponent(notifyEl('notifyVolume').value)));
+        encodeURIComponent(notifyEl('notifyChime').value) + '&volume=100'));
     }
   }
 

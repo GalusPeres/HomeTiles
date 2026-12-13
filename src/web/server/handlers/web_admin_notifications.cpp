@@ -1,6 +1,6 @@
 #include "src/web/server/web_admin.h"
 
-#include "src/audio/speaker.h"
+#include "src/audio/audio_out.h"
 #include "src/audio/timer_chime.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
@@ -33,8 +33,10 @@ void append_target(const char* id, const char* label, bool full, void* context) 
 }
 
 void append_state_json(String& json) {
+  // A sound can play: the panel's own speaker or a media player on the
+  // Audio page (audio_out.h).
   json += "{\"success\":true,\"speaker\":";
-  json += speaker::supported() ? "true" : "false";
+  json += audio_out::anyOutput() ? "true" : "false";
   // The views a rule can open (view_navigation.h); "ready" is false while
   // the panel still collects them after a start or a change.
   json += ",\"targets\":{\"ready\":";
@@ -143,7 +145,7 @@ void WebAdminServer::handleNotificationAction() {
     long close_s = 0;
     if (whole_rule &&
         ((open.length() && !panel_message::validOpenTarget(open.c_str())) ||
-         (server.hasArg("chime") && !read_number(server, "chime", 0, timer_chime::kChimeCount - 1, &own_chime)) ||
+         (server.hasArg("chime") && !read_number(server, "chime", 0, timer_chime::kTimerChimeCount - 1, &own_chime)) ||
          (server.hasArg("close") &&
           !read_number(server, "close", 0, static_cast<long>(panel_message::kMaxRuleCloseSeconds), &close_s)))) {
       web_admin_handlers::sendJsonError(server, 400, "Invalid test rule");
@@ -173,7 +175,7 @@ void WebAdminServer::handleNotificationAction() {
   } else if (action == "preview") {
     long chime = 0;
     long volume = 0;
-    if (!read_number(server, "chime", 0, timer_chime::kChimeCount - 1, &chime) ||
+    if (!read_number(server, "chime", 0, timer_chime::kTimerChimeCount - 1, &chime) ||
         !read_number(server, "volume", 0, 100, &volume)) {
       web_admin_handlers::sendJsonError(server, 400, "Invalid sound value");
       return;

@@ -41,8 +41,10 @@ const Settings& get();
 bool panelAvailable();
 // The panel's own speaker plays the message and timer sounds.
 bool panelPlays();
-// The panel's own speaker plays Assist's sounds.
+// The panel's own speaker plays Assist's spoken answers.
 bool panelAssist();
+// The panel's own speaker plays the wake word's sound.
+bool panelWake();
 // Somewhere plays the message and timer sounds.
 bool anyOutput();
 

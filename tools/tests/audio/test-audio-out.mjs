@@ -168,7 +168,8 @@ int main() {
   length = buildChimeRequest(3, 2, 75, 5, kRoleNotify, request, sizeof(request));
   assert(length);
   std::printf("%s\n", request);
-  length = buildChimeRequest(0, 1, 100, 5, kRoleAssist, request, sizeof(request));
+  // The wake word's sound: its own switch, "assist" on the wire (user 2026-12-13).
+  length = buildChimeRequest(0, 1, 100, 5, kRoleWake, request, sizeof(request));
   assert(length);
   std::printf("%s\n", request);
   assert(buildChimeRequest(5, 1, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
@@ -176,6 +177,20 @@ int main() {
   assert(buildChimeRequest(1, kMaxRepeats + 1, 50, 5, kRoleNotify, request, sizeof(request)) == 0);
   assert(buildChimeRequest(1, 1, 101, 5, kRoleNotify, request, sizeof(request)) == 0);
   assert(buildChimeRequest(1, 1, 50, 5, kRoleDuck, request, sizeof(request)) == 0);
+  assert(buildChimeRequest(1, 1, 50, 5, kRoleAssist, request, sizeof(request)) == 0);
+  // The longest list fits the request and the Bridge's 1024 bytes.
+  {
+    Speaker longest[kMaxSpeakers] = {};
+    for (size_t i = 0; i < kMaxSpeakers; ++i) {
+      memset(longest[i].entity, 'a', kEntityBytes - 1);
+      memcpy(longest[i].entity, "media_player.", 13);
+      longest[i].entity[kEntityBytes - 2] = static_cast<char>('0' + i);
+      longest[i].volume = 100;
+      longest[i].roles = 0;
+    }
+    const size_t full = buildSpeakersRequest(true, 0, longest, kMaxSpeakers, 100, request, sizeof(request));
+    assert(full > 0 && full <= 1024);
+  }
 
   length = buildDuckTestRequest(request, sizeof(request));
   assert(length);
@@ -197,10 +212,12 @@ assert.equal(build.status, 0, `contract did not compile:\n${build.stdout}${build
 const run = spawnSync(exe, [], {encoding: 'utf8'});
 assert.equal(run.status, 0, `contract failed:\n${run.stdout}${run.stderr}`);
 assert.deepEqual(run.stdout.trim().split(/\r?\n/), [
-  '{"v":1,"op":"speakers","panel":true,"panel_notify":true,"panel_assist":false,"panel_lower":true,"duck":30,' +
-    '"speakers":[{"entity":"media_player.living_room","volume":40,"notify":true,"assist":true,"lower":true},' +
-    '{"entity":"media_player.kitchen","volume":100,"notify":false,"assist":true,"lower":false}]}',
-  '{"v":1,"op":"speakers","panel":false,"panel_notify":false,"panel_assist":false,"panel_lower":false,"duck":100,' +
+  '{"v":1,"op":"speakers","panel":true,"panel_notify":true,"panel_assist":false,"panel_lower":true,' +
+    '"panel_wake":false,"duck":30,"speakers":[{"entity":"media_player.living_room","volume":40,"notify":true,' +
+    '"assist":true,"lower":true,"wake":true},{"entity":"media_player.kitchen","volume":100,"notify":false,' +
+    '"assist":true,"lower":false,"wake":false}]}',
+  '{"v":1,"op":"speakers","panel":false,"panel_notify":false,"panel_assist":false,"panel_lower":false,' +
+    '"panel_wake":false,"duck":100,' +
     '"speakers":[]}',
   '{"v":1,"op":"chime","chime":3,"repeats":2,"volume":75,"role":"notify"}',
   '{"v":1,"op":"chime","chime":0,"repeats":1,"volume":100,"role":"assist"}',

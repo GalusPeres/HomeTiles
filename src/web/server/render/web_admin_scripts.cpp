@@ -166,6 +166,7 @@ void appendAdminScripts(String& html) {
   appendJsEntry("audioListen", tr.notify_listen);
   appendJsEntry("audioVolume", tr.notify_volume);
   appendJsEntry("audioRoleNotify", tr.audio_role_notify);
+  appendJsEntry("audioRoleWake", tr.audio_role_wake);
   appendJsEntry("audioRoleAssist", tr.audio_role_assist);
   appendJsEntry("audioRoleDuck", tr.audio_role_duck);
   appendJsEntry("notifySourcePanel", tr.notify_source_panel);

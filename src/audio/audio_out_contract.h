@@ -9,20 +9,24 @@
 // (HomeTiles Bridge sound_targets.py). Keys a word-only icon scan could take
 // for icon names are written unquoted here (tools/generate-icon-files.mjs).
 //   {"v":1,"op":"speakers","panel":true,"panel_notify":true,
-//    "panel_assist":false,"panel_lower":true,duck:30,"speakers":[
-//    {"entity":"media_player.living_room","volume":40,"notify":true,
-//     "assist":true,"lower":true}]}
+//    "panel_assist":false,"panel_lower":true,"panel_wake":true,duck:30,
+//    "speakers":[{"entity":"media_player.living_room","volume":40,
+//    "notify":true,"assist":true,"lower":true,"wake":false}]}
 //       on every connect and after every change. Each speaker, the panel
-//       too, has three switches: message and timer sounds, Assist (the wake
-//       word's sound and the spoken answers), and lowering: while any of
-//       these sounds plays and while Assist listens, the lowering speakers
-//       that play music go to duck percent of their volume (100: unchanged)
-//       and come back afterwards. "panel" repeats panel_notify for a Bridge
-//       without the switches, which then plays everything everywhere.
+//       too, has four switches (user 2026-12-13): message and timer sounds,
+//       the wake word's sound, Assist's spoken answers, and lowering: while
+//       any of these sounds plays and while Assist listens, the lowering
+//       speakers that play music go to duck percent of their volume (100:
+//       unchanged) and come back afterwards. "panel" repeats panel_notify for
+//       a Bridge without the switches, which then plays everything
+//       everywhere; a Bridge without the wake switch plays the wake sound
+//       where Assist answers.
 //   {"v":1,"op":"chime","chime":3,"repeats":2,"volume":75,"role":"notify"}
 //       a built-in chime (timer_chime.h id) `repeats` times on the speakers
-//       with that switch (notify or assist), at the speaker's volume times
-//       "volume" percent. The panel plays its own part itself.
+//       with that switch, at the speaker's volume times "volume" percent:
+//       role notify for the message and timer sounds, role assist for the
+//       wake word's sound (the wake switch; Bridges up to 0.9.11b10 take the
+//       Assist switch). The panel plays its own part itself.
 //   {"v":1,"op":"test","entity":"media_player.living_room","volume":40}
 //       a row's Listen button: the test chime once on this one speaker at
 //       this volume.
@@ -49,16 +53,19 @@ constexpr uint8_t kDefaultDuck = 30;
 // The Listen button's sound: timer_chime::Chime::Marimba.
 constexpr uint8_t kTestChime = 3;
 constexpr uint8_t kMaxRepeats = 4;
-constexpr size_t kRequestBytes = 640;
+// The longest request: four speakers with the longest ids and four switches
+// each (about 860 bytes); the Bridge takes up to 1024.
+constexpr size_t kRequestBytes = 1024;
 constexpr const char* kPanelTarget = "panel";
 
-// What a speaker of the list does (user 2026-12-12, one list with three
-// switches): the message and timer sounds, Assist (the wake word's sound and
-// the spoken answers), and being lowered while those play or Assist listens.
+// What a speaker of the list does (user 2026-12-12, one list; 2026-12-13,
+// four switches): the message and timer sounds, Assist's spoken answers,
+// being lowered while those play or Assist listens, and the wake word's sound.
 constexpr uint8_t kRoleNotify = 1u << 0;
 constexpr uint8_t kRoleAssist = 1u << 1;
 constexpr uint8_t kRoleDuck = 1u << 2;
-constexpr uint8_t kAllRoles = kRoleNotify | kRoleAssist | kRoleDuck;
+constexpr uint8_t kRoleWake = 1u << 3;
+constexpr uint8_t kAllRoles = kRoleNotify | kRoleAssist | kRoleDuck | kRoleWake;
 
 struct Speaker {
   char entity[kEntityBytes];
@@ -118,7 +125,9 @@ inline bool appendRoles(char* out, size_t size, size_t* used, const char* prefix
          appendText(out, size, used, prefix) && appendText(out, size, used, "assist\":") &&
          appendText(out, size, used, (roles & kRoleAssist) ? "true" : "false") &&
          appendText(out, size, used, prefix) && appendText(out, size, used, "lower\":") &&
-         appendText(out, size, used, (roles & kRoleDuck) ? "true" : "false");
+         appendText(out, size, used, (roles & kRoleDuck) ? "true" : "false") &&
+         appendText(out, size, used, prefix) && appendText(out, size, used, "wake\":") &&
+         appendText(out, size, used, (roles & kRoleWake) ? "true" : "false");
 }
 
 // The "speakers" request; 0 when it does not fit or an entity is invalid.
@@ -146,15 +155,15 @@ inline size_t buildSpeakersRequest(bool panel, uint8_t panel_roles, const Speake
 }
 
 // The "chime" request for the speakers with `role` (kRoleNotify: message
-// and timer sounds, kRoleAssist: the wake word's sound); 0 for an invalid
-// value. The Bridge also lowers the kRoleDuck speakers while it plays.
+// and timer sounds, kRoleWake: the wake word's sound, "assist" on the wire
+// as Bridge 0.9.11b9 named it); 0 for an invalid value. The Bridge also lowers the kRoleDuck speakers while it plays.
 inline size_t buildChimeRequest(uint8_t chime, uint8_t repeats, uint8_t volume, uint8_t chime_count, uint8_t role,
                                 char* out, size_t size) {
   if (!out || !size || chime >= chime_count || repeats == 0 || repeats > kMaxRepeats || volume > 100) return 0;
-  if (role != kRoleNotify && role != kRoleAssist) return 0;
+  if (role != kRoleNotify && role != kRoleWake) return 0;
   const int length =
       snprintf(out, size, "{\"v\":%u,\"op\":\"chime\",\"chime\":%u,\"repeats\":%u,\"volume\":%u,\"role\":\"%s\"}",
-               kProtocolVersion, chime, repeats, volume, role == kRoleAssist ? "assist" : "notify");
+               kProtocolVersion, chime, repeats, volume, role == kRoleWake ? "assist" : "notify");
   return length > 0 && static_cast<size_t>(length) < size ? static_cast<size_t>(length) : 0;
 }
 

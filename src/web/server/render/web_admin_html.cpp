@@ -2563,7 +2563,9 @@ autocomplete="new-password" value=")html";
   html += R"html(</div>
 <div class="audio-legend"><span><i class="mdi mdi-bell"></i>)html";
   appendHtmlEscaped(html, tr.audio_role_notify);
-  html += R"html(</span><span id="audioLegendAssist" hidden><i class="mdi mdi-microphone"></i>)html";
+  html += R"html(</span><span id="audioLegendWake" hidden><i class="mdi mdi-microphone"></i>)html";
+  appendHtmlEscaped(html, tr.audio_role_wake);
+  html += R"html(</span><span id="audioLegendAssist" hidden><i class="mdi mdi-account-voice"></i>)html";
   appendHtmlEscaped(html, tr.audio_role_assist);
   html += R"html(</span><span><i class="mdi mdi-volume-minus"></i>)html";
   appendHtmlEscaped(html, tr.audio_role_duck);
@@ -2582,7 +2584,7 @@ autocomplete="new-password" value=")html";
 <div class="section-title">)html";
   appendHtmlEscaped(html, tr.audio_tones);
   html += R"html(</div>
-<div class="sound-row audio-field"><label class="audio-field-label" for="audioWakeChime">)html";
+<div class="sound-row audio-field"><label class="audio-field-label" for="audioWakeChime"><i class="mdi mdi-microphone audio-label-icon"></i>)html";
   appendHtmlEscaped(html, tr.audio_wake_word);
   html += R"html(</label><select id="audioWakeChime"><option value="-1">)html";
   appendHtmlEscaped(html, tr.audio_sound_off);

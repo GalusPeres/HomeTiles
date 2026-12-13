@@ -4334,7 +4334,7 @@ select.setup-from:hover { background-color:#333333; }
 .sound-row input[type="range"] { accent-color:var(--accent); margin:0; }
 .sound-row .btn { width:auto; margin:0; }
 .sound-row .vol { width:48px; text-align:right; color:#ddd; }
-/* Settings page "Audio" (settings/audio.js, build/design-mockups/audio-page-3):
+/* Settings page "Audio" (settings/audio.js, build/design-mockups/audio-page-4):
    one list, a speaker as a message row with its volume, three switches,
    Listen and remove; single settings as one line (label, control, value,
    button). Sliders, values and buttons share their columns. */

@@ -1079,6 +1079,9 @@ struct Strings {
   const char* audio_wake_two;
   const char* audio_wake_ping;
   const char* audio_wake_three;
+  // The Audio page's fourth switch, the wake word's sound (user
+  // 2026-12-13); audio_role_assist is then Assist's spoken answer.
+  const char* audio_role_wake;
 };
 
 // Locale-specific display rules and short runtime strings shared by

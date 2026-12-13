@@ -2463,16 +2463,20 @@ async function saveGestureEdge(select) {
     }, NOTIFY_POLL_MS);
   }
   // Settings page "Audio" (audio_out.h, user 2026-12-12): one list of
-  // speakers, each with its volume, three switches (message and timer
-  // sounds, Assist, lowering), Listen and remove. "This panel" is the panel's
+  // speakers, each with its volume, four switches (message and timer sounds,
+  // the wake word's sound, Assist's answer, lowering; user 2026-12-13),
+  // Listen and remove. "This panel" is the panel's
   // own speaker (only where there is one, its volume is the panel's); the
   // others are Home Assistant media players added with the entity picker.
   // The server renders the frame and labels; this code fills in /api/audio,
   // draws the rows and saves each change at once.
   const AUDIO_MAX_SPEAKERS = 4;
   // The switches as the settings store them (prefix "panel_" for the panel).
-  const AUDIO_ROLES = [['notify', 'mdi-bell', 'audioRoleNotify'], ['assist', 'mdi-microphone', 'audioRoleAssist'],
+  const AUDIO_ROLES = [['notify', 'mdi-bell', 'audioRoleNotify'], ['wake', 'mdi-microphone', 'audioRoleWake'],
+                       ['assist', 'mdi-account-voice', 'audioRoleAssist'],
                        ['lower', 'mdi-volume-minus', 'audioRoleDuck']];
+  // The wake word's and the answer's switches need a microphone on the panel.
+  const AUDIO_MIC_ROLES = ['wake', 'assist'];
   const AUDIO_DEFAULT_VOLUME = 50;
   const AUDIO_ENTITY = /^media_player\.[a-z0-9_]+$/;
   let audioState = null;
@@ -2500,7 +2504,7 @@ async function saveGestureEdge(select) {
   function audioRowHtml(target, icon, title, volume, entry, prefix) {
     const value = Math.max(0, Math.min(100, Math.round(Number(volume) || 0)));
     const roles = AUDIO_ROLES.map(([role, roleIcon, label]) => {
-      if (role === 'assist' && !audioState.assist) return '';
+      if (AUDIO_MIC_ROLES.includes(role) && !audioState.assist) return '';
       const on = audioRoleOn(entry, prefix, role);
       return '<button class="audio-role' + (on ? ' on' : '') + '" type="button" data-audio-role="' + role +
         '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + escapeHtml(t(label)) + '" aria-label="' +
@@ -2547,8 +2551,10 @@ async function saveGestureEdge(select) {
     // the Tones section with the wake word's sound.
     const tones = audioEl('audioTones');
     if (tones) tones.hidden = !audioState.assist;
-    const legend = audioEl('audioLegendAssist');
-    if (legend) legend.hidden = !audioState.assist;
+    ['audioLegendWake', 'audioLegendAssist'].forEach(id => {
+      const legend = audioEl(id);
+      if (legend) legend.hidden = !audioState.assist;
+    });
     const chime = audioEl('audioWakeChime');
     if (chime) {
       // A sound the list does not offer shows as Off.

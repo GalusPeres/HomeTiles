@@ -850,7 +850,7 @@ static const Strings kStringsDe = {
     "Höchste Lautstärke:",
     "Assist",
     "Ich höre zu …",
-    "Assist",
+    "Assist-Antwort",
     "Aktivierungswort:",
     "Aus",
     "Absenken",
@@ -860,6 +860,7 @@ static const Strings kStringsDe = {
     "Zweiklang",
     "Ping",
     "Dreiklang",
+    "Aktivierungswort",
 };
 
 static const Strings kStringsEn = {
@@ -1705,7 +1706,7 @@ static const Strings kStringsEn = {
     "Highest volume:",
     "Assist",
     "Listening …",
-    "Assist",
+    "Assist answer",
     "Wake word:",
     "Off",
     "Lower music",
@@ -1715,6 +1716,7 @@ static const Strings kStringsEn = {
     "Two tones",
     "Ping",
     "Three tones",
+    "Wake word",
 };
 
 static const Strings kStringsFr = {
@@ -2560,7 +2562,7 @@ static const Strings kStringsFr = {
     "Volume maximal :",
     "Assist",
     "J’écoute …",
-    "Assist",
+    "Réponse d’Assist",
     "Mot d’activation :",
     "Désactivé",
     "Baisser la musique",
@@ -2570,6 +2572,7 @@ static const Strings kStringsFr = {
     "Deux notes",
     "Ping",
     "Trois notes",
+    "Mot d’activation",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3833,7 +3836,7 @@ static const Strings kStringsPl = {
     "Najwyższa głośność:",
     "Assist",
     "Słucham …",
-    "Assist",
+    "Odpowiedź Assist",
     "Słowo aktywujące:",
     "Wył.",
     "Ściszanie muzyki",
@@ -3843,6 +3846,7 @@ static const Strings kStringsPl = {
     "Dwa tony",
     "Ping",
     "Trzy tony",
+    "Słowo aktywujące",
 };
 
 static const Strings kStringsCs = {
@@ -4658,7 +4662,7 @@ static const Strings kStringsCs = {
     "Nejvyšší hlasitost:",
     "Assist",
     "Poslouchám …",
-    "Assist",
+    "Odpověď Assist",
     "Aktivační slovo:",
     "Vypnuto",
     "Ztlumení hudby",
@@ -4668,6 +4672,7 @@ static const Strings kStringsCs = {
     "Dva tóny",
     "Ping",
     "Tři tóny",
+    "Aktivační slovo",
 };
 
 static const Strings kStringsEs = {
@@ -5483,7 +5488,7 @@ static const Strings kStringsEs = {
     "Volumen máximo:",
     "Assist",
     "Te escucho …",
-    "Assist",
+    "Respuesta de Assist",
     "Palabra de activación:",
     "Apagado",
     "Bajar la música",
@@ -5493,6 +5498,7 @@ static const Strings kStringsEs = {
     "Dos tonos",
     "Ping",
     "Tres tonos",
+    "Palabra de activación",
 };
 
 static const Strings kStringsSk = {
@@ -6308,7 +6314,7 @@ static const Strings kStringsSk = {
     "Najvyššia hlasitosť:",
     "Assist",
     "Počúvam …",
-    "Assist",
+    "Odpoveď Assist",
     "Aktivačné slovo:",
     "Vypnuté",
     "Stlmenie hudby",
@@ -6318,6 +6324,7 @@ static const Strings kStringsSk = {
     "Dva tóny",
     "Ping",
     "Tri tóny",
+    "Aktivačné slovo",
 };
 
 static const Strings kStringsRu = {
@@ -7162,7 +7169,7 @@ static const Strings kStringsRu = {
     "Максимальная громкость:",
     "Assist",
     "Слушаю …",
-    "Assist",
+    "Ответ Assist",
     "Слово активации:",
     "Выкл.",
     "Приглушение музыки",
@@ -7172,6 +7179,7 @@ static const Strings kStringsRu = {
     "Два тона",
     "Пинг",
     "Три тона",
+    "Слово активации",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8567,7 +8575,7 @@ static const Strings kStringsIt = {
     "Volume massimo:",
     "Assist",
     "Ti ascolto …",
-    "Assist",
+    "Risposta di Assist",
     "Parola di attivazione:",
     "Spento",
     "Abbassa la musica",
@@ -8577,6 +8585,7 @@ static const Strings kStringsIt = {
     "Due toni",
     "Ping",
     "Tre toni",
+    "Parola di attivazione",
 };
 
 static const LocaleProfile kLocaleIt = {

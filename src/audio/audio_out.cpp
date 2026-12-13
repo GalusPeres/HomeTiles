@@ -83,6 +83,10 @@ void append_roles_json(String& out, const char* prefix, uint8_t roles) {
   out += prefix;
   out += "lower\":";
   out += (roles & kRoleDuck) ? "true" : "false";
+  out += ",\"";
+  out += prefix;
+  out += "wake\":";
+  out += (roles & kRoleWake) ? "true" : "false";
 }
 
 // The stored part: the panel's switches and the media players. The panel's
@@ -110,13 +114,14 @@ void append_settings_json(String& out, const Settings& s) {
   out += "]}";
 }
 
-// The three switches; a missing one is on (lists from before the switches
-// played everything everywhere). False for a value that is not a boolean.
+// The four switches; a missing one is on (lists from before the switches
+// played everything everywhere), a missing wake switch follows Assist (lists
+// from before it, user 2026-12-13). False for a value that is not a boolean.
 bool read_roles(JsonVariantConst object, const char* prefix, uint8_t* roles) {
   static const struct {
     const char* name;
     uint8_t bit;
-  } kRoles[] = {{"notify", kRoleNotify}, {"assist", kRoleAssist}, {"lower", kRoleDuck}};
+  } kRoles[] = {{"notify", kRoleNotify}, {"assist", kRoleAssist}, {"lower", kRoleDuck}, {"wake", kRoleWake}};
   uint8_t out = kAllRoles;
   for (const auto& role : kRoles) {
     const String key = String(prefix) + role.name;
@@ -125,6 +130,7 @@ bool read_roles(JsonVariantConst object, const char* prefix, uint8_t* roles) {
     if (!value.is<bool>()) return false;
     if (!value.as<bool>()) out &= static_cast<uint8_t>(~role.bit);
   }
+  if (object[String(prefix) + "wake"].isNull() && !(out & kRoleAssist)) out &= static_cast<uint8_t>(~kRoleWake);
   *roles = out;
   return true;
 }
@@ -345,6 +351,8 @@ bool panelPlays() { return panelAvailable() && get().panel && (get().panel_roles
 
 bool panelAssist() { return panelAvailable() && get().panel && (get().panel_roles & kRoleAssist); }
 
+bool panelWake() { return panelAvailable() && get().panel && (get().panel_roles & kRoleWake); }
+
 bool anyOutput() { return panelPlays() || any_media_with(kRoleNotify); }
 
 void appendJson(String& out) {
@@ -430,11 +438,11 @@ String summary(const i18n::Strings& tr) {
 bool testWakeChime(uint8_t chime) {
   if (!timer_chime::isWakeChime(chime)) return false;
   bool played = false;
-  if (panelAssist()) {
+  if (panelWake()) {
     speaker::stopChime();
     played = play_on_panel(chime, 1, 1.0f);
   }
-  if (send_chime(chime, 1, 1.0f, kRoleAssist) && any_media_with(kRoleAssist)) played = true;
+  if (send_chime(chime, 1, 1.0f, kRoleWake) && any_media_with(kRoleWake)) played = true;
   return played;
 }
 
@@ -458,7 +466,7 @@ void service() {
   // after the word with the microphone closed, at the panel's volume; the
   // media players get it through the Bridge for every wake word.
   const uint8_t wake = get().wake_chime;
-  const uint8_t chime = panelAssist() && timer_chime::spec(wake) ? wake : speaker::kNoWakeChime;
+  const uint8_t chime = panelWake() && timer_chime::spec(wake) ? wake : speaker::kNoWakeChime;
   const uint8_t volume = percentOf(speaker::volume());
   if (chime != g_applied_wake_chime || volume != g_applied_wake_volume) {
     g_applied_wake_chime = chime;
@@ -468,9 +476,9 @@ void service() {
   const uint32_t heard = speaker::wakeWordsHeard();
   if (heard != g_wake_words_seen) {
     g_wake_words_seen = heard;
-    if (wake < timer_chime::kChimeCount && any_media_with(kRoleAssist)) {
-      const bool sent = send_chime(wake, 1, 1.0f, kRoleAssist);
-      Serial.printf("%s Wake chime %u %s the Assist speakers\n", kLogPrefix, static_cast<unsigned>(wake),
+    if (wake < timer_chime::kChimeCount && any_media_with(kRoleWake)) {
+      const bool sent = send_chime(wake, 1, 1.0f, kRoleWake);
+      Serial.printf("%s Wake chime %u %s the wake word speakers\n", kLogPrefix, static_cast<unsigned>(wake),
                     sent ? "sent to" : "not sent to");
     }
   }

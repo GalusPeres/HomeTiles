@@ -81,7 +81,14 @@ assert.match(html, /<input type="range" id="audioDuck" min="0" max="100" step="5
 assert.match(html, /id="audioDuckTest">\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_test\);/);
 const page = read('src/web/admin/settings/audio.js');
 assert.match(page, /if \(tones\) tones\.hidden = !audioState\.assist;/);
-assert.match(page, /if \(role === 'assist' && !audioState\.assist\) return '';/);
+// Four switches (user 2026-12-13): the wake word's sound and the answer only
+// with a microphone.
+assert.match(page, /\['wake', 'mdi-microphone', 'audioRoleWake'\],\n\s+\['assist', 'mdi-account-voice', 'audioRoleAssist'\]/);
+assert.match(page, /const AUDIO_MIC_ROLES = \['wake', 'assist'\];/);
+assert.match(page, /if \(AUDIO_MIC_ROLES\.includes\(role\) && !audioState\.assist\) return '';/);
+assert.match(html, /<span id="audioLegendWake" hidden><i class="mdi mdi-microphone"><\/i>\)html";\n\s+appendHtmlEscaped\(html, tr\.audio_role_wake\);/);
+assert.match(html, /<span id="audioLegendAssist" hidden><i class="mdi mdi-account-voice"><\/i>/);
+assert.match(html, /for="audioWakeChime"><i class="mdi mdi-microphone audio-label-icon"><\/i>/);
 assert.match(page, /if \(chime >= 0\) testAudio\('wake', 0, chime\);/);
 assert.match(page, /audioState\.settings\.duck_percent = 100 - lower;/, 'the page shows how much lower');
 assert.match(page, /testAudio\('lower', 0\)/);
@@ -94,10 +101,12 @@ assert.match(out, /buildSpeakersRequest\(panelAvailable\(\) && s\.panel, s\.pane
 // list says, never secretly on the panel): the panel's own right after the
 // word with the microphone closed, at the panel's volume; the media players
 // through the Bridge for every wake word. Listen plays it the same way.
-assert.match(out, /const uint8_t chime = panelAssist\(\) && timer_chime::spec\(wake\) \? wake : speaker::kNoWakeChime;/);
+assert.match(out, /const uint8_t chime = panelWake\(\) && timer_chime::spec\(wake\) \? wake : speaker::kNoWakeChime;/);
+// Lists from before the wake switch: it follows Assist.
+assert.match(out, /if \(object\[String\(prefix\) \+ "wake"\]\.isNull\(\) && !\(out & kRoleAssist\)\) out &= static_cast<uint8_t>\(~kRoleWake\);/);
 assert.match(out, /const uint8_t volume = percentOf\(speaker::volume\(\)\);/);
 assert.match(out, /speaker::setWakeChime\(chime, volume \/ 100\.0f\);/);
-assert.match(out, /if \(wake < timer_chime::kChimeCount && any_media_with\(kRoleAssist\)\) \{\n\s+const bool sent = send_chime\(wake, 1, 1\.0f, kRoleAssist\);/);
+assert.match(out, /if \(wake < timer_chime::kChimeCount && any_media_with\(kRoleWake\)\) \{\n\s+const bool sent = send_chime\(wake, 1, 1\.0f, kRoleWake\);/);
 // The short wake sounds (user 2026-12-13): the default, and a timer chime
 // chosen before becomes it; Listen takes only them.
 assert.match(out, /s->wake_chime = timer_chime::kDefaultWakeChime;/);
@@ -107,7 +116,7 @@ assert.match(page, /if \(chime\.selectedIndex < 0\) chime\.value = '-1';/);
 // Diagnostics for the card (user 2026-12-13: heard and answer never showed).
 assert.match(card, /Serial\.printf\("%s View %s from the Bridge/);
 assert.match(speaker, /Wake chime %u played at/);
-assert.match(out, /bool testWakeChime\(uint8_t chime\) \{[\s\S]{0,200}if \(panelAssist\(\)\) \{[\s\S]{0,120}send_chime\(chime, 1, 1\.0f, kRoleAssist\)/);
+assert.match(out, /bool testWakeChime\(uint8_t chime\) \{[\s\S]{0,200}if \(panelWake\(\)\) \{[\s\S]{0,120}send_chime\(chime, 1, 1\.0f, kRoleWake\)/);
 assert.match(speaker, /setAssistPublic\(assist::PublicState::Wake, assist::ErrorCode::None\);\n(?:\s*\/\/[^\n]*\n)*\s+g_wake_words_heard\.fetch_add\(1\);/);
 assert.ok(speaker.indexOf('std::atomic<uint32_t> g_wake_words_heard{0};') < globalsEnd, 'the counter on every board');
 // The Bridge's Assist start no longer cuts the wake chime off (it bumps
@@ -120,10 +129,10 @@ assert.match(speaker, /g_wake_chime\.store\(timer_chime::spec\(chime\) \? chime 
 const audioTest = read('src/web/server/handlers/web_admin_audio.cpp');
 assert.match(audioTest, /if \(target == "lower"\) \{\n\s+if \(!audio_out::testDuck\(\)\) \{/);
 const i18n = read('src/core/i18n/i18n.cpp');
-for (const [table, words] of [['kStringsDe', ['"Assist",', '"Aktivierungswort:",', '"Aus",', '"Absenken",', '"Töne",', '"Stärke:",', '"Testen",', '"Zweiklang",', '"Ping",', '"Dreiklang",']],
-  ['kStringsEn', ['"Assist",', '"Wake word:",', '"Off",', '"Lower music",', '"Sounds",', '"Amount:",', '"Test",', '"Two tones",', '"Ping",', '"Three tones",']]]) {
+for (const [table, words] of [['kStringsDe', ['"Assist-Antwort",', '"Aktivierungswort:",', '"Aus",', '"Absenken",', '"Töne",', '"Stärke:",', '"Testen",', '"Zweiklang",', '"Ping",', '"Dreiklang",', '"Aktivierungswort",']],
+  ['kStringsEn', ['"Assist answer",', '"Wake word:",', '"Off",', '"Lower music",', '"Sounds",', '"Amount:",', '"Test",', '"Two tones",', '"Ping",', '"Three tones",', '"Wake word",']]]) {
   const start = i18n.indexOf(`static const Strings ${table} = {`);
-  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-10).map((l) => l.trim());
+  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-11).map((l) => l.trim());
   assert.deepEqual(tail, words, table);
 }
 

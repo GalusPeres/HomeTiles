@@ -400,7 +400,11 @@ void service() {
   }
   g_was_capturing = capturing;
   if (g_phase == Phase::Hidden) return;
-  const uint32_t quiet = now - g_changed_ms;
+  // Read the clock again: show() above stamped g_changed_ms after `now`, and
+  // the difference to `now` wrapped to 4294967 s, so the card closed the moment it
+  // turned to thinking and never showed what was heard or the answer (user
+  // 2026-12-13, b823 log).
+  const uint32_t quiet = millis() - g_changed_ms;
   if ((g_phase == Phase::Thinking && quiet >= kQuietCloseMs) ||
       (g_phase == Phase::Answer && quiet >= kAnswerCloseMs)) {
     Serial.printf("%s Card closed: no word from the Bridge for %lu s\n", kLogPrefix,

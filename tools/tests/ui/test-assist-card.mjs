@@ -53,6 +53,12 @@ assert.match(card, /case assist_view::State::Run:\n\s+g_run_seen = true;\n\s+g_r
 assert.match(card, /if \(now - g_run_ms > kRunLeadMs\) g_run_seen = false;\n(?:\s*Serial\.printf\([^\n]*\n)?\s+show\(Phase::Listening\);/);
 assert.match(card, /g_phase == Phase::Listening\) \{\n\s+if \(g_run_seen\) \{\n(?:\s*Serial\.printf\([^\n]*\n)?\s+show\(Phase::Thinking\);\n\s+\} else \{[\s\S]{0,120}hide\(\);/);
 
+// The quiet time reads the clock after show() stamped g_changed_ms (b823 log:
+// now - g_changed_ms wrapped to 4294967 s and the card closed the moment it
+// turned to thinking, so what was heard and the answer never showed).
+assert.match(card, /const uint32_t quiet = millis\(\) - g_changed_ms;/);
+assert.doesNotMatch(card, /now - g_changed_ms/);
+
 // Wiring: the views come first on the Assist topic; the loops serve the card.
 assert.match(speaker, /if \(assist_card::handleCommandPayload\(payload, length\)\) return;\n(?:\s*\/\/[^\n]*\n)*\s+if \(voice_timers::handleCommandPayload\(payload, length\)\) return;/);
 const ino = read('HomeTiles.ino');

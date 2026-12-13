@@ -298,6 +298,12 @@ if (-not $isNativeS3) {
         -not $sdioRxSlotWaitMarker) {
         throw "ESP-Hosted RX slot-wait marker missing from $firmwareBin"
     }
+    # RPC wrappers never copy from a missing answer (rpc-missing-response-checks.patch).
+    $rpcMissingAnswerMarker = $firmwareStrings |
+        Select-String -SimpleMatch 'HomeTiles RPC %s: no answer from the co-processor, nothing copied'
+    if (-not $rpcMissingAnswerMarker) {
+        throw "ESP-Hosted RPC missing-answer checks missing from $firmwareBin"
+    }
     $sdioRxShortTailMarker = $firmwareStrings |
         Select-String -SimpleMatch 'HomeTiles SDIO RX 512-byte padding disabled (CMD53 short tail, 4-byte aligned)'
     if ($resolvedEspHostedRxVariant -eq 'repo-short-tail' -and

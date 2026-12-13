@@ -242,3 +242,46 @@ Arduino 3.3.7 P4 variant's shipped flags and also compile cleanly with
   - SHA-256: `3eda43c1efc997d640dd219096ebb04cd6075039678bbfd27dee203787571f80`
 - `esp32p4_es-libs/rpc_slave_if.c.obj`
   - SHA-256: `703bf28301ec771bff0a6451b60cbb20cf4279703b027cc54bf5186661d65b9a`
+
+## Missing RPC answers (issues #168, #181)
+
+`rpc-missing-response-checks.patch` keeps the 2.11.6 RPC wrappers from
+copying out of a response that never arrived. After an RPC timeout the
+response is NULL, and 2.11.6 still read from it in three places:
+
+- `rpc_wifi_get_config`: issue #168, a load access fault at 0x14 after
+  "Response not received for [0x11d](Req_WifiGetConfig)"
+- `rpc_wifi_get_ps`
+- `rpc_wifi_ap_get_sta_list`
+
+Upstream added these checks with 00985b1 ("Check for valid parameters").
+
+From 6842af4d70 (2.12.13) the patch also takes the parse-failure statuses in
+`rpc_rsp.c` (missing AP record, list allocation failure) and the
+count/capacity handling of the scan and AP-info wrappers.
+
+A missing answer logs `HomeTiles RPC %s: no answer from the co-processor,
+nothing copied` with the wrapper's name. A failure status from the C6 (for
+example, no AP while disconnected) stays quiet.
+
+Both files rebuilt from 2.11.6 without the patch match the stock 3.3.7 archive
+members opcode-for-opcode with identical symbols. The only differences are
+`__FILE__` path-string offsets. With the patch, only the seven touched
+functions change. No undefined symbol is added, and the build is clean with
+`-Wall -Wextra`. The objects sit beside the other RPC objects and are injected
+for every P4 variant.
+
+- `rpc-missing-response-checks.patch`
+  - SHA-256: `7b6ae9fc6eba030895b31026d27b889886c54d2600e309e548afcd4542853b25`
+- patched `rpc_wrap.c` source
+  - SHA-256: `8791608b0c1df204a830791596af3f7a3910ca60ac926de4a89b26d30441b777`
+- patched `rpc_rsp.c` source
+  - SHA-256: `2dd9bd57371f106b2e7be6d1c5bffd10a0a0c2c2cd4d9e7ccf93bb0e70fe0408`
+- `esp32p4-libs/rpc_wrap.c.obj`
+  - SHA-256: `bc0d43adbdd189681bb6d44bb73ce28af0e395bf20638c0ee587c39dd1326f60`
+- `esp32p4-libs/rpc_rsp.c.obj`
+  - SHA-256: `a103f32e71ce9b7c8a332b0fb9292992424861e9a11dafb785fefc93e50f507c`
+- `esp32p4_es-libs/rpc_wrap.c.obj`
+  - SHA-256: `3e0d9373c2680836010c5b58237469fcb1b7a2b8e2a5da7ae9fd7ba8eb3ac2d7`
+- `esp32p4_es-libs/rpc_rsp.c.obj`
+  - SHA-256: `d0b863aa82ef85f8c21ca2a8fca511f43a984be97213b4e28cd2db8c95d04dfd`

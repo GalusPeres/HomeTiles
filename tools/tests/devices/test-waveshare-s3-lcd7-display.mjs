@@ -116,4 +116,16 @@ assert.doesNotMatch(
   'the profile must not depend on the display panel or I2C expander libraries',
 );
 
+// Two framebuffers like every other ESP32-S3 RGB profile: the UI is drawn
+// into the buffer the panel does not scan and displayWaitDisplay() switches
+// them, so a redraw never tears. No partial copy may go to the driver, which
+// would write into the buffer on the glass.
+assert.match(deviceCode, /config\.num_fbs = 2;/);
+assert.match(deviceCode, /config\.flags\.double_fb = true;/);
+assert.match(deviceCode, /esp_lcd_rgb_panel_get_frame_buffer\(g_panel, 2, &fb0, &fb1\)/);
+assert.equal((deviceCode.match(/esp_lcd_panel_draw_bitmap\(/g) ?? []).length, 1,
+  'only the buffer switch calls the driver');
+assert.match(deviceCode,
+  /void displayWaitDisplay\(\)[\s\S]{0,400}esp_lcd_panel_draw_bitmap\(\s*g_panel, 0, 0, 1, 1, g_framebuffers\[drawn\]\)/);
+
 console.log('Waveshare ESP32-S3-Touch-LCD-7 display contract OK');

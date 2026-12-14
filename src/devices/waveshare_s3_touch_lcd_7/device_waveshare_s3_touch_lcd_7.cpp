@@ -5,6 +5,7 @@
 #include "waveshare_lcd_port.h"
 
 #include <Wire.h>
+#include <esp_cache.h>
 #include <esp_heap_caps.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
@@ -38,6 +39,72 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static uint16_t* g_rotate_buffer = nullptr;
     static size_t g_rotate_buffer_pixels = 0;
     static constexpr size_t kRotateScratchPixels = 480U * 200U;
+
+    // Two framebuffers, as on every other ESP32-S3 RGB profile: the panel
+    // scans one, the UI is drawn into the other and displayWaitDisplay()
+    // switches them at the frame boundary, so a redraw never tears.
+    static uint16_t* g_framebuffers[2] = {nullptr, nullptr};
+    static uint16_t* g_framebuffer = nullptr;
+    static uint8_t g_displayedBuffer = 0;
+    static bool g_frameOpen = false;
+    static bool g_frameDrawn = false;
+    static constexpr size_t kFramePixels =
+        static_cast<size_t>(EXAMPLE_LCD_WIDTH) * EXAMPLE_LCD_HEIGHT;
+
+
+    // Writes the CPU cache back to the PSRAM framebuffer, in parts: a long
+    // window without interrupts starves the panel's bounce-buffer refill.
+    static void syncRows(uint16_t* buffer, int32_t y, int32_t rows)
+    {
+        constexpr int32_t kMaxRowsPerSync = 16;
+        for (int32_t row = y; row < y + rows; row += kMaxRowsPerSync) {
+            const int32_t part = std::min(kMaxRowsPerSync, y + rows - row);
+            esp_cache_msync(
+                buffer + static_cast<size_t>(row) * EXAMPLE_LCD_WIDTH,
+                static_cast<size_t>(part) * EXAMPLE_LCD_WIDTH * sizeof(uint16_t),
+                ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+        }
+    }
+
+
+    // The start of a frame: the drawn buffer becomes a copy of the picture
+    // on the glass, so areas this frame does not change keep their content.
+    static void beginFrame()
+    {
+        g_framebuffer = g_framebuffers[g_displayedBuffer == 0 ? 1 : 0];
+        if (!g_framebuffer) {
+            return;
+        }
+        memcpy(g_framebuffer, g_framebuffers[g_displayedBuffer],
+               kFramePixels * sizeof(uint16_t));
+        syncRows(g_framebuffer, 0, EXAMPLE_LCD_HEIGHT);
+        g_frameOpen = true;
+    }
+
+
+    // Copies a row-major block in panel coordinates (end exclusive) into the
+    // drawn framebuffer. The rotation paths call it with transposed data.
+    static void writePanelRect(
+        int32_t x0, int32_t y0, int32_t x1, int32_t y1, const void* data)
+    {
+        if (!g_framebuffers[0] || !g_framebuffers[1] || !data ||
+            x0 < 0 || y0 < 0 || x1 > EXAMPLE_LCD_WIDTH ||
+            y1 > EXAMPLE_LCD_HEIGHT || x1 <= x0 || y1 <= y0) {
+            return;
+        }
+        if (!g_frameOpen) {
+            beginFrame();
+        }
+        const int32_t w = x1 - x0;
+        const uint16_t* src = static_cast<const uint16_t*>(data);
+        for (int32_t row = y0; row < y1; ++row) {
+            memcpy(g_framebuffer + static_cast<size_t>(row) * EXAMPLE_LCD_WIDTH + x0,
+                   src, static_cast<size_t>(w) * sizeof(uint16_t));
+            src += w;
+        }
+        syncRows(g_framebuffer, y0, y1 - y0);
+        g_frameDrawn = true;
+    }
     static uint16_t g_rotate_line[800];
 
     // Touch: GT911 on the CH422G/I2C0 bus (SDA 8, SCL 9). The official
@@ -85,8 +152,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
     // directly instead of through ESP32_Display_Panel: that library depends on
     // ESP32_IO_Expander, whose port sources install the legacy I2C driver and
     // abort at boot because the touch bus uses the new driver. The direct
-    // configuration matches what the library built for this panel (one
-    // framebuffer in PSRAM, 64-byte DMA bursts) plus the vendor timing flags.
+    // configuration matches what the library built for this panel (64-byte
+    // DMA bursts) plus the vendor timing flags, with two framebuffers in
+    // PSRAM like the other ESP32-S3 RGB profiles.
     static bool create_waveshare_panel()
     {
         esp_lcd_rgb_panel_config_t config{};
@@ -112,7 +180,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
         // bit count: RGB565 in the buffer, RGB565 on the 16 data lines.
         config.in_color_format = LCD_COLOR_FMT_RGB565;
         config.out_color_format = LCD_COLOR_FMT_RGB565;
-        config.num_fbs = 1;
+        config.num_fbs = 2;
         config.bounce_buffer_size_px = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE;
         config.dma_burst_size = 64;
         config.hsync_gpio_num = static_cast<gpio_num_t>(EXAMPLE_LCD_RGB_IO_HSYNC);
@@ -144,7 +212,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
         config.flags.disp_active_low = false;
         config.flags.refresh_on_demand = false;
         config.flags.fb_in_psram = true;
-        config.flags.double_fb = false;
+        config.flags.double_fb = true;
         config.flags.no_fb = false;
         config.flags.bb_invalidate_cache = false;
 
@@ -218,6 +286,27 @@ namespace DeviceWaveshareS3TouchLCD7 {
         // The ST7262 reports display on/off support; without a DISP GPIO this
         // is a no-op on the RGB peripheral.
         esp_lcd_panel_disp_on_off(g_panel, true);
+
+        // Asking for more buffers than the driver allocated writes out of
+        // bounds, so both must exist before anything is drawn.
+        void* fb0 = nullptr;
+        void* fb1 = nullptr;
+        if (esp_lcd_rgb_panel_get_frame_buffer(g_panel, 2, &fb0, &fb1) != ESP_OK ||
+            !fb0 || !fb1) {
+            Serial.println(
+                "[Device/Waveshare ESP32-S3-Touch-LCD-7] No framebuffers");
+            esp_lcd_panel_del(g_panel);
+            g_panel = nullptr;
+            return false;
+        }
+        g_framebuffers[0] = static_cast<uint16_t*>(fb0);
+        g_framebuffers[1] = static_cast<uint16_t*>(fb1);
+        g_displayedBuffer = 0;
+        g_framebuffer = g_framebuffers[1];
+        for (uint16_t* buffer : g_framebuffers) {
+            memset(buffer, 0, kFramePixels * sizeof(uint16_t));
+            syncRows(buffer, 0, EXAMPLE_LCD_HEIGHT);
+        }
 
         // The stock ESP-IDF 6.1 driver restarts the DMA channel on every
         // VSYNC and resets the bounce-buffer index there; the earlier touch
@@ -325,8 +414,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
                 const int32_t py = (rot == 3)
                     ? (panel_h - x - w + j)
                     : (x + j);
-                esp_lcd_panel_draw_bitmap(
-                    g_panel, px, py, px + h, py + 1, g_rotate_line);
+                writePanelRect(px, py, px + h, py + 1, g_rotate_line);
             }
             return;
         }
@@ -358,8 +446,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
             const int32_t dy = (rot == 3)
                 ? (panel_h - x - w)
                 : x;
-            esp_lcd_panel_draw_bitmap(
-                g_panel, dx, dy, dx + rows, dy + w, dst);
+            writePanelRect(dx, dy, dx + rows, dy + w, dst);
         }
     }
 
@@ -396,8 +483,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
                     }
                 }
                 const int32_t dy = panel_h - y - row - rows;
-                esp_lcd_panel_draw_bitmap(
-                    g_panel, dx, dy, dx + w, dy + rows, dst);
+                writePanelRect(dx, dy, dx + w, dy + rows, dst);
             }
             return;
         }
@@ -407,8 +493,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
                 g_rotate_line[u] = data[v * w + (w - 1 - u)];
             }
             const int32_t dest_y = dy0 + (h - 1 - v);
-            esp_lcd_panel_draw_bitmap(
-                g_panel, dx, dest_y, dx + w, dest_y + 1, g_rotate_line);
+            writePanelRect(dx, dest_y, dx + w, dest_y + 1, g_rotate_line);
         }
     }
 
@@ -438,7 +523,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
             pushRotatedLandscape180(x, y, w, h, data);
             return;
         }
-        esp_lcd_panel_draw_bitmap(g_panel, x, y, x + w, y + h, data);
+        writePanelRect(x, y, x + w, y + h, data);
     }
 
 
@@ -487,9 +572,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
         std::vector<uint16_t> line(EXAMPLE_LCD_WIDTH, color);
 
         for (int y = 0; y < EXAMPLE_LCD_HEIGHT; ++y) {
-            esp_lcd_panel_draw_bitmap(
-                g_panel,
-                0,
+            writePanelRect(0,
                 y,
                 EXAMPLE_LCD_WIDTH,
                 y + 1,
@@ -866,8 +949,27 @@ namespace DeviceWaveshareS3TouchLCD7 {
     }
 
 
+    // Presents the drawn framebuffer: the driver takes it as the new scan
+    // source at the next frame boundary. A frame that drew nothing must not
+    // switch, or the panel would read a buffer the UI has not reached yet.
     void displayWaitDisplay()
     {
+        if (!g_panel || !g_frameOpen || !g_frameDrawn) {
+            g_frameOpen = false;
+            return;
+        }
+        const uint8_t drawn = g_displayedBuffer == 0 ? 1 : 0;
+        const esp_err_t err = esp_lcd_panel_draw_bitmap(
+            g_panel, 0, 0, 1, 1, g_framebuffers[drawn]);
+        if (err != ESP_OK) {
+            Serial.printf(
+                "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
+                "Buffer switch failed: %s\n", esp_err_to_name(err));
+            return;
+        }
+        g_displayedBuffer = drawn;
+        g_frameOpen = false;
+        g_frameDrawn = false;
     }
 
 

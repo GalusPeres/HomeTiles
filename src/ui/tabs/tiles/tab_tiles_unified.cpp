@@ -1251,6 +1251,8 @@ static void restore_active_cache(FolderCacheEntry& entry) {
 static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type) {
   const uint8_t idx = static_cast<uint8_t>(grid_type);
   if (!g_tiles_roots[idx]) return;
+  // Split timing of one hidden folder build, printed once per build.
+  const uint32_t t_start = micros();
   if (!ensure_cache_build_snapshot()) return;
 
   // Apply pending live light and Binary Sensor states to the active widget set
@@ -1259,6 +1261,7 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
   process_switch_update_queue();
   process_binary_sensor_update_queue();
   clear_cache_entry(entry);
+  const uint32_t t_prepared = micros();
 
   if (!entry.grid_loaded || entry.dirty) {
     if (entry.folder_id == tileConfig.getActiveFolderId()) {
@@ -1271,9 +1274,11 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
     entry.grid_loaded = true;
   }
   TileGridConfig& config = entry.grid_config;
+  const uint32_t t_loaded = micros();
 
   *g_cache_build_saved_widgets = {};
   tile_renderer_snapshot_tab0(g_cache_build_saved_widgets);
+  const uint32_t t_saved = micros();
 
   entry.grid = create_tiles_grid(g_tiles_roots[idx]);
   if (!entry.grid) {
@@ -1288,8 +1293,11 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
   // index, and Binary sensors kept that color after the switch because the
   // unchanged payload is skipped there.
   tile_renderer_set_build_grid(&config);
+  const uint32_t t_grid = micros();
   render_tile_grid(entry.grid, config, grid_type, g_tiles_scene_cbs[idx], entry.tile_objs);
+  const uint32_t t_tiles = micros();
   home_bar::build(entry.grid, entry.folder_id);
+  const uint32_t t_bar = micros();
 
   // Warm hidden folder caches with lightweight states only. Media payloads can
   // include cover data and are applied when the folder becomes visible.
@@ -1301,16 +1309,27 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
   process_binary_sensor_update_queue();
   process_weather_update_queue();
   tile_renderer_set_build_grid(nullptr);
+  const uint32_t t_states = micros();
   lv_obj_update_layout(entry.grid);
+  const uint32_t t_layout = micros();
 
   tile_renderer_snapshot_tab0(&entry.widgets);
   entry.widgets_valid = true;
   tile_renderer_restore_tab0(g_cache_build_saved_widgets);
+  const uint32_t t_end = micros();
 
   entry.loaded = true;
   entry.dirty = false;
   entry.icon_generation = g_tiles_icon_generation;
   entry.last_used_ms = millis();
+  Serial.printf("[Tiles] cache build folder=%u us: prepare=%u load=%u save=%u grid=%u tiles=%u bar=%u "
+                "states=%u layout=%u restore=%u total=%u\n",
+                static_cast<unsigned>(entry.folder_id),
+                static_cast<unsigned>(t_prepared - t_start), static_cast<unsigned>(t_loaded - t_prepared),
+                static_cast<unsigned>(t_saved - t_loaded), static_cast<unsigned>(t_grid - t_saved),
+                static_cast<unsigned>(t_tiles - t_grid), static_cast<unsigned>(t_bar - t_tiles),
+                static_cast<unsigned>(t_states - t_bar), static_cast<unsigned>(t_layout - t_states),
+                static_cast<unsigned>(t_end - t_layout), static_cast<unsigned>(t_end - t_start));
 }
 
 // The next page beside the prepared ones (head bar layout): pages are reached

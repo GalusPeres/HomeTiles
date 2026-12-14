@@ -3,6 +3,10 @@
 #include <Arduino.h>
 #include <lvgl_private.h>
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+#include "src/devices/common/p4_dsi_readout.h"
+#endif
+
 namespace area_join {
 namespace {
 
@@ -58,10 +62,29 @@ void join(lv_event_t* event) {
   }
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+// How much of the screen this frame redraws (p4_dsi_readout.h: the narrow
+// pieces of a large frame do not wait for the panel's read-out).
+void note_frame_size(lv_event_t* event) {
+  lv_display_t* display = static_cast<lv_display_t*>(lv_event_get_target(event));
+  if (!display) return;
+  uint32_t pixels = 0;
+  for (uint32_t i = 0; i < display->inv_p; ++i) {
+    if (!display->inv_area_joined[i]) pixels += lv_area_get_size(&display->inv_areas[i]);
+  }
+  p4_dsi_readout::noteFrame(pixels, static_cast<uint32_t>(lv_display_get_horizontal_resolution(display)) *
+                                        static_cast<uint32_t>(lv_display_get_vertical_resolution(display)));
+}
+#endif
+
 }  // namespace
 
 void attach(lv_display_t* display) {
-  if (display) lv_display_add_event_cb(display, join, LV_EVENT_REFR_START, nullptr);
+  if (!display) return;
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  lv_display_add_event_cb(display, note_frame_size, LV_EVENT_REFR_START, nullptr);
+#endif
+  lv_display_add_event_cb(display, join, LV_EVENT_REFR_START, nullptr);
 }
 
 }  // namespace area_join

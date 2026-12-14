@@ -36,6 +36,18 @@ inline uint32_t g_copy_us_per_row = 40;
 
 inline void setPanelRows(uint32_t rows) { g_panel_rows = rows; }
 
+// A frame that redraws a quarter of the screen or more (an opening popup, a
+// page) takes several panel frames to draw, so its picture is put together
+// over those frames whether a piece waits or not. Its narrow pieces (the
+// popup's corners and shadow strips, the released tile) go at once: waiting
+// for each cost 8-17 ms of every popup opening (V2 b842: flush 12-22 ms
+// opening against 4.5 ms closing, 664000 px both). Noted when LVGL starts a
+// frame (area_join.cpp).
+inline bool g_large_frame = false;
+inline void noteFrame(uint32_t dirty_pixels, uint32_t screen_pixels) {
+  g_large_frame = dirty_pixels >= screen_pixels / 4;
+}
+
 // From the driver's refresh-done interrupt.
 inline void IRAM_ATTR noteRefresh() {
   const uint32_t now_us = static_cast<uint32_t>(esp_timer_get_time());
@@ -52,6 +64,7 @@ inline bool narrow(int32_t width, int32_t panel_width) {
 // Waits until the read-out is clear of framebuffer rows first_row and the
 // rows after it (Presenter::BeforeWrite). Nothing is known yet: no wait.
 inline void beforeWrite(int32_t first_row, int32_t rows) {
+  if (g_large_frame) return;
   const uint32_t period_us = g_refresh_period_us;
   const uint32_t phase_us = static_cast<uint32_t>(esp_timer_get_time()) - g_last_refresh_us;
   if (period_us == 0 || g_panel_rows == 0 || phase_us > 2 * period_us || first_row < 0 || rows <= 0) return;

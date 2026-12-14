@@ -48,6 +48,21 @@ assert.match(readout, /static_cast<uint32_t>\(rows\) \* g_copy_us_per_row\);/, '
 assert.match(readout, /if \(wait_us > 0 && wait_us <= kLongestWaitUs\) delayMicroseconds\(wait_us\);/, 'a wait over 8 ms is skipped');
 assert.match(readout, /return width < \(panel_width < kNarrowWidth \? panel_width : kNarrowWidth\);/, 'full-width bands go at once');
 assert.match(readout, /#if defined\(HOMETILES_ISSUE38_BETA\) \|\| defined\(HOMETILES_TEST_BETA\)\n\s*\/\/ Measurement, test builds only/, 'only the log line is test-only');
+// A frame that redraws a quarter of the screen or more is put together over
+// several panel frames anyway: its narrow pieces (an opening popup's corners
+// and shadow strips, the released tile) do not wait (V2 b842: 8-17 ms of
+// every popup opening). LVGL's frame start tells the size.
+const noteFrame = readout.match(/inline void noteFrame\(uint32_t dirty_pixels, uint32_t screen_pixels\) \{\s*g_large_frame = ([^;]+);/);
+assert.ok(noteFrame, 'noteFrame');
+const isLarge = new Function('dirty_pixels', 'screen_pixels', `return ${noteFrame[1].replace('screen_pixels / 4', 'Math.floor(screen_pixels / 4)')};`);
+const screen = 1280 * 800;
+assert.equal(isLarge(830 * 800 + 194 * 152, screen), true, 'an opening popup');
+assert.equal(isLarge(160 * 400, screen), false, 'a dragged brightness bar still waits');
+assert.equal(isLarge(404 * 320, screen), false, 'a pressed tile still waits');
+assert.match(readout, /inline void beforeWrite\(int32_t first_row, int32_t rows\) \{\s*if \(g_large_frame\) return;/, 'a large frame does not wait');
+const areaJoin = read('src/ui/shared/area_join.cpp');
+assert.match(areaJoin, /if \(!display->inv_area_joined\[i\]\) pixels \+= lv_area_get_size\(&display->inv_areas\[i\]\);/);
+assert.match(areaJoin, /#if defined\(CONFIG_IDF_TARGET_ESP32P4\)\s*lv_display_add_event_cb\(display, note_frame_size, LV_EVENT_REFR_START, nullptr\);\s*#endif/);
 // The upright layout's writes go through the shared presenter, which waits
 // by default with the panel's rows.
 const presenter = read('src/devices/common/p4_dsi_camera_presenter.cpp');

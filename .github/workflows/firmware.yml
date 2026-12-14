@@ -467,6 +467,13 @@ jobs:
             done
           done
 
+      # GFX Library for Arduino 1.6.5 does not compile with ESP-IDF 6:
+      # tools/arduino-gfx-1.6.5-idf6/README.md.
+      - name: Apply the ESP-IDF 6 fixes to GFX Library for Arduino
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
+        shell: bash
+        run: node tools/arduino-gfx-idf6.mjs --library "$HOME/Arduino/libraries/GFX_Library_for_Arduino"
+
       - name: Verify release tag matches firmware version
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash

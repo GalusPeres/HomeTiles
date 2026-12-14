@@ -57,6 +57,11 @@ $m5gfxVersion = '0.2.27'
 $m5gfxLibrary = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Arduino\m5gfx-$m5gfxVersion\M5GFX"
 $m5unifiedVersion = '0.2.20'
 $m5unifiedLibrary = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Arduino\m5unified-$m5unifiedVersion\M5Unified"
+# GFX Library for Arduino 1.6.5 does not compile with ESP-IDF 6 and no release
+# that does keeps its display classes. The build uses a copy with upstream's
+# ESP-IDF 6 changes in its own folder (tools/arduino-gfx-1.6.5-idf6/README.md),
+# made from the sketchbook copy by tools/arduino-gfx-idf6.mjs below.
+$gfxLibrary = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Arduino\gfx-1.6.5-idf6\GFX_Library_for_Arduino'
 
 if (-not (Test-Path -LiteralPath $arduinoCli)) {
     throw "Arduino CLI was not found: $arduinoCli"
@@ -98,6 +103,11 @@ if ($LASTEXITCODE -ne 0) {
 & $node.Source (Join-Path $PSScriptRoot 'generate-web-assets.mjs') --check
 if ($LASTEXITCODE -ne 0) {
     throw 'WebUI asset verification failed. Install host dependencies with npm ci --ignore-scripts, then run node tools/generate-web-assets.mjs.'
+}
+& $node.Source (Join-Path $PSScriptRoot 'arduino-gfx-idf6.mjs') `
+    --library $gfxLibrary --from (Join-Path $libraries 'GFX_Library_for_Arduino')
+if ($LASTEXITCODE -ne 0) {
+    throw 'The ESP-IDF 6 copy of GFX Library for Arduino could not be prepared.'
 }
 if (-not $SkipTests) {
     & $node.Source (Join-Path $PSScriptRoot 'run-tests.mjs')
@@ -249,6 +259,7 @@ try {
         '--library', $lvglLibrary,
         '--library', $m5gfxLibrary,
         '--library', $m5unifiedLibrary,
+        '--library', $gfxLibrary,
         '--build-property', "compiler.c.extra_flags=$cFlags",
         '--build-property', "compiler.cpp.extra_flags=$cppFlags",
         '--build-property', "compiler.cpp.flags=$cppCompileFlags",

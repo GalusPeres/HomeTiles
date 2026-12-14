@@ -112,6 +112,13 @@ static constexpr uint32_t kBootBlackGapMs = 60;
 #if defined(DEVICE_ESP32_S3_RGB_480)
 constexpr size_t kS3InternalMallocMax = 32;
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+// The P4 keeps small objects in internal RAM; from 1 KB on (a full network
+// packet, a request buffer, a JSON text) an allocation prefers PSRAM. V2 b845:
+// a 48 KB picture or 72 KB camera frames arriving while the loop was busy took
+// the internal RAM down to 27 KB and the largest DMA block to 1 KB.
+constexpr size_t kP4InternalMallocMax = 1024;
+#endif
 
 static void log_memory_status(const char* tag) {
   const uint32_t heap_free = ESP.getFreeHeap();
@@ -810,6 +817,11 @@ void setup() {
   heap_caps_malloc_extmem_enable(kS3InternalMallocMax);
   Serial.printf("[Mem] S3: allocations above %u bytes prefer PSRAM\n",
                 static_cast<unsigned>(kS3InternalMallocMax));
+#endif
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  heap_caps_malloc_extmem_enable(kP4InternalMallocMax);
+  Serial.printf("[Mem] P4: allocations above %u bytes prefer PSRAM\n",
+                static_cast<unsigned>(kP4InternalMallocMax));
 #endif
   GuitionS3Diagnostics::logBoot(FW_VERSION, Device::profile().key);
   GuitionS3Diagnostics::logOtaPartitions("boot");

@@ -1,3 +1,13 @@
+// The TensorFlow Lite Micro library (tools/esp-tflite-micro-4.0.0) is built
+// with TF_LITE_STATIC_MEMORY, which selects the reduced TfLiteTensor of the
+// micro runtime. Its headers must see the same setting here, or this file
+// reads tensors with the wrong layout and every model fails its tensor check.
+// arduino-esp32 3.3.7 passed the define in its SDK flags; 4.0 ships neither
+// the library nor the define.
+#ifndef TF_LITE_STATIC_MEMORY
+#define TF_LITE_STATIC_MEMORY
+#endif
+
 #include "src/audio/wakeword/wake_word_engine.h"
 
 #include "src/audio/speaker_select.h"
@@ -7,6 +17,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
+#include <stddef.h>
 #include <string.h>
 
 #include <new>
@@ -23,6 +34,11 @@
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
 #include "tensorflow/lite/micro/micro_resource_variable.h"
 #include "tensorflow/lite/schema/schema_generated.h"
+
+// The reduced TfLiteTensor starts with its quantization data, the full one
+// with the type: fail the build if headers and library ever disagree again.
+static_assert(offsetof(TfLiteTensor, quantization) == 0,
+              "TensorFlow Lite Micro headers need TF_LITE_STATIC_MEMORY, as the library is built");
 
 namespace wake_word {
 namespace {

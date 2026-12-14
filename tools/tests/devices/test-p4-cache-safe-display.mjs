@@ -1,7 +1,9 @@
-// P4 panels flashed blue during flash writes: the DSI DMA interrupt that
-// re-arms every frame was masked while the cache was off. The rebuilt
-// cache-safe IDF objects must ship for both P4 variants, be injected by the
-// local build and CI, and every interrupt callback they call must be in IRAM.
+// P4 panels flashed blue during flash writes when the DSI DMA interrupt was
+// masked while the cache was off. ESP-IDF 6.1.1 of arduino-esp32 4.0.0 builds
+// the DSI display and DW-GDMA interrupts cache-safe itself; the CSI camera
+// receiver, which shares the DW-GDMA interrupt, still needs rebuilt objects
+// (tools/esp-idf-4.0.0-p4-camera-cache-safe). Every interrupt callback the
+// cache-safe drivers call must be in IRAM.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -10,46 +12,42 @@ import path from 'node:path';
 import {readRepoFile, repoRoot} from '../../lib/admin-source.mjs';
 
 const read = file => readRepoFile(file).replace(/\r\n?/g, '\n');
-const fixDir = 'tools/esp-idf-3.3.7-p4-cache-safe';
+const fixDir = 'tools/esp-idf-4.0.0-p4-camera-cache-safe';
 const readme = read(`${fixDir}/README.md`);
 const objects = {
-  'esp_lcd_panel_dpi.c.obj': ['libesp_lcd.a', 'on_refresh_done callback not in IRAM'],
-  'dw_gdma.c.obj': ['libesp_hw_support.a', 'on_full_trans_done not in IRAM'],
-  'esp_cam_ctlr_csi.c.obj': ['libesp_driver_cam.a', 'on_get_new_trans callback not in IRAM'],
+  'dw_gdma.c.obj': 'libesp_driver_dma.a',
+  'esp_cam_ctlr_csi.c.obj': 'libesp_driver_cam.a',
 };
 
 for (const variant of ['esp32p4-libs', 'esp32p4_es-libs']) {
-  for (const [name, [, marker]] of Object.entries(objects)) {
+  for (const name of Object.keys(objects)) {
     const file = path.join(repoRoot, fixDir, variant, name);
     assert.ok(fs.existsSync(file), `${variant}/${name} is missing`);
     const bytes = fs.readFileSync(file);
     const sha = crypto.createHash('sha256').update(bytes).digest('hex');
-    assert.ok(readme.includes(`| ${variant} | ${name} | \`${sha}\` |`), `${variant}/${name} hash is not documented`);
-    assert.ok(bytes.includes(Buffer.from(marker)), `${variant}/${name} is not the cache-safe build`);
+    assert.ok(readme.includes(`\`${variant}/${name}\`: \`${sha}\``), `${variant}/${name} hash is not documented`);
   }
-}
-
-const additions = read(`${fixDir}/sdkconfig-additions.h`);
-for (const option of ['LCD_DSI_ISR_CACHE_SAFE', 'DW_GDMA_ISR_IRAM_SAFE', 'DW_GDMA_OBJ_DRAM_SAFE',
-  'CAM_CTLR_MIPI_CSI_ISR_CACHE_SAFE']) {
-  assert.match(additions, new RegExp(`#define CONFIG_${option} 1`), option);
+  // Only the cache-safe CSI build checks the camera callbacks for IRAM.
+  const csi = fs.readFileSync(path.join(repoRoot, fixDir, variant, 'esp_cam_ctlr_csi.c.obj'));
+  assert.ok(csi.includes(Buffer.from('on_trans_finished callback not in IRAM')), `${variant} CSI is not cache-safe`);
 }
 assert.match(read(`${fixDir}/dw_gdma-config-transfer-iram.patch`),
   /\+IRAM_ATTR esp_err_t dw_gdma_channel_config_transfer\(/);
+assert.match(readme, /CONFIG_LCD_DSI_ISR_CACHE_SAFE/, 'the README says why the display object is gone');
 
 // Local builds and CI inject every object into its archive and verify it.
-const apply = read('tools/apply-p4-cache-safe-local.ps1');
-for (const [name, [archive]] of Object.entries(objects)) {
+const apply = read('tools/apply-p4-camera-cache-safe-local.ps1');
+for (const [name, archive] of Object.entries(objects)) {
   assert.match(apply, new RegExp(`'${name.replace(/\./g, '\\.')}'\\s*=\\s*'${archive.replace(/\./g, '\\.')}'`), name);
 }
 assert.match(apply, /foreach \(\$variant in @\('esp32p4-libs', 'esp32p4_es-libs'\)\)/);
 const build = read('tools/build-firmware-local.ps1');
-assert.match(build, /if \(-not \$isNativeS3\) \{\n    & \(Join-Path \$PSScriptRoot 'apply-esp-hosted-3\.3\.7-fixes-local\.ps1'\)[\s\S]*?& \(Join-Path \$PSScriptRoot 'apply-p4-cache-safe-local\.ps1'\)\n\}/);
-assert.match(build, /Select-String -SimpleMatch 'on_full_trans_done not in IRAM'/);
+assert.match(build, /if \(-not \$isNativeWifi\) \{\n    & \(Join-Path \$PSScriptRoot 'apply-esp-hosted-fixes-local\.ps1'\)[\s\S]*?& \(Join-Path \$PSScriptRoot 'apply-p4-camera-cache-safe-local\.ps1'\)\n\}/);
+assert.match(build, /Select-String -SimpleMatch 'on_trans_finished callback not in IRAM'/);
 const workflow = read('.github/workflows/firmware.yml');
-assert.match(workflow, /- name: Apply cache-safe P4 display and camera DMA objects\n        if: matrix\.rx_variant != 'native-s3' && !inputs\.repair_s3_release/);
-assert.match(workflow, /for pair in esp_lcd_panel_dpi\.c\.obj:libesp_lcd\.a dw_gdma\.c\.obj:libesp_hw_support\.a esp_cam_ctlr_csi\.c\.obj:libesp_driver_cam\.a; do/);
-assert.match(workflow, /grep -a -F -q "on_full_trans_done not in IRAM" "\$\{firmware_bin\}"/);
+assert.match(workflow, /- name: Apply cache-safe P4 camera objects\n        if: \$\{\{ !startsWith\(matrix\.rx_variant, 'native-'\) && !inputs\.repair_s3_release/);
+assert.match(workflow, /for pair in dw_gdma\.c\.obj:libesp_driver_dma\.a esp_cam_ctlr_csi\.c\.obj:libesp_driver_cam\.a; do/);
+assert.match(workflow, /grep -a -F -q "on_trans_finished callback not in IRAM" "\$\{firmware_bin\}"/);
 
 // With the cache off these callbacks run from IRAM: every P4 board's DPI
 // callbacks and the CSI callbacks of the built-in camera.
@@ -76,4 +74,4 @@ const camera = read('src/video/local_camera/local_camera.cpp');
 assert.match(camera, /IRAM_ATTR bool onGetNewTransaction\(/);
 assert.match(camera, /IRAM_ATTR bool onTransactionFinished\(/);
 
-console.log(`P4 cache-safe display/camera: objects, local + CI injection, ${boards} board drivers and camera callbacks pass.`);
+console.log(`P4 cache-safe camera: objects, local + CI injection, ${boards} board drivers and camera callbacks pass.`);

@@ -263,22 +263,26 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     config.timings.flags.pclk_active_neg = 0;
     config.timings.flags.pclk_idle_high = 0;
     config.data_width = 16;
-    config.bits_per_pixel = 16;
+    // IDF 6 names the 16-bit frame buffer by its color format (was
+    // bits_per_pixel = 16).
+    config.in_color_format = LCD_COLOR_FMT_RGB565;
+    config.out_color_format = LCD_COLOR_FMT_RGB565;
     config.num_fbs = 2;
     config.bounce_buffer_size_px = kRgbBounceBufferPixels;
-    config.sram_trans_align = 8;
-    config.psram_trans_align = 64;
-    config.hsync_gpio_num = kPanelHsync;
-    config.vsync_gpio_num = kPanelVsync;
-    config.de_gpio_num = kPanelDe;
-    config.pclk_gpio_num = kPanelPclk;
+    config.dma_burst_size = 64;  // was psram_trans_align, its alias in IDF 5.5
+    config.hsync_gpio_num = static_cast<gpio_num_t>(kPanelHsync);
+    config.vsync_gpio_num = static_cast<gpio_num_t>(kPanelVsync);
+    config.de_gpio_num = static_cast<gpio_num_t>(kPanelDe);
+    config.pclk_gpio_num = static_cast<gpio_num_t>(kPanelPclk);
     config.disp_gpio_num = GPIO_NUM_NC;
     const int data_pins[16] = {
         kPanelB0, kPanelB1, kPanelB2, kPanelB3, kPanelB4,
         kPanelG0, kPanelG1, kPanelG2, kPanelG3, kPanelG4, kPanelG5,
         kPanelR0, kPanelR1, kPanelR2, kPanelR3, kPanelR4};
-    std::copy(std::begin(data_pins), std::end(data_pins),
-              config.data_gpio_nums);
+    // IDF 6 types the RGB pins as gpio_num_t.
+    std::transform(std::begin(data_pins), std::end(data_pins),
+                   config.data_gpio_nums,
+                   [](int pin) { return static_cast<gpio_num_t>(pin); });
     config.flags.disp_active_low = true;
     config.flags.refresh_on_demand = false;
     config.flags.fb_in_psram = true;

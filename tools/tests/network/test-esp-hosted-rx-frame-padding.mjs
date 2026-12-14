@@ -1,9 +1,9 @@
 // Issue #181 (JC1060P470C V3, C6 firmware 3.1.0): the co-processor pads every
 // frame of a read to a 4-byte boundary. ESP-Hosted 2.11.6 reads the frames
 // back to back, landed one to three bytes early and dropped the rest of the
-// read ("len[1]>max[1524] OR offset[521] != exp[12], Drop"). The release SDIO
-// object now steps over that padding
-// (tools/esp-hosted-3.3.7-rx-fix/rx-frame-padding.patch).
+// read ("len[1]>max[1524] OR offset[521] != exp[12], Drop"). ESP-Hosted 2.13.1
+// of arduino-esp32 4.0.0 still does; the release SDIO object steps over that
+// padding (tools/esp-hosted-4.0.0-fixes/hometiles-rx-rpc-2.13.1.patch).
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import crypto from 'node:crypto';
@@ -12,7 +12,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const fixDir = 'tools/esp-hosted-3.3.7-rx-fix';
+const fixDir = 'tools/esp-hosted-4.0.0-fixes';
 const read = (relativePath) =>
   fs.readFileSync(path.join(root, relativePath), 'utf8').replaceAll('\r\n', '\n');
 const bytes = (relativePath) => fs.readFileSync(path.join(root, relativePath));
@@ -20,24 +20,24 @@ const sha256 = (relativePath) =>
   crypto.createHash('sha256').update(bytes(relativePath)).digest('hex');
 
 const marker = 'HomeTiles SDIO RX follows 4-byte frame padding (co-processor firmware 3.x)';
-const patch = read(`${fixDir}/rx-frame-padding.patch`);
+const patch = read(`${fixDir}/hometiles-rx-rpc-2.13.1.patch`);
 const readme = read(`${fixDir}/README.md`);
 
 // The new log line is rate-limited; the marker is printed once at start.
 const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
-assert.equal(added.filter((line) => /ESP_LOGE\(/.test(line)).length, 3, 'marker + tail + padding');
-assert.equal(added.filter((line) => /sdio_diag_should_log\(count\)/.test(line)).length, 2);
+assert.equal(added.filter((line) => line.includes('"HomeTiles SDIO RX frame padding skipped: "')).length, 2, 'tail + padding');
+assert.equal(added.filter((line) => line.includes('"HomeTiles SDIO RX follows 4-byte frame padding "')).length, 1, 'marker');
 assert.ok(added.some((line) => line.includes('sdio_diag_pad_skips = 0;')), 'counter resets with the bus');
 
 // Both release objects carry the marker and keep the earlier backports.
 for (const variant of ['esp32p4-libs', 'esp32p4_es-libs']) {
-  const object = `${fixDir}/baseline-a8204/${variant}/sdio_drv.c.obj`;
+  const object = `${fixDir}/${variant}/sdio_drv.c.obj`;
   const data = bytes(object);
   assert.ok(data.includes(Buffer.from(marker)), `${object} follows the frame padding`);
   assert.ok(
     data.includes(Buffer.from(
       'HomeTiles SDIO RX parks reads for the drain task and skips empty windows (ESP-Hosted 3.x)')),
-    `${object} keeps the 3.x RX backport`,
+    `${object} keeps the 3.x RX rules`,
   );
   assert.ok(readme.includes(sha256(object)), `README lists the SHA-256 of ${object}`);
 }

@@ -31,8 +31,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ARDUINO_CORE_VERSION: "3.3.7"
-  ARDUINO_CACHE_KEY: arduino-esp32-3.3.7-libs-v5-lvgl-9.6.0
+  ARDUINO_CORE_VERSION: "4.0.0"
+  ARDUINO_CACHE_KEY: arduino-esp32-4.0.0-libs-v2-lvgl-9.6.0-m5gfx-0.2.27
 
 jobs:
   toolchain:
@@ -123,8 +123,8 @@ jobs:
           retry 5 arduino-cli lib install --no-deps "DallasTemperature@4.0.6"
           retry 5 arduino-cli lib install --no-deps "GFX Library for Arduino@1.6.5"
           retry 5 arduino-cli lib install --no-deps "lvgl@9.6.0"
-          retry 5 arduino-cli lib install --no-deps "M5GFX@0.2.25"
-          retry 5 arduino-cli lib install --no-deps "M5Unified@0.2.14"
+          retry 5 arduino-cli lib install --no-deps "M5GFX@0.2.27"
+          retry 5 arduino-cli lib install --no-deps "M5Unified@0.2.20"
           retry 5 arduino-cli lib install --no-deps "OneWire@2.3.8"
           retry 5 arduino-cli lib install --no-deps "PubSubClient@2.8"
 
@@ -383,33 +383,31 @@ jobs:
           arduino-cli core list
           arduino-cli lib list
 
-      - name: Apply target-specific ESP-Hosted 3.3.7 fixes
-        if: matrix.rx_variant != 'native-s3' && !inputs.repair_s3_release && (!inputs.board || inputs.board == matrix.key)
+      # ESP-Hosted 2.13.1 of arduino-esp32 4.0.0 plus the HomeTiles RX and RPC
+      # rules it still lacks: tools/esp-hosted-4.0.0-fixes/README.md.
+      - name: Apply target-specific ESP-Hosted fixes
+        if: ${{ !startsWith(matrix.rx_variant, 'native-') && !inputs.repair_s3_release && (!inputs.board || inputs.board == matrix.key) }}
         shell: bash
         run: |
           set -euo pipefail
 
           ar_bin="$(find "$HOME/.arduino15/packages/esp32/tools" -type f -path '*/bin/riscv32-esp-elf-ar' -print -quit)"
           test -x "$ar_bin"
+          fix_dir="$GITHUB_WORKSPACE/tools/esp-hosted-4.0.0-fixes"
 
           for variant in esp32p4-libs esp32p4_es-libs; do
             archive="$HOME/.arduino15/packages/esp32/tools/${variant}/${ARDUINO_CORE_VERSION}/lib/libespressif__esp_hosted.a"
             test -f "$archive"
 
-            fixed_objects=("$GITHUB_WORKSPACE/tools/esp-hosted-3.3.7-tx-fix/${variant}"/*.obj)
-            for fixed_object in "$GITHUB_WORKSPACE/tools/esp-hosted-3.3.7-rx-fix/${variant}"/*.obj; do
-              if [ "$(basename "$fixed_object")" != "sdio_drv.c.obj" ]; then
-                fixed_objects+=("$fixed_object")
-              fi
-            done
-            fixed_objects+=("$GITHUB_WORKSPACE/tools/esp-hosted-3.3.7-rx-fix/baseline-a8204/${variant}/sdio_drv.c.obj")
-
+            # sdio_drv, rpc_wrap, port_esp_hosted_host_os, rpc_core, rpc_slave_if
+            fixed_objects=("${fix_dir}/${variant}"/*.obj)
+            test "${#fixed_objects[@]}" -eq 5
             if [ "${variant}" = "esp32p4_es-libs" ]; then
-              port_sdio_variant="baseline-a8204"
+              port_sdio_variant="stock"
               if [ "${{ matrix.rx_variant }}" = "repo-guition-jc8012-rx-single-block" ]; then
                 port_sdio_variant="guition-jc8012-rx-single-block"
               fi
-              fixed_objects+=("$GITHUB_WORKSPACE/tools/esp-hosted-3.3.7-rx-fix/${port_sdio_variant}/${variant}/port_esp_hosted_host_sdio.c.obj")
+              fixed_objects+=("${fix_dir}/${port_sdio_variant}/${variant}/port_esp_hosted_host_sdio.c.obj")
             fi
 
             for fixed_object in "${fixed_objects[@]}"; do
@@ -429,10 +427,11 @@ jobs:
             done
           done
 
-      # The panel keeps refreshing during flash writes (no blue flash):
-      # tools/esp-idf-3.3.7-p4-cache-safe/README.md.
-      - name: Apply cache-safe P4 display and camera DMA objects
-        if: matrix.rx_variant != 'native-s3' && !inputs.repair_s3_release && (!inputs.board || inputs.board == matrix.key)
+      # A running camera stream survives flash writes; ESP-IDF 6.1.1 already
+      # builds the DSI display and DW-GDMA interrupts cache-safe:
+      # tools/esp-idf-4.0.0-p4-camera-cache-safe/README.md.
+      - name: Apply cache-safe P4 camera objects
+        if: ${{ !startsWith(matrix.rx_variant, 'native-') && !inputs.repair_s3_release && (!inputs.board || inputs.board == matrix.key) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -442,10 +441,10 @@ jobs:
 
           for variant in esp32p4-libs esp32p4_es-libs; do
             lib_dir="$HOME/.arduino15/packages/esp32/tools/${variant}/${ARDUINO_CORE_VERSION}/lib"
-            for pair in esp_lcd_panel_dpi.c.obj:libesp_lcd.a dw_gdma.c.obj:libesp_hw_support.a esp_cam_ctlr_csi.c.obj:libesp_driver_cam.a; do
+            for pair in dw_gdma.c.obj:libesp_driver_dma.a esp_cam_ctlr_csi.c.obj:libesp_driver_cam.a; do
               object_name="${pair%%:*}"
               archive="${lib_dir}/${pair##*:}"
-              fixed_object="$GITHUB_WORKSPACE/tools/esp-idf-3.3.7-p4-cache-safe/${variant}/${object_name}"
+              fixed_object="$GITHUB_WORKSPACE/tools/esp-idf-4.0.0-p4-camera-cache-safe/${variant}/${object_name}"
               test -f "$archive"
               test -f "$fixed_object"
 
@@ -480,7 +479,7 @@ jobs:
 
           # `arduino-cli compile --profile` installs the profile platform again
           # immediately before compiling. That silently replaced the patched
-          # ESP-Hosted archive above with the stock 3.3.7 archive. Read the FQBN
+          # ESP-Hosted archive above with the stock archive. Read the FQBN
           # from the same profile, but compile by FQBN so the prepared toolchain
           # remains untouched.
           profile="${{ matrix.profile }}"
@@ -513,6 +512,22 @@ jobs:
           trap restore_sketch_profiles EXIT
 
           common_flags="-DLV_CONF_INCLUDE_SIMPLE -I$GITHUB_WORKSPACE -I$HOME/Arduino/libraries"
+          extra_libs=""
+          # arduino-esp32 4.0 no longer ships TensorFlow Lite Micro (the P4
+          # wake word): tools/esp-tflite-micro-4.0.0/README.md, one library per
+          # P4 silicon variant.
+          case "${{ matrix.rx_variant }}" in
+            native-*) ;;
+            *)
+              common_flags="${common_flags} -I$GITHUB_WORKSPACE/tools/esp-tflite-micro-4.0.0/include"
+              tflm_variant="esp32p4"
+              if [ "${{ matrix.silicon_variant }}" = "pre_v3" ]; then
+                tflm_variant="esp32p4_es"
+              fi
+              test -f "$GITHUB_WORKSPACE/tools/esp-tflite-micro-4.0.0/lib/${tflm_variant}/libhometiles_tflm.a"
+              extra_libs="-L$GITHUB_WORKSPACE/tools/esp-tflite-micro-4.0.0/lib/${tflm_variant} -lhometiles_tflm"
+              ;;
+          esac
           elf_flags=""
           if [ "${profile}" = "guition_jc8012p4a1" ]; then
             elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config"
@@ -527,7 +542,7 @@ jobs:
           # (tools/s3-lvgl-iram, measured b716-b735), as the local build does.
           if [ "${{ matrix.rx_variant }}" = "native-s3" ]; then
             elf_flags="${elf_flags} -Wl,-T,${GITHUB_WORKSPACE}/tools/s3-lvgl-iram/lvgl-iram.ld"
-          else
+          elif [ "${{ matrix.rx_variant }}" != "native-s31" ]; then
             # Every ESP32-P4: a Wi-Fi start that lost the C6's MAC answer is
             # finished before the station comes up (issue #181,
             # src/network/hosted_wifi_start_guard.cpp).
@@ -551,7 +566,8 @@ jobs:
             --build-property "compiler.c.extra_flags=-DHOMETILES_CI_TARGET -D${{ matrix.define }} $common_flags" \
             --build-property "compiler.cpp.extra_flags=-DHOMETILES_CI_TARGET -D${{ matrix.define }} $common_flags" \
             --build-property "compiler.cpp.flags=${platform_cpp_flags} -fno-exceptions" \
-            --build-property "compiler.c.elf.extra_flags=${elf_flags}"
+            --build-property "compiler.c.elf.extra_flags=${elf_flags}" \
+            --build-property "build.extra_libs=${extra_libs}"
 
           restore_sketch_profiles
           trap - EXIT
@@ -560,31 +576,28 @@ jobs:
           # in P4 images. Native-WiFi S3 targets do not link ESP-Hosted.
           firmware_bin="build/ci/${{ matrix.key }}/HomeTiles.ino.bin"
           test -f "${firmware_bin}"
-          if [ "${{ matrix.rx_variant }}" != "native-s3" ]; then
+          case "${{ matrix.rx_variant }}" in native-*) native_wifi=1 ;; *) native_wifi=0 ;; esac
+          if [ "${native_wifi}" = "0" ]; then
             for fatal_assert in copy_buff pkt_rxbuff; do
               if grep -a -q "${fatal_assert}" "${firmware_bin}"; then
                 echo "Stock ESP-Hosted assert '${fatal_assert}' found in ${firmware_bin}" >&2
                 exit 1
               fi
             done
-            grep -a -F -q "HomeTiles RPC sync serialization active" "${firmware_bin}"
-            grep -a -F -q "HomeTiles SDIO RX recovery active (a8204f9 raw PKT_LEN + pending drain)" "${firmware_bin}"
-            # ESP-Hosted 3.x RX backport (rx-drain-wait-empty-window.patch).
+            # The HomeTiles ESP-Hosted 2.13.1 SDIO object (tools/esp-hosted-4.0.0-fixes).
+            grep -a -F -q "HomeTiles SDIO RX on ESP-Hosted 2.13.1 (raw PKT_LEN check and pending drain upstream)" "${firmware_bin}"
+            # ESP-Hosted 3.x RX rules (hometiles-rx-rpc-2.13.1.patch).
             grep -a -F -q "HomeTiles SDIO RX parks reads for the drain task and skips empty windows (ESP-Hosted 3.x)" "${firmware_bin}"
-            # Frames padded to 4 bytes by C6 firmware 3.x (rx-frame-padding.patch).
+            # Frames padded to 4 bytes by C6 firmware 3.x.
             grep -a -F -q "HomeTiles SDIO RX follows 4-byte frame padding (co-processor firmware 3.x)" "${firmware_bin}"
-            # RPC wrappers never copy from a missing answer (rpc-missing-response-checks.patch).
+            # RPC wrappers never copy from a missing answer.
             grep -a -F -q "HomeTiles RPC %s: no answer from the co-processor, nothing copied" "${firmware_bin}"
+            # Synchronous RPCs are serialized and their answers routed by UID.
+            grep -a -F -q "HomeTiles RPC sync serialization active" "${firmware_bin}"
             # The C6 version line survives Arduino's log macros (src/network/hosted_wifi_start_guard.cpp).
             grep -a -F -q "ESP-Hosted host %lu.%lu.%lu, C6 firmware" "${firmware_bin}"
-            # Only the cache-safe DW-GDMA object checks callbacks for IRAM.
-            grep -a -F -q "on_full_trans_done not in IRAM" "${firmware_bin}"
-
-            short_tail_marker="HomeTiles SDIO RX 512-byte padding disabled (CMD53 short tail, 4-byte aligned)"
-            if grep -a -F -q "${short_tail_marker}" "${firmware_bin}"; then
-              echo "Unexpected 8-inch short-tail RX patch found in ${{ matrix.label }}" >&2
-              exit 1
-            fi
+            # Only the cache-safe CSI object checks the camera callbacks for IRAM.
+            grep -a -F -q "on_trans_finished callback not in IRAM" "${firmware_bin}"
 
             single_block_marker="HomeTiles Issue30 RX single-block workaround active: max_blocks_per_CMD53=1"
             if [ "${{ matrix.rx_variant }}" = "repo-guition-jc8012-rx-single-block" ]; then
@@ -603,13 +616,7 @@ jobs:
             fi
             # Issue #181: the half-started Wi-Fi station guard is linked.
             grep -F -q "__wrap_esp_netif_action_connected" "${firmware_map}"
-
-            obsolete_marker="PKT_LEN reg all-ones (bus read error); dropping read"
-            if grep -a -F -q "${obsolete_marker}" "${firmware_bin}"; then
-              echo "Obsolete masked PKT_LEN drop path found in ${firmware_bin}" >&2
-              exit 1
-            fi
-          else
+          elif [ "${{ matrix.rx_variant }}" = "native-s3" ]; then
             grep -a -F -q "HTTPS host=%s tls=%d (%s) allocator=%s" "${firmware_bin}"
           fi
 

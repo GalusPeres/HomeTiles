@@ -16,7 +16,7 @@ const guard = read('src/network/hosted_wifi_start_guard.cpp');
 const code = guard.replace(/\/\/[^\n]*/g, '');
 
 // P4 (ESP-Hosted) only; the S3 links native Wi-Fi without the wrapper.
-assert.match(code, /#if defined\(CONFIG_ESP_WIFI_REMOTE_ENABLED\) && CONFIG_ESP_WIFI_REMOTE_ENABLED/);
+assert.match(code, /#if defined\(CONFIG_ESP_HOSTED_ENABLED\) && CONFIG_ESP_HOSTED_ENABLED/);
 assert.match(code, /extern "C" void __wrap_esp_netif_action_connected\(void\* esp_netif,/);
 assert.match(code, /extern "C" void __real_esp_netif_action_connected\(void\* esp_netif,/);
 
@@ -37,12 +37,13 @@ const real = body.indexOf('__real_esp_netif_action_connected(esp_netif, base, ev
 assert.ok(getMac > 0 && getMac < setMac && setMac < start && start < recheck, 'MAC, start, check');
 assert.ok(recheck < disconnect && disconnect < refuse && refuse < real, 'without a MAC: down and reconnect');
 
-// Both build paths link the wrapper into every P4 image and check the map.
+// Both build paths link the wrapper into every P4 image and check the map;
+// the native Wi-Fi S3 and S31 have no ESP-Hosted start to guard.
 const workflow = read('.github/workflows/firmware.yml');
-assert.match(workflow, /if \[ "\$\{\{ matrix\.rx_variant \}\}" = "native-s3" \]; then\n\s+elf_flags="\$\{elf_flags\} -Wl,-T,[^\n]+\n\s+else\n(?:\s+#[^\n]*\n)+\s+elf_flags="\$\{elf_flags\} -Wl,--wrap=esp_netif_action_connected"\n\s+fi/);
+assert.match(workflow, /if \[ "\$\{\{ matrix\.rx_variant \}\}" = "native-s3" \]; then\n\s+elf_flags="\$\{elf_flags\} -Wl,-T,[^\n]+\n\s+elif \[ "\$\{\{ matrix\.rx_variant \}\}" != "native-s31" \]; then\n(?:\s+#[^\n]*\n)+\s+elf_flags="\$\{elf_flags\} -Wl,--wrap=esp_netif_action_connected"\n\s+fi/);
 assert.match(workflow, /grep -F -q "__wrap_esp_netif_action_connected" "\$\{firmware_map\}"/);
 const localBuild = read('tools/build-firmware-local.ps1');
-assert.match(localBuild, /\} else \{\n(?:\s+#[^\n]*\n)+\s+\$elfFlags = \("\$elfFlags -Wl,--wrap=esp_netif_action_connected"\)\.Trim\(\)\n\}/);
+assert.match(localBuild, /\} elseif \(-not \$isNativeWifi\) \{\n(?:\s+#[^\n]*\n)+\s+\$elfFlags = \("\$elfFlags -Wl,--wrap=esp_netif_action_connected"\)\.Trim\(\)\n\}/);
 assert.match(localBuild, /Contains\('__wrap_esp_netif_action_connected'\)/);
 
 console.log('Wi-Fi start guard: a station that never started is finished or kept down');

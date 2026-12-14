@@ -434,8 +434,9 @@ void closeOutput() {
 // A PDM microphone needs I2S0, the P4's only PDM receiver: the output then
 // takes I2S1. Codec boards let the driver pick.
 constexpr bool kPdmInput = speaker_board::kInput == audio_chips::Input::Pdm;
-constexpr i2s_port_t kTxPort = kPdmInput ? I2S_NUM_1 : I2S_NUM_AUTO;
-constexpr i2s_port_t kRxPort = kPdmInput ? I2S_NUM_0 : I2S_NUM_AUTO;
+// IDF 6 numbers I2S ports as plain ints (i2s_port_t is gone).
+constexpr int kTxPort = kPdmInput ? I2S_NUM_1 : I2S_NUM_AUTO;
+constexpr int kRxPort = kPdmInput ? I2S_NUM_0 : I2S_NUM_AUTO;
 
 i2s_std_clk_config_t clockConfig(uint32_t rate) {
   i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);

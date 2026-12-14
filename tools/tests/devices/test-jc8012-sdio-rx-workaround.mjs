@@ -22,10 +22,12 @@ const marker =
   'HomeTiles Issue30 RX single-block workaround active: max_blocks_per_CMD53=1';
 const wrapper = read('src/devices/guition_jc8012p4a1/guition_jc8012p4a1_sdio.cpp');
 const localBuild = read('tools/build-firmware-local.ps1');
-const patchInstaller = read('tools/apply-esp-hosted-3.3.7-fixes-local.ps1');
+const patchInstaller = read('tools/apply-esp-hosted-fixes-local.ps1');
 const workflow = read('.github/workflows/firmware.yml');
+// arduino-esp32 4.0.0: the same patch applies to ESP-Hosted 2.13.1
+// (tools/esp-hosted-4.0.0-fixes/README.md).
 const sourcePatch = read(
-  'tools/esp-hosted-3.3.7-rx-fix/guition-jc8012-rx-single-block.patch',
+  'tools/esp-hosted-4.0.0-fixes/guition-jc8012-rx-single-block.patch',
 );
 
 assert.match(wrapper, /#if defined\(DEVICE_GUITION_JC8012P4A1\)/);
@@ -41,14 +43,13 @@ assert.deepEqual(releaseProfiles.filter((profile) => profile.rxVariant === varia
 assert.match(localBuild, /\$buildProfile\.rxVariant/);
 assert.match(localBuild, /\$elfFlags = \$buildProfile\.elfFlags/);
 assert.match(localBuild, new RegExp(marker));
-assert.match(
-  localBuild,
-  /\$resolvedEspHostedRxVariant -ne 'repo-short-tail'[\s\S]*Unexpected ESP-Hosted short-tail CMD53 RX marker/,
-);
+// The 8-inch short-tail experiment has no 2.13.1 object.
+assert.match(localBuild, /if \(\$resolvedEspHostedRxVariant -eq 'repo-short-tail'\) \{[\s\S]*?throw 'The short-tail RX experiment is not available for arduino-esp32 4\.0\.0\.'/);
 
 assert.match(patchInstaller, new RegExp(`'${variant.replaceAll('-', '\\-')}'`));
 assert.match(patchInstaller, /\$variant -eq 'esp32p4_es-libs'/);
-assert.match(patchInstaller, /'baseline-a8204'/);
+// Every other pre-v3 profile gets the shipped port object back.
+assert.match(patchInstaller, /'stock'/);
 assert.match(patchInstaller, /'guition-jc8012-rx-single-block'/);
 
 const specialMatrixLines = workflow.match(
@@ -73,15 +74,18 @@ assert.doesNotMatch(sourcePatch, /#define H_SDIO_TX_LIMIT_XFER_SIZE_WORKAROUND\n
 
 assert.equal(
   sha256(
-    'tools/esp-hosted-3.3.7-rx-fix/baseline-a8204/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj',
+    'tools/esp-hosted-4.0.0-fixes/stock/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj',
   ),
-  'e6b84ebf980aa117ab73333b459d1c683a7803aee87e988592246202c5b8b598',
+  '58ee1c379d6e2de1424ee5bbe5b7d3dbaf62718e2d0f98a4e7bbfca8f28728c8',
 );
 assert.equal(
   sha256(
-    'tools/esp-hosted-3.3.7-rx-fix/guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj',
+    'tools/esp-hosted-4.0.0-fixes/guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj',
   ),
-  'f3a569701af6e7483aa52778fcc5134ba90403e722b6eae002b9587973cc43ee',
+  'e53d364ae383cd8422dac2f44fe986ab8edeea09bba75ede61dc1c265bef200b',
 );
+assert.ok(fs.readFileSync(path.join(root,
+  'tools/esp-hosted-4.0.0-fixes/guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj'))
+  .includes(Buffer.from(marker)), 'the V1 object prints its marker');
 
 console.log('JC8012P4A1 V1 SDIO RX workaround contract tests passed.');

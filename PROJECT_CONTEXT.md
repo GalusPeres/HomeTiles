@@ -1,22 +1,23 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-13
+Last reviewed: 2026-12-14
 
 ## Sources of truth
 
-- Version: `version.txt`; code: `git status`, recent commits/branch; finished work: git and `docs-dev/project-history.md`
-- Device support and validation: `docs/index.md`; ESP32-P4/ESP-Hosted patches: `tools/esp-hosted-3.3.7-rx-fix/README.md`
-- Release procedure: `RELEASING.md`. Live bug status: newest GitHub issue comments; recheck online before changing an issue status.
+- Version: `version.txt`; code: `git status`, recent commits; finished work: git, `docs-dev/project-history.md`
+- Device support and validation: `docs/index.md`; ESP-Hosted patches: `tools/esp-hosted-4.0.0-fixes/README.md`
+- Release: `RELEASING.md`. Bug status: newest GitHub issue comments; recheck online before changing it.
 - Bridge publishing needs separate authorization. Docs: `docs/`, `mkdocs.yml`, `overrides/` (gh-pages).
 
 ## Releases and builds
 
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
+- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4` b831, `tools/esp-tflite-micro-4.0.0`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
 - Test builds stay `v0.6.12bNNN` (System Update offers releases); beta define in `firmware_version.h`.
-- Run `node tools/fast-build-check.mjs --build-path <cache>` before every build (warm: only repo headers changed, same LVGL config hash).
+- Run `node tools/fast-build-check.mjs --build-path <cache>` before every build (warm: only repo headers changed, same LVGL config).
 - Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.
-- Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag = FW_VERSION).
+- Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
@@ -24,7 +25,7 @@ Last reviewed: 2026-12-13
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill. "Zuletzt gewählt" RAM. Bergfex: no.
 - Power flow tile 28 ("Leistungsfluss", `src/types/power_flow/`, picture 65): nodes in `/_tile_flow_entities`, options in key_code, node tap = Sensor popup; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
-- #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`, `"stream":"tcp-ack-v1"`), HW ok; lip-synced camera sound b507 ok, b508 pending.
+- #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
 - Status card, "Benachrichtigungen" (`src/ui/status/`), Timer tile (b789); timers V2 ok.
 - Audio page (b830, Bridge b13, mockup audio-page-5): 4 switches/speaker, limit #182, timer sound + boost 100-200 %. Wake sounds `timer_chime` 5-7 (mic shut 0.57 s). Card text needs Bridge >= b7; V2 card ok (b824); HA STT often empty. HA 2025.10+ beeps for same-area devices.
 - Voice: mic/wake word off on a new panel (b500), listening own setting. Mic button: mockup first; #91 declined.
@@ -42,7 +43,7 @@ Last reviewed: 2026-12-13
 - Issue #30: a8204 markers, 20 MHz, 1-bit alone, 2.9.3 rollback. `JC-C6-slave_v2.3.2.bin` is packet mode: never flash it alone.
 - Camera: `-skip_loop_filter` (drift, PSNR 18.6 dB), key-frame-only fallback (1 FPS), H.264 on the panel (no HW decoder), `-flags low_delay` (one thread).
 - Picker lists from the Bridge (b232-235 loop); b126 cover fade, b128/b582 frame swap (lag); Wi-Fi power saving (P4 Hosted TX asserts, S3 link drops).
-- Tab5 second DPI framebuffer by re-creating M5GFX's panel after `M5.begin()` (b795/b796): picture shifted (also asleep, after power-off); needs `num_fbs = 2` at M5GFX's first panel init.
+- Tab5 second DPI framebuffer by re-creating M5GFX's panel after `M5.begin()` (b795/b796): picture shifted; needs `num_fbs = 2` at the first init.
 
 ## Hardware validation
 
@@ -52,24 +53,24 @@ Last reviewed: 2026-12-13
 - JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later. Open: SD DEINIT_ARG, P4 DSI groups.
 - JC1060 V2 rotation pair 0/2 (b478, #108); `test-rotation-profiles` checks every profile.
 - P4 v3 images (301-399): WS 10.1 (v3.2 ok), WS 7B (#41, 30 s Wi-Fi join), JC8012 V3 = V2 code (#44), WS 4.3/8/4B `_rev3` (#135/#140/#174); HW pending; 4B probes ST7703/JD9365DA (#173).
-- New in v0.9.3, HW pending by the reporters: GS-T3E v2 (#93, S3, relays GPIO45/46/44 at once), Waveshare 5-inch (#76, HX8394, own `dsi_driver`, pre-v3 + `_rev3`).
+- v0.9.3, HW pending by reporters: GS-T3E v2 (#93, S3, relays GPIO45/46/44 at once), Waveshare 5-inch (#76, HX8394, own `dsi_driver`, pre-v3 + `_rev3`).
 - Voice (b477) HW ok on V2, Tab5, 8-inch, 4B; per-board `kVolumeLimit` (Guition 0.6, Tab5 0.9); none on S3 and JC1060 V1.
 
 ## P4 network, issues #37/#38
 
-- ESP-Hosted backports: alloc/PSRAM, sync RPC UID routing, `a8204f9` RX recovery (`repo-a8204` base; safeguards = recovery). b826 (#181/#168): 3.x RX, RPC NULL checks, start guard; V2/V3 ok (C6 3.1.0, padding b828), JC4880 open.
-- Issue #30 fix (v0.6.10): exact V1 keeps 1-bit/40 MHz and splits large RX into 512-byte CMD53 reads.
-- Flash-write blue flash: cache-safe DSI/DMA/CSI objects (`tools/esp-idf-3.3.7-p4-cache-safe`).
-- #38: reporter SKU10153001-V2 vs maintainer SKU10153002-V2. Exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails, a failed V2 mount stays final until restart, init cause open. Interrupt-WDT cause unproven.
+- ESP-Hosted 2.13.1 has the old backports; ours: RX drain wait/empty windows (#181/#168), padding (b828), RPC NULL checks, PSRAM pool, RPC sync. V2/V3 ok (3.3.7), JC4880 open.
+- #30 (v0.6.10): exact V1 keeps 1-bit/40 MHz, large RX split into 512-byte CMD53 reads.
+- Flash-write blue flash: IDF 6.1 DSI/DMA cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
+- #38: reporter SKU10153001-V2 vs ours SKU10153002-V2; exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails, failed V2 mount final until restart. Interrupt-WDT unproven.
 - #37: packets up to 65,535 bytes with bounded queues/ACKs; reporter confirmation pending.
-- lwIP TCP buffers sit in internal RAM (64 KB/socket): Web Admin pauses above 24 KB (`WebSendPacer`), 4 KB per write (b689 V2 ok; 512 B held the loop 1-6 s).
+- lwIP TCP buffers in internal RAM (64 KB/socket): Web Admin pauses above 24 KB (`WebSendPacer`), 4 KB per write (b689 V2 ok; 512 B held the loop 1-6 s).
 
 ## Memory, flash, performance
 
 - LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - 150 KB (big tables in LVGL heap, S3 b606); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324): internal free 42 -> ~89 KB, text-heavy steps slower.
-- Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 445 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release; System page Icons card.
-- `-fno-exceptions` (-300 KiB per image), unused LVGL widgets off, Admin CSS minified. LVGL 9.6.0 (lvgl#10306, caches `hometiles-lvgl96-*`).
+- Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 445 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release; System page card.
+- `-fno-exceptions` (-300 KiB per image), unused LVGL widgets off, Admin CSS minified. LVGL 9.6.0 (lvgl#10306, caches `hometiles-idf6-*`).
 - Perf: nav preload (S3 max 3 grids), S3 PCLK 12 MHz.
 - Cards/discs draw rounded fills and frame lines from kept corner masks (`rounded_corners.h`, b594).
 - Pending: artwork, sleep/wake, camera soak, memory minima, fixed saver picture slots (b648).

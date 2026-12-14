@@ -2,65 +2,48 @@
 
 #include <string.h>
 
-#include <mbedtls/ecp.h>
+// arduino-esp32 4.0 ships mbedTLS 4 (TF-PSA-Crypto), which removed the
+// public ECP/MPI API: X25519 goes through PSA, which implements RFC 7748
+// including the scalar clamping and the u-coordinate masking.
+#include <psa/crypto.h>
 
 #include "src/core/security/ht_crypto.h"
-#include "src/core/security/secure_random.h"
 
-#if !defined(MBEDTLS_ECP_DP_CURVE25519_ENABLED)
-#error "The HomeTiles Bridge pairing needs Curve25519 in mbedTLS"
+#if !defined(PSA_WANT_ECC_MONTGOMERY_255) || !defined(PSA_WANT_ALG_ECDH)
+#error "The HomeTiles Bridge pairing needs X25519 ECDH in PSA crypto"
 #endif
 
 namespace x25519 {
 
 namespace {
 
-// Random source for mbedTLS's coordinate blinding.
-int randomBytes(void*, unsigned char* out, size_t length) {
-  secure_random::fill(out, length);
-  return 0;
-}
-
-// scalar * point, or scalar * base point when point is nullptr.
+// scalar * point, or scalar * base point (the public key) when point is
+// nullptr. PSA blinds the ladder with its own generator, which ESP-IDF feeds
+// from the hardware RNG (MBEDTLS_PSA_DRIVER_GET_ENTROPY); the keys themselves
+// still come from secure_random::fill.
 bool multiply(const uint8_t scalar[kKeySize], const uint8_t* point,
               uint8_t out[kKeySize]) {
-  uint8_t clamped[kKeySize];
-  memcpy(clamped, scalar, kKeySize);
-  clamped[0] &= 248;
-  clamped[31] &= 127;
-  clamped[31] |= 64;
+  if (psa_crypto_init() != PSA_SUCCESS) return false;
+  psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+  psa_set_key_type(&attributes, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_MONTGOMERY));
+  psa_set_key_bits(&attributes, 255);
+  psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_DERIVE | PSA_KEY_USAGE_EXPORT);
+  psa_set_key_algorithm(&attributes, PSA_ALG_ECDH);
 
-  mbedtls_ecp_group group;
-  mbedtls_mpi d;
-  mbedtls_ecp_point input;
-  mbedtls_ecp_point result;
-  mbedtls_ecp_group_init(&group);
-  mbedtls_mpi_init(&d);
-  mbedtls_ecp_point_init(&input);
-  mbedtls_ecp_point_init(&result);
-
-  bool ok = mbedtls_ecp_group_load(&group, MBEDTLS_ECP_DP_CURVE25519) == 0 &&
-            mbedtls_mpi_read_binary_le(&d, clamped, kKeySize) == 0;
-  if (ok && point) {
-    // Reads the little-endian u-coordinate and masks its top bit (RFC 7748).
-    ok = mbedtls_ecp_point_read_binary(&group, &input, point, kKeySize) == 0;
-  }
-  if (ok) {
-    ok = mbedtls_ecp_mul(&group, &result, &d, point ? &input : &group.G,
-                         randomBytes, nullptr) == 0;
-  }
+  mbedtls_svc_key_id_t key = MBEDTLS_SVC_KEY_ID_INIT;
+  bool ok = psa_import_key(&attributes, scalar, kKeySize, &key) == PSA_SUCCESS;
   size_t written = 0;
   if (ok) {
-    ok = mbedtls_ecp_point_write_binary(&group, &result, MBEDTLS_ECP_PF_UNCOMPRESSED,
-                                        &written, out, kKeySize) == 0 &&
-         written == kKeySize;
+    if (point) {
+      ok = psa_raw_key_agreement(PSA_ALG_ECDH, key, point, kKeySize, out, kKeySize, &written) ==
+           PSA_SUCCESS;
+    } else {
+      ok = psa_export_public_key(key, out, kKeySize, &written) == PSA_SUCCESS;
+    }
+    ok = ok && written == kKeySize;
   }
-
-  mbedtls_ecp_point_free(&result);
-  mbedtls_ecp_point_free(&input);
-  mbedtls_mpi_free(&d);
-  mbedtls_ecp_group_free(&group);
-  ht_crypto::secureZero(clamped, sizeof(clamped));
+  psa_destroy_key(key);
+  psa_reset_key_attributes(&attributes);
   if (!ok) ht_crypto::secureZero(out, kKeySize);
   return ok;
 }

@@ -35,7 +35,8 @@
 #include <ArduinoJson.h>
 #include <algorithm>
 #include <math.h>
-#include <mbedtls/sha256.h>
+// The project SHA-256 (mbedTLS 4 no longer exports mbedtls_sha256).
+#include "src/core/security/ht_crypto.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -1313,11 +1314,7 @@ static String normalize_state_history_value(const String& value) {
   if (normalized.length() <= kMaxHistoryStateBytes) return normalized;
 
   uint8_t digest[32] = {};
-  if (mbedtls_sha256(
-          reinterpret_cast<const uint8_t*>(normalized.c_str()),
-          normalized.length(), digest, 0) != 0) {
-    return "unknown";
-  }
+  ht_crypto::sha256(normalized.c_str(), normalized.length(), digest);
   const size_t prefix_length = bounded_utf8_prefix_length(
       normalized, kMaxHistoryStateBytes - kSuffixBytes);
   normalized.remove(prefix_length);

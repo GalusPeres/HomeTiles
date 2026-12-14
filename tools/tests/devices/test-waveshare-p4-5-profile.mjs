@@ -132,9 +132,11 @@ for (const marker of [
   'dpi_cfg.dpi_clock_freq_mhz = static_cast<float>(panel_cfg.dpi_clock_hz) / 1000000.0f;',
   'dpi_cfg.video_timing.hsync_pulse_width = panel_cfg.hsync_pulse_width;',
   'dpi_cfg.video_timing.vsync_front_porch = panel_cfg.vsync_front_porch;',
-  'dpi_cfg.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565;',
+  // IDF 6 (arduino-esp32 4.0.0): input format field, DMA2D on the created panel.
+  'dpi_cfg.in_color_format = LCD_COLOR_FMT_RGB565;',
+  'err = esp_lcd_dpi_panel_enable_dma2d(g_panel);',
   'dpi_cfg.num_fbs = kPanelFrameBufferCount;',
-  'panel_dev_cfg.reset_gpio_num = panel_cfg.reset_gpio;',
+  'panel_dev_cfg.reset_gpio_num = static_cast<gpio_num_t>(panel_cfg.reset_gpio);',
   'panel_dev_cfg.flags.reset_active_high = panel_cfg.reset_active_high ? 1 : 0;',
   'ldo_cfg.chan_id = panel_cfg.mipi_phy_ldo_channel;',
   'err = panel_cfg.create(g_panel_io, panel_dev_cfg, g_dsi_bus, &dpi_cfg,',

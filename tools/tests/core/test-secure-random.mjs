@@ -43,9 +43,13 @@ for (const buffer of ['nonce', 'challenge', 'id', 'g_attempt->secret', 'g_attemp
   assert.match(channel, new RegExp(`secure_random::fill\\(${name}, sizeof\\(${name}\\)\\);`),
     `the command channel ${buffer} comes from secure_random::fill`);
 }
-assert.match(maskCpp(readRepoFile('src/core/security/x25519.cpp')),
-  /int randomBytes\(void\*, unsigned char\* out, size_t length\) \{\s*secure_random::fill\(out, length\);/,
-  'the mbedTLS blinding random comes from secure_random::fill');
+// mbedTLS 4 (arduino-esp32 4.0.0): X25519 runs in PSA, which blinds the ladder
+// with its own generator. The keys still come from secure_random::fill above.
+const x25519Source = maskCpp(readRepoFile('src/core/security/x25519.cpp'));
+assert.match(x25519Source, /psa_raw_key_agreement\(PSA_ALG_ECDH, key, point, kKeySize, out, kKeySize, &written\)/,
+  'X25519 runs in PSA');
+assert.doesNotMatch(x25519Source, /\brandomBytes\b|\bf_rng\b|\bmbedtls_ecp_mul\b/,
+  'no RNG callback of the removed ECP path is left');
 const auth = maskCpp(readRepoFile('src/web/server/auth/web_admin_auth.cpp'));
 assert.match(auth, /void fillRandom\(uint8_t\* out, size_t length\) \{\s*secure_random::fill\(out, length\);\s*\}/,
   'Web Admin nonces, sessions and CSRF tokens come from secure_random::fill');

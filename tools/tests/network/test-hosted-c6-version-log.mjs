@@ -41,7 +41,7 @@ assert.ok(body.includes(`ESP_LOGE(kTag, "${format}"`));
 assert.match(body, /reported \? "" : " \(not reported\)"/);
 assert.match(
   header,
-  /#if defined\(CONFIG_ESP_WIFI_REMOTE_ENABLED\) && CONFIG_ESP_WIFI_REMOTE_ENABLED\n(?:\/\/[^\n]*\n)+void hometiles_log_coprocessor_version_once\(\);\n#endif/,
+  /#if defined\(CONFIG_ESP_HOSTED_ENABLED\) && CONFIG_ESP_HOSTED_ENABLED\n(?:\/\/[^\n]*\n)+void hometiles_log_coprocessor_version_once\(\);\n#endif/,
 );
 
 // The network manager only calls it, after the first successful STA start.
@@ -51,7 +51,7 @@ const start = manager.slice(manager.indexOf('bool HomeTilesNetworkManager::ensur
 const startBody = start.slice(0, start.indexOf('\n}\n'));
 assert.match(
   startBody,
-  /logNetworkHeap\("after-WiFi\.mode"\);\n#if defined\(CONFIG_ESP_WIFI_REMOTE_ENABLED\) && CONFIG_ESP_WIFI_REMOTE_ENABLED\n\s+hometiles_log_coprocessor_version_once\(\);\n#endif/,
+  /logNetworkHeap\("after-WiFi\.mode"\);\n#if defined\(CONFIG_ESP_HOSTED_ENABLED\) && CONFIG_ESP_HOSTED_ENABLED\n\s+hometiles_log_coprocessor_version_once\(\);\n#endif/,
 );
 
 // Both build paths refuse a P4 image that lost the line again.

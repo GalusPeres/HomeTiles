@@ -71,7 +71,8 @@ for (const step of ['esp_lcd_new_dsi_bus(&bus_cfg, &bus)', 'esp_lcd_new_panel_io
   'esp_lcd_panel_init(panel_)',
   // Two framebuffers since the hidden UI frame (2026-12-10).
   'esp_lcd_dpi_panel_get_frame_buffer(panel_, 2, &frame_buffer0, &frame_buffer1)',
-  'dpi_cfg.flags.use_dma2d = true;', 'dpi_cfg.num_fbs = 2;', 'bus_cfg.num_data_lanes = 2;']) {
+  // IDF 6 (arduino-esp32 4.0.0) switches DMA2D on at the created panel.
+  'esp_lcd_dpi_panel_enable_dma2d(panel_)', 'dpi_cfg.num_fbs = 2;', 'bus_cfg.num_data_lanes = 2;']) {
   assert.ok(dsi.includes(step), `DSI bring-up step missing: ${step}`);
 }
 

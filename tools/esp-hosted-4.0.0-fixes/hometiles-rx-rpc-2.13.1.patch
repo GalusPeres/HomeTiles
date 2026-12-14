@@ -1,0 +1,309 @@
+diff --git a/host/drivers/rpc/wrap/rpc_wrap.c b/host/drivers/rpc/wrap/rpc_wrap.c
+index 54f5d98..edb2540 100644
+--- a/host/drivers/rpc/wrap/rpc_wrap.c
++++ b/host/drivers/rpc/wrap/rpc_wrap.c
+@@ -1470,6 +1470,17 @@ int rpc_wifi_set_config(wifi_interface_t interface, wifi_config_t *conf)
+ 	return rpc_rsp_callback(resp);
+ }
+ 
++/* HomeTiles (issues #168, #181): a request whose answer never arrived (RPC
++ * timeout) returns a NULL response. Name the caller; rpc_core has already
++ * logged the timeout itself. A failure status from the co-processor is a
++ * normal result (for example no AP while disconnected) and stays quiet. */
++static void hometiles_rpc_no_answer(const char *func, const ctrl_cmd_t *resp)
++{
++	if (!resp)
++		ESP_LOGE(TAG, "HomeTiles RPC %s: no answer from the co-processor, "
++				"nothing copied", func);
++}
++
+ int rpc_wifi_get_config(wifi_interface_t interface, wifi_config_t *conf)
+ {
+ 	if (!conf)
+@@ -1485,6 +1496,8 @@ int rpc_wifi_get_config(wifi_interface_t interface, wifi_config_t *conf)
+ 
+ 	if (resp && resp->resp_event_status == SUCCESS) {
+ 		g_h.funcs->_h_memcpy(conf, &resp->u.wifi_config.u, sizeof(wifi_config_t));
++	} else {
++		hometiles_rpc_no_answer(__func__, resp);
+ 	}
+ 
+ 	return rpc_rsp_callback(resp);
+@@ -1748,7 +1761,12 @@ int rpc_wifi_get_ps(wifi_ps_type_t *type)
+ 
+ 	resp = rpc_slaveif_wifi_get_ps(req);
+ 
+-	*type = resp->u.wifi_ps.ps_mode;
++	/* HomeTiles: 2.13.1 still read from a missing answer here. */
++	if (resp && resp->resp_event_status == SUCCESS) {
++		*type = resp->u.wifi_ps.ps_mode;
++	} else {
++		hometiles_rpc_no_answer(__func__, resp);
++	}
+ 
+ 	return rpc_rsp_callback(resp);
+ }
+@@ -1919,7 +1937,13 @@ int rpc_wifi_ap_get_sta_list(wifi_sta_list_t *sta)
+ 
+ 		}
+ 	}
+-	sta->num = resp->u.wifi_ap_sta_list.num;
++	/* HomeTiles: 2.13.1 still read the count from a missing answer. */
++	if (resp && resp->resp_event_status == SUCCESS) {
++		sta->num = resp->u.wifi_ap_sta_list.num;
++	} else {
++		sta->num = 0;
++		hometiles_rpc_no_answer(__func__, resp);
++	}
+ 
+ 	return rpc_rsp_callback(resp);
+ }
+diff --git a/host/drivers/transport/sdio/sdio_drv.c b/host/drivers/transport/sdio/sdio_drv.c
+index 0851579..123185b 100644
+--- a/host/drivers/transport/sdio/sdio_drv.c
++++ b/host/drivers/transport/sdio/sdio_drv.c
+@@ -248,6 +248,37 @@ static semaphore_handle_t sem_double_buf_read_data;
+ #endif
+ 
+ static void * sdio_rx_buf_thread;
++
++/* HomeTiles: ESP-Hosted 3.x RX rules on the 2.13.1 driver
++ * (HomeTiles tools/esp-hosted-4.0.0-fixes/README.md, issues #181 and #168).
++ * When a read is complete but the drain task still owns the other buffer,
++ * the read is parked for up to 40 ms instead of being discarded, as 3.x
++ * does (host/mcu/eh_host_mcu_transport/src/eh_host_bus_sdio.c). The bus
++ * stays idle meanwhile, so the co-processor keeps later frames queued. */
++#define SDIO_RX_SLOT_WAIT_STEP_MS         1
++#define SDIO_RX_SLOT_WAIT_MAX_MS          40
++
++/* Field counters, written by the SDIO tasks only; each new line is logged
++ * for the first four hits and then at powers of two. */
++static volatile uint32_t sdio_diag_empty_windows = 0;
++static volatile uint32_t sdio_diag_stream_drops = 0;
++static volatile uint32_t sdio_diag_push_failures = 0;
++static volatile uint32_t sdio_diag_slot_waits = 0;
++static volatile uint32_t sdio_diag_slot_drops = 0;
++static volatile uint32_t sdio_diag_pad_skips = 0;
++
++static bool sdio_diag_should_log(uint32_t count)
++{
++	return count <= 4 || (count && !(count & (count - 1)));
++}
++
++/* True while the drain task still owns a filled buffer. The drain task
++ * writes read_index without a lock; read it as volatile so each poll in
++ * the read task sees the release. */
++static inline bool sdio_rx_slot_busy(void)
++{
++	return *(volatile int *)&double_buf.read_index >= 0;
++}
+ static void sdio_data_to_rx_buf_task(void const* pvParameters);
+ 
+ static int sdio_generate_slave_intr(uint8_t intr_no);
+@@ -402,6 +433,12 @@ void bus_deinit_internal(void *bus_handle)
+ 	double_buf.read_index = -1;
+ 	double_buf.read_data_len = 0;
+ 	double_buf.write_index = 0;
++	sdio_diag_empty_windows = 0;
++	sdio_diag_stream_drops = 0;
++	sdio_diag_push_failures = 0;
++	sdio_diag_slot_waits = 0;
++	sdio_diag_slot_drops = 0;
++	sdio_diag_pad_skips = 0;
+ 
+ 	/* Reset SDIO counters */
+ 	sdio_tx_buf_count = 0;
+@@ -1025,6 +1062,41 @@ static void sdio_rx_free_buffer(uint8_t * buf)
+ 	// no op - keep the allocated static buffer as it is
+ }
+ 
++/* True when the bytes at buf can start a frame that fits into the rest of
++ * the stream. Reads the fields bytewise: buf may sit on any address. */
++static bool sdio_rx_header_plausible(const uint8_t *buf, uint32_t buf_len)
++{
++	uint32_t len, offset;
++
++	if (buf_len < sizeof(struct esp_payload_header))
++		return false;
++
++	len = buf[2] | ((uint32_t)buf[3] << 8);
++	offset = buf[4] | ((uint32_t)buf[5] << 8);
++
++	return len && len <= MAX_PAYLOAD_SIZE &&
++			offset == sizeof(struct esp_payload_header) &&
++			len + offset <= buf_len;
++}
++
++/* Co-processor firmware 3.x pads every frame of a read to a 4-byte boundary
++ * (ESP-Hosted 3.x reads them in sdio_push_aggr_to_queue, which advances by
++ * (packet_size + 3) & ~3). Returns how many zero bytes lie before the next
++ * frame, or 0 when no frame follows within the padding distance. Frames
++ * back to back (co-processor firmware 2.x) never reach this. */
++static uint32_t sdio_rx_frame_padding(const uint8_t *buf, uint32_t buf_len)
++{
++	uint32_t skip;
++
++	for (skip = 1; skip <= 3 && skip < buf_len; skip++) {
++		if (buf[skip - 1])
++			break;
++		if (sdio_rx_header_plausible(buf + skip, buf_len - skip))
++			return skip;
++	}
++	return 0;
++}
++
+ // extract packets from the stream and push on to the queue
+ static esp_err_t sdio_push_data_to_queue(uint8_t * buf, uint32_t buf_len)
+ {
+@@ -1035,10 +1107,66 @@ static esp_err_t sdio_push_data_to_queue(uint8_t * buf, uint32_t buf_len)
+ 
+ 	// break up the data stream into packets to send to the queue
+ 	do {
++		/* Fewer bytes than a header cannot be a frame: this is the padding
++		 * after the last frame. Reading a header here would take stale
++		 * bytes from the previous read. */
++		if (buf_len < sizeof(struct esp_payload_header)) {
++			uint32_t count = ++sdio_diag_pad_skips;
++			if (sdio_diag_should_log(count)) {
++				ESP_LOGE(TAG, "HomeTiles SDIO RX frame padding skipped: "
++						"bytes=%"PRIu32" remaining=0 count=%"PRIu32,
++						buf_len, count);
++			}
++			return ESP_OK;
++		}
++
++		if (!sdio_rx_header_plausible(buf, buf_len)) {
++			uint32_t skip = sdio_rx_frame_padding(buf, buf_len);
++
++			if (skip) {
++				uint32_t count = ++sdio_diag_pad_skips;
++
++				buf     += skip;
++				buf_len -= skip;
++				if (sdio_diag_should_log(count)) {
++					ESP_LOGE(TAG, "HomeTiles SDIO RX frame padding skipped: "
++							"bytes=%"PRIu32" remaining=%"PRIu32" count=%"PRIu32,
++							skip, buf_len, count);
++				}
++			}
++		}
++
+ 		if (!is_valid_sdio_rx_packet(buf, &len, &offset)) {
++			const uint8_t *hdr = buf;
++			uint32_t count;
++
++			/* A header with zero length and zero offset is an empty read
++			 * window, which ESP-Hosted 3.x skips as a "phantom RX read":
++			 * nothing after it is data. Skip it without the ERROR line,
++			 * which kept this task busy for milliseconds while the next
++			 * complete read waited for it. */
++			if (!(hdr[2] | hdr[3] | hdr[4] | hdr[5])) {
++				count = ++sdio_diag_empty_windows;
++				if (sdio_diag_should_log(count)) {
++					ESP_LOGE(TAG, "HomeTiles SDIO RX empty window skipped: "
++							"remaining=%"PRIu32" consumed=%"PRIu32" count=%"PRIu32,
++							buf_len, sdio_rx_byte_count, count);
++				}
++				return ESP_OK;
++			}
++
+ 			/* Have to drop packets in the stream as we cannot decode
+-			 * them after this error */
+-			ESP_LOGE(TAG, "Dropping packet(s) from stream");
++			 * them after this error. Log the header bytes for the field
++			 * report, rate-limited like the other markers. */
++			count = ++sdio_diag_stream_drops;
++			if (sdio_diag_should_log(count)) {
++				ESP_LOGE(TAG, "Dropping packet(s) from stream: remaining=%"PRIu32
++						" count=%"PRIu32" header %02x %02x %02x %02x %02x %02x"
++						" %02x %02x %02x %02x %02x %02x",
++						buf_len, count, hdr[0], hdr[1], hdr[2], hdr[3],
++						hdr[4], hdr[5], hdr[6], hdr[7], hdr[8], hdr[9],
++						hdr[10], hdr[11]);
++			}
+ 			/* TODO: Free by caller? */
+ 			return ESP_FAIL;
+ 		}
+@@ -1109,8 +1237,12 @@ static void sdio_data_to_rx_buf_task(void const* pvParameters)
+ 		buf = double_buf.buffer[double_buf.read_index].buf;
+ 		len = double_buf.read_data_len;
+ 
+-		if (sdio_push_data_to_queue(buf, len))
+-			ESP_LOGE(TAG, "Failed to push data to rx queue");
++		if (sdio_push_data_to_queue(buf, len)) {
++			uint32_t count = ++sdio_diag_push_failures;
++			if (sdio_diag_should_log(count))
++				ESP_LOGE(TAG, "Failed to push data to rx queue: count=%"PRIu32,
++						count);
++		}
+ 
+ #if H_SDIO_HOST_RX_MODE != H_SDIO_HOST_STREAMING_MODE
+ 		double_buf.buffer[double_buf.read_index].buf = NULL;
+@@ -1211,6 +1343,16 @@ static void sdio_read_task(void const* pvParameters)
+ 	ESP_LOGI(TAG, "SDIO Host operating in PACKET MODE");
+ #endif
+ 
++	/* HomeTiles: the patched object prints sparse ERROR-level markers, as
++	 * Arduino's precompiled component removes lower log levels; the
++	 * firmware build requires them before accepting a P4 image. */
++	ESP_LOGE(TAG, "HomeTiles SDIO RX on ESP-Hosted 2.13.1 "
++			"(raw PKT_LEN check and pending drain upstream)");
++	ESP_LOGE(TAG, "HomeTiles SDIO RX parks reads for the drain task "
++			"and skips empty windows (ESP-Hosted 3.x)");
++	ESP_LOGE(TAG, "HomeTiles SDIO RX follows 4-byte frame padding "
++			"(co-processor firmware 3.x)");
++
+ 	ESP_LOGI(TAG, "Open data path at slave");
+ 
+ 
+@@ -1403,7 +1545,31 @@ retry_rx_get_buffer:
+ 			continue;
+ 		}
+ 
+-		if (double_buf.read_index < 0) {
++#if H_SDIO_RX_DOUBLE_BUFFERING
++		if (sdio_rx_slot_busy()) {
++			/* The read is complete in the write buffer, but the drain task
++			 * still owns the other one: park it (ESP-Hosted 3.x) instead of
++			 * discarding a whole read of RPC answers and events. */
++			uint32_t waited_ms = 0;
++
++			do {
++				g_h.funcs->_h_msleep(SDIO_RX_SLOT_WAIT_STEP_MS);
++				waited_ms += SDIO_RX_SLOT_WAIT_STEP_MS;
++			} while (sdio_rx_slot_busy() &&
++					waited_ms < SDIO_RX_SLOT_WAIT_MAX_MS);
++
++			if (!sdio_rx_slot_busy()) {
++				uint32_t count = ++sdio_diag_slot_waits;
++				if (sdio_diag_should_log(count)) {
++					ESP_LOGE(TAG, "HomeTiles SDIO RX waited %"PRIu32
++							" ms for the drain task: count=%"PRIu32,
++							waited_ms, count);
++				}
++			}
++		}
++#endif
++
++		if (!sdio_rx_slot_busy()) {
+ 			double_buf.read_index = double_buf.write_index;
+ 			double_buf.read_data_len = len_from_slave;
+ #if H_SDIO_RX_DOUBLE_BUFFERING
+@@ -1413,9 +1579,15 @@ retry_rx_get_buffer:
+ 			// trigger task to copy data to queue
+ 			g_h.funcs->_h_post_semaphore(sem_double_buf_xfer_data);
+ 		} else {
+-			// error: task to copy data to queue still running
++			// error: the drain task is stuck past the parking time
++			uint32_t count = ++sdio_diag_slot_drops;
++
+ 			sdio_rx_free_buffer(rxbuff);
+-			ESP_LOGE(TAG, "task still writing Rx data to queue!");
++			if (sdio_diag_should_log(count)) {
++				ESP_LOGE(TAG, "task still writing Rx data to queue! "
++						"Read dropped after %u ms: count=%"PRIu32,
++						(unsigned)SDIO_RX_SLOT_WAIT_MAX_MS, count);
++			}
+ 			// don't send data to task, or update write_index
+ #if !H_SDIO_RX_DOUBLE_BUFFERING
+ 			g_h.funcs->_h_post_semaphore(sem_double_buf_read_data);

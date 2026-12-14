@@ -260,7 +260,10 @@ bool initDisplay() {
   config.timings.vsync_front_porch = 16;
   config.timings.flags.pclk_active_neg = true;
   config.data_width = 16;
-  config.bits_per_pixel = 16;
+  // IDF 6 names the 16-bit frame buffer by its color format (was
+  // bits_per_pixel = 16).
+  config.in_color_format = LCD_COLOR_FMT_RGB565;
+  config.out_color_format = LCD_COLOR_FMT_RGB565;
   // Two framebuffers in PSRAM and a bounce buffer in DRAM: the ESP32-S3 in
   // this SDK build has no PSRAM XIP and 32-byte cache lines, so a DMA that
   // reads the PSRAM framebuffer directly loses its sync under load. The
@@ -273,10 +276,10 @@ bool initDisplay() {
   config.flags.double_fb = true;
   config.hsync_gpio_num = GPIO_NUM_NC;
   config.vsync_gpio_num = GPIO_NUM_NC;
-  config.de_gpio_num = kPanelDe;
-  config.pclk_gpio_num = kPanelPclk;
+  config.de_gpio_num = static_cast<gpio_num_t>(kPanelDe);
+  config.pclk_gpio_num = static_cast<gpio_num_t>(kPanelPclk);
   config.disp_gpio_num = GPIO_NUM_NC;
-  for (int i = 0; i < 16; ++i) config.data_gpio_nums[i] = kPanelData[i];
+  for (int i = 0; i < 16; ++i) config.data_gpio_nums[i] = static_cast<gpio_num_t>(kPanelData[i]);
   config.flags.fb_in_psram = true;
   config.flags.no_fb = false;
 

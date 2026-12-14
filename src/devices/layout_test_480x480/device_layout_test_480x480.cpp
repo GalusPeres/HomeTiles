@@ -824,7 +824,6 @@ bool init_display() {
   dpi_cfg.virtual_channel = 0;
   dpi_cfg.dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
   dpi_cfg.dpi_clock_freq_mhz = static_cast<float>(display_cfg.prefer_speed) / 1000000.0f;
-  dpi_cfg.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565;
   dpi_cfg.in_color_format = LCD_COLOR_FMT_RGB565;
   dpi_cfg.out_color_format = LCD_COLOR_FMT_RGB565;
   dpi_cfg.num_fbs = kPanelFrameBufferCount;
@@ -839,7 +838,6 @@ bool init_display() {
   // Single-FB path: LVGL flushes are rotated directly into the DPI framebuffer.
   // The fallback draw_physical() path still waits for on_color_trans_done before
   // the reused rotate buffer is overwritten, so DMA2D is safe here.
-  dpi_cfg.flags.use_dma2d = true;
 
   jd9365_vendor_config_t vendor_cfg = {};
   vendor_cfg.init_cmds = nullptr;
@@ -849,7 +847,7 @@ bool init_display() {
   vendor_cfg.mipi_config.lane_num = kPanelLaneCount;
 
   esp_lcd_panel_dev_config_t panel_cfg = {};
-  panel_cfg.reset_gpio_num = display_cfg.lcd_rst;
+  panel_cfg.reset_gpio_num = static_cast<gpio_num_t>(display_cfg.lcd_rst);
   panel_cfg.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
   panel_cfg.data_endian = LCD_RGB_DATA_ENDIAN_LITTLE;
   panel_cfg.bits_per_pixel = 16;
@@ -860,6 +858,13 @@ bool init_display() {
   err = esp_lcd_new_panel_jd9365_layout_test(g_panel_io, &panel_cfg, &g_panel);
   if (err != ESP_OK) {
     Serial.printf("[Device/LayoutTest480x480] JD9365 panel create failed err=%d\n", static_cast<int>(err));
+    return false;
+  }
+  // IDF 6 switches DMA2D copies on at the created DPI panel (was the
+  // use_dma2d flag of its configuration).
+  err = esp_lcd_dpi_panel_enable_dma2d(g_panel);
+  if (err != ESP_OK) {
+    Serial.printf("[Device] DPI DMA2D enable failed err=%d\n", static_cast<int>(err));
     return false;
   }
   log_step("JD9365 panel create OK");

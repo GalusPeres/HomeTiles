@@ -637,7 +637,6 @@ bool init_display() {
   dpi_cfg.virtual_channel = 0;
   dpi_cfg.dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
   dpi_cfg.dpi_clock_freq_mhz = static_cast<float>(panel_cfg.dpi_clock_hz) / 1000000.0f;
-  dpi_cfg.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565;
   dpi_cfg.in_color_format = LCD_COLOR_FMT_RGB565;
   dpi_cfg.out_color_format = LCD_COLOR_FMT_RGB565;
   dpi_cfg.num_fbs = kPanelFrameBufferCount;
@@ -651,10 +650,9 @@ bool init_display() {
   dpi_cfg.video_timing.vsync_front_porch = panel_cfg.vsync_front_porch;
   // LVGL writes the active framebuffer. The second driver-owned buffer is
   // reserved for atomic camera and full-frame preview swaps.
-  dpi_cfg.flags.use_dma2d = true;
 
   esp_lcd_panel_dev_config_t panel_dev_cfg = {};
-  panel_dev_cfg.reset_gpio_num = panel_cfg.reset_gpio;
+  panel_dev_cfg.reset_gpio_num = static_cast<gpio_num_t>(panel_cfg.reset_gpio);
   panel_dev_cfg.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
   panel_dev_cfg.data_endian = LCD_RGB_DATA_ENDIAN_LITTLE;
   panel_dev_cfg.bits_per_pixel = 16;
@@ -667,6 +665,14 @@ bool init_display() {
     WAVESHARE_P4_DSI_LOG("%s panel create failed err=%d", panel_cfg.controller,
                          static_cast<int>(err));
     g_panel = nullptr;
+    return false;
+  }
+  // IDF 6 switches DMA2D copies on at the created DPI panel (was the
+  // use_dma2d flag of its configuration).
+  err = esp_lcd_dpi_panel_enable_dma2d(g_panel);
+  if (err != ESP_OK) {
+    WAVESHARE_P4_DSI_LOG("%s DPI DMA2D enable failed err=%d", panel_cfg.controller,
+                         static_cast<int>(err));
     return false;
   }
   log_step("Panel create OK");

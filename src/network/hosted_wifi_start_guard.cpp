@@ -22,7 +22,7 @@
 
 #include <sdkconfig.h>
 
-#if defined(CONFIG_ESP_WIFI_REMOTE_ENABLED) && CONFIG_ESP_WIFI_REMOTE_ENABLED
+#if defined(CONFIG_ESP_HOSTED_ENABLED) && CONFIG_ESP_HOSTED_ENABLED
 
 #include "src/network/hosted_wifi_start_guard.h"
 

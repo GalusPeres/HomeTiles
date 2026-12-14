@@ -106,7 +106,7 @@ bool DsiDisplay::begin(int32_t speed) {
   dpi_cfg.virtual_channel = 0;
   dpi_cfg.dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
   dpi_cfg.dpi_clock_freq_mhz = speed / 1000000;
-  dpi_cfg.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565;
+  dpi_cfg.in_color_format = LCD_COLOR_FMT_RGB565;
   // Two framebuffers (about 1 MB of PSRAM each): the second takes a hidden UI
   // frame (beginHiddenFrame), so a popup changing its color comes up whole
   // instead of in draw bands (user 2026-12-10, stripes on the 4B).
@@ -119,8 +119,10 @@ bool DsiDisplay::begin(int32_t speed) {
   dpi_cfg.video_timing.vsync_pulse_width = timings_.vsync_pulse_width;
   dpi_cfg.video_timing.vsync_back_porch = timings_.vsync_back_porch;
   dpi_cfg.video_timing.vsync_front_porch = timings_.vsync_front_porch;
-  dpi_cfg.flags.use_dma2d = true;
   if (!succeeded(esp_lcd_new_panel_dpi(bus, &dpi_cfg, &panel_), "DPI panel")) return false;
+  // IDF 6 switches DMA2D copies on at the created DPI panel (was the
+  // use_dma2d flag of its configuration).
+  if (!succeeded(esp_lcd_dpi_panel_enable_dma2d(panel_), "DPI DMA2D")) return false;
 
   for (size_t i = 0; i < _init_operations_len; ++i) {
     const lcd_init_cmd_t& op = _init_operations[i];

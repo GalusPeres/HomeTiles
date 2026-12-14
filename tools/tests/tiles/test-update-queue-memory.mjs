@@ -9,13 +9,16 @@ import {repoRoot, readRepoFile} from '../../lib/admin-source.mjs';
 import {maskCpp} from '../../lib/cpp-source.mjs';
 
 const compiler = ['clang++', 'g++'].find(c => spawnSync(c, ['--version']).status === 0);
+// The firmware core: tools/build-firmware-local.ps1 keeps arduino-esp32 4.0.0
+// in its own data directory under Documents\Arduino.
 const core = [process.env.ARDUINO_ESP32_CORE,
-  path.join(os.homedir(), 'AppData/Local/Arduino15/packages/esp32/hardware/esp32/3.3.7'),
-  path.join(os.homedir(), '.arduino15/packages/esp32/hardware/esp32/3.3.7')]
+  path.join(os.homedir(), 'Documents/Arduino/esp32-core-4.0.0/packages/esp32/hardware/esp32/4.0.0'),
+  path.join(os.homedir(), 'AppData/Local/Arduino15/packages/esp32/hardware/esp32/4.0.0'),
+  path.join(os.homedir(), '.arduino15/packages/esp32/hardware/esp32/4.0.0')]
   .filter(Boolean).map(p => path.join(p, 'cores/esp32'))
   .find(p => fs.existsSync(path.join(p, 'WString.cpp')));
 if (!compiler || !core) {
-  console.log('SKIP: Update queue memory test needs a C++ compiler and Arduino ESP32 3.3.7');
+  console.log('SKIP: Update queue memory test needs a C++ compiler and Arduino ESP32 4.0.0');
   process.exit(0);
 }
 const renderer = readRepoFile('src/tiles/runtime/tile_renderer.cpp');

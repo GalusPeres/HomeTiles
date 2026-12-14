@@ -73,7 +73,7 @@ const char* apSsidForDevice() {
 }
 
 void applyWifiAutoReconnectPolicy() {
-#if defined(CONFIG_ESP_WIFI_REMOTE_ENABLED) && CONFIG_ESP_WIFI_REMOTE_ENABLED
+#if defined(CONFIG_ESP_HOSTED_ENABLED) && CONFIG_ESP_HOSTED_ENABLED
   WiFi.setAutoReconnect(false);
 #else
   WiFi.setAutoReconnect(true);

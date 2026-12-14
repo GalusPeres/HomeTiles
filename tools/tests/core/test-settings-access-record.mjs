@@ -49,18 +49,6 @@ function recordFixture(version, flags, fractional = false) {
 
 const fixtures = [recordFixture(1, 5), recordFixture(2, 5),
   recordFixture(3, 3), recordFixture(4, 7)];
-const hashVectors = ['2468', '12345678', '1357'].map(pin => ({
-  input: credentialInput(pin), hash: digest(pin),
-}));
-const hashBackend = hashVectors.map(({input, hash}, index) => `
-  static const unsigned char input_${index}[] = {${bytes(input)}};
-  static const unsigned char hash_${index}[] = {${bytes(hash)}};
-  if (length == sizeof(input_${index}) &&
-      std::memcmp(input, input_${index}, length) == 0) {
-    std::memcpy(output, hash_${index}, sizeof(hash_${index}));
-    return 0;
-  }
-`).join('');
 
 const source = `
 #include <cassert>
@@ -71,19 +59,13 @@ const source = `
 
 using namespace settings_access_record;
 
-// The real pin_access.cpp runs below. Only platform RNG/SHA entry points are
-// replaced with fixed known-answer vectors; this is not a cryptography test.
+// The real pin_access.cpp runs below with the portable SHA-256 of ht_crypto.cpp
+// (mbedTLS 4 has no mbedtls_sha256); only the platform RNG is replaced with a
+// fixed salt. This is not a cryptography test.
 void esp_fill_random(void* output, size_t length) {
   const uint8_t fixture_salt[] = {${bytes(salt)}};
   assert(length == sizeof(fixture_salt));
   std::memcpy(output, fixture_salt, length);
-}
-
-int mbedtls_sha256(const unsigned char* input, size_t length,
-                   unsigned char output[32], int is224) {
-  assert(is224 == 0);
-  ${hashBackend}
-  return -1;
 }
 
 ${fixtures.map((fixture, index) =>
@@ -310,7 +292,6 @@ try {
   write('Arduino.h', '#pragma once\n#include <string>\n#include <stdint.h>\nusing String = std::string;\n');
   write('src/devices/device.h', '#pragma once\nnamespace Device { constexpr int kGridCellH = 110, kGridGap = 10; constexpr uint8_t kGridCols = 4; constexpr uint8_t kGridRows = 4; }\n');
   write('esp_random.h', '#pragma once\n#include <stddef.h>\nvoid esp_fill_random(void*, size_t);\n');
-  write('mbedtls/sha256.h', '#pragma once\n#include <stddef.h>\nint mbedtls_sha256(const unsigned char*, size_t, unsigned char[32], int);\n');
   write('test.cpp', source);
   const outputPath = path.join(tempRoot,
     process.platform === 'win32' ? 'test.exe' : 'test');
@@ -318,6 +299,7 @@ try {
     ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-D_CRT_SECURE_NO_WARNINGS',
       '-I', tempRoot, '-I', repoRoot,
       path.join(tempRoot, 'test.cpp'), path.join(repoRoot, 'src/core/config/pin_access.cpp'),
+      path.join(repoRoot, 'src/core/security/ht_crypto.cpp'),
       '-o', outputPath], {encoding: 'utf8'});
   assert.equal(compile.status, 0,
     `Settings access codec harness did not compile:\n${compile.stdout}${compile.stderr}`);

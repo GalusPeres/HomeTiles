@@ -56,7 +56,7 @@ assert.match(
   /constexpr uint16_t kBacklightMaxDuty = \(1u << kBacklightResolution\) - 1u;/,
   'The maximum duty must remain derived from the resolution');
 
-// Arduino-ESP32 3.3.7 selects the 40 MHz XTAL clock for the S3 LEDC. The
+// Arduino-ESP32 (3.3.7 and 4.0.0) selects the 40 MHz XTAL clock for the S3 LEDC. The
 // timer divider has a 10-bit integer part, so it must stay within 1..1023.
 const divider = 40_000_000 / (frequency * (1 << resolution));
 assert.ok(divider >= 1 && divider < 1024,

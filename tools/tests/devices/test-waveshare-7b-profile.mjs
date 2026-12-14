@@ -105,8 +105,9 @@ for (const marker of [
   'constexpr int kMipiPhyLdoChannel = 3;',
   'constexpr int kMipiPhyLdoVoltageMv = 2500;',
   'esp_lcd_dsi_bus_config_t bus_cfg = {};',
-  'dpi_cfg.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565;',
+  // IDF 6 (arduino-esp32 4.0.0): input format field, DMA2D on the created panel.
   'dpi_cfg.in_color_format = LCD_COLOR_FMT_RGB565;',
+  'err = esp_lcd_dpi_panel_enable_dma2d(g_panel);',
   'dpi_cfg.out_color_format = LCD_COLOR_FMT_RGB565;',
   'panel_cfg.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;',
   'vendor_cfg.mipi_config.lane_num = kPanelLaneCount;',

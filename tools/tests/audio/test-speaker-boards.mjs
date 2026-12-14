@@ -144,7 +144,8 @@ const glue = read('src/audio/audio_board.cpp');
 assert.match(core, /if constexpr \(speaker_board::kOutput == audio_chips::Output::I2sAmp\) \{\n    \/\/ No codec: the volume and mute scale the samples here\.\n    const int32_t gain = audio_board::outputGainQ15\(\);/,
   'a codec-less output scales the samples with the software gain');
 assert.match(core, /scaled\[i\] = static_cast<int16_t>\(\(static_cast<int32_t>\(samples\[i\]\) \* gain\) >> 15\);/);
-assert.match(core, /constexpr i2s_port_t kTxPort = kPdmInput \? I2S_NUM_1 : I2S_NUM_AUTO;\nconstexpr i2s_port_t kRxPort = kPdmInput \? I2S_NUM_0 : I2S_NUM_AUTO;/,
+// IDF 6 (arduino-esp32 4.0.0) numbers I2S ports as plain ints.
+assert.match(core, /constexpr int kTxPort = kPdmInput \? I2S_NUM_1 : I2S_NUM_AUTO;\nconstexpr int kRxPort = kPdmInput \? I2S_NUM_0 : I2S_NUM_AUTO;/,
   'a PDM board keeps I2S0 for the microphone; codec boards let the driver pick');
 assert.match(core, /#if defined\(HOMETILES_SPEAKER_PDM_MIC\)[\s\S]*?i2s_channel_init_pdm_rx_mode\(g_rx, &config\)[\s\S]*?#else[\s\S]*?i2s_channel_init_std_mode\(g_rx, &config\)[\s\S]*?#endif/,
   'the PDM receiver only on PDM boards, the I2S capture unchanged elsewhere');

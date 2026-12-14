@@ -1,7 +1,9 @@
 #include "src/core/config/pin_access.h"
 
 #include <esp_random.h>
-#include <mbedtls/sha256.h>
+// The project SHA-256 (mbedTLS 4 of arduino-esp32 4.0 no longer exports
+// mbedtls_sha256; same digest as before, so stored PIN hashes stay valid).
+#include "src/core/security/ht_crypto.h"
 
 #include <string.h>
 
@@ -46,9 +48,9 @@ bool calculateHash(const char* pin, const uint8_t salt[kSaltSize],
   memcpy(input + offset, pin, pin_length);
   offset += pin_length;
 
-  const int result = mbedtls_sha256(input, offset, hash, 0);
+  ht_crypto::sha256(input, offset, hash);
   secureClear(input, sizeof(input));
-  return result == 0;
+  return true;
 }
 
 }  // namespace

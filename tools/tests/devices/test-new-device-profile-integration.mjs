@@ -51,7 +51,8 @@ assert.deepEqual(ciKeys.sort(), releaseProfiles.map((profile) => profile.key).so
 assert.match(localBuild, /device-catalog\.js'\) --profile \$Profile/);
 assert.match(localBuild, /\$isNativeS3 = \$buildProfile\.chipFamily -eq 'ESP32-S3'/);
 assert.match(localBuild, /-D\$\(\$buildProfile\.define\)/);
-assert.match(workflow, /if: matrix\.rx_variant != 'native-s3'/);
+// The ESP-Hosted and P4 steps skip every native Wi-Fi chip (ESP32-S3, ESP32-S31).
+assert.match(workflow, /if: \$\{\{ !startsWith\(matrix\.rx_variant, 'native-'\)/);
 assert.match(workflow, /device-catalog\.js --verify-release-assets/);
 assert.match(read('release-helper/package-ci-build.js'), /require\('\.\.\/tools\/device-catalog\.js'\)/);
 assert.match(read('release-helper/import-latest-arduino-build.js'), /require\('\.\.\/tools\/device-catalog\.js'\)/);

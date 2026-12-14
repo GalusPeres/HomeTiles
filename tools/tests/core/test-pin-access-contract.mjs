@@ -31,7 +31,8 @@ for (const marker of [
   'const char kRecoveryPin[] = "466384537"',
   'constexpr char kHashDomain[] = "HomeTiles-PIN-v1"',
   'esp_fill_random(salt, kSaltSize)',
-  'mbedtls_sha256(input, offset, hash, 0)',
+  // mbedTLS 4 (arduino-esp32 4.0.0) has no mbedtls_sha256.
+  'ht_crypto::sha256(input, offset, hash)',
   'constantTimeEqual(candidate, hash, sizeof(candidate))',
   'secureClear(candidate, sizeof(candidate))',
 ]) requireMarker(pinSource, marker, 'PIN credential implementation');

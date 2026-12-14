@@ -142,4 +142,11 @@ assert.ok(card.includes('lv_obj_center(icon_label(disc, icon, color));'));
 assert.ok(card.includes('uint32_t card_color() { return home_bar::head_card(); }'));
 assert.ok(card.indexOf('if (live & 1) mark(home_bar::kMicDot') < card.indexOf('if (live & 2) mark(home_bar::kCameraDot') && card.indexOf('if (live & 1) mark(home_bar::kMicDot') > 0);
 
+// The kept Status card is built again when the Settings PIN changes, so the
+// gear's lock mark comes and goes with it (user 2026-12-13: the lock stayed
+// after the PIN was removed until a restart).
+assert.match(card, /g_state\.kept_pin == configManager\.getConfig\(\)\.settings_pin_enabled &&/);
+assert.match(card, /g_state\.kept_pin = configManager\.getConfig\(\)\.settings_pin_enabled;/);
+assert.ok(card.indexOf('bool kept_fresh()') < card.indexOf('g_state.kept_pin == configManager'));
+
 console.log('Status card: opened from the head, gear and timers inside, texts central');

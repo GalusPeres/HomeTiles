@@ -103,6 +103,9 @@ struct State {
   const i18n::Strings* kept_strings = nullptr;
   int kept_brightness = 0;
   int kept_volume = 0;
+  // The gear's lock mark follows the Settings PIN (user 2026-12-13: after the
+  // PIN was removed the kept card kept the lock until a restart).
+  bool kept_pin = false;
   int kept_place[4] = {};
   lv_obj_t* list = nullptr;
   // The list's place, its rows' width and its "nothing going on" line.
@@ -1026,6 +1029,7 @@ bool kept_fresh() {
          g_state.hours == hours && g_state.kept_card == card_color() &&
          g_state.kept_text == ui_theme::text() && g_state.kept_strings == &tr() &&
          g_state.kept_brightness == brightness_now() && g_state.kept_volume == volume_now(p) &&
+         g_state.kept_pin == configManager.getConfig().settings_pin_enabled &&
          g_state.kept_place[0] == p.card_x && g_state.kept_place[1] == p.card_y &&
          g_state.kept_place[2] == p.card_w && g_state.kept_place[3] == p.card_h;
 }
@@ -1046,6 +1050,7 @@ void build(Tab tab, bool hidden) {
   g_state.kept_strings = &tr();
   g_state.kept_brightness = brightness_now();
   g_state.kept_volume = volume_now(p);
+  g_state.kept_pin = configManager.getConfig().settings_pin_enabled;
   g_state.kept_place[0] = p.card_x;
   g_state.kept_place[1] = p.card_y;
   g_state.kept_place[2] = p.card_w;

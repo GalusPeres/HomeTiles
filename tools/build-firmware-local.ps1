@@ -244,8 +244,10 @@ if ($isNativeS3) {
     # Every ESP32-P4 build links LVGL's text and pixel fill code into
     # internal RAM (tools/p4-lvgl-iram, b840-b844 on the Guition V2), as the
     # release workflow does. Revision 3 names its RAM region sram_seg
-    # instead of sram_low, so it has the same list in its own script.
-    $iramName = if ($fqbn -match 'ChipVariant=prev3') { 'lvgl-iram.ld' } else { 'lvgl-iram-rev3.ld' }
+    # instead of sram_low, so it has the same list in its own script. The
+    # device profile names the silicon; the Tab5's board has no ChipVariant
+    # option in its FQBN, and a wrong script puts the code at address 0.
+    $iramName = if ($buildProfile.siliconVariant -eq 'pre_v3') { 'lvgl-iram.ld' } else { 'lvgl-iram-rev3.ld' }
     $iramScript = (Join-Path $PSScriptRoot "p4-lvgl-iram\$iramName").Replace('\', '/')
     $elfFlags = "$elfFlags -Wl,-T,$iramScript"
 }

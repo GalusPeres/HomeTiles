@@ -15,14 +15,22 @@ const read = (file) => readFileSync(path.join(root, file), 'utf8').replace(/\r\n
 const sections = (text) => text.slice(text.indexOf('SECTIONS'));
 const early = sections(read('tools/p4-lvgl-iram/lvgl-iram.ld'));
 const rev3 = sections(read('tools/p4-lvgl-iram/lvgl-iram-rev3.ld'));
-assert.match(early, /\} > sram_low\n\}\nINSERT AFTER \.iram0\.text;/);
+assert.match(early, /\} > sram_low\n\}\nINSERT AFTER \.iram0\.text;\n/);
 assert.match(rev3, /\} > sram_seg\n\}\nINSERT AFTER \.iram0\.text;/);
-assert.equal(rev3.replace('> sram_seg', '> sram_low'), early, 'both scripts hold the same list');
+assert.equal(rev3.replace('> sram_seg', '> sram_low'), early, 'both scripts hold the same list and guard');
+// A region the chip does not have is no link error: the code lands at address
+// 0 (Tab5 b847, whose FQBN carries no ChipVariant). Both scripts refuse that,
+// and the local build reads the silicon from the device profile like the
+// TFLM library choice does.
+for (const text of [early, rev3]) {
+  assert.match(text, /ASSERT\(_hometiles_lvgl_iram_start >= 0x4FF00000 && _hometiles_lvgl_iram_end > _hometiles_lvgl_iram_start,/);
+}
 assert.ok((early.match(/\.c\.o\(\.text \.text\.\*\)/g) ?? []).length >= 14, 'the list is not empty');
 
 const local = read('tools/build-firmware-local.ps1');
+assert.doesNotMatch(local, /ChipVariant=prev3'\) \{ 'lvgl-iram/, 'not chosen from the FQBN');
 assert.match(local,
-  /\} elseif \(-not \$isNativeWifi\) \{[\s\S]*?\$iramName = if \(\$fqbn -match 'ChipVariant=prev3'\) \{ 'lvgl-iram\.ld' \} else \{ 'lvgl-iram-rev3\.ld' \}\n\s+\$iramScript = \(Join-Path \$PSScriptRoot "p4-lvgl-iram\\\$iramName"\)\.Replace\('\\', '\/'\)\n\s+\$elfFlags = "\$elfFlags -Wl,-T,\$iramScript"\n\}/,
+  /\} elseif \(-not \$isNativeWifi\) \{[\s\S]*?\$iramName = if \(\$buildProfile\.siliconVariant -eq 'pre_v3'\) \{ 'lvgl-iram\.ld' \} else \{ 'lvgl-iram-rev3\.ld' \}\n\s+\$iramScript = \(Join-Path \$PSScriptRoot "p4-lvgl-iram\\\$iramName"\)\.Replace\('\\', '\/'\)\n\s+\$elfFlags = "\$elfFlags -Wl,-T,\$iramScript"\n\}/,
   'the local build links it for every P4');
 
 const workflow = read('.github/workflows/firmware.yml');

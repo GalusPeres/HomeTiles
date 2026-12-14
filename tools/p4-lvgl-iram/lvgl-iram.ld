@@ -40,3 +40,7 @@ SECTIONS
   } > sram_low
 }
 INSERT AFTER .iram0.text;
+/* A region name this chip does not have is not a link error: the section
+ * lands at address 0 (Tab5 b847 with the revision 3 list). Fail instead. */
+ASSERT(_hometiles_lvgl_iram_start >= 0x4FF00000 && _hometiles_lvgl_iram_end > _hometiles_lvgl_iram_start,
+       "HomeTiles: the LVGL RAM code list is not in internal RAM (wrong script for this P4 revision)")

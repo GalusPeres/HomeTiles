@@ -25,7 +25,7 @@ for (const fn of ['begin()', 'webRequestBegin(const char*, const char*)', 'webRe
 assert.match(header, /#else\n\ninline void begin\(\) \{\}\n\/\/ [^\n]*\nvoid enter\(Step step\);/);
 
 const source = read('src/core/diagnostics/loop_stall.cpp');
-assert.match(source, /^#include "src\/core\/diagnostics\/loop_stall.h"\n\n#include <Arduino.h>\n\nnamespace loop_stall \{/);
+assert.match(source, /^#include "src\/core\/diagnostics\/loop_stall.h"\n\n#include <Arduino.h>\n#include <esp_heap_caps.h>\n\nnamespace loop_stall \{/);
 assert.match(source, /\n#if HOMETILES_LOOP_STALL_DIAGNOSTICS\n/);
 const light = source.slice(source.lastIndexOf('#else'));
 assert.match(light, /constexpr uint32_t kSlowStepMs = 300;/);

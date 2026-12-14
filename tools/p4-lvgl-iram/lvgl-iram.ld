@@ -13,7 +13,8 @@
  * boundary of executable RAM) and the start of the data behind it follow.
  * The region is named directly (sram_low, chips before revision 3): this
  * script is read before memory.ld, where iram_text_seg is only an alias.
- * Passed to the linker by tools/build-firmware-local.ps1 (-T). */
+ * Passed to the linker by tools/build-firmware-local.ps1 and the release
+ * workflow (-T). lvgl-iram-rev3.ld holds the same list for revision 3. */
 SECTIONS
 {
   .iram0.hometiles_lvgl :

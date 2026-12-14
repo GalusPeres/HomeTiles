@@ -188,7 +188,7 @@ assert.match(renderer, /if \(g_build_grid\) return &g_build_grid->tiles\[index\]
   'State updates read the grid that is being built');
 const unified = code(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'));
 const build = unified.slice(unified.indexOf('static void build_folder_cache_entry('), unified.indexOf('tile_renderer_snapshot_tab0(&entry.widgets);'));
-assert.match(build, /tile_renderer_set_build_grid\(&config\);\s*render_tile_grid\(entry\.grid, config,[\s\S]*apply_cached_states\(grid_type, config, false\);[\s\S]*process_binary_sensor_update_queue\(\);[\s\S]*tile_renderer_set_build_grid\(nullptr\);/,
+assert.match(build, /tile_renderer_set_build_grid\(&config\);\s*(?:const uint32_t t_grid = micros\(\);\s*)?render_tile_grid\(entry\.grid, config,[\s\S]*apply_cached_states\(grid_type, config, false\);[\s\S]*process_binary_sensor_update_queue\(\);[\s\S]*tile_renderer_set_build_grid\(nullptr\);/,
   'Hidden folder builds (preloads) resolve icon colors from their own tiles, not the visible folder');
 const control = code(read('src/types/value/value_control.cpp'));
 assert.match(control, /const bool known = value\.valid && value\.has_state && value\.available && value\.state != "unknown";\s*tiles_request_rule_refresh\(grid, index\);\s*tile_icon_color_rules::apply\(widgets\[index\]\.icon_label, tile->icon_colors\.c_str\(\), known,\s*value\.state\.c_str\(\), display\.c_str\(\), lv_color_hex\(ui_theme::text\(\)\)\);/,

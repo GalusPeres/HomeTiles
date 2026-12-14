@@ -65,6 +65,12 @@ const out = compileAndRun({
   files: {
     'Arduino.h': '#pragma once\n#include <cstdint>\n#include <cstdio>\n#include <cstdarg>\nuint32_t millis();\n' +
       'struct SerialShim { void printf(const char*, ...) {} };\nextern SerialShim Serial;\n',
+    // loop_stall.cpp names the step that kept internal RAM (b845).
+    'esp_heap_caps.h': '#pragma once\n#include <cstddef>\n#include <cstdint>\n' +
+      '#define MALLOC_CAP_INTERNAL 1u\n#define MALLOC_CAP_SPIRAM 2u\n' +
+      'inline size_t heap_caps_get_free_size(uint32_t) { return 200u * 1024u; }\n' +
+      'inline size_t heap_caps_get_largest_free_block(uint32_t) { return 100u * 1024u; }\n' +
+      'inline size_t heap_caps_get_minimum_free_size(uint32_t) { return 150u * 1024u; }\n',
   },
   sources: ['src/core/diagnostics/loop_stall.cpp'],
 });

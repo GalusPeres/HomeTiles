@@ -1,10 +1,7 @@
 // The Waveshare ESP32-S3-Touch-LCD-7 uses an 800x480 RGB panel. Data is
 // launched on the falling PCLK edge and the bounce buffer spans 20 lines.
-// The VSYNC interrupt stays enabled: the ESP-IDF 6.1.1 driver of
-// arduino-esp32 4.0.0 restarts the DMA on every VSYNC and resets the
-// bounce-buffer index there (IDFGH-18263), so a lost EOF is repaired by the
-// stock driver. The profile must not mask the interrupt or request restarts
-// itself; its storage-write hooks are no-ops.
+// The display lifecycle is taken from the proven ESP32-S3 RGB profiles; see
+// the assertions below.
 //
 // The profile drives esp_lcd directly. ESP32_Display_Panel must not return:
 // it depends on ESP32_IO_Expander, whose port sources link the legacy I2C
@@ -56,53 +53,59 @@ assert.match(
   /config\.bounce_buffer_size_px = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE;/,
   'The bounce buffer size must be set before esp_lcd_new_rgb_panel()',
 );
-assert.match(
-  deviceCode,
-  /esp_err_t err = esp_lcd_new_rgb_panel\(&config, &g_panel\);/,
-  'The panel must be created through esp_lcd_new_rgb_panel()',
-);
-assert.match(
-  deviceCode,
-  /if \(err != ESP_OK\)[\s\S]*?esp_lcd_new_rgb_panel failed/,
-  'esp_lcd_new_rgb_panel() failure must not be ignored',
-);
-assert.match(
-  deviceCode,
-  /err = esp_lcd_panel_reset\(g_panel\);/,
-  'the panel must be reset before esp_lcd_panel_init()',
-);
-assert.match(
-  deviceCode,
-  /err = esp_lcd_panel_init\(g_panel\);/,
-  'esp_lcd_panel_init() must be called on the created panel',
-);
-assert.match(
-  deviceCode,
-  /if \(err != ESP_OK\)[\s\S]*?esp_lcd_panel_init failed/,
-  'esp_lcd_panel_init() failure must not be ignored',
-);
+// The display lifecycle is the one of the proven ESP32-S3 RGB profiles
+// (Guition ESP32-4848S040, Waveshare S3 4/4B): two framebuffers, normal
+// updates into the visible one, full-screen changes as an atomic frame into
+// the hidden one, the VSYNC interrupt masked, one explicit driver restart
+// after every flash write behind a dark backlight.
+const reference = fs.readFileSync(
+  path.join(repoRoot, 'src/devices/waveshare_s3_touch_lcd_4b/device_waveshare_s3_touch_lcd_4b.cpp'),
+  'utf8').replaceAll('\r\n', '\n');
+const methodBody = (source, name) => {
+  const start = source.indexOf(`  ${name}(`) >= 0 ? source.indexOf(`  ${name}(`) : source.indexOf(` ${name}(`);
+  assert.ok(start >= 0, `${name} exists`);
+  const open = source.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    if (source[i] === '}' && --depth === 0) {
+      return source.slice(open, i + 1).replace(/#if HOMETILES_WAVESHARE_S3_DIAGNOSTICS_ACTIVE\n[\s\S]*?#endif\n/g, '')
+        .replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
+    }
+  }
+  throw new Error(`${name} has no body`);
+};
+// The lifecycle methods are the reference code, not a re-implementation.
+for (const name of ['bool beginAtomicFrame', 'bool commitAtomicFrame', 'void service',
+  'bool canonicalizeForStorage', 'esp_err_t restartAfterStorage', 'static void maskVsyncInterrupt',
+  'static void enableVsyncInterruptOneShot', 'static bool IRAM_ATTR onVsync']) {
+  assert.equal(methodBody(device, name).replaceAll('WaveshareS3Lcd7AtomicDisplay', 'WaveshareAtomicRgbDisplay'),
+    methodBody(reference, name), `${name} matches the Waveshare S3 4B profile`);
+}
+assert.match(deviceCode, /config\.num_fbs = 2;/);
+assert.match(deviceCode, /config\.flags\.double_fb = true;/);
+assert.match(deviceCode, /esp_err_t err = esp_lcd_new_rgb_panel\(&config, &panel_handle_\);/);
+assert.match(deviceCode, /err = esp_lcd_panel_init\(panel_handle_\);\s*if \(err == ESP_OK\) \{\s*maskVsyncInterrupt\(\);/);
+// LVGL's partial copies go into the framebuffer the class currently draws to;
+// the driver is only called to switch whole framebuffers.
+assert.doesNotMatch(deviceCode, /esp_lcd_panel_draw_bitmap\(\s*g_panel/);
+assert.equal((deviceCode.match(/g_gfx->writeRect\(/g) ?? []).length, 5);
+assert.match(deviceCode, /bool displayBeginAtomicFrame\(const char\* reason\)\s*\{\s*return g_display_ready && g_gfx && g_gfx->beginAtomicFrame\(reason\);/);
+assert.match(deviceCode, /void displayWaitDisplay\(\)\s*\{\s*if \(g_display_ready && g_gfx\) \{\s*g_gfx->commitAtomicFrame\(\);/);
+assert.match(deviceCode, /void update\(\)\s*\{\s*if \(g_gfx\) \{\s*g_gfx->service\(\);/);
+// A flash write: dark backlight, picture to framebuffer 0, restart afterwards.
+assert.match(deviceCode,
+  /void storageWriteBegin\(\)[\s\S]*?applyBacklight\(false\);[\s\S]*?g_gfx->canonicalizeForStorage\(\)/);
+assert.match(deviceCode,
+  /void storageWriteEnd\(\)[\s\S]*?g_gfx->restartAfterStorage\(restart_wait_ms\)[\s\S]*?applyBacklight\(true\);/);
+// The backlight is CH422G EXIO2, on/off only; sleep and wake use it.
+assert.match(deviceCode, /kCh422gPinBacklight = 1 << 2;/);
+assert.match(deviceCode, /void displaySleep\(\)\s*\{\s*applyBacklight\(false\);/);
+assert.match(deviceCode, /void displayWake\(\)\s*\{\s*applyBacklight\(true\);/);
+// The board shares the S3 memory, storage and OTA handling of the group.
+assert.match(fs.readFileSync(path.join(repoRoot, 'src/devices/device_select.h'), 'utf8'),
+  /defined\(DEVICE_BTT_PANDA_TOUCH\) \|\| \\\r?\n\s+defined\(DEVICE_WAVESHARE_S3_TOUCH_LCD_7\)\r?\n#define DEVICE_ESP32_S3_RGB_480/);
 
-// The stock driver recovers a lost DMA EOF at the next VSYNC, so the profile
-// keeps the VSYNC interrupt enabled: it must never mask it or call the
-// restart API itself.
-assert.doesNotMatch(
-  deviceCode,
-  /lcd_ll_enable_interrupt/,
-  'The profile must not mask or toggle the LCD VSYNC interrupt',
-);
-assert.doesNotMatch(
-  deviceCode,
-  /esp_lcd_rgb_panel_restart/,
-  'The =n driver object recovers on its own; no host-side restart call',
-);
-assert.match(
-  device,
-  /VSYNC lost-EOF recovery enabled/,
-  'The boot log must state the lost-EOF recovery mode',
-);
-
-// No library indirection: the profile must not include or name the display
-// panel library, and the sketch profile must not install its I2C dependency.
 assert.doesNotMatch(port, /esp_display_panel|esp_panel::/);
 assert.doesNotMatch(deviceCode, /esp_display_panel|esp_panel::|LCD\*|BusRGB/);
 const sketch = read('sketch.yaml');
@@ -115,17 +118,5 @@ assert.doesNotMatch(
   /ESP32_Display_Panel|ESP32_IO_Expander|esp-lib-utils/,
   'the profile must not depend on the display panel or I2C expander libraries',
 );
-
-// Two framebuffers like every other ESP32-S3 RGB profile: the UI is drawn
-// into the buffer the panel does not scan and displayWaitDisplay() switches
-// them, so a redraw never tears. No partial copy may go to the driver, which
-// would write into the buffer on the glass.
-assert.match(deviceCode, /config\.num_fbs = 2;/);
-assert.match(deviceCode, /config\.flags\.double_fb = true;/);
-assert.match(deviceCode, /esp_lcd_rgb_panel_get_frame_buffer\(g_panel, 2, &fb0, &fb1\)/);
-assert.equal((deviceCode.match(/esp_lcd_panel_draw_bitmap\(/g) ?? []).length, 1,
-  'only the buffer switch calls the driver');
-assert.match(deviceCode,
-  /void displayWaitDisplay\(\)[\s\S]{0,400}esp_lcd_panel_draw_bitmap\(\s*g_panel, 0, 0, 1, 1, g_framebuffers\[drawn\]\)/);
 
 console.log('Waveshare ESP32-S3-Touch-LCD-7 display contract OK');

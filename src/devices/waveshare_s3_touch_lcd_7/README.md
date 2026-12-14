@@ -36,35 +36,40 @@ ESP-IDF LVGL demo for this panel:
   default launches on the rising edge and leaves no setup time.
 - 20-line bounce buffer. It is refilled from PSRAM in the GDMA EOF
   interrupt, so the larger buffer absorbs Wi-Fi/LVGL stalls.
-- The VSYNC interrupt stays enabled. arduino-esp32 4.0.0 (ESP-IDF 6.1.1) builds
-  the RGB driver with `CONFIG_LCD_RGB_RESTART_IN_VSYNC=y`: the DMA channel is
-  restarted on every VSYNC, and since ESP-IDF 6.1 that restart also resets the
-  bounce-buffer index (IDFGH-18263, upstream `c0fb05b37e19`). A DMA EOF lost
-  during a flash write or the Wi-Fi PHY calibration is therefore repaired at
-  the next VSYNC by the stock driver; no driver object is replaced. The
-  profile's `storageWriteBegin()`/`storageWriteEnd()` hooks are no-ops because
-  of that recovery.
-- The port was developed on arduino-esp32 3.3.7 with a rebuilt driver object
-  (`=n`, plus a frame position reset on every restart). Whether the picture
-  still creeps by one bounce buffer after a save on the stock 6.1.1 driver
-  has to be observed on the board.
+- Display lifecycle of the proven ESP32-S3 RGB profiles (Guition
+  ESP32-4848S040, Waveshare S3 4/4B; the class is taken from the 4B profile):
+  two framebuffers in PSRAM, normal updates drawn into the visible one, a
+  full-screen change drawn into the hidden one and switched at the frame
+  boundary, the VSYNC interrupt masked. A flash write is hidden behind a dark
+  backlight; the picture is moved to framebuffer 0 first and the driver is
+  restarted once afterwards.
+- LittleFS is mounted and the first Wi-Fi PHY calibration is written before
+  the RGB stream starts.
+- The profile belongs to `DEVICE_ESP32_S3_RGB_480` and so shares the S3
+  memory, storage, OTA and screensaver handling of the other S3 boards.
+- The contributor's port on arduino-esp32 3.3.7 kept the VSYNC interrupt
+  enabled with a rebuilt driver object and one framebuffer; masking the
+  interrupt left the picture wrapped there, without the restart after a
+  flash write that this lifecycle adds.
 
 ## Hardware validation and limitations
 
 Display output and GT911 detection (`0x5D`) were verified by the contributor
 on 2026-11-07, and the picture on 2026-12-14, both on arduino-esp32 3.3.7
-with the rebuilt driver object. The arduino-esp32 4.0.0 build with the stock
-driver is compiled only: cold boots, Wi-Fi start/stop, flash writes and touch
-interaction beyond GT911 detection still need the board.
+with one framebuffer and the rebuilt driver object. The arduino-esp32 4.0.0
+build with the lifecycle above is compiled only: cold boots, Wi-Fi
+start/stop, flash writes, page changes, rotation and touch still need the
+board, and so do free internal RAM and PSRAM at 800x480 (the boot log and
+the System page show both).
 
-The backlight is a hard on/off through CH422G EXIO2; `setBrightness()`
-only stores the value and does not dim the panel yet. Software rotation is
-implemented in the flush path (landscape 0/180, upright via the 90/270
-turns); `displaySleep()`/`displayWake()` remain stubs and the camera is not
-implemented for this bring-up profile. The profile stays `publish: false` in
-`tools/device-profiles.json` with `candidate: true`: CI builds it as the test
-artifact `candidate-waveshare_s3_touch_lcd_7`, and it has no installer entry
-or release image until the board is validated.
+The backlight is a hard on/off through CH422G EXIO2: brightness 0, sleep and
+a flash write switch it off, everything else on; there is no dimming.
+Software rotation is implemented in the flush path (landscape 0/180, upright
+via the 90/270 turns). The camera and the microSD slot are not implemented.
+The profile stays `publish: false` in `tools/device-profiles.json` with
+`candidate: true`: CI builds it as the test artifact
+`candidate-waveshare_s3_touch_lcd_7`, and it has no installer entry or
+release image until the board is validated.
 
 ## Primary hardware references
 

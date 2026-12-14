@@ -1,14 +1,19 @@
 #include "src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.h"
 
 #include <Arduino.h>
+#include <Arduino_GFX_Library.h>
 #include <LittleFS.h>
 #include "waveshare_lcd_port.h"
 
+#include <WiFi.h>
 #include <Wire.h>
-#include <esp_cache.h>
+#include <esp_err.h>
 #include <esp_heap_caps.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
+#include <esp_phy_init.h>
+#include <esp_private/periph_ctrl.h>
+#include <hal/lcd_ll.h>
 
 #include <algorithm>
 #include <cstring>
@@ -26,7 +31,6 @@
 
 namespace DeviceWaveshareS3TouchLCD7 {
 
-    static esp_lcd_panel_handle_t g_panel = nullptr;
     static uint8_t g_brightness = 255;
     static bool g_littlefs_ready = false;
 
@@ -39,72 +43,6 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static uint16_t* g_rotate_buffer = nullptr;
     static size_t g_rotate_buffer_pixels = 0;
     static constexpr size_t kRotateScratchPixels = 480U * 200U;
-
-    // Two framebuffers, as on every other ESP32-S3 RGB profile: the panel
-    // scans one, the UI is drawn into the other and displayWaitDisplay()
-    // switches them at the frame boundary, so a redraw never tears.
-    static uint16_t* g_framebuffers[2] = {nullptr, nullptr};
-    static uint16_t* g_framebuffer = nullptr;
-    static uint8_t g_displayedBuffer = 0;
-    static bool g_frameOpen = false;
-    static bool g_frameDrawn = false;
-    static constexpr size_t kFramePixels =
-        static_cast<size_t>(EXAMPLE_LCD_WIDTH) * EXAMPLE_LCD_HEIGHT;
-
-
-    // Writes the CPU cache back to the PSRAM framebuffer, in parts: a long
-    // window without interrupts starves the panel's bounce-buffer refill.
-    static void syncRows(uint16_t* buffer, int32_t y, int32_t rows)
-    {
-        constexpr int32_t kMaxRowsPerSync = 16;
-        for (int32_t row = y; row < y + rows; row += kMaxRowsPerSync) {
-            const int32_t part = std::min(kMaxRowsPerSync, y + rows - row);
-            esp_cache_msync(
-                buffer + static_cast<size_t>(row) * EXAMPLE_LCD_WIDTH,
-                static_cast<size_t>(part) * EXAMPLE_LCD_WIDTH * sizeof(uint16_t),
-                ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-        }
-    }
-
-
-    // The start of a frame: the drawn buffer becomes a copy of the picture
-    // on the glass, so areas this frame does not change keep their content.
-    static void beginFrame()
-    {
-        g_framebuffer = g_framebuffers[g_displayedBuffer == 0 ? 1 : 0];
-        if (!g_framebuffer) {
-            return;
-        }
-        memcpy(g_framebuffer, g_framebuffers[g_displayedBuffer],
-               kFramePixels * sizeof(uint16_t));
-        syncRows(g_framebuffer, 0, EXAMPLE_LCD_HEIGHT);
-        g_frameOpen = true;
-    }
-
-
-    // Copies a row-major block in panel coordinates (end exclusive) into the
-    // drawn framebuffer. The rotation paths call it with transposed data.
-    static void writePanelRect(
-        int32_t x0, int32_t y0, int32_t x1, int32_t y1, const void* data)
-    {
-        if (!g_framebuffers[0] || !g_framebuffers[1] || !data ||
-            x0 < 0 || y0 < 0 || x1 > EXAMPLE_LCD_WIDTH ||
-            y1 > EXAMPLE_LCD_HEIGHT || x1 <= x0 || y1 <= y0) {
-            return;
-        }
-        if (!g_frameOpen) {
-            beginFrame();
-        }
-        const int32_t w = x1 - x0;
-        const uint16_t* src = static_cast<const uint16_t*>(data);
-        for (int32_t row = y0; row < y1; ++row) {
-            memcpy(g_framebuffer + static_cast<size_t>(row) * EXAMPLE_LCD_WIDTH + x0,
-                   src, static_cast<size_t>(w) * sizeof(uint16_t));
-            src += w;
-        }
-        syncRows(g_framebuffer, y0, y1 - y0);
-        g_frameDrawn = true;
-    }
     static uint16_t g_rotate_line[800];
 
     // Touch: GT911 on the CH422G/I2C0 bus (SDA 8, SCL 9). The official
@@ -129,6 +67,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static constexpr uint8_t kCh422gWriteIoAddress = 0x70 >> 1;   // WR_IO
     static constexpr uint8_t kCh422gOutputsEnabled = 1 << 0;      // IO_OE
     static constexpr uint8_t kCh422gPinTouchReset = 1 << 1;       // EXIO1
+    static constexpr uint8_t kCh422gPinBacklight = 1 << 2;        // EXIO2
     static constexpr uint8_t kCh422gOutputsIdle = 0xFF;
     // Keep a held point across normal GT911 "no new frame" polls, but do not
     // let a broken I2C/data path leave LVGL pressed forever. At the 8 ms input
@@ -148,15 +87,53 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static uint8_t g_touch_status_error_streak = 0;
     static uint8_t g_touch_point_error_streak = 0;
 
-    // Vendor RGB pin map and timings. This profile drives the RGB peripheral
-    // directly instead of through ESP32_Display_Panel: that library depends on
-    // ESP32_IO_Expander, whose port sources install the legacy I2C driver and
-    // abort at boot because the touch bus uses the new driver. The direct
-    // configuration matches what the library built for this panel (64-byte
-    // DMA bursts) plus the vendor timing flags, with two framebuffers in
-    // PSRAM like the other ESP32-S3 RGB profiles.
-    static bool create_waveshare_panel()
-    {
+    // One frame of this panel: 820 x 500 clocks at 16 MHz.
+    static constexpr uint32_t kRgbFramePeriodMs =
+        (((EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
+           EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP) *
+          (EXAMPLE_LCD_HEIGHT + EXAMPLE_LCD_RGB_TIMING_VPW +
+           EXAMPLE_LCD_RGB_TIMING_VBP + EXAMPLE_LCD_RGB_TIMING_VFP) * 1000U) +
+         EXAMPLE_LCD_RGB_TIMING_FREQ_HZ - 1U) /
+        EXAMPLE_LCD_RGB_TIMING_FREQ_HZ;
+
+    // The display lifecycle of the proven ESP32-S3 RGB profiles (Guition
+    // ESP32-4848S040, Waveshare S3 4/4B), with this panel's vendor pin map,
+    // timings and bounce buffer: two framebuffers in PSRAM, normal updates
+    // drawn into the visible one, a full-screen change drawn into the hidden
+    // one and switched at the frame boundary (atomic frame), the VSYNC
+    // interrupt masked, and one explicit driver restart after every flash
+    // write. The RGB peripheral is driven directly: ESP32_Display_Panel
+    // depends on ESP32_IO_Expander, whose port sources install the legacy
+    // I2C driver and abort at boot because the touch bus uses the new one.
+    class WaveshareS3Lcd7AtomicDisplay final : public Arduino_RGB_Display {
+     public:
+      WaveshareS3Lcd7AtomicDisplay(uint8_t rotation, Arduino_DataBus* bus)
+          : Arduino_RGB_Display(
+                EXAMPLE_LCD_WIDTH, EXAMPLE_LCD_HEIGHT, nullptr, rotation, true,
+                bus, GFX_NOT_DEFINED, nullptr, 0) {}
+
+      bool begin(int32_t speed = GFX_NOT_DEFINED) override {
+        if (speed != GFX_SKIP_DATABUS_BEGIN && _bus && !_bus->begin()) {
+          return false;
+        }
+
+        if (_rst != GFX_NOT_DEFINED) {
+          pinMode(_rst, OUTPUT);
+          digitalWrite(_rst, HIGH);
+          delay(100);
+          digitalWrite(_rst, LOW);
+          delay(120);
+          digitalWrite(_rst, HIGH);
+          delay(120);
+        } else if (_bus) {
+          _bus->sendCommand(0x01);
+          delay(120);
+        }
+
+        if (_bus && _init_operations_len > 0) {
+          _bus->batchOperation(
+              const_cast<uint8_t*>(_init_operations), _init_operations_len);
+        }
         esp_lcd_rgb_panel_config_t config{};
         config.clk_src = LCD_CLK_SRC_DEFAULT;
         config.timings.pclk_hz = EXAMPLE_LCD_RGB_TIMING_FREQ_HZ;
@@ -216,59 +193,332 @@ namespace DeviceWaveshareS3TouchLCD7 {
         config.flags.no_fb = false;
         config.flags.bb_invalidate_cache = false;
 
+        esp_err_t err = esp_lcd_new_rgb_panel(&config, &panel_handle_);
+        if (err == ESP_OK) {
+          esp_lcd_rgb_panel_event_callbacks_t callbacks{};
+          callbacks.on_vsync = onVsync;
+          callbacks.on_frame_buf_complete = onFrameComplete;
+          err = esp_lcd_rgb_panel_register_event_callbacks(
+              panel_handle_, &callbacks, this);
+        }
+        if (err == ESP_OK) err = esp_lcd_panel_reset(panel_handle_);
+        if (err == ESP_OK) err = esp_lcd_panel_init(panel_handle_);
+        if (err == ESP_OK) {
+          // panel_init() starts the stream and enables VSYNC. Mask immediately,
+          // before any further setup work can let Arduino-ESP32's automatic
+          // CONFIG_LCD_RGB_RESTART_IN_VSYNC path fire once at a random phase.
+          maskVsyncInterrupt();
+        }
+        if (err == ESP_OK) {
+          err = esp_lcd_rgb_panel_get_frame_buffer(
+              panel_handle_, 2, reinterpret_cast<void**>(&framebuffers_[0]),
+              reinterpret_cast<void**>(&framebuffers_[1]));
+        }
+        if (err != ESP_OK || !framebuffers_[0] || !framebuffers_[1]) {
+          Serial.printf(
+              "[Display/S3] Double framebuffer init failed: %s (0x%X)\n",
+              esp_err_to_name(err), static_cast<unsigned>(err));
+          return false;
+        }
+
+        active_index_ = 0;
+        pending_index_ = 0;
+        atomic_pending_ = false;
+        canonical_fb0_valid_ = true;
+        _framebuffer = framebuffers_[0];
+
+        // Arduino-ESP32 3.3.7 enables CONFIG_LCD_RGB_RESTART_IN_VSYNC. On S3,
+        // IDF 5.5.2's restart link is permanently wired to framebuffer 0, so the
+        // ISR both defeats double buffering and can itself cause the documented
+        // one-frame horizontal shift when it runs late. The hardware's continuous
+        // RGB/GDMA stream is independent of this interrupt and remains enabled.
+        return true;
+      }
+
+      bool beginAtomicFrame(const char* reason) {
+        if (!panel_handle_ || !framebuffers_[0] || !framebuffers_[1]) {
+          return false;
+        }
+        if (storage_transition_) return false;
+        if (atomic_pending_) return true;
+
+        pending_index_ = active_index_ ^ 1U;
+        if (pending_index_ == 0) canonical_fb0_valid_ = false;
+        _framebuffer = framebuffers_[pending_index_];
+        atomic_pending_ = true;
+        atomic_started_ms_ = millis();
+        atomic_reason_ = reason ? reason : "unknown";
+        return true;
+      }
+
+      bool commitAtomicFrame() {
+        if (!atomic_pending_ || !panel_handle_) return false;
+
+        flush(true);
+        if (pending_index_ == 0) canonical_fb0_valid_ = true;
+        const uint32_t eof_start = frame_complete_count_;
+        const esp_err_t err = esp_lcd_panel_draw_bitmap(
+            panel_handle_, 0, 0, _fb_width, _fb_height,
+            framebuffers_[pending_index_]);
+        const bool presented =
+            err == ESP_OK && waitForFrameCompletions(eof_start, 3,
+                                                     kRgbFramePeriodMs * 5U + 20U);
+        if (err == ESP_OK) {
+          // Three EOFs cover the current frame, the one additional old frame that
+          // IDF says DMA prefetch may emit, and the completed new frame.
+          active_index_ = pending_index_;
+          canonical_fb0_valid_ = active_index_ == 0;
+        }
+        _framebuffer = framebuffers_[active_index_];
+        atomic_pending_ = false;
+        atomic_reason_ = "none";
+        atomic_started_ms_ = 0;
+        return err == ESP_OK && presented;
+      }
+
+      void service() {
+        // A software JPEG decode on this S3 can legitimately take several
+        // seconds before LVGL reaches the first full-screen flush. Keep a generous
+        // failsafe for truly abandoned transitions without cancelling valid work.
+        if (!atomic_pending_ || atomic_started_ms_ == 0 ||
+            millis() - atomic_started_ms_ < 15000U) {
+          return;
+        }
+        _framebuffer = framebuffers_[active_index_];
+        atomic_pending_ = false;
+        atomic_started_ms_ = 0;
         Serial.printf(
-            "[Device/Waveshare ESP32-S3-Touch-LCD-7] LCD config: "
-            "PCLK=%u MHz, bounce=%u px (%u lines), pclk_active_neg=1\n",
+            "[Display/S3] Atomic redraw timeout, keeping framebuffer %u\n",
+            static_cast<unsigned>(active_index_));
+        atomic_reason_ = "none";
+      }
+
+      bool canonicalizeForStorage() {
+        if (!panel_handle_) return false;
+        storage_transition_ = true;
+        if (atomic_pending_) {
+          commitAtomicFrame();
+        }
+        if (active_index_ == 0) {
+          _framebuffer = framebuffers_[0];
+          canonical_fb0_valid_ = true;
+          return true;
+        }
+
+        memcpy(framebuffers_[0], framebuffers_[active_index_], _framebuffer_size);
+        // The CPU copy lands in cached PSRAM. Write the complete canonical frame
+        // back before RGB GDMA is allowed to scan framebuffer 0.
+        Cache_WriteBack_Addr(
+            reinterpret_cast<uint32_t>(framebuffers_[0]), _framebuffer_size);
+        canonical_fb0_valid_ = true;
+        const uint32_t eof_start = frame_complete_count_;
+        const esp_err_t err = esp_lcd_panel_draw_bitmap(
+            panel_handle_, 0, 0, _fb_width, _fb_height, framebuffers_[0]);
+        if (err == ESP_OK) {
+          waitForFrameCompletions(eof_start, 3, kRgbFramePeriodMs * 5U + 20U);
+        }
+        if (err == ESP_OK) {
+          active_index_ = 0;
+        }
+        _framebuffer = framebuffers_[active_index_];
+        // Even if draw_bitmap or the diagnostic EOF wait fails, framebuffer 0 is
+        // a complete cache-flushed copy. The storage-end one-shot restart is
+        // hardwired by IDF to this canonical buffer and can still recover it.
+        return canonical_fb0_valid_;
+      }
+
+      esp_err_t restartAfterStorage(uint32_t& wait_ms) {
+        wait_ms = 0;
+        if (!panel_handle_ || !canonical_fb0_valid_) {
+          storage_transition_ = false;
+          return ESP_ERR_INVALID_STATE;
+        }
+
+        restart_vsync_seen_ = false;
+        restart_one_shot_armed_ = true;
+        const uint32_t started_ms = millis();
+        esp_err_t err = esp_lcd_rgb_panel_restart(panel_handle_);
+        if (err == ESP_OK) {
+          enableVsyncInterruptOneShot();
+          while (!restart_vsync_seen_ &&
+                 millis() - started_ms < kRgbFramePeriodMs * 3U + 20U) {
+            delay(1);
+          }
+          if (!restart_vsync_seen_) {
+            err = ESP_ERR_TIMEOUT;
+          } else {
+            const uint32_t eof_start = restart_eof_baseline_;
+            if (!waitForFrameCompletions(eof_start, 2,
+                                         kRgbFramePeriodMs * 4U + 20U)) {
+              err = ESP_ERR_TIMEOUT;
+            }
+          }
+        }
+        maskVsyncInterrupt();
+        restart_one_shot_armed_ = false;
+        if (restart_vsync_seen_) {
+          // The current VSYNC ISR performs the hardwired S3 restart to fb0 after
+          // invoking our callback, even when the subsequent EOF confirmation
+          // times out.
+          active_index_ = 0;
+          _framebuffer = framebuffers_[0];
+        }
+        wait_ms = millis() - started_ms;
+        storage_transition_ = false;
+        return err;
+      }
+
+      // Copies a row-major block in panel coordinates (end exclusive) into the
+      // framebuffer LVGL currently draws to: the visible one, or the hidden one
+      // while an atomic frame is open. The software rotation paths call it with
+      // transposed data. The CPU copy lands in cached PSRAM and is written back
+      // before RGB GDMA scans it.
+      void writeRect(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
+                     const uint16_t* data) {
+        if (!_framebuffer || !data || x0 < 0 || y0 < 0 || x1 > _fb_width ||
+            y1 > _fb_height || x1 <= x0 || y1 <= y0) {
+          return;
+        }
+        const size_t width = static_cast<size_t>(x1 - x0);
+        for (int32_t row = y0; row < y1; ++row) {
+          memcpy(_framebuffer + static_cast<size_t>(row) * _fb_width + x0, data,
+                 width * sizeof(uint16_t));
+          data += width;
+        }
+        Cache_WriteBack_Addr(
+            reinterpret_cast<uint32_t>(
+                _framebuffer + static_cast<size_t>(y0) * _fb_width),
+            static_cast<size_t>(y1 - y0) * _fb_width * sizeof(uint16_t));
+      }
+
+      uint16_t* framebuffer(uint8_t index) const {
+        return index < 2 ? framebuffers_[index] : nullptr;
+      }
+
+     private:
+      static bool IRAM_ATTR onFrameComplete(
+          esp_lcd_panel_handle_t panel,
+          const esp_lcd_rgb_panel_event_data_t* event_data, void* user_ctx) {
+        (void)panel;
+        (void)event_data;
+        auto* self = static_cast<WaveshareS3Lcd7AtomicDisplay*>(user_ctx);
+        if (self) ++self->frame_complete_count_;
+        return false;
+      }
+
+      static bool IRAM_ATTR onVsync(
+          esp_lcd_panel_handle_t panel,
+          const esp_lcd_rgb_panel_event_data_t* event_data, void* user_ctx) {
+        (void)panel;
+        (void)event_data;
+        auto* self = static_cast<WaveshareS3Lcd7AtomicDisplay*>(user_ctx);
+        if (!self || !self->restart_one_shot_armed_) return false;
+
+        // The IDF ISR calls this callback before its restart routine. Masking the
+        // hardware bit here prevents future VSYNC interrupts; the current ISR
+        // continues and performs exactly one restart through canonical fb0.
+        PERIPH_RCC_ATOMIC() {
+          lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, false);
+        }
+        self->restart_one_shot_armed_ = false;
+        self->restart_eof_baseline_ = self->frame_complete_count_;
+        self->restart_vsync_seen_ = true;
+        return false;
+      }
+
+      static void maskVsyncInterrupt() {
+        PERIPH_RCC_ATOMIC() {
+          lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, false);
+          lcd_ll_clear_interrupt_status(&LCD_CAM, LCD_LL_EVENT_RGB);
+        }
+      }
+
+      static void enableVsyncInterruptOneShot() {
+        PERIPH_RCC_ATOMIC() {
+          // A disabled VSYNC source remains latched. Clear it before enabling or
+          // the ISR can restart DMA immediately in the middle of an active frame.
+          lcd_ll_clear_interrupt_status(&LCD_CAM, LCD_LL_EVENT_RGB);
+          lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, true);
+        }
+      }
+
+      bool waitForFrameCompletions(uint32_t start, uint32_t count,
+                                   uint32_t timeout_ms) const {
+        const uint32_t started_ms = millis();
+        while (static_cast<uint32_t>(frame_complete_count_ - start) < count &&
+               millis() - started_ms < timeout_ms) {
+          delay(1);
+        }
+        return static_cast<uint32_t>(frame_complete_count_ - start) >= count;
+      }
+
+      esp_lcd_panel_handle_t panel_handle_ = nullptr;
+      uint16_t* framebuffers_[2] = {nullptr, nullptr};
+      uint8_t active_index_ = 0;
+      uint8_t pending_index_ = 0;
+      bool atomic_pending_ = false;
+      bool storage_transition_ = false;
+      bool canonical_fb0_valid_ = true;
+      uint32_t atomic_started_ms_ = 0;
+      const char* atomic_reason_ = "none";
+      volatile uint32_t frame_complete_count_ = 0;
+      volatile bool restart_one_shot_armed_ = false;
+      volatile bool restart_vsync_seen_ = false;
+      volatile uint32_t restart_eof_baseline_ = 0;
+    };
+
+    static WaveshareS3Lcd7AtomicDisplay* g_gfx = nullptr;
+    static bool g_display_ready = false;
+    static bool g_backlight_on = true;
+    static uint16_t g_storage_write_depth = 0;
+    static bool g_storage_blackout_active = false;
+    static bool g_storage_restart_required = false;
+
+    static bool writeCh422gByte(uint8_t address, uint8_t value);
+
+
+    // The backlight is a hard on/off through CH422G EXIO2; every other
+    // output (touch reset, LCD reset, SD_CS, USB_SEL) stays at its idle
+    // level. There is no dimming on this board.
+    static void applyBacklight(bool on)
+    {
+        Wire.begin(kTouchSda, kTouchScl, kTouchFrequency);
+        writeCh422gByte(kCh422gWriteSetAddress, kCh422gOutputsEnabled);
+        writeCh422gByte(
+            kCh422gWriteIoAddress,
+            on ? kCh422gOutputsIdle
+               : static_cast<uint8_t>(kCh422gOutputsIdle & ~kCh422gPinBacklight));
+        g_backlight_on = on;
+    }
+
+
+    static bool initDisplay()
+    {
+        if (g_display_ready) {
+            return true;
+        }
+        g_gfx = new WaveshareS3Lcd7AtomicDisplay(0, nullptr);
+        if (!g_gfx || !g_gfx->begin()) {
+            Serial.println(
+                "[Device/Waveshare ESP32-S3-Touch-LCD-7] RGB display init failed");
+            return false;
+        }
+        g_gfx->fillScreen(0x0000);
+        g_display_ready = true;
+        Serial.printf(
+            "[Device/Waveshare ESP32-S3-Touch-LCD-7] Display ready, "
+            "PCLK=%u MHz, bounce=%u px, PSRAM free=%u KB\n",
             static_cast<unsigned>(EXAMPLE_LCD_RGB_TIMING_FREQ_HZ / 1000000),
             static_cast<unsigned>(EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE),
             static_cast<unsigned>(
-                EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE / EXAMPLE_LCD_WIDTH));
-
-        esp_err_t err = esp_lcd_new_rgb_panel(&config, &g_panel);
-        if (err != ESP_OK) {
-            Serial.printf(
-                "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
-                "esp_lcd_new_rgb_panel failed: %s\n",
-                esp_err_to_name(err));
-            g_panel = nullptr;
-            return false;
-        }
-
-        err = esp_lcd_panel_reset(g_panel);
-        if (err != ESP_OK) {
-            Serial.printf(
-                "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
-                "esp_lcd_panel_reset failed: %s\n",
-                esp_err_to_name(err));
-            esp_lcd_panel_del(g_panel);
-            g_panel = nullptr;
-            return false;
-        }
-
-        err = esp_lcd_panel_init(g_panel);
-        if (err != ESP_OK) {
-            Serial.printf(
-                "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
-                "esp_lcd_panel_init failed: %s\n",
-                esp_err_to_name(err));
-            esp_lcd_panel_del(g_panel);
-            g_panel = nullptr;
-            return false;
-        }
-
-        // panel_init() starts the stream and enables the VSYNC interrupt.
-        // Keep it enabled: the ESP-IDF 6.1 driver restarts the DMA channel on
-        // every VSYNC and resets the bounce-buffer index, which repairs a
-        // lost DMA EOF. Masking it was what left the picture wrapped;
-        // the earlier touch failure was the touch rotation mismatch, not this
-        // short ISR.
+                heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
         return true;
     }
 
 
     bool init()
     {
-        if (g_panel) {
+        if (g_display_ready) {
             return true;
         }
 
@@ -279,53 +529,41 @@ namespace DeviceWaveshareS3TouchLCD7 {
         Serial0.println("[DIAG] UART0 touch/RGB diagnostic logging enabled");
 #endif
 
-        if (!create_waveshare_panel()) {
-            return false;
-        }
-
-        // The ST7262 reports display on/off support; without a DISP GPIO this
-        // is a no-op on the RGB peripheral.
-        esp_lcd_panel_disp_on_off(g_panel, true);
-
-        // Asking for more buffers than the driver allocated writes out of
-        // bounds, so both must exist before anything is drawn.
-        void* fb0 = nullptr;
-        void* fb1 = nullptr;
-        if (esp_lcd_rgb_panel_get_frame_buffer(g_panel, 2, &fb0, &fb1) != ESP_OK ||
-            !fb0 || !fb1) {
-            Serial.println(
-                "[Device/Waveshare ESP32-S3-Touch-LCD-7] No framebuffers");
-            esp_lcd_panel_del(g_panel);
-            g_panel = nullptr;
-            return false;
-        }
-        g_framebuffers[0] = static_cast<uint16_t*>(fb0);
-        g_framebuffers[1] = static_cast<uint16_t*>(fb1);
-        g_displayedBuffer = 0;
-        g_framebuffer = g_framebuffers[1];
-        for (uint16_t* buffer : g_framebuffers) {
-            memset(buffer, 0, kFramePixels * sizeof(uint16_t));
-            syncRows(buffer, 0, EXAMPLE_LCD_HEIGHT);
-        }
-
-        // The stock ESP-IDF 6.1 driver restarts the DMA channel on every
-        // VSYNC and resets the bounce-buffer index there; the earlier touch
-        // failure was the touch rotation mismatch, not this short ISR.
-        Serial.println(
-            "[Device/Waveshare ESP32-S3-Touch-LCD-7] LCD ready; "
-            "VSYNC lost-EOF recovery enabled");
-
+        // Mount/format LittleFS before the RGB peripheral starts scanning
+        // PSRAM, like the other ESP32-S3 RGB profiles.
         if (!initLittleFS()) {
             Serial.println(
                 "[Device/Waveshare ESP32-S3-Touch-LCD-7] LittleFS init failed");
         }
 
-        return true;
+        // The first Wi-Fi start after an erased NVS performs a full RF
+        // calibration and commits roughly 2 KB of PHY data. Do that one-time
+        // flash write before RGB/GDMA starts.
+        auto* phy_calibration = static_cast<esp_phy_calibration_data_t*>(
+            heap_caps_malloc(sizeof(esp_phy_calibration_data_t),
+                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        esp_err_t phy_load_err =
+            phy_calibration ? esp_phy_load_cal_data_from_nvs(phy_calibration)
+                            : ESP_ERR_NO_MEM;
+        if (phy_load_err != ESP_OK) {
+            WiFi.persistent(false);
+            if (WiFi.mode(WIFI_STA)) {
+                WiFi.mode(WIFI_OFF);
+            }
+        }
+        if (phy_calibration) {
+            heap_caps_free(phy_calibration);
+        }
+
+        return initDisplay();
     }
 
 
     void update()
     {
+        if (g_gfx) {
+            g_gfx->service();
+        }
     }
 
 
@@ -414,7 +652,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
                 const int32_t py = (rot == 3)
                     ? (panel_h - x - w + j)
                     : (x + j);
-                writePanelRect(px, py, px + h, py + 1, g_rotate_line);
+                g_gfx->writeRect(px, py, px + h, py + 1, g_rotate_line);
             }
             return;
         }
@@ -446,7 +684,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
             const int32_t dy = (rot == 3)
                 ? (panel_h - x - w)
                 : x;
-            writePanelRect(dx, dy, dx + rows, dy + w, dst);
+            g_gfx->writeRect(dx, dy, dx + rows, dy + w, dst);
         }
     }
 
@@ -483,7 +721,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
                     }
                 }
                 const int32_t dy = panel_h - y - row - rows;
-                writePanelRect(dx, dy, dx + w, dy + rows, dst);
+                g_gfx->writeRect(dx, dy, dx + w, dy + rows, dst);
             }
             return;
         }
@@ -493,7 +731,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
                 g_rotate_line[u] = data[v * w + (w - 1 - u)];
             }
             const int32_t dest_y = dy0 + (h - 1 - v);
-            writePanelRect(dx, dest_y, dx + w, dest_y + 1, g_rotate_line);
+            g_gfx->writeRect(dx, dest_y, dx + w, dest_y + 1, g_rotate_line);
         }
     }
 
@@ -507,7 +745,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
     {
         const int32_t logical_w = g_upright ? 480 : EXAMPLE_LCD_WIDTH;
         const int32_t logical_h = g_upright ? 800 : EXAMPLE_LCD_HEIGHT;
-        if (!g_panel || !data || w <= 0 || h <= 0 ||
+        if (!g_display_ready || !g_gfx || !data || w <= 0 || h <= 0 ||
             x < 0 || y < 0 ||
             x + w > logical_w ||
             y + h > logical_h) {
@@ -523,7 +761,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
             pushRotatedLandscape180(x, y, w, h, data);
             return;
         }
-        writePanelRect(x, y, x + w, y + h, data);
+        g_gfx->writeRect(x, y, x + w, y + h, data);
     }
 
 
@@ -552,9 +790,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
     }
 
 
-    bool displayBeginAtomicFrame(const char*)
+    bool displayBeginAtomicFrame(const char* reason)
     {
-        return false;
+        return g_display_ready && g_gfx && g_gfx->beginAtomicFrame(reason);
     }
 
 
@@ -565,19 +803,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
 
     void displayFillScreen(uint16_t color)
     {
-        if (!g_panel) {
-            return;
-        }
-
-        std::vector<uint16_t> line(EXAMPLE_LCD_WIDTH, color);
-
-        for (int y = 0; y < EXAMPLE_LCD_HEIGHT; ++y) {
-            writePanelRect(0,
-                y,
-                EXAMPLE_LCD_WIDTH,
-                y + 1,
-                line.data()
-            );
+        if (g_display_ready && g_gfx) {
+            g_gfx->fillScreen(color);
         }
     }
 
@@ -605,6 +832,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
     void setBrightness(uint8_t value)
     {
         g_brightness = value;
+        applyBacklight(value != 0);
     }
 
 
@@ -926,55 +1154,50 @@ namespace DeviceWaveshareS3TouchLCD7 {
 
     void displaySleep()
     {
+        applyBacklight(false);
     }
 
 
     void displayWake()
     {
+        applyBacklight(true);
     }
 
 
     void displayWakeDark()
     {
+        applyBacklight(false);
     }
 
 
     void displayPowerSaveOn()
     {
+        displaySleep();
     }
 
 
     void displayPowerSaveOff()
     {
+        displayWake();
     }
 
 
-    // Presents the drawn framebuffer: the driver takes it as the new scan
-    // source at the next frame boundary. A frame that drew nothing must not
-    // switch, or the panel would read a buffer the UI has not reached yet.
     void displayWaitDisplay()
     {
-        if (!g_panel || !g_frameOpen || !g_frameDrawn) {
-            g_frameOpen = false;
-            return;
+        if (g_display_ready && g_gfx) {
+            g_gfx->commitAtomicFrame();
         }
-        const uint8_t drawn = g_displayedBuffer == 0 ? 1 : 0;
-        const esp_err_t err = esp_lcd_panel_draw_bitmap(
-            g_panel, 0, 0, 1, 1, g_framebuffers[drawn]);
-        if (err != ESP_OK) {
-            Serial.printf(
-                "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
-                "Buffer switch failed: %s\n", esp_err_to_name(err));
-            return;
-        }
-        g_displayedBuffer = drawn;
-        g_frameOpen = false;
-        g_frameDrawn = false;
     }
 
 
     void prepareForRestart()
     {
+        applyBacklight(false);
+        if (g_display_ready && g_gfx) {
+            g_gfx->fillScreen(0x0000);
+            g_gfx->flush(true);
+        }
+        delay(20);
     }
 
 
@@ -996,16 +1219,64 @@ namespace DeviceWaveshareS3TouchLCD7 {
     }
 
 
+    // The stock Arduino SDK has neither PSRAM XIP nor 64-byte cache lines, so
+    // the RGB stream is not safe across a main-flash write. As on the other
+    // ESP32-S3 RGB profiles the write is hidden behind a dark backlight, the
+    // picture is moved to framebuffer 0 first and the driver is restarted
+    // once afterwards.
     void storageWriteBegin()
     {
-        // Flash writes may lose a DMA EOF while the cache is disabled. The
-        // ESP-IDF 6.1 VSYNC ISR restarts the channel every frame and resets
-        // the bounce-buffer index; no host-side storage resync is needed.
+        if (g_storage_write_depth < UINT16_MAX) {
+            ++g_storage_write_depth;
+        }
+        if (g_storage_write_depth != 1 || !g_display_ready) {
+            return;
+        }
+
+        g_storage_restart_required = true;
+        if (g_backlight_on) {
+            g_storage_blackout_active = true;
+            applyBacklight(false);
+            delay(2);
+        }
+        if (g_gfx && !g_gfx->canonicalizeForStorage()) {
+            Serial.println(
+                "[Display/S3] Failed to canonicalize framebuffer before flash write");
+        }
     }
 
 
     void storageWriteEnd()
     {
+        if (g_storage_write_depth == 0) {
+            return;
+        }
+        --g_storage_write_depth;
+        if (g_storage_write_depth != 0) {
+            return;
+        }
+
+        const bool restart_required = g_storage_restart_required;
+        const bool restore_backlight = g_storage_blackout_active;
+        g_storage_restart_required = false;
+        g_storage_blackout_active = false;
+
+        if (restart_required) {
+            uint32_t restart_wait_ms = 0;
+            const esp_err_t restart_result =
+                g_gfx ? g_gfx->restartAfterStorage(restart_wait_ms)
+                      : ESP_ERR_INVALID_STATE;
+            if (restart_result != ESP_OK) {
+                Serial.printf(
+                    "[Display/S3] RGB restart after flash write failed: %s (0x%X)\n",
+                    esp_err_to_name(restart_result),
+                    static_cast<unsigned>(restart_result));
+            }
+        }
+
+        if (restore_backlight) {
+            applyBacklight(true);
+        }
     }
 
 

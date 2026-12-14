@@ -1013,17 +1013,35 @@ static FolderCacheMemorySnapshot folder_cache_memory_snapshot() {
   return snapshot;
 }
 
+// The reserves a grid build draws on. The largest DMA block is not among
+// them on the P4: neither a build nor an eviction moves it (V2 b843: 23 KB
+// against the 24 KB limit from the start, six grids evicted down to three
+// with "largest=30->30", and 16 preloaded pages built and discarded, the
+// loop held 110-250 ms each). It is charged to a build only when the build
+// itself shrank it, see folder_cache_build_shrank_largest_block().
 static bool folder_cache_post_build_reserve_ok(
     const FolderCacheMemorySnapshot& snapshot) {
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
   return snapshot.internal_free >= kFolderCacheMinInternalAfterBuild &&
          snapshot.dma_free >= kFolderCacheMinDmaAfterBuild &&
-         snapshot.dma_largest >= kFolderCacheMinLargestDmaBlock &&
          snapshot.psram_free >= kFolderPreloadMinPsramBytes;
 #else
   return snapshot.internal_free >= kFolderCachePreloadMinInternalAfterBuild &&
          snapshot.internal_largest >=
              kFolderCachePreloadMinLargestInternalAfterBuild;
+#endif
+}
+
+static bool folder_cache_build_shrank_largest_block(
+    const FolderCacheMemorySnapshot& before,
+    const FolderCacheMemorySnapshot& after) {
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  return after.dma_largest < kFolderCacheMinLargestDmaBlock &&
+         after.dma_largest < before.dma_largest;
+#else
+  (void)before;
+  (void)after;
+  return false;
 #endif
 }
 
@@ -1053,7 +1071,6 @@ static bool folder_cache_has_growth_headroom() {
                  g_folder_cache_observed_internal_cost &&
          snapshot.dma_free >=
              kFolderCacheMinDmaAfterBuild + g_folder_cache_observed_dma_cost &&
-         snapshot.dma_largest >= kFolderCacheMinLargestDmaBlock &&
          snapshot.psram_free >= kFolderPreloadMinPsramBytes;
 #else
   const uint32_t internal_free =
@@ -1491,19 +1508,20 @@ static void process_navigation_preload() {
       g_navigation_preload_cursor = g_navigation_preload_target_count;
       return;
     }
+#endif
     if (!target->grid &&
         !folder_cache_post_build_reserve_ok(folder_cache_memory_snapshot())) {
       // Building first and rolling back would block the loop for nothing.
       const FolderCacheMemorySnapshot low = folder_cache_memory_snapshot();
       Serial.printf(
-          "[Tiles] nav-preload paused for folder=%u: int=%lu KB largest=%lu KB\n",
+          "[Tiles] nav-preload paused for folder=%u: int=%lu KB largest=%lu KB dma=%lu KB\n",
           static_cast<unsigned>(folder_id),
           static_cast<unsigned long>(low.internal_free / 1024),
-          static_cast<unsigned long>(low.internal_largest / 1024));
+          static_cast<unsigned long>(low.internal_largest / 1024),
+          static_cast<unsigned long>(low.dma_free / 1024));
       g_navigation_preload_cursor = g_navigation_preload_target_count;
       return;
     }
-#endif
 
     const FolderCacheMemorySnapshot memory_before =
         folder_cache_memory_snapshot();
@@ -1522,7 +1540,8 @@ static void process_navigation_preload() {
                       static_cast<unsigned>(folder_id), static_cast<unsigned long>(icons_read),
                       static_cast<unsigned long>(millis() - icons_started_ms));
       }
-      if (!folder_cache_post_build_reserve_ok(memory_after)) {
+      if (!folder_cache_post_build_reserve_ok(memory_after) ||
+          folder_cache_build_shrank_largest_block(memory_before, memory_after)) {
         Serial.printf(
             "[Tiles] nav-preload rollback folder=%u: reserve below threshold | "
             "int=%lu KB dma=%lu KB largest_dma=%lu KB psram=%lu KB\n",

@@ -5,8 +5,10 @@
  * missing the 16 KB cache. b840 placed the S3 list (44 KB): frames 8 %
  * faster (7,500 code lines), but internal RAM fell to 14 KB during a camera
  * stream. b841 kept the per-object walk (24 KB): 10,780 lines, no faster
- * than b839. The files below are the other half, text and pixel code
- * (21 KB), which carried the gain.
+ * than b839. b842 took the other half, text and pixel code (21 KB), which
+ * carried the gain, but left the largest free DMA block at 23-24 KB (85 KB
+ * on b839), on the limit of the page cache. The files below are its text
+ * and pixel fill part (10 KB).
  * The section sits before .iram0.text_end, so _iram_text_end (the PMP
  * boundary of executable RAM) and the start of the data behind it follow.
  * The region is named directly (sram_low, chips before revision 3): this
@@ -18,8 +20,6 @@ SECTIONS
   {
     . = ALIGN(4);
     _hometiles_lvgl_iram_start = ABSOLUTE(.);
-    *lv_obj_style_gen.c.o(.text .text.*)
-    *:lv_obj_style_gen.c.o(.text .text.*)
     *lv_draw_label.c.o(.text .text.*)
     *:lv_draw_label.c.o(.text .text.*)
     *lv_text.c.o(.text .text.*)
@@ -28,20 +28,10 @@ SECTIONS
     *:lv_font.c.o(.text .text.*)
     *lv_font_fmt_txt.c.o(.text .text.*)
     *:lv_font_fmt_txt.c.o(.text .text.*)
-    *lv_draw_rect.c.o(.text .text.*)
-    *:lv_draw_rect.c.o(.text .text.*)
-    *lv_draw_sw.c.o(.text .text.*)
-    *:lv_draw_sw.c.o(.text .text.*)
     *lv_draw_sw_fill.c.o(.text .text.*)
     *:lv_draw_sw_fill.c.o(.text .text.*)
     *lv_draw_sw_letter.c.o(.text .text.*)
     *:lv_draw_sw_letter.c.o(.text .text.*)
-    *lv_draw_buf.c.o(.text .text.*)
-    *:lv_draw_buf.c.o(.text .text.*)
-    *lv_tlsf.c.o(.text .text.*)
-    *:lv_tlsf.c.o(.text .text.*)
-    *lv_ll.c.o(.text .text.*)
-    *:lv_ll.c.o(.text .text.*)
     *glyph_cache.c.o(.text .text.*)
     *:glyph_cache.c.o(.text .text.*)
     . = ALIGN(4);

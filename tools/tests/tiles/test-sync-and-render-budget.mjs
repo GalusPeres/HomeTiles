@@ -128,6 +128,25 @@ assert.match(folders, /kMaxPreloadResidentGrids = 6;/);
 assert.match(preloadAfter(), /resident_folder_cache_count\(\) >= kMaxPreloadResidentGrids/);
 assert.match(preloadAfter(), /!folder_cache_post_build_reserve_ok\(folder_cache_memory_snapshot\(\)\)/);
 assert.match(fn(folders, 'release_folder_cache_under_pressure'), /kFolderCachePressureInternalBytes[\s\S]*evict_folder_cache_before_build\(kInvalidFolderId, false\)/);
+// b844: the P4 checks the reserve before the build as well (V2 b843 built and
+// discarded 16 preloaded pages, the loop held 110-250 ms each), and the
+// largest DMA block, which neither a build nor an eviction moves, is charged
+// to a build only when the build shrank it.
+{
+  const preload = preloadAfter();
+  const check = preload.indexOf('!folder_cache_post_build_reserve_ok(folder_cache_memory_snapshot())');
+  const build = preload.indexOf('build_folder_cache_entry(*target');
+  assert.ok(check > 0 && check < build, 'the reserve is checked before the build');
+  const before = preload.slice(0, check);
+  assert.equal((before.match(/#if /g) || []).length, (before.match(/#endif/g) || []).length,
+               'the check before the build is not limited to one chip');
+  assert.ok(!fn(folders, 'folder_cache_post_build_reserve_ok').includes('dma_largest'));
+  assert.ok(!fn(folders, 'folder_cache_has_growth_headroom').includes('dma_largest'),
+            'grids are not evicted for a block an eviction does not move');
+  assert.match(fn(folders, 'folder_cache_build_shrank_largest_block'),
+               /after\.dma_largest < kFolderCacheMinLargestDmaBlock &&\s+after\.dma_largest < before\.dma_largest/);
+  assert.match(preload, /folder_cache_build_shrank_largest_block\(memory_before, memory_after\)/);
+}
 function preloadAfter() { return fn(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), 'process_navigation_preload'); }
 
 // perf2: popups switching ranges reuse answers younger than a minute.

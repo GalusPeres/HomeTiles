@@ -213,7 +213,10 @@ assert.match(sketchProfiles, /^  waveshare_8_rev3:\r?\n    fqbn: [^\r\n]*ChipVar
 assert.match(sketchProfiles, /^  waveshare_5:\r?\n    fqbn: [^\r\n]*ChipVariant=prev3\r?$/m);
 assert.match(sketchProfiles, /^  waveshare_5_rev3:\r?\n    fqbn: [^\r\n]*ChipVariant=postv3\r?$/m);
 
-const firmwareWorkflowKeys = [...read(".github/workflows/firmware.yml").matchAll(/^\s+key:\s+([a-z0-9_]+)\s*$/gm)]
+// Candidates (publish: false, candidate: true) are CI test builds without an
+// installer entry; test-ci-candidate-profile covers them.
+const firmwareWorkflowKeys = [...read(".github/workflows/firmware.yml")
+  .matchAll(/^\s+key:\s+([a-z0-9_]+)\s*\n(?:(?!\s+- label:).*\n)*?\s+publish: true\s*$/gm)]
   .map((match) => match[1]);
 const releaseWorkflow = read(".github/workflows/firmware.yml");
 assert.deepEqual(

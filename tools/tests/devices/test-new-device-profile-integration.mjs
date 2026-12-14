@@ -44,7 +44,8 @@ for (const profile of profiles) {
   assert.equal(getBuildProfile(profile.buildProfile).define, profile.define);
   if (!profile.publish) {
     assert.ok(!DEVICE_PROFILES.some((device) => device.key === profile.key));
-    assert.ok(!workflow.includes(`key: ${profile.key}\n`));
+    // Only a candidate gets a CI job, and only as a test artifact.
+    assert.equal(workflow.includes(`key: ${profile.key}\n`), profile.candidate === true);
     continue;
   }
   const installer = DEVICE_PROFILES.find((device) => device.key === profile.key);
@@ -57,7 +58,8 @@ for (const profile of profiles) {
 
 // Check independently emitted consumers, rather than the spelling of their maps.
 const ciKeys = [...workflow.matchAll(/^            key: (\w+)$/gm)].map((match) => match[1]);
-assert.deepEqual(ciKeys.sort(), releaseProfiles.map((profile) => profile.key).sort());
+assert.deepEqual(ciKeys.sort(),
+  profiles.filter((profile) => profile.publish || profile.candidate).map((profile) => profile.key).sort());
 assert.match(localBuild, /device-catalog\.js'\) --profile \$Profile/);
 assert.match(localBuild, /\$isNativeS3 = \$buildProfile\.chipFamily -eq 'ESP32-S3'/);
 assert.match(localBuild, /-D\$\(\$buildProfile\.define\)/);

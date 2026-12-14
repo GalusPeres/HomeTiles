@@ -6,10 +6,12 @@ const projectName = 'HomeTiles.ino';
 const versionFilePath = path.join(repoRoot, 'version.txt');
 const otaSlotSize = 0x680000;
 
-const { releaseProfiles, releaseFileVersion } = require('../tools/device-catalog.js');
+const { releaseProfiles, candidateProfiles, releaseFileVersion } = require('../tools/device-catalog.js');
 const { parseFirmwareMetadata, assertReleaseMetadata } = require('./firmware-metadata.js');
 const { iconPxForDefine, findMklittlefs, addIconFileToFactory } = require('./factory-icon-file.js');
-const devices = new Map(releaseProfiles.map((profile) => [profile.key, profile]));
+// Candidates are packaged like release profiles; only their artifact name
+// (candidate-<key>) keeps them out of a release.
+const devices = new Map([...releaseProfiles, ...candidateProfiles].map((profile) => [profile.key, profile]));
 
 function readVersion() {
   const text = fs.readFileSync(versionFilePath, 'utf8');

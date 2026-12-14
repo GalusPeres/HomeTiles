@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { releaseProfiles, installerProfiles } = require('./device-catalog.js');
+const { releaseProfiles, candidateProfiles, installerProfiles } = require('./device-catalog.js');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const check = process.argv.includes('--check');
 if (process.argv.slice(2).some((arg) => arg !== '--check')) throw new Error('Only --check is supported.');
@@ -27,7 +27,9 @@ const workflowPath = '.github/workflows/firmware.yml';
 const workflow = fs.readFileSync(path.join(root, workflowPath), 'utf8').replace(/\r\n/g, '\n');
 const start = '        # BEGIN GENERATED DEVICE MATRIX';
 const end = '        # END GENERATED DEVICE MATRIX';
-const matrix = [...releaseProfiles].sort((a, b) => a.ciOrder - b.ciOrder).map((profile) => [
+// Release profiles in their CI order, then the candidates: boards that are
+// built as a test artifact only (candidate-<key>, never a release asset).
+const matrix = [...[...releaseProfiles].sort((a, b) => a.ciOrder - b.ciOrder), ...candidateProfiles].map((profile) => [
   `          - label: ${profile.ciLabel}`,
   `            profile: ${profile.buildProfile}`,
   `            key: ${profile.key}`,
@@ -35,7 +37,7 @@ const matrix = [...releaseProfiles].sort((a, b) => a.ciOrder - b.ciOrder).map((p
   `            define: ${profile.define}`,
   ...(profile.siliconVariant !== 'default' ? [`            silicon_variant: ${profile.siliconVariant}`] : []),
   `            rx_variant: ${profile.rxVariant}`,
-  '            publish: true',
+  ...(profile.publish ? ['            publish: true'] : ['            publish: false', '            candidate: true']),
 ].join('\n')).join('\n');
 if (!workflow.includes(start) || !workflow.includes(end)) throw new Error('Generated CI matrix markers are missing.');
 update(workflowPath, workflow.slice(0, workflow.indexOf(start)) +

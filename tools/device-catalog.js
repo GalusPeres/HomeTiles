@@ -73,8 +73,14 @@ function validateCatalog(catalog) {
       `unsafe linker flags for ${profile.key}`);
     if (!profile.publish) {
       assert(!profile.installer && profile.ciOrder === undefined, `non-release profile ${profile.key} cannot be published`);
+      // A candidate is built by CI as a test artifact (candidate-<key>) for a
+      // board that is not validated yet: no installer entry, no release asset.
+      assert(profile.candidate === undefined || profile.candidate === true, `invalid candidate flag for ${profile.key}`);
+      assert(profile.candidate ? typeof profile.ciLabel === 'string' && /^[^\r\n:]+$/.test(profile.ciLabel)
+        : profile.ciLabel === undefined, `invalid CI label for ${profile.key}`);
       continue;
     }
+    assert(profile.candidate === undefined, `release profile ${profile.key} cannot be a candidate`);
     assert(Number.isInteger(profile.ciOrder) && profile.ciOrder >= 0 && !ciOrders.has(profile.ciOrder),
       `invalid or duplicate CI order for ${profile.key}`);
     ciOrders.add(profile.ciOrder);
@@ -96,6 +102,7 @@ function validateCatalog(catalog) {
 const catalog = validateCatalog(JSON.parse(fs.readFileSync(catalogPath, 'utf8')));
 const profiles = catalog.profiles;
 const releaseProfiles = profiles.filter((profile) => profile.publish);
+const candidateProfiles = profiles.filter((profile) => profile.candidate);
 
 function getBuildProfile(name) {
   const profile = profiles.find((candidate) => candidate.buildProfile === name);
@@ -171,5 +178,5 @@ if (require.main === module) {
   }
 }
 
-module.exports = { profiles, releaseProfiles, validateCatalog, getBuildProfile, getReleaseProfile,
+module.exports = { profiles, releaseProfiles, candidateProfiles, validateCatalog, getBuildProfile, getReleaseProfile,
   installerProfiles, releaseFileVersion, releaseAssetNames, iconFileNames, verifyReleaseAssets };

@@ -105,6 +105,11 @@ namespace DeviceWaveshareS3TouchLCD7 {
     // write. The RGB peripheral is driven directly: ESP32_Display_Panel
     // depends on ESP32_IO_Expander, whose port sources install the legacy
     // I2C driver and abort at boot because the touch bus uses the new one.
+    // Internal linkage, as in the reference profile: the class's IRAM
+    // callbacks defined in its body would otherwise be inline functions with
+    // external linkage in COMDAT sections, where the Xtensa linker cannot
+    // place their literals ("dangerous relocation: l32r").
+    namespace {
     class WaveshareS3Lcd7AtomicDisplay final : public Arduino_RGB_Display {
      public:
       WaveshareS3Lcd7AtomicDisplay(uint8_t rotation, Arduino_DataBus* bus)
@@ -466,6 +471,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
       volatile bool restart_vsync_seen_ = false;
       volatile uint32_t restart_eof_baseline_ = 0;
     };
+    }  // namespace
 
     static WaveshareS3Lcd7AtomicDisplay* g_gfx = nullptr;
     static bool g_display_ready = false;

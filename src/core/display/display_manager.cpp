@@ -19,6 +19,14 @@
 #include <cstdint>
 #include <cstring>
 
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+#define DM7_DIAG(...) do { Serial0.printf(__VA_ARGS__); } while (0)
+// LVGL internal, declared in lv_indev.c; used only to log the hit object.
+extern "C" lv_obj_t* lv_indev_search_obj(lv_obj_t* obj, lv_point_t* point);
+#else
+#define DM7_DIAG(...) do { } while (0)
+#endif
+
 // Shared instance.
 DisplayManager displayManager;
 
@@ -821,6 +829,21 @@ void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *
 // IRAM_ATTR keeps frequent touch polling in internal RAM for responsive input.
 void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *data) {
   g_touch_held = false;
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+  static bool last_sleep = false;
+  static bool last_input = true;
+  static bool last_guard = false;
+  const bool now_sleep = powerManager.isInSleep();
+  if (now_sleep != last_sleep || g_input_enabled != last_input ||
+      g_ignore_touch_until_release != last_guard) {
+    last_sleep = now_sleep;
+    last_input = g_input_enabled;
+    last_guard = g_ignore_touch_until_release;
+    DM7_DIAG("[DIAG] cb sleep=%d input=%d guard=%d\n",
+             now_sleep ? 1 : 0, g_input_enabled ? 1 : 0,
+             g_ignore_touch_until_release ? 1 : 0);
+  }
+#endif
   // Wake from display sleep only on real touch. The normal loop does not
   // drive this callback during sleep, but lvglServiceDuringBlockingWork()
   // can call lv_timer_handler(), for example while logList() prints a large
@@ -828,8 +851,12 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
   // the sleeping display without any physical input.
   if (powerManager.isInSleep()) {
     if (powerManager.isTouchWakeEnabled()) {
-      BoardHAL::TouchPoint tmp;
-      if (BoardHAL::getTouch(&tmp)) {
+      BoardHAL::TouchPoint tmp{};
+      const bool wake_touch = BoardHAL::getTouch(&tmp);
+      DM7_DIAG("[DIAG] sleep touch=%d x=%d y=%d\n",
+               wake_touch ? 1 : 0, static_cast<int>(tmp.x),
+               static_cast<int>(tmp.y));
+      if (wake_touch) {
         powerManager.wakeFromDisplaySleep("touch_cb");
         g_ignore_touch_until_release = true;  // Wait for release before accepting input again.
       }
@@ -846,25 +873,52 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
 
   // After sleep, require touch release before accepting actions.
   if (g_ignore_touch_until_release) {
-    BoardHAL::TouchPoint tmp;
+    BoardHAL::TouchPoint tmp{};
     if (BoardHAL::getTouch(&tmp)) {
+      static uint32_t last_guard_log = 0;
+      const uint32_t now = millis();
+      if (!last_guard_log || now - last_guard_log >= 500U) {
+        last_guard_log = now ? now : 1;
+        DM7_DIAG("[DIAG] guard held x=%d y=%d\n",
+                 static_cast<int>(tmp.x), static_cast<int>(tmp.y));
+      }
       data->state = LV_INDEV_STATE_RELEASED;
       return;
     }
+    DM7_DIAG("[DIAG] guard release -> clear\n");
     g_ignore_touch_until_release = false;
   }
 
-  BoardHAL::TouchPoint tp;
-  if (BoardHAL::getTouch(&tp)) {
+  BoardHAL::TouchPoint tp{};
+  const bool pressed = BoardHAL::getTouch(&tp);
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+  static bool last_pressed = false;
+  if (pressed != last_pressed) {
+    last_pressed = pressed;
+    if (pressed) {
+      DM7_DIAG("[DIAG] press x=%d y=%d\n",
+               static_cast<int>(tp.x), static_cast<int>(tp.y));
+    } else {
+      DM7_DIAG("[DIAG] release\n");
+    }
+  }
+#endif
+  if (pressed) {
     int16_t mapped_x = tp.x;
     int16_t mapped_y = tp.y;
+// The S3 7-inch driver owns both its software rotation and its touch
+// mapping, so a saved rotation must not turn the touch point here again;
+// its getTouch() already returns the final UI point (see below). Turning an
+// already-rotated point makes taps land on the wrong side (wake works,
+// no tile is hit).
 #if !defined(DEVICE_M5STACKS_TAB5) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_X) && \
     !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
     !defined(DEVICE_GUITION_JC8012P4A1_FAMILY) && \
     !defined(DEVICE_GUITION_JC1060P470C_FAMILY) && \
     !defined(DEVICE_GUITION_JC4880P443_PORTRAIT) && \
-    !defined(DEVICE_ESP32_S3_RGB_480)
+    !defined(DEVICE_ESP32_S3_RGB_480) && \
+    !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
     switch (rotation & 0x03) {
       case 1:
         mapped_x = tp.y;
@@ -888,15 +942,32 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     // upright panel the same way (landscape (x, y) at panel (w - 1 - y, x),
     // with 180 the mirrored place in both), and the upright UI is the panel
     // itself, so the upright point is the same turn for every rotation.
+    // The S3 7-inch driver owns both its software rotation and its touch
+    // mapping, so its getTouch() already returns the final UI point.
+#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
     if (grid_layout::turned()) {
       const int16_t landscape_x = mapped_x;
       mapped_x = static_cast<int16_t>(grid_layout::screen_w() - 1 - mapped_y);
       mapped_y = landscape_x;
     }
+#endif
 
     data->state = LV_INDEV_STATE_PRESSED;
     data->point.x = mapped_x;
     data->point.y = mapped_y;
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+    {
+      lv_point_t diag_point{mapped_x, mapped_y};
+      lv_obj_t* hit = lv_indev_search_obj(lv_layer_sys(), &diag_point);
+      if (!hit) hit = lv_indev_search_obj(lv_layer_top(), &diag_point);
+      if (!hit) hit = lv_indev_search_obj(lv_screen_active(), &diag_point);
+      if (!hit) hit = lv_indev_search_obj(lv_layer_bottom(), &diag_point);
+      DM7_DIAG("[DIAG] hit obj=%p screen=%p top=%p x=%d y=%d\n",
+               static_cast<void*>(hit), static_cast<void*>(lv_screen_active()),
+               static_cast<void*>(lv_layer_top()),
+               static_cast<int>(mapped_x), static_cast<int>(mapped_y));
+    }
+#endif
     g_touch_held = true;
 
     // Reset the activity timer and wake the power manager.
@@ -1036,10 +1107,12 @@ void DisplayManager::resetActivityTimer() {
 }
 
 void DisplayManager::armWakeTouchGuard() {
+  DM7_DIAG("[DIAG] wake guard armed\n");
   g_ignore_touch_until_release = true;
 }
 
 void DisplayManager::setInputEnabled(bool enable) {
+  DM7_DIAG("[DIAG] input enabled=%d\n", enable ? 1 : 0);
   g_input_enabled = enable;
   if (indev) {
     lv_indev_enable(indev, enable);

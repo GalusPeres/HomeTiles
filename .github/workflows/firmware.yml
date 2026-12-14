@@ -462,6 +462,35 @@ jobs:
             done
           done
 
+      # S3 RGB panels no longer wrap vertically after a lost DMA EOF:
+      # tools/esp-idf-3.3.7-s3-lcd-resync/README.md.
+      - name: Apply S3 RGB bounce-buffer resync object
+        if: matrix.rx_variant == 'native-s3' && (!inputs.board || inputs.board == matrix.key)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ar_bin="$(find "$HOME/.arduino15/packages/esp32/tools" -type f -path '*/bin/xtensa-esp32s3-elf-ar' -print -quit)"
+          test -x "$ar_bin"
+
+          lib_dir="$HOME/.arduino15/packages/esp32/tools/esp32s3-libs/${ARDUINO_CORE_VERSION}/lib"
+          object_name="esp_lcd_panel_rgb.c.obj"
+          archive="${lib_dir}/libesp_lcd.a"
+          fixed_object="$GITHUB_WORKSPACE/tools/esp-idf-3.3.7-s3-lcd-resync/esp32s3-libs/${object_name}"
+          test -f "$archive"
+          test -f "$fixed_object"
+
+          work_dir="$(mktemp -d)"
+          cp "$fixed_object" "$work_dir/$object_name"
+          "$ar_bin" rs "$archive" "$work_dir/$object_name"
+          (
+            cd "$work_dir"
+            rm "$object_name"
+            "$ar_bin" x "$archive" "$object_name"
+            cmp "$object_name" "$fixed_object"
+          )
+          rm -rf "$work_dir"
+
       - name: Verify release tag matches firmware version
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash

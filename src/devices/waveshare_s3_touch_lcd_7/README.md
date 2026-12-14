@@ -36,21 +36,30 @@ ESP-IDF LVGL demo for this panel:
   default launches on the rising edge and leaves no setup time.
 - 20-line bounce buffer. It is refilled from PSRAM in the GDMA EOF
   interrupt, so the larger buffer absorbs Wi-Fi/LVGL stalls.
-- The per-VSYNC GDMA restart is masked. Arduino-ESP32 3.3.7 ships
-  ESP-IDF 5.5.2, whose bounce-buffer index is not re-synchronised by that
-  restart (IDFGH-18263, fixed after 5.5.2); one late EOF otherwise left
-  the picture flickering with horizontal bands of stale pixels.
+- The VSYNC interrupt stays enabled. Arduino-ESP32 3.3.7's precompiled
+  ESP-IDF 5.5.2 sets the non-default `CONFIG_LCD_RGB_RESTART_IN_VSYNC=y` and
+  restarts GDMA on every VSYNC without re-synchronising the bounce-buffer
+  index (IDFGH-18263). `tools/esp-idf-3.3.7-s3-lcd-resync` injects an object
+  rebuilt from the stock driver with the ESP-IDF and vendor default (`n`):
+  after a lost DMA EOF the driver restarts the channel at the next VSYNC and
+  resets the bounce-buffer index and position, so a flash write or Wi-Fi PHY
+  calibration costs one restart instead of leaving the picture wrapped. The
+  profile's `storageWriteBegin()`/`storageWriteEnd()` hooks are no-ops
+  because of that on-demand recovery.
 
 ## Hardware validation and limitations
 
-Display output and GT911 detection (`0x5D`) were verified on 2026-11-07.
-The PCLK-edge/bounce/VSYNC display fix still needs a longer hardware
-observation, and touch interaction is not yet validated end to end.
+Display output and GT911 detection (`0x5D`) were verified on 2026-11-07, and
+the current build (VSYNC enabled, `=n` recovery object) was verified on
+screen on 2026-12-14. The rebuilt driver object still needs observation over
+repeated cold boots, Wi-Fi start/stop and flash writes; touch interaction
+beyond GT911 detection is not yet validated end to end.
 
 The backlight is a hard on/off through CH422G EXIO2; `setBrightness()`
-only stores the value and does not dim the panel yet. Rotation,
-`displaySleep()`/`displayWake()` and the camera are not implemented for
-this bring-up profile. The profile stays `publish: false` in
+only stores the value and does not dim the panel yet. Software rotation is
+implemented in the flush path (landscape 0/180, upright via the 90/270
+turns); `displaySleep()`/`displayWake()` remain stubs and the camera is not
+implemented for this bring-up profile. The profile stays `publish: false` in
 `tools/device-profiles.json`, so it has no installer entry or release
 image until the board is validated.
 

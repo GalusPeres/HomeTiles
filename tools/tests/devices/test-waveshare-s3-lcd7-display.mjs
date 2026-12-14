@@ -1,8 +1,11 @@
-// The Waveshare ESP32-S3-Touch-LCD-7 uses an 800x480 RGB panel. Three
-// settings keep its picture stable on Arduino-ESP32 3.3.7 (ESP-IDF 5.5.2):
-// data is launched on the falling PCLK edge, the bounce buffer spans 20 lines,
-// and the per-VSYNC GDMA restart is masked because IDF's bounce-buffer index is
-// not re-synchronised by that restart (IDFGH-18263, fixed after 5.5.2).
+// The Waveshare ESP32-S3-Touch-LCD-7 uses an 800x480 RGB panel. Data is
+// launched on the falling PCLK edge and the bounce buffer spans 20 lines.
+// The VSYNC interrupt stays enabled: tools/esp-idf-3.3.7-s3-lcd-resync
+// injects an object rebuilt with the ESP-IDF and vendor default
+// CONFIG_LCD_RGB_RESTART_IN_VSYNC=0, whose ISR restarts the DMA only after
+// a lost EOF and re-synchronises the bounce-buffer index. The profile must
+// not mask the interrupt or request restarts itself; its storage-write
+// hooks are no-ops.
 //
 // The profile drives esp_lcd directly. ESP32_Display_Panel must not return:
 // it depends on ESP32_IO_Expander, whose port sources link the legacy I2C
@@ -80,14 +83,24 @@ assert.match(
   'esp_lcd_panel_init() failure must not be ignored',
 );
 
-const begin = device.indexOf('err = esp_lcd_panel_init(g_panel);');
-const mask = device.indexOf('disableVsyncRestart();');
-assert.ok(begin >= 0 && mask > begin,
-          'The VSYNC restart must be masked after the panel has begun');
+// The =n driver object recovers a lost DMA EOF at the next VSYNC, so the
+// profile keeps the VSYNC interrupt enabled: it must never mask it or call
+// the restart API itself. The resync object is covered by
+// test-s3-lcd-resync.mjs.
+assert.doesNotMatch(
+  deviceCode,
+  /lcd_ll_enable_interrupt/,
+  'The profile must not mask or toggle the LCD VSYNC interrupt',
+);
+assert.doesNotMatch(
+  deviceCode,
+  /esp_lcd_rgb_panel_restart/,
+  'The =n driver object recovers on its own; no host-side restart call',
+);
 assert.match(
   device,
-  /lcd_ll_enable_interrupt\(&LCD_CAM, LCD_LL_EVENT_RGB, false\);/,
-  'Masking must disable the LCD VSYNC interrupt, not the GDMA EOF interrupt',
+  /VSYNC lost-EOF recovery enabled/,
+  'The boot log must state the lost-EOF recovery mode',
 );
 
 // No library indirection: the profile must not include or name the display

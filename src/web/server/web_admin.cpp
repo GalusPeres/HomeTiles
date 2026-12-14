@@ -10,7 +10,14 @@
 #include "src/network/transport/network_transport.h"
 #include "src/video/local_camera/local_camera.h"
 #include "src/core/firmware/firmware_version.h"
+#include "src/devices/device.h"
 #include "src/video/camera_stream.h"
+
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+#define WEB7_DIAG(...) do { Serial0.printf(__VA_ARGS__); } while (0)
+#else
+#define WEB7_DIAG(...) do { } while (0)
+#endif
 
 WebAdminServer webAdminServer;
 
@@ -22,7 +29,15 @@ template <typename Handler>
 auto withStorageHold(Handler handler) {
   return [handler]() {
     local_camera::ScopedStorageHold hold;
+    // Every Web Admin write may touch LittleFS/NVS and stall the flash cache,
+    // which can de-synchronise RGB scanout. The device guard wraps the whole
+    // write (nested with tile_config's own guard) and ends with the panel's
+    // one-shot resync where the profile needs it.
+    WEB7_DIAG("[DIAG] web write begin\n");
+    Device::storageWriteBegin();
     handler();
+    Device::storageWriteEnd();
+    WEB7_DIAG("[DIAG] web write end\n");
   };
 }
 }  // namespace

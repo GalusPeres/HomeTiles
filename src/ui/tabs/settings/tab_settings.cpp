@@ -283,7 +283,19 @@ unsigned sleep_step_seconds(int index) { return sleep_seconds_from_index(index);
 
 bool quarter_turns() { return Device::supportsQuarterTurnRotation(); }
 
-uint8_t rotation_index() { return display_rotation_index(); }
+uint8_t rotation_index() {
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+  // Two menu entries per layout: 90/270 portrait, 0/180 landscape. The
+  // stored quarter turn may be any of the four values from older settings;
+  // fold it onto the orientation it actually produces.
+  if (grid_layout::turned()) {
+    return (display_rotation_quarters == 1 || display_rotation_quarters == 2) ? 0 : 1;
+  }
+  return (display_rotation_quarters == 2) ? 1 : 0;
+#else
+  return display_rotation_index();
+#endif
+}
 
 void brightness_changed(int percent, bool final) {
   const uint8_t raw = brightness_raw_from_pct(percent);
@@ -335,9 +347,16 @@ void saver_brightness_changed(int percent, bool final) {
 }
 
 void rotation_selected(uint8_t index) {
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+  // Same two-entry menu as rotation_index(): index 0 is the first label.
+  apply_display_rotation(grid_layout::turned()
+                             ? static_cast<uint8_t>(index ? 3 : 1)
+                             : static_cast<uint8_t>(index ? 2 : 0));
+#else
   apply_display_rotation(Device::supportsQuarterTurnRotation()
                              ? static_cast<uint8_t>((Device::kRotationDefault + index) & 0x03)
                              : (index ? Device::kRotationFlipped : Device::kRotationDefault));
+#endif
 }
 
 SoundValues sound_values() {

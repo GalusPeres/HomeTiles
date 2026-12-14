@@ -1194,10 +1194,12 @@ void setup() {
     Serial.println("[Setup] Skipping network (no configuration)");
   }
 
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  // Normal boot keeps automatic VSYNC restarts masked, while boot-time UI and
-  // network work can still disturb the direct PSRAM scanout after any reset.
-  // Repair possible RGB timing drift once all heavy setup work has finished.
+#if defined(DEVICE_ESP32_S3_RGB_480) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+  // Boot-time UI and network work can still disturb the RGB scanout after
+  // any reset. The 480 profile repairs possible timing drift with one
+  // explicit resync once all heavy setup work has finished. The 7-inch
+  // profile's storage-write hooks are no-ops: its =n driver object recovers
+  // a lost DMA EOF by itself at the next VSYNC, so no resync is requested.
   Serial.println("[Display/S3] Resynchronizing RGB scanout after boot");
   Device::storageWriteBegin();
   Device::storageWriteEnd();

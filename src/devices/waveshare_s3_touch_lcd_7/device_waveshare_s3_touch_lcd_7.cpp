@@ -5,19 +5,40 @@
 #include "waveshare_lcd_port.h"
 
 #include <Wire.h>
+#include <esp_heap_caps.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
-#include <esp_private/periph_ctrl.h>
-#include <hal/lcd_ll.h>
 
 #include <algorithm>
+#include <cstring>
 #include <vector>
+
+// Temporary bring-up diagnostics. Build with
+//   --extra-define HOMETILES_S3_LCD7_TOUCH_DIAG
+// to mirror touch and RGB-resync state to UART0 (the CH343 port), because the
+// normal Serial console is the native USB CDC port on this board.
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+#define HT7_DIAG(...) do { Serial0.printf(__VA_ARGS__); } while (0)
+#else
+#define HT7_DIAG(...) do { } while (0)
+#endif
 
 namespace DeviceWaveshareS3TouchLCD7 {
 
     static esp_lcd_panel_handle_t g_panel = nullptr;
     static uint8_t g_brightness = 255;
     static bool g_littlefs_ready = false;
+
+    // Software rotation. The RGB panel has no hardware rotation: the flush
+    // is transposed into the panel's fixed 800x480 scan order. An upright
+    // layout is 480x800; 90/270 turn it into the panel, 180 flips the
+    // landscape UI. The touch mapping uses the same effective rotation.
+    static uint8_t g_rotation = 0;
+    static bool g_upright = false;
+    static uint16_t* g_rotate_buffer = nullptr;
+    static size_t g_rotate_buffer_pixels = 0;
+    static constexpr size_t kRotateScratchPixels = 480U * 200U;
+    static uint16_t g_rotate_line[800];
 
     // Touch: GT911 on the CH422G/I2C0 bus (SDA 8, SCL 9). The official
     // Waveshare v9 demo uses the same bus and address 0x5D, and maps the
@@ -59,7 +80,6 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static int16_t g_touch_last_y = 0;
     static uint8_t g_touch_status_error_streak = 0;
     static uint8_t g_touch_point_error_streak = 0;
-
 
     // Vendor RGB pin map and timings. This profile drives the RGB peripheral
     // directly instead of through ESP32_Display_Panel: that library depends on
@@ -164,25 +184,13 @@ namespace DeviceWaveshareS3TouchLCD7 {
             return false;
         }
 
+        // panel_init() starts the stream and enables the VSYNC interrupt.
+        // Keep it enabled: the =n driver object checks flags.need_restart and
+        // bb_eof_count < expect_eof_count on every VSYNC and restarts itself
+        // after a lost DMA EOF. Masking it was what left the picture wrapped;
+        // the earlier touch failure was the touch rotation mismatch, not this
+        // short ISR.
         return true;
-    }
-
-
-    // Arduino-ESP32 3.3.7 ships ESP-IDF 5.5.2 with
-    // CONFIG_LCD_RGB_RESTART_IN_VSYNC=y. In bounce-buffer mode that path
-    // restarts GDMA from bounce buffer 0 on every VSYNC without resetting the
-    // bounce-buffer index, so a single late EOF leaves the refills permanently
-    // one buffer out of phase: the picture flickers and horizontal bands of
-    // stale pixels appear (ESP-IDF issue IDFGH-18263, fixed after 5.5.2).
-    // The vendor BSP runs with that restart disabled. Masking the VSYNC
-    // interrupt, as the Waveshare S3 4/4B profiles do, removes the restart
-    // while the GDMA EOF interrupt keeps refilling the bounce buffers.
-    static void disableVsyncRestart()
-    {
-        PERIPH_RCC_ATOMIC() {
-            lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, false);
-            lcd_ll_clear_interrupt_status(&LCD_CAM, LCD_LL_EVENT_RGB);
-        }
     }
 
 
@@ -194,20 +202,27 @@ namespace DeviceWaveshareS3TouchLCD7 {
 
         Serial.println(
             "[Device/Waveshare ESP32-S3-Touch-LCD-7] Initialising board...");
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+        Serial0.begin(115200);
+        Serial0.println("[DIAG] UART0 touch/RGB diagnostic logging enabled");
+#endif
 
         if (!create_waveshare_panel()) {
             return false;
         }
 
-        disableVsyncRestart();
-
         // The ST7262 reports display on/off support; without a DISP GPIO this
         // is a no-op on the RGB peripheral.
         esp_lcd_panel_disp_on_off(g_panel, true);
 
+        // The =n driver object checks flags.need_restart and
+        // bb_eof_count < expect_eof_count on every VSYNC and restarts itself
+        // after a lost DMA EOF, resetting both the index and the bounce
+        // position. This is the vendor/IDF default mode; the earlier touch
+        // failure was the touch rotation mismatch, not this short ISR.
         Serial.println(
             "[Device/Waveshare ESP32-S3-Touch-LCD-7] LCD ready; "
-            "VSYNC restart disabled");
+            "VSYNC lost-EOF recovery enabled");
 
         if (!initLittleFS()) {
             Serial.println(
@@ -223,6 +238,179 @@ namespace DeviceWaveshareS3TouchLCD7 {
     }
 
 
+    static uint8_t effectiveRotation()
+    {
+        if (g_upright) {
+            if (g_rotation == 1 || g_rotation == 3) {
+                return g_rotation;
+            }
+            // A portrait layout cannot fit the landscape panel without a
+            // quarter turn; keep it usable even if the stored value is 0/180.
+            return (g_rotation == 2) ? 1 : 3;
+        }
+        return (g_rotation == 2) ? 2 : 0;
+    }
+
+
+    static void releaseRotateBuffer()
+    {
+        if (g_rotate_buffer) {
+            heap_caps_free(g_rotate_buffer);
+            g_rotate_buffer = nullptr;
+            g_rotate_buffer_pixels = 0;
+        }
+    }
+
+
+    static bool ensureRotateBuffer()
+    {
+        if (g_rotate_buffer) {
+            return true;
+        }
+        g_rotate_buffer = static_cast<uint16_t*>(heap_caps_malloc(
+            kRotateScratchPixels * sizeof(uint16_t),
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (!g_rotate_buffer) {
+            return false;
+        }
+        g_rotate_buffer_pixels = kRotateScratchPixels;
+        return true;
+    }
+
+
+    static void updateRotationResources()
+    {
+        const uint8_t rot = effectiveRotation();
+        // Portrait 90/270 and landscape 180 all transpose/reverse the flush
+        // through the scratch; only the identity orientation needs no buffer.
+        const bool needs_scratch =
+            (g_upright && (rot == 1 || rot == 3)) ||
+            (!g_upright && rot == 2);
+        if (needs_scratch) {
+            if (!ensureRotateBuffer()) {
+                Serial.println(
+                    "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
+                    "rotate buffer allocation failed; using line fallback");
+            }
+        } else {
+            releaseRotateBuffer();
+        }
+    }
+
+
+    // Portrait 480x800 -> panel 800x480. The source area is transposed into
+    // the panel's row-major scan order; the strip scratch keeps one
+    // draw_bitmap per band. The fallback is one panel row at a time.
+    static void pushRotatedPortrait(
+        int32_t x,
+        int32_t y,
+        int32_t w,
+        int32_t h,
+        const uint16_t* data,
+        uint8_t rot)
+    {
+        const int32_t panel_w = EXAMPLE_LCD_WIDTH;
+        const int32_t panel_h = EXAMPLE_LCD_HEIGHT;
+
+        if (!g_rotate_buffer || g_rotate_buffer_pixels == 0) {
+            for (int32_t j = 0; j < w; ++j) {
+                for (int32_t i = 0; i < h; ++i) {
+                    const int32_t u = (rot == 3) ? (w - 1 - j) : j;
+                    const int32_t v = (rot == 3) ? i : (h - 1 - i);
+                    g_rotate_line[i] = data[v * w + u];
+                }
+                const int32_t px = (rot == 3) ? y : (panel_w - y - h);
+                const int32_t py = (rot == 3)
+                    ? (panel_h - x - w + j)
+                    : (x + j);
+                esp_lcd_panel_draw_bitmap(
+                    g_panel, px, py, px + h, py + 1, g_rotate_line);
+            }
+            return;
+        }
+
+        int32_t strip = static_cast<int32_t>(
+            g_rotate_buffer_pixels / static_cast<size_t>(w));
+        if (strip < 1) {
+            strip = 1;
+        }
+        if (strip > h) {
+            strip = h;
+        }
+        for (int32_t row = 0; row < h; row += strip) {
+            const int32_t rows = std::min(strip, h - row);
+            uint16_t* dst = g_rotate_buffer;
+            for (int32_t u = 0; u < w; ++u) {
+                for (int32_t v = 0; v < rows; ++v) {
+                    const uint16_t px = data[(row + v) * w + u];
+                    const size_t index = (rot == 3)
+                        ? static_cast<size_t>(w - 1 - u) * rows + v
+                        : static_cast<size_t>(u) * rows + (rows - 1 - v);
+                    dst[index] = px;
+                }
+            }
+            const int32_t sy = y + row;
+            const int32_t dx = (rot == 3)
+                ? sy
+                : (panel_w - sy - rows);
+            const int32_t dy = (rot == 3)
+                ? (panel_h - x - w)
+                : x;
+            esp_lcd_panel_draw_bitmap(
+                g_panel, dx, dy, dx + rows, dy + w, dst);
+        }
+    }
+
+
+    // Landscape 800x480 flipped for 180 degrees.
+    static void pushRotatedLandscape180(
+        int32_t x,
+        int32_t y,
+        int32_t w,
+        int32_t h,
+        const uint16_t* data)
+    {
+        const int32_t panel_w = EXAMPLE_LCD_WIDTH;
+        const int32_t panel_h = EXAMPLE_LCD_HEIGHT;
+        const int32_t dx = panel_w - x - w;
+        const int32_t dy0 = panel_h - y - h;
+
+        if (g_rotate_buffer && g_rotate_buffer_pixels > 0) {
+            int32_t strip = static_cast<int32_t>(
+                g_rotate_buffer_pixels / static_cast<size_t>(w));
+            if (strip < 1) {
+                strip = 1;
+            }
+            if (strip > h) {
+                strip = h;
+            }
+            for (int32_t row = 0; row < h; row += strip) {
+                const int32_t rows = std::min(strip, h - row);
+                uint16_t* dst = g_rotate_buffer;
+                for (int32_t v = 0; v < rows; ++v) {
+                    for (int32_t u = 0; u < w; ++u) {
+                        dst[(rows - 1 - v) * w + (w - 1 - u)] =
+                            data[(row + v) * w + u];
+                    }
+                }
+                const int32_t dy = panel_h - y - row - rows;
+                esp_lcd_panel_draw_bitmap(
+                    g_panel, dx, dy, dx + w, dy + rows, dst);
+            }
+            return;
+        }
+
+        for (int32_t v = 0; v < h; ++v) {
+            for (int32_t u = 0; u < w; ++u) {
+                g_rotate_line[u] = data[v * w + (w - 1 - u)];
+            }
+            const int32_t dest_y = dy0 + (h - 1 - v);
+            esp_lcd_panel_draw_bitmap(
+                g_panel, dx, dest_y, dx + w, dest_y + 1, g_rotate_line);
+        }
+    }
+
+
     void displayPushPixels(
         int32_t x,
         int32_t y,
@@ -230,13 +418,24 @@ namespace DeviceWaveshareS3TouchLCD7 {
         int32_t h,
         const uint16_t* data)
     {
+        const int32_t logical_w = g_upright ? 480 : EXAMPLE_LCD_WIDTH;
+        const int32_t logical_h = g_upright ? 800 : EXAMPLE_LCD_HEIGHT;
         if (!g_panel || !data || w <= 0 || h <= 0 ||
             x < 0 || y < 0 ||
-            x + w > EXAMPLE_LCD_WIDTH ||
-            y + h > EXAMPLE_LCD_HEIGHT) {
+            x + w > logical_w ||
+            y + h > logical_h) {
             return;
         }
 
+        const uint8_t rot = effectiveRotation();
+        if (g_upright && (rot == 1 || rot == 3)) {
+            pushRotatedPortrait(x, y, w, h, data, rot);
+            return;
+        }
+        if (!g_upright && rot == 2) {
+            pushRotatedLandscape180(x, y, w, h, data);
+            return;
+        }
         esp_lcd_panel_draw_bitmap(g_panel, x, y, x + w, y + h, data);
     }
 
@@ -298,9 +497,23 @@ namespace DeviceWaveshareS3TouchLCD7 {
     }
 
 
-    void displaySetRotation(uint8_t)
+    void displaySetRotation(uint8_t rotation)
     {
-        // Rotation not implemented yet.
+        g_rotation = rotation & 0x03;
+        updateRotationResources();
+        HT7_DIAG("[DIAG] display rotation=%u upright=%d effective=%u\n",
+                 static_cast<unsigned>(g_rotation), g_upright ? 1 : 0,
+                 static_cast<unsigned>(effectiveRotation()));
+    }
+
+
+    void displaySetUpright(bool upright)
+    {
+        g_upright = upright;
+        updateRotationResources();
+        HT7_DIAG("[DIAG] display upright=%d rotation=%u effective=%u\n",
+                 g_upright ? 1 : 0, static_cast<unsigned>(g_rotation),
+                 static_cast<unsigned>(effectiveRotation()));
     }
 
 
@@ -344,6 +557,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
                 "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
                 "touch: CH422G write failed");
         }
+        HT7_DIAG("[DIAG] ch422g enabled=%d idle=%d\n",
+                 enabled ? 1 : 0, idle ? 1 : 0);
 
         pinMode(kTouchIntPin, OUTPUT);
         digitalWrite(kTouchIntPin, LOW);
@@ -363,6 +578,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
                 "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
                 "touch: GT911 reset pulse failed");
         }
+        HT7_DIAG("[DIAG] ch422g reset low=%d high=%d\n",
+                 reset_low ? 1 : 0, reset_high ? 1 : 0);
     }
 
 
@@ -414,6 +631,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
     {
         Wire.beginTransmission(address);
         if (Wire.endTransmission() != 0) {
+            HT7_DIAG("[DIAG] probe 0x%02X no ack\n",
+                     static_cast<unsigned>(address));
             return false;
         }
 
@@ -421,6 +640,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
         uint8_t product_id[4] = {};
         if (!readTouchRegisters(kTouchProductIdRegister, product_id,
                                 sizeof(product_id))) {
+            HT7_DIAG("[DIAG] probe 0x%02X id read failed\n",
+                     static_cast<unsigned>(address));
             g_touch_address = 0;
             return false;
         }
@@ -434,6 +655,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
             product_id[2],
             product_id[3]
         );
+        HT7_DIAG("[DIAG] probe 0x%02X ok id=%c%c%c%c\n",
+                 static_cast<unsigned>(address),
+                 product_id[0], product_id[1], product_id[2], product_id[3]);
         return true;
     }
 
@@ -448,6 +672,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
         }
 
         Wire.begin(kTouchSda, kTouchScl, kTouchFrequency);
+        HT7_DIAG("[DIAG] touch init: wire begin\n");
         delay(100);
         resetTouchController();
 
@@ -456,6 +681,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
             Serial.println(
                 "[Device/Waveshare ESP32-S3-Touch-LCD-7] "
                 "touch: GT911 not found at 0x5D/0x14");
+            HT7_DIAG("[DIAG] touch init: GT911 not found\n");
             return false;
         }
 
@@ -464,18 +690,40 @@ namespace DeviceWaveshareS3TouchLCD7 {
         g_touch_ready = true;
         Serial.println(
             "[Device/Waveshare ESP32-S3-Touch-LCD-7] touch: ready");
+        HT7_DIAG("[DIAG] touch init: ready addr=0x%02X\n",
+                 static_cast<unsigned>(g_touch_address));
         return true;
     }
 
 
     static void mapTouch(uint16_t raw_x, uint16_t raw_y, int16_t& x, int16_t& y)
     {
-        // displaySetRotation() is a no-op, so the controller coordinates are
-        // already in the panel's native 800x480 space.
-        x = static_cast<int16_t>(std::min<uint16_t>(
-            raw_x, static_cast<uint16_t>(EXAMPLE_LCD_WIDTH - 1)));
-        y = static_cast<int16_t>(std::min<uint16_t>(
-            raw_y, static_cast<uint16_t>(EXAMPLE_LCD_HEIGHT - 1)));
+        // The controller reports the panel's native 800x480 point. Map it to
+        // the logical UI exactly opposite to the flush rotation, so the point
+        // the user sees under the finger is the point LVGL receives.
+        const int32_t px = std::min<int32_t>(
+            raw_x, EXAMPLE_LCD_WIDTH - 1);
+        const int32_t py = std::min<int32_t>(
+            raw_y, EXAMPLE_LCD_HEIGHT - 1);
+        const uint8_t rot = effectiveRotation();
+        int32_t ux = px;
+        int32_t uy = py;
+        if (g_upright) {
+            if (rot == 3) {
+                ux = (EXAMPLE_LCD_HEIGHT - 1) - py;
+                uy = px;
+            } else {
+                ux = py;
+                uy = (EXAMPLE_LCD_WIDTH - 1) - px;
+            }
+        } else if (rot == 2) {
+            ux = (EXAMPLE_LCD_WIDTH - 1) - px;
+            uy = (EXAMPLE_LCD_HEIGHT - 1) - py;
+        }
+        const int32_t max_x = g_upright ? 479 : 799;
+        const int32_t max_y = g_upright ? 799 : 479;
+        x = static_cast<int16_t>(std::clamp<int32_t>(ux, 0, max_x));
+        y = static_cast<int16_t>(std::clamp<int32_t>(uy, 0, max_y));
     }
 
 
@@ -508,22 +756,44 @@ namespace DeviceWaveshareS3TouchLCD7 {
 
         uint8_t status = 0;
         if (!readTouchRegisters(kTouchStatusRegister, &status, 1)) {
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+            static uint32_t last_status_error_ms = 0;
+            const uint32_t now = millis();
+            if (!last_status_error_ms || now - last_status_error_ms >= 1000U) {
+                last_status_error_ms = now ? now : 1;
+                HT7_DIAG("[DIAG] touch status read failed\n");
+            }
+#endif
             return return_held_or_fail_safe(g_touch_status_error_streak);
         }
         g_touch_status_error_streak = 0;
         if ((status & 0x80) == 0) {
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+            static uint32_t last_held_ms = 0;
+            const uint32_t now = millis();
+            if (!last_held_ms || now - last_held_ms >= 1000U) {
+                last_held_ms = now ? now : 1;
+                HT7_DIAG("[DIAG] touch held active=%d x=%d y=%d status=0x%02X\n",
+                         g_touch_active ? 1 : 0, g_touch_last_x, g_touch_last_y,
+                         static_cast<unsigned>(status));
+            }
+#endif
             // Bit 7 means "new coordinate frame ready", not "finger down".
             return return_held_point();
         }
 
         const uint8_t points = status & 0x0F;
         if (points == 0) {
+            HT7_DIAG("[DIAG] touch release status=0x%02X\n",
+                     static_cast<unsigned>(status));
             writeTouchRegister(kTouchStatusRegister, 0);
             g_touch_active = false;
             g_touch_point_error_streak = 0;
             return false;
         }
         if (points > 5) {
+            HT7_DIAG("[DIAG] touch too many points=%u status=0x%02X\n",
+                     static_cast<unsigned>(points), static_cast<unsigned>(status));
             writeTouchRegister(kTouchStatusRegister, 0);
             return return_held_or_fail_safe(g_touch_point_error_streak);
         }
@@ -533,6 +803,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
             readTouchRegisters(kTouchPointRegister, point, sizeof(point));
         writeTouchRegister(kTouchStatusRegister, 0);
         if (!read_ok) {
+            HT7_DIAG("[DIAG] touch point read failed status=0x%02X\n",
+                     static_cast<unsigned>(status));
             return return_held_or_fail_safe(g_touch_point_error_streak);
         }
 
@@ -541,11 +813,25 @@ namespace DeviceWaveshareS3TouchLCD7 {
         const uint16_t raw_y =
             static_cast<uint16_t>(point[3] | (point[4] << 8));
         if (raw_x >= EXAMPLE_LCD_WIDTH || raw_y >= EXAMPLE_LCD_HEIGHT) {
+            HT7_DIAG("[DIAG] touch out of range raw=(%u,%u) status=0x%02X\n",
+                     static_cast<unsigned>(raw_x), static_cast<unsigned>(raw_y),
+                     static_cast<unsigned>(status));
             return return_held_or_fail_safe(g_touch_point_error_streak);
         }
 
         g_touch_point_error_streak = 0;
         mapTouch(raw_x, raw_y, x, y);
+#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
+        static uint32_t last_point_ms = 0;
+        const uint32_t now = millis();
+        if (!last_point_ms || now - last_point_ms >= 200U) {
+            last_point_ms = now ? now : 1;
+            HT7_DIAG("[DIAG] touch point raw=(%u,%u) mapped=(%d,%d) status=0x%02X\n",
+                     static_cast<unsigned>(raw_x), static_cast<unsigned>(raw_y),
+                     static_cast<int>(x), static_cast<int>(y),
+                     static_cast<unsigned>(status));
+        }
+#endif
         g_touch_last_x = x;
         g_touch_last_y = y;
         g_touch_active = true;
@@ -608,6 +894,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
 
     void storageWriteBegin()
     {
+        // Flash writes may lose a DMA EOF while the cache is disabled. The
+        // =n VSYNC ISR checks the EOF count every frame and restarts the
+        // channel on its own; no host-side storage resync is needed.
     }
 
 

@@ -151,6 +151,11 @@ if (-not $isNativeS3) {
     # tools/esp-idf-3.3.7-p4-cache-safe/README.md.
     & (Join-Path $PSScriptRoot 'apply-p4-cache-safe-local.ps1')
 }
+else {
+    # S3 RGB panels keep their frame alignment after lost DMA EOFs:
+    # tools/esp-idf-3.3.7-s3-lcd-resync/README.md.
+    & (Join-Path $PSScriptRoot 'apply-s3-lcd-resync-local.ps1')
+}
 
 $commonFlags = "-DLV_CONF_INCLUDE_SIMPLE -I$repoRoot -I$libraries"
 $extraDefineFlags = @()

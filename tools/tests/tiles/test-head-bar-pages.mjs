@@ -140,9 +140,7 @@ assert.match(press, /self->touch_watched = tab == 0 && !drags_itself;/);
 assert.match(press, /self->touch_sideways = page_swipe \|\| edge < 2;\s*self->touch_upright = head_pull \|\| edge == 2 \|\| edge == 3;/);
 assert.match(press, /self->touch_moved = false;\s*self->touch_sideways = false;\s*self->touch_upright = false;/,
   "Every touch starts without the last one's ways");
-// UI7_DIAG lines may sit inside the tap branch (S3 LCD-7 touch diagnostics);
-// the rule itself — moved touch swallows, long press cancels the gesture — holds.
-assert.match(press, /if \(code == LV_EVENT_SHORT_CLICKED \|\| code == LV_EVENT_CLICKED \|\| code == LV_EVENT_LONG_PRESSED\) \{[\s\S]*?if \(self->touch_watched && self->touch_moved\) \{\s*lv_indev_stop_processing\(input\);[\s\S]*?return;\s*\}\s*if \(code == LV_EVENT_LONG_PRESSED\) \{[^}]*self->cancelTouchGesture\(\);/);
+assert.match(press, /if \(code == LV_EVENT_SHORT_CLICKED \|\| code == LV_EVENT_CLICKED \|\| code == LV_EVENT_LONG_PRESSED\) \{\s*if \(self->touch_watched && self->touch_moved\) \{\s*lv_indev_stop_processing\(input\);[\s\S]*?return;\s*\}\s*if \(code == LV_EVENT_LONG_PRESSED\) \{[^}]*self->cancelTouchGesture\(\);/);
 for (const code of ['LV_EVENT_SHORT_CLICKED', 'LV_EVENT_CLICKED', 'LV_EVENT_LONG_PRESSED']) {
   assert.match(manager, new RegExp(`lv_indev_add_event_cb\\(input, settings_gesture_indev_event_cb,\\s*${code}, this\\);`), code + ' reaches the input first');
 }

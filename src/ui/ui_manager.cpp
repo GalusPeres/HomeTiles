@@ -54,14 +54,6 @@
 #include "src/ui/shared/theme_schedule.h"
 #include "src/ui/shared/touch_rules.h"
 
-#include <Arduino.h>
-
-#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
-#define UI7_DIAG(...) do { Serial0.printf(__VA_ARGS__); } while (0)
-#else
-#define UI7_DIAG(...) do { } while (0)
-#endif
-
 static const lv_font_t* get_status_time_font() {
   const DeviceConfig& cfg = configManager.getConfig();
   return (cfg.status_time_font_size == 24)
@@ -692,8 +684,6 @@ void UIManager::finishFolderSwitch(uint16_t folder_id, bool success) {
 }
 
 void UIManager::createSettingsGestureZone() {
-  UI7_DIAG("[DIAG] gesture zone input=%p\n",
-           static_cast<void*>(displayManager.getInput()));
   if (lv_indev_t* input = displayManager.getInput()) {
     lv_indev_remove_event_cb_with_user_data(
         input, settings_gesture_indev_event_cb, this);
@@ -1133,21 +1123,10 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
       lv_event_get_current_target(event));
   if (!input) return;
   const lv_event_code_t code = lv_event_get_code(event);
-#if defined(HOMETILES_S3_LCD7_TOUCH_DIAG)
-  {
-    lv_obj_t* diag_obj = static_cast<lv_obj_t*>(lv_event_get_param(event));
-    UI7_DIAG("[DIAG] ui code=%d obj=%p class=%s\n",
-             static_cast<int>(code), static_cast<void*>(diag_obj),
-             diag_obj ? lv_obj_get_class(diag_obj)->name : "none");
-  }
-#endif
 
   // A touch on Home that moved further than a tap is neither a tap nor a
   // long press (user 2026-10-13: a swipe must cause no false input).
   if (code == LV_EVENT_SHORT_CLICKED || code == LV_EVENT_CLICKED || code == LV_EVENT_LONG_PRESSED) {
-    UI7_DIAG("[DIAG] ui tap code=%d moved=%d late=%d watched=%d\n",
-             static_cast<int>(code), self->touch_moved ? 1 : 0,
-             self->touch_press_late ? 1 : 0, self->touch_watched ? 1 : 0);
     if (self->touch_watched && self->touch_moved) {
       lv_indev_stop_processing(input);
       // Once per touch: was a tap swallowed as a swipe?
@@ -1330,9 +1309,6 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
     // its press now, before its release, and shows it a moment after
     // (flash_tap).
     lv_obj_t* released = static_cast<lv_obj_t*>(lv_event_get_param(event));
-    UI7_DIAG("[DIAG] ui release obj=%p shown=%d moved=%d late=%d\n",
-             static_cast<void*>(released), self->touch_press_shown ? 1 : 0,
-             self->touch_moved ? 1 : 0, self->touch_press_late ? 1 : 0);
     if (released && released == self->touch_press_obj && !self->touch_press_shown && !self->touch_moved) {
       self->touch_press_shown = true;
       self->touch_press_late = true;

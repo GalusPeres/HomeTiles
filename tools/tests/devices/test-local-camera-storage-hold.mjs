@@ -22,10 +22,7 @@ const contract = read('src/video/local_camera/local_camera_stream_contract.h');
 
 // --- Routes -------------------------------------------------------------------
 assert.match(routes, /#include "src\/video\/local_camera\/local_camera\.h"/);
-// The S3 LCD-7 port wraps the whole write in the device's storage guard
-// (flash-cache stall de-syncs the RGB scanout); the hold still comes first.
-assert.match(routes, /auto withStorageHold\(Handler handler\) \{\s*return \[handler\]\(\) \{\s*local_camera::ScopedStorageHold hold;[\s\S]*?Device::storageWriteBegin\(\);\s*handler\(\);\s*Device::storageWriteEnd\(\);/,
-  'The storage hold wraps the write inside the device guard');
+assert.match(routes, /auto withStorageHold\(Handler handler\) \{\s*return \[handler\]\(\) \{\s*local_camera::ScopedStorageHold hold;\s*handler\(\);\s*\};/);
 const held = ['handleSaveMQTT', 'handleSaveBridge', 'handleSaveTiles', 'handleReorderTiles',
   'handleSaveFolderAccess', 'handleDeleteFolder', 'handleSaveScreensaver', 'handleSaveHardwareIo',
   'handleSaveTileBorders', 'handleFileManagerDelete', 'handleFileManagerRename',

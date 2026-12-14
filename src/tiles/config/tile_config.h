@@ -991,6 +991,10 @@ public:
   // The classic layout's places whatever layout is shown (tile_layouts.h):
   // export, import and the Layout window work on them.
   bool loadFolderGridClassic(uint16_t folder_id, TileGridConfig& out);
+  // Reads one sidecar file that no grid load has read yet into the text
+  // cache; false once every file is cached. Called from the idle loop so the
+  // first load of a folder does not open its files one by one.
+  bool warmSidecarTextStep();
   bool saveFolderGridClassic(uint16_t folder_id, TileGridConfig& grid);
   bool loadScreensaverGrid(TileGridConfig& out);
   bool loadFolderGridEntitiesOnly(uint16_t folder_id, TileEntitySlot* out, size_t count);

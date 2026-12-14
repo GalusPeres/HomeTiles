@@ -2798,6 +2798,12 @@ void tiles_process_reload_requests() {
 #if !defined(CONFIG_IDF_TARGET_ESP32P4)
   release_folder_cache_under_pressure();
 #endif
+  // Sidecar files are read ahead one per pass while nobody touches the panel;
+  // the hidden builds below then find them cached.
+  if (!did_reload && !g_folder_switch_pending && lv_display_get_inactive_time(nullptr) >= 1000 &&
+      tileConfig.warmSidecarTextStep()) {
+    return;
+  }
   if (!did_reload) process_navigation_preload();
   if (!did_reload) prefill_page_picture();
 }

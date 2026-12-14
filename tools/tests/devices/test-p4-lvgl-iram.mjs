@@ -38,6 +38,13 @@ assert.match(workflow,
   /elif \[ "\$\{\{ matrix\.rx_variant \}\}" != "native-s31" \]; then\n[\s\S]*?iram_script="lvgl-iram-rev3\.ld"\n\s+if \[ "\$\{\{ matrix\.silicon_variant \}\}" = "pre_v3" \]; then\n\s+iram_script="lvgl-iram\.ld"\n\s+fi\n\s+elf_flags="\$\{elf_flags\} -Wl,-T,\$\{GITHUB_WORKSPACE\}\/tools\/p4-lvgl-iram\/\$\{iram_script\}"\n\s+fi\n/,
   'the release workflow links it for every P4');
 
+// Every P4 job checks in its link map that the section is there.
+assert.match(workflow, /grep -F -q "\.iram0\.hometiles_lvgl" "\$\{firmware_map\}"/, 'CI checks the map of every P4');
+// The cache-safe CSI check applies only where CSI is linked: the Guition
+// JC1060P470C has no camera (CI run 49374398106 failed it on that board).
+assert.match(workflow, /if grep -F -q "esp_cam_ctlr_csi\.c\.obj" "\$\{firmware_map\}"; then\n\s+grep -a -F -q "on_trans_finished callback not in IRAM"/);
+assert.doesNotMatch(read('src/video/local_camera/camera_select.h'), /defined\(DEVICE_GUITION_JC1060P470C\)/, 'the JC1060P470C V1 has no camera');
+
 // Every P4 job names its silicon, so none falls into the wrong script.
 const jobs = workflow.split(/\n\s+- label: /).slice(1);
 assert.ok(jobs.length >= 20, 'the build matrix was found');

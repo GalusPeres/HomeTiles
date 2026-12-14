@@ -422,14 +422,22 @@ if (-not $isNativeWifi) {
         $sdioRxSingleBlockMarker) {
         throw "Unexpected JC8012 single-block RX marker found in $firmwareBin"
     }
-    # Only the rebuilt CSI object checks the camera callbacks for IRAM.
-    $cacheSafeCameraMarker = $firmwareStrings |
-        Select-String -SimpleMatch 'on_trans_finished callback not in IRAM'
-    if (-not $cacheSafeCameraMarker) {
-        throw "Cache-safe P4 camera objects missing from $firmwareBin"
-    }
-
     $firmwareMap = Join-Path $OutputDirectory 'HomeTiles.ino.map'
+    $firmwareMapText = if (Test-Path -LiteralPath $firmwareMap) { Get-Content -LiteralPath $firmwareMap -Raw } else { '' }
+    # A linked CSI controller is the rebuilt object, the only one that checks
+    # the camera callbacks for IRAM. Boards without a built-in camera (the
+    # Guition JC1060P470C) link no CSI, as in the release workflow.
+    if ($firmwareMapText.Contains('esp_cam_ctlr_csi.c.obj')) {
+        $cacheSafeCameraMarker = $firmwareStrings |
+            Select-String -SimpleMatch 'on_trans_finished callback not in IRAM'
+        if (-not $cacheSafeCameraMarker) {
+            throw "Cache-safe P4 camera objects missing from $firmwareBin"
+        }
+    }
+    # LVGL's text and pixel fill code sits in internal RAM (tools/p4-lvgl-iram).
+    if (-not $firmwareMapText.Contains('.iram0.hometiles_lvgl')) {
+        throw "LVGL RAM code section missing from $firmwareMap"
+    }
     $hasJc8012SdioWrapper = (Test-Path -LiteralPath $firmwareMap) -and
         ((Get-Content -LiteralPath $firmwareMap -Raw).Contains('__wrap_esp_hosted_get_default_sdio_config'))
     if ($Profile -eq 'guition_jc8012p4a1' -and -not $hasJc8012SdioWrapper) {

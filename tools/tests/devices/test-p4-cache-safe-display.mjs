@@ -43,7 +43,7 @@ for (const [name, archive] of Object.entries(objects)) {
 assert.match(apply, /foreach \(\$variant in @\('esp32p4-libs', 'esp32p4_es-libs'\)\)/);
 const build = read('tools/build-firmware-local.ps1');
 assert.match(build, /if \(-not \$isNativeWifi\) \{\n    & \(Join-Path \$PSScriptRoot 'apply-esp-hosted-fixes-local\.ps1'\)[\s\S]*?& \(Join-Path \$PSScriptRoot 'apply-p4-camera-cache-safe-local\.ps1'\)\n\}/);
-assert.match(build, /Select-String -SimpleMatch 'on_trans_finished callback not in IRAM'/);
+assert.match(build, /if \(\$firmwareMapText\.Contains\('esp_cam_ctlr_csi\.c\.obj'\)\) \{\n\s+\$cacheSafeCameraMarker = \$firmwareStrings \|\n\s+Select-String -SimpleMatch 'on_trans_finished callback not in IRAM'/);
 const workflow = read('.github/workflows/firmware.yml');
 assert.match(workflow, /- name: Apply cache-safe P4 camera objects\n        if: \$\{\{ !startsWith\(matrix\.rx_variant, 'native-'\) && !inputs\.repair_s3_release/);
 assert.match(workflow, /for pair in dw_gdma\.c\.obj:libesp_driver_dma\.a esp_cam_ctlr_csi\.c\.obj:libesp_driver_cam\.a; do/);

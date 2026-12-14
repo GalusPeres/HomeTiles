@@ -631,8 +631,6 @@ jobs:
             grep -a -F -q "HomeTiles RPC sync serialization active" "${firmware_bin}"
             # The C6 version line survives Arduino's log macros (src/network/hosted_wifi_start_guard.cpp).
             grep -a -F -q "ESP-Hosted host %lu.%lu.%lu, C6 firmware" "${firmware_bin}"
-            # Only the cache-safe CSI object checks the camera callbacks for IRAM.
-            grep -a -F -q "on_trans_finished callback not in IRAM" "${firmware_bin}"
 
             single_block_marker="HomeTiles Issue30 RX single-block workaround active: max_blocks_per_CMD53=1"
             if [ "${{ matrix.rx_variant }}" = "repo-guition-jc8012-rx-single-block" ]; then
@@ -651,6 +649,19 @@ jobs:
             fi
             # Issue #181: the half-started Wi-Fi station guard is linked.
             grep -F -q "__wrap_esp_netif_action_connected" "${firmware_map}"
+            # A board with a built-in camera (camera_select.h) links the CSI
+            # controller, and a linked CSI controller is the cache-safe object,
+            # the only one that checks the camera callbacks for IRAM. The
+            # Guition JC1060P470C has no camera and links no CSI at all.
+            if grep -F -q "defined(${{ matrix.define }})" src/video/local_camera/camera_select.h; then
+              grep -F -q "esp_cam_ctlr_csi.c.obj" "${firmware_map}"
+            fi
+            if grep -F -q "esp_cam_ctlr_csi.c.obj" "${firmware_map}"; then
+              grep -a -F -q "on_trans_finished callback not in IRAM" "${firmware_bin}"
+            fi
+            # LVGL's text and pixel fill code sits in internal RAM
+            # (tools/p4-lvgl-iram; the script itself asserts the address).
+            grep -F -q ".iram0.hometiles_lvgl" "${firmware_map}"
           elif [ "${{ matrix.rx_variant }}" = "native-s3" ]; then
             grep -a -F -q "HTTPS host=%s tls=%d (%s) allocator=%s" "${firmware_bin}"
           fi

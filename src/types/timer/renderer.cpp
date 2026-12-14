@@ -129,11 +129,32 @@ void open_status_card(bool running) {
 
 void on_link(lv_event_t*) { open_status_card(voice_timers::count() > 0); }
 
+// Whether the release that clicked the card lies on the Start bar. The card
+// keeps the touch (one press look for the whole tile), so the bar is found
+// by the release point. A tile too small for a bar starts on any tap.
+bool released_on_bar(const View& view) {
+  if (!view.bar) return true;
+  lv_indev_t* indev = lv_indev_active();
+  if (!indev) return false;
+  lv_point_t point;
+  lv_indev_get_point(indev, &point);
+  lv_area_t bar;
+  lv_obj_get_coords(view.bar, &bar);
+  return lv_area_is_point_on(&bar, &point, 0);
+}
+
+// A running timer: any tap opens the Status tab (pause, +1 min, cancel).
+// Ready: only the Start bar starts the tile's length; the rest of the card
+// opens the Timer tab, like a link tile without a running timer.
 void on_preset(lv_event_t* event) {
   View* view = static_cast<View*>(lv_event_get_user_data(event));
   if (!view || !voice_timers::supported()) return;
   if (view->running) {
     open_status_card(true);
+    return;
+  }
+  if (!released_on_bar(*view)) {
+    open_status_card(false);
     return;
   }
   if (!voice_timers::requestStart(view->preset_s, view->name[0] ? view->name : nullptr)) {
@@ -349,7 +370,7 @@ lv_obj_t* render_preset(lv_obj_t* parent, int col, int row, const Tile& tile, ui
   if (icon) tile_icon_disc::add_round(card, icon);
 
   // The bar in the Light tile's place (level_bar::box); the card takes the
-  // touch, the bar only draws.
+  // touch, the bar only draws (on_preset tells a tap on it by its area).
   if (box.width >= 8 && box.height >= 8) {
     view->bar = plain(card);
     ui_surface_style::apply_radius(view->bar, climate_layout::kControlRadius, 0);

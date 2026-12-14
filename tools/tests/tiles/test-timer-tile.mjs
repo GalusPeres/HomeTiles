@@ -61,7 +61,10 @@ assert.match(renderer, /delete view;/);
 assert.match(renderer, /const uint32_t preset_s = timer_preset::seconds_of\(tile\.sensor_gauge_min\);\n\s+lv_obj_t\* card = preset_s \? render_preset\(/);
 assert.match(renderer, /void on_link\(lv_event_t\*\) \{ open_status_card\(voice_timers::count\(\) > 0\); \}/);
 assert.match(renderer, /status_menu::open\(running \? status_menu::Tab::Status : status_menu::Tab::Timer\);/);
-assert.match(renderer, /if \(view->running\) \{\n\s+open_status_card\(true\);\n\s+return;\n\s+\}\n\s+if \(!voice_timers::requestStart\(view->preset_s, view->name\[0\] \? view->name : nullptr\)\)/);
+// A tap on the card outside the Start bar opens the Timer tab; only the bar
+// starts (user, 14.12.: a tap on the tile started the timer at once).
+assert.match(renderer, /if \(view->running\) \{\n\s+open_status_card\(true\);\n\s+return;\n\s+\}\n\s+if \(!released_on_bar\(\*view\)\) \{\n\s+open_status_card\(false\);\n\s+return;\n\s+\}\n\s+if \(!voice_timers::requestStart\(view->preset_s, view->name\[0\] \? view->name : nullptr\)\)/);
+assert.match(renderer, /bool released_on_bar\(const View& view\) \{\n\s+if \(!view\.bar\) return true;[\s\S]*?lv_indev_get_point\(indev, &point\);[\s\S]*?lv_obj_get_coords\(view\.bar, &bar\);\n\s+return lv_area_is_point_on\(&bar, &point, 0\);/);
 // The Light tile's header and bar; the bar draws ready and running.
 assert.match(renderer, /tile_header::create\(card, shown, false, box\.top\)/);
 assert.match(renderer, /tile_icon_disc::icon_title_offsets\(FONT_MDI_ICONS, tile_layout::header_title_font\(\)\)/, 'the link tile is the Folder layout');

@@ -241,6 +241,13 @@ if ($isNativeS3) {
     # before the station comes up (issue #181,
     # src/network/hosted_wifi_start_guard.cpp), as the release workflow does.
     $elfFlags = ("$elfFlags -Wl,--wrap=esp_netif_action_connected").Trim()
+    # P4 chips before revision 3 link LVGL's per-object draw code into
+    # internal RAM (tools/p4-lvgl-iram/lvgl-iram.ld, b840 on the Guition V2).
+    # Revision 3 names its RAM region differently and has no script yet.
+    if ($fqbn -match 'ChipVariant=prev3') {
+        $iramScript = (Join-Path $PSScriptRoot 'p4-lvgl-iram\lvgl-iram.ld').Replace('\', '/')
+        $elfFlags = "$elfFlags -Wl,-T,$iramScript"
+    }
 }
 
 # The SDK flag file enables -fexceptions for all C++ code, but HomeTiles never

@@ -2525,6 +2525,10 @@ static void prefill_page_picture() {
   static uint32_t last_ms = 0;
   if (!grid_layout::head_bar() || g_folder_switch_pending || page_preview::is_open()) return;
   if (lv_display_get_inactive_time(nullptr) < 3000 || millis() - last_ms < 1000) return;
+  // The navigation preload goes first: a page it is about to build is read
+  // live, so a picture from storage for it would be work done twice (b839:
+  // 297 + 327 + 492 ms right after the start).
+  if (g_navigation_preload_cursor < g_navigation_preload_target_count || !g_navigation_further_closed) return;
   uint16_t pages[tile_layouts::kMaxPages];
   const size_t count = tile_layouts::pages(pages);
   for (size_t i = 0; i <= count; ++i) {

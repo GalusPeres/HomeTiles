@@ -96,6 +96,7 @@ ${fn('extract_json_string_field')}
 ${fn('extract_json_number_field')}
 // The renderer finds the tile by the payload's entity, not the queued one.
 #pragma GCC diagnostic ignored "-Wunused-parameter"
+${fn('keep_tile_graph_day')}
 ${fn('apply_tile_graph_history')}
 
 int main() {

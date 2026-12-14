@@ -67,6 +67,10 @@ uint32_t millis() { return now_ms; }
 std::vector<std::string> requests, applied;
 void request_tile_graph_history(const char* entity) { requests.push_back(entity); }
 static void apply_tile_graph_history(const char*, const char* payload) { applied.push_back(payload); }
+// The answer that makes room in a full queue (keep_tile_graph_day).
+std::vector<std::string> made_room;
+static bool keep_tile_graph_day(const char* payload, String&) { made_room.push_back(payload); return true; }
+void tile_graph_request_soon();
 static bool tile_graph_has_day(const SensorTileWidgets& widgets) { return widgets.day; }
 
 ${slice('struct TileGraphHistoryUpdate {', 'static size_t g_tile_graph_next = 0;')}
@@ -243,6 +247,10 @@ int main() {
   process_tile_graph_queue();
   std::printf("bounded %zu %s %s\n", applied.size(), applied.size() > 0 ? applied.front().c_str() : "",
               applied.size() > 0 ? applied.back().c_str() : "");
+  // The one that made room is kept as its entity's day, and the shown page
+  // is told to take kept days on its next round.
+  std::printf("room %zu %s %d\n", made_room.size(), made_room.empty() ? "" : made_room[0].c_str(),
+              g_tile_graph_page_shown ? 1 : 0);
   return 0;
 }
 `;
@@ -288,5 +296,9 @@ if (output !== null) {
     'every built graph tile notes its entity, shown or prepared');
   assert.deepEqual(rows.applied, ['2', 'first', 'second'], 'two answers in one pass: both, oldest first');
   assert.deepEqual(rows.bounded, ['4', '2', '5'], 'bounded queue: the newest four, oldest first');
+  // V2 b845: seven answers in one pass, the three oldest were dropped and the PV page came up with empty graphs.
+  assert.deepEqual(rows.room, ['1', '1', '1'], 'the answer that makes room in a full queue is kept as its day');
+  assert.match(fn('keep_tile_graph_day'), /tile_graph_days::keep\(entity_id\.c_str\(\), payload, millis\(\)\);/);
+  assert.match(fn('apply_tile_graph_history'), /if \(!keep_tile_graph_day\(payload, entity_id\)\) return;/);
 }
 console.log('tile graph history: asks after connecting, every 15 s and on showing until it has its day, every five minutes after, every queued answer applied');

@@ -4839,19 +4839,27 @@ static bool extract_numeric_for_chart(const String& text, float& out) {
   return true;
 }
 
+// A day answer kept per entity, whichever page is shown (tile_graph_days.h),
+// without touching a graph. False for an answer that is not a day: the
+// popup's 6H and 7D answers come through here too and replaced the tile's day
+// until the next refresh.
+static bool keep_tile_graph_day(const char* payload, String& entity_id) {
+  if (!payload || !*payload) return false;
+  String json = payload;
+  if (!extract_json_string_field(json, "entity_id", entity_id)) return false;
+  float hours = 24.0f;
+  if (extract_json_number_field(json, "hours", hours) && lroundf(hours) != 24) return false;
+  tile_graph_days::keep(entity_id.c_str(), payload, millis());
+  return true;
+}
+
 static void apply_tile_graph_history(const char* target_entity, const char* payload) {
   if (!payload || !*payload) return;
 
   // Parse JSON to get entity_id and values
   String json = payload;
   String entity_id;
-  if (!extract_json_string_field(json, "entity_id", entity_id)) return;
-  // A tile shows the day: the popup's 6H and 7D answers come through here
-  // too and replaced it until the next refresh.
-  float hours = 24.0f;
-  if (extract_json_number_field(json, "hours", hours) && lroundf(hours) != 24) return;
-  // Kept per entity, whichever page is shown (tile_graph_days.h).
-  tile_graph_days::keep(entity_id.c_str(), payload, millis());
+  if (!keep_tile_graph_day(payload, entity_id)) return;
 
   // Matching graph tiles on the shown page (TAB0, the active grid) and on
   // an open screensaver (user 2026-10-31).
@@ -5038,6 +5046,15 @@ void queue_tile_graph_history(const char* entity_id, const char* payload, size_t
   if (!payload || len == 0) return;
   TileGraphHistoryUpdate& slot = g_tile_graph_history[g_tile_graph_next];
   g_tile_graph_next = (g_tile_graph_next + 1) % kTileGraphQueueSlots;
+  if (slot.valid) {
+    // More answers in one loop pass than slots (V2 b845: seven after a
+    // 315 ms Web Admin request; the three oldest, PV graphs of a prepared
+    // page, were dropped and the page came up with empty graphs). The answer
+    // that makes room stays as its entity's day; a shown graph takes it on
+    // the next round.
+    String kept_entity;
+    if (keep_tile_graph_day(slot.payload.c_str(), kept_entity)) tile_graph_request_soon();
+  }
   slot.entity_id = entity_id ? entity_id : "";
   slot.payload = String(payload).substring(0, len);
   slot.valid = true;

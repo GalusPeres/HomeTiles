@@ -493,6 +493,28 @@
       }
     },
     {
+      "buildProfile": "guition_jc1060f570c",
+      "key": "guition_jc1060f570c",
+      "metadataDeviceKey": "guition_jc1060f570c",
+      "define": "DEVICE_GUITION_JC1060F570C",
+      "chipFamily": "ESP32-S31",
+      "flashSize": 16777216,
+      "siliconVariant": "default",
+      "minimumRevision": 0,
+      "maximumRevision": 65535,
+      "rxVariant": "native-s31",
+      "elfFlags": "",
+      "publish": true,
+      "ciOrder": 30,
+      "ciLabel": "Guition JC1060F570C (ESP32-S31, experimental)",
+      "legacySlug": "guition-jc1060f570c",
+      "installer": {
+        "label": "Guition JC1060F570C (ESP32-S31, 7 inch, experimental)",
+        "status": "validation-pending",
+        "hardwareCheck": "The rear label identifies a Guition JC1060F570C_I_W_Y with an ESP32-S31-WROOM-1 module and a 7 inch 1024x600 RGB display. It is unrelated to the ESP32-P4 based JC1060P470C."
+      }
+    },
+    {
       "buildProfile": "guition_jc4880p443_portrait",
       "key": "guition_jc4880p443_portrait",
       "metadataDeviceKey": "guition_jc4880p443_portrait",

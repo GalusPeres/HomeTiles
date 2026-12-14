@@ -9,6 +9,12 @@
 #define CPU_FREQ_HIGH       240
 #define CPU_FREQ_LOW        240   // RGB stream and WiFi remain stable at the S3 maximum
 #define CPU_FREQ_SLEEP      240
+#elif defined(CONFIG_IDF_TARGET_ESP32S31)
+// ESP32-S31: the SDK default clock until a higher step (the chip reports
+// 300 MHz) is validated with the RGB panel on hardware.
+#define CPU_FREQ_HIGH       240
+#define CPU_FREQ_LOW        240
+#define CPU_FREQ_SLEEP      240
 #else
 #define CPU_FREQ_HIGH       360   // Maximum responsiveness on touch.
 #define CPU_FREQ_LOW        360   // DSI continuously reads PSRAM; 90 MHz is not viable with the display on.

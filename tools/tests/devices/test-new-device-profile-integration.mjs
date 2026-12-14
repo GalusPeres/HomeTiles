@@ -25,9 +25,19 @@ for (const profile of profiles) {
   assert.equal(descriptor?.[1], profile.metadataDeviceKey, `${profile.key} firmware identity`);
   const match = sketch.match(new RegExp(`^  ${profile.buildProfile}:\\n    fqbn: ([^\\n]+)$`, 'm'));
   assert.ok(match, `${profile.key} FQBN is missing`);
-  const board = profile.chipFamily === 'ESP32-S3' ? 'esp32s3' : '(?:esp32p4|m5stack_tab5)';
+  const board = profile.chipFamily === 'ESP32-S3' ? 'esp32s3'
+    : profile.chipFamily === 'ESP32-S31' ? 'esp32s31' : '(?:esp32p4|m5stack_tab5)';
   assert.match(match[1], new RegExp(`^esp32:esp32:${board}:`));
-  assert.match(match[1], new RegExp(`FlashSize=${profile.flashSize / 1048576}M(?:,|$)`));
+  if (profile.chipFamily === 'ESP32-S31') {
+    // arduino-esp32 4.0.0 has no flash size menu for the ESP32-S31: both
+    // build paths pass the board's 16 MB as a build property instead.
+    assert.doesNotMatch(match[1], /FlashSize=/);
+    assert.equal(profile.flashSize, 16 * 1048576);
+    assert.match(localBuild, /if \(\$buildProfile\.chipFamily -eq 'ESP32-S31'\) \{\n\s+\$buildArgs \+= @\('--build-property', 'build\.flash_size=16MB'\)/);
+    assert.match(workflow, /if \[ "\$\{\{ matrix\.rx_variant \}\}" = "native-s31" \]; then\n\s+flash_size_property=\(--build-property "build\.flash_size=16MB"\)/);
+  } else {
+    assert.match(match[1], new RegExp(`FlashSize=${profile.flashSize / 1048576}M(?:,|$)`));
+  }
   if (match[1].includes('esp32p4:')) {
     assert.match(match[1], new RegExp(`ChipVariant=${profile.siliconVariant === 'pre_v3' ? 'prev3' : 'postv3'}(?:,|$)`));
   }

@@ -348,6 +348,12 @@ jobs:
             silicon_variant: post_v3
             rx_variant: repo-a8204
             publish: true
+          - label: Guition JC1060F570C (ESP32-S31, experimental)
+            profile: guition_jc1060f570c
+            key: guition_jc1060f570c
+            define: DEVICE_GUITION_JC1060F570C
+            rx_variant: native-s31
+            publish: true
         # END GENERATED DEVICE MATRIX
 
     steps:
@@ -529,6 +535,12 @@ jobs:
               ;;
           esac
           elf_flags=""
+          # arduino-esp32 4.0.0 offers no flash size menu for the ESP32-S31
+          # and assumes 4 MB; the HomeTiles partition table needs 16 MB.
+          flash_size_property=()
+          if [ "${{ matrix.rx_variant }}" = "native-s31" ]; then
+            flash_size_property=(--build-property "build.flash_size=16MB")
+          fi
           if [ "${profile}" = "guition_jc8012p4a1" ]; then
             elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config"
           elif [ "${profile}" = "waveshare_7b_rev3" ]; then
@@ -567,7 +579,8 @@ jobs:
             --build-property "compiler.cpp.extra_flags=-DHOMETILES_CI_TARGET -D${{ matrix.define }} $common_flags" \
             --build-property "compiler.cpp.flags=${platform_cpp_flags} -fno-exceptions" \
             --build-property "compiler.c.elf.extra_flags=${elf_flags}" \
-            --build-property "build.extra_libs=${extra_libs}"
+            --build-property "build.extra_libs=${extra_libs}" \
+            ${flash_size_property[@]+"${flash_size_property[@]}"}
 
           restore_sketch_profiles
           trap - EXIT

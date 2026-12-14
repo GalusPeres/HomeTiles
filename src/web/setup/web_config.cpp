@@ -33,6 +33,8 @@ const char* apSsidForDevice() {
   return "Guition_JC1060P470C_V3_Config";
 #elif defined(DEVICE_GUITION_JC4880P443_PORTRAIT)
   return "Guition_JC4880P443_P_Config";
+#elif defined(DEVICE_GUITION_JC1060F570C)
+  return "Guition_JC1060F570C_Config";
 #elif defined(DEVICE_GUITION_ESP32_4848S040)
   return "Guition_4848S040_Config";
 #elif defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2)

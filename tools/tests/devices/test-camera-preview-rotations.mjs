@@ -18,9 +18,10 @@ const walk = (dir) => fs.readdirSync(dir, {withFileTypes: true}).flatMap((entry)
 
 // How each device presents a camera frame. A new device must be added here.
 const kinds = {
-  // ESP32-S3: software JPEG, LVGL draws the frame (camera_stream.cpp never
-  // asks these for direct output).
+  // ESP32-S3 and ESP32-S31: software JPEG, LVGL draws the frame
+  // (camera_stream.cpp never asks these for direct output).
   btt_panda_touch: 'lvgl',
+  guition_jc1060f570c: 'lvgl',
   golden_security_gs_t3e_v2: 'lvgl',
   golden_security_gs_t3e_v24: 'lvgl',
   guition_esp32_4848s040: 'lvgl',

@@ -279,6 +279,15 @@ export const DEVICE_PROFILES = Object.freeze([
     "acceptsLegacyDescriptor": false
   }),
   Object.freeze({
+    "key": "guition_jc1060f570c",
+    "buildProfile": "guition_jc1060f570c",
+    "label": "Guition JC1060F570C (ESP32-S31, 7 inch, experimental)",
+    "chipFamily": "ESP32-S31",
+    "flashSize": 16777216,
+    "status": "validation-pending",
+    "hardwareCheck": "The rear label identifies a Guition JC1060F570C_I_W_Y with an ESP32-S31-WROOM-1 module and a 7 inch 1024x600 RGB display. It is unrelated to the ESP32-P4 based JC1060P470C."
+  }),
+  Object.freeze({
     "key": "guition_jc4880p443_portrait",
     "buildProfile": "guition_jc4880p443_portrait",
     "label": "Guition JC4880P443C_I_W (ESP32-P4 before v3.0)",

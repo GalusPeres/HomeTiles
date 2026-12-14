@@ -626,6 +626,38 @@ Arduino IDE:
 - Upload Speed: `921600`
 - USB Mode: `Hardware CDC and JTAG`
 
+## Guition JC1060F570C (ESP32-S31)
+
+Used for:
+- `src/devices/guition_jc1060f570c`
+- build profile `guition_jc1060f570c`
+
+Important:
+- Experimental community profile for the Guition JC1060F570C_I_W_Y: an
+  ESP32-S31-WROOM-1 module with `16MB` flash and `16MB` octal PSRAM, a 7 inch
+  1024 x 600 16-bit RGB panel, GT911 touch and a 4-bit microSD slot. It is not
+  related to the ESP32-P4 based JC1060P470C. Validation:
+  [issue #166](https://github.com/GalusPeres/HomeTiles/issues/166).
+- Needs arduino-esp32 `4.0.0` or newer; older cores have no ESP32-S31.
+- The 4.0.0 board definition has no flash size menu and assumes `4MB`. The
+  HomeTiles build passes `build.flash_size=16MB`; in the Arduino IDE the image
+  only fits the repository's `partitions.csv` with that property.
+- Wi-Fi is native; none of the ESP-Hosted steps of the P4 profiles apply.
+- Use the repository's `partitions.csv`; HomeTiles needs two 6.5MB OTA slots.
+
+Arduino IDE:
+- Board: `ESP32S31 Dev Module`
+- USB CDC On Boot: `Enabled`
+- Core Debug Level: `None`
+- USB DFU On Boot: `Disabled`
+- Erase All Flash Before Sketch Upload: `Disabled`
+- JTAG Adapter: `Disabled`
+- USB Firmware MSC On Boot: `Disabled`
+- Partition Scheme: `Custom` (the repository's `partitions.csv`)
+- Upload Mode: `UART0 / Hardware CDC`
+- Upload Speed: `921600`
+- USB Mode: `Hardware CDC and JTAG`
+
 ## Golden Security GS-T3E v2
 
 Used for:

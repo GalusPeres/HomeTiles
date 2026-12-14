@@ -45,8 +45,9 @@ const BOARDS = {
     dout: 23, din: 'NC', out: 'I2sAmp', codec: 0x00, inp: 'Pdm', mic: 0x00, amp: 30,
     ampLow: true, pdmClk: 24, pdmDin: 26, limit: 1.0},
 };
-// No voice: the ESP32-S3 panels (user decision), the host layout tests and
-// the original-panel JC1060 profile (audio wiring not verified).
+// No voice: the ESP32-S3 panels (user decision), the host layout tests, the
+// original-panel JC1060 profile (audio wiring not verified) and the ESP32-S31
+// JC1060F570C (its codec is not ported yet).
 const WITHOUT_VOICE = [
   'DEVICE_WAVESHARE_S3_TOUCH_LCD_4', 'DEVICE_WAVESHARE_S3_TOUCH_LCD_4B',
   'DEVICE_GUITION_ESP32_4848S040', 'DEVICE_GOLDEN_SECURITY_GS_T3E_V2',
@@ -54,6 +55,7 @@ const WITHOUT_VOICE = [
   'DEVICE_PANLEE_ZX3D95CE01S',
   'DEVICE_LAYOUT_TEST_1024X600', 'DEVICE_LAYOUT_TEST_480X480',
   'DEVICE_GUITION_JC1060P470C', 'DEVICE_BTT_PANDA_TOUCH',
+  'DEVICE_GUITION_JC1060F570C',
 ];
 
 const deviceSelect = read('src/devices/device_select.h');

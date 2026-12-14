@@ -254,6 +254,11 @@ try {
         '--build-property', "compiler.cpp.flags=$cppCompileFlags",
         '--build-property', "compiler.c.elf.extra_flags=$elfFlags",
         '--build-property', "build.extra_libs=$extraLibs")
+    # arduino-esp32 4.0.0 offers no flash size menu for the ESP32-S31 and
+    # assumes 4 MB; the HomeTiles partition table needs the board's 16 MB.
+    if ($buildProfile.chipFamily -eq 'ESP32-S31') {
+        $buildArgs += @('--build-property', 'build.flash_size=16MB')
+    }
     $fastDone = $false
     if ($Fast -and -not $Clean) {
         # The expanded platform recipes only change with these arguments.

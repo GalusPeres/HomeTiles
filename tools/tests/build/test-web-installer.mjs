@@ -83,10 +83,14 @@ function firmwareFixture(deviceKey, appOffset = 0, silicon = null) {
   return bytes;
 }
 
-assert.equal(DEVICE_PROFILES.length, 30, "Every explicit firmware choice needs an installer profile.");
-assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 30);
+assert.equal(DEVICE_PROFILES.length, 31, "Every explicit firmware choice needs an installer profile.");
+assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 31);
 assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S3").length, 7);
 assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-P4").length, 23);
+assert.deepEqual(
+  DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S31").map((device) => device.key),
+  ["guition_jc1060f570c"],
+);
 for (const device of DEVICE_PROFILES.filter((candidate) => candidate.chipFamily === "ESP32-P4")) {
   const contract = {
     waveshare_touch_lcd_7b_rev3: ["post_v3", 301, 399],
@@ -132,6 +136,7 @@ for (const [key, chipFamily, flashSize, labelPattern, status = "validation-pendi
   ["golden_security_gs_t3e_v2", "ESP32-S3", 16 * 1024 * 1024, /GS-T3E v2 \(PCB v2\.3\)/],
   ["golden_security_gs_t3e_v24", "ESP32-S3", 16 * 1024 * 1024, /GS-T3E v2\.4 \(PCB v2\.4\)/],
   ["panlee_zx3d95ce01s", "ESP32-S3", 16 * 1024 * 1024, /ZX3D95CE01S \(V12\)/],
+  ["guition_jc1060f570c", "ESP32-S31", 16 * 1024 * 1024, /JC1060F570C \(ESP32-S31, 7 inch, experimental\)/],
 ]) {
   const device = DEVICE_PROFILES.find((candidate) => candidate.key === key);
   assert.ok(device, `Missing installer profile ${key}.`);
@@ -158,6 +163,10 @@ assert.deepEqual(assertSupportedEspRomChip({ chipId: 9, chipName: "ESP32-S3", se
   chipId: 9,
   chipFamily: "ESP32-S3",
 });
+assert.deepEqual(assertSupportedEspRomChip({ chipId: 32, chipName: "ESP32-S31", secureDownloadMode: false }), {
+  chipId: 32,
+  chipFamily: "ESP32-S31",
+});
 assert.throws(
   () => assertSupportedEspRomChip({ chipId: 0x46b6b8de, chipName: "ESP32-S3", secureDownloadMode: false }),
   /Unsupported ESP ROM chip ID/,
@@ -177,14 +186,19 @@ assert.throws(
 
 const sketchProfiles = read("sketch.yaml");
 const releaseTargets = DEVICE_PROFILES;
-assert.equal(releaseTargets.length, 30, "The explicit 4B, 4.3-inch, 5-inch, 7B, 8-inch, 10.1, JC1060 V3, JC4880 and JC8012 silicon choices need separate release builds.");
+assert.equal(releaseTargets.length, 31, "The explicit 4B, 4.3-inch, 5-inch, 7B, 8-inch, 10.1, JC1060 V3, JC4880 and JC8012 silicon choices and the ESP32-S31 JC1060F570C need separate release builds.");
 for (const target of releaseTargets) {
   const escapedProfile = target.buildProfile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = sketchProfiles.match(new RegExp(`^  ${escapedProfile}:\\r?\\n    fqbn: ([^\\r\\n]+)$`, "m"));
   assert.ok(match, `Missing sketch profile ${target.buildProfile}.`);
-  const expectedBoard = target.chipFamily === "ESP32-S3" ? "esp32s3" : "esp32p4|m5stack_tab5";
+  const expectedBoard = target.chipFamily === "ESP32-S3" ? "esp32s3"
+    : target.chipFamily === "ESP32-S31" ? "esp32s31" : "esp32p4|m5stack_tab5";
   assert.match(match[1], new RegExp(`esp32:esp32:(?:${expectedBoard}):`));
-  assert.match(match[1], new RegExp(`FlashSize=${target.flashSize / (1024 * 1024)}M(?:,|$)`));
+  // arduino-esp32 4.0.0 has no flash size menu for the ESP32-S31; the build
+  // passes its 16 MB as a property (test-new-device-profile-integration).
+  if (target.chipFamily !== "ESP32-S31") {
+    assert.match(match[1], new RegExp(`FlashSize=${target.flashSize / (1024 * 1024)}M(?:,|$)`));
+  }
 }
 assert.match(sketchProfiles, /^  waveshare_7b:[\s\S]*?ChipVariant=prev3$/m);
 assert.match(sketchProfiles, /^  waveshare_7b_rev3:\r?\n    fqbn: [^\r\n]*ChipVariant=postv3\r?$/m);
@@ -230,7 +244,7 @@ assert.match(packageSource, /const otaSlotSize = 0x680000;/);
 
 const releaseIndex = buildReleaseIndex(fixtureRelease());
 assert.equal(releaseIndex.tag, "v0.6.5");
-assert.equal(releaseIndex.devices.length, 30);
+assert.equal(releaseIndex.devices.length, 31);
 for (const device of releaseIndex.devices) {
   const names = releaseAssetNames("v0.6.5", device.key);
   assert.equal(device.update.file, names.update);
@@ -327,7 +341,7 @@ for (const revision of [0, 200, 300, 400]) {
 
 const fullPublication = selectDevicesForPublication(releaseIndex);
 assert.equal(fullPublication.partial, false);
-assert.equal(fullPublication.devices.length, 30);
+assert.equal(fullPublication.devices.length, 31);
 const localPublication = selectDevicesForPublication(releaseIndex, "guition_esp32_4848s040");
 assert.equal(localPublication.partial, true);
 assert.deepEqual(localPublication.devices.map((device) => device.key), ["guition_esp32_4848s040"]);
@@ -352,7 +366,7 @@ legacy7bRelease.assets = legacy7bRelease.assets.filter(
 );
 assert.throws(() => buildReleaseIndex(legacy7bRelease), /waveshare_touch_lcd_7b_rev3/);
 const legacy7bIndex = buildReleaseIndex(legacy7bRelease, { allowMissingProfiles: true });
-assert.equal(legacy7bIndex.devices.length, 26);
+assert.equal(legacy7bIndex.devices.length, 27);
 assert.equal(
   legacy7bIndex.devices.some((device) => device.key === "waveshare_touch_lcd_7b"),
   true,
@@ -385,6 +399,7 @@ const pendingDeviceKeys = new Set([
   "golden_security_gs_t3e_v24",
   "elecrow_crowpanel_10_1",
   "panlee_zx3d95ce01s",
+  "guition_jc1060f570c",
 ]);
 previousRelease.assets = previousRelease.assets.filter(
   (asset) =>
@@ -422,7 +437,7 @@ beforeLcd4Release.assets = beforeLcd4Release.assets.filter(
 const beforeLcd4Publication = selectDevicesForPublication(
   buildReleaseIndex(beforeLcd4Release, { allowMissingProfiles: true }),
 );
-assert.equal(beforeLcd4Publication.devices.length, 27);
+assert.equal(beforeLcd4Publication.devices.length, 28);
 assert.equal(beforeLcd4Publication.partial, true);
 assert.equal(beforeLcd4Publication.devices.some((device) => device.key === waveshareS3Lcd4.key), false);
 assert.throws(

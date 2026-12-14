@@ -129,6 +129,16 @@ Match the exact hardware revision before flashing. [Open online flasher](install
 
 </div>
 
+### ESP32-S31
+
+<div class="ht-device-table" markdown>
+
+| Model | Display | Status | Link |
+| --- | --- | --- | --- |
+| Guition JC1060F570C | 7" / 1024×600 | <span class="ht-device-state">Experimental <button type="button" class="ht-device-info" popovertarget="device-note-31" aria-controls="device-note-31" aria-expanded="false" aria-label="Support details for Guition JC1060F570C"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4"/><circle cx="8" cy="4.5" r=".7" fill="currentColor" stroke="none"/></svg></button></span> | [Link](https://github.com/GalusPeres/HomeTiles/issues/166) |
+
+</div>
+
 <div class="ht-device-note" id="device-note-1" popover="auto" role="dialog" aria-labelledby="device-note-1-title"><div class="ht-device-note-title" id="device-note-1-title">M5Stack Tab5</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Hardware-tested by the maintainer.</p></div>
 
 <div class="ht-device-note" id="device-note-2" popover="auto" role="dialog" aria-labelledby="device-note-2-title"><div class="ht-device-note-title" id="device-note-2-title">Waveshare LCD-4B (P4)</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Hardware-tested by the maintainer. A brief blue flash while saving or updating is a known display limitation. Newer units with a JD9365DA panel instead of the ST7703 are detected at start (contributor-tested, #173).</p><p class="ht-device-note-links"><a href="faq/#the-display-briefly-flashes-blue-when-saving-or-updating-waveshare">Display note</a></p></div>
@@ -186,6 +196,8 @@ Match the exact hardware revision before flashing. [Open online flasher](install
 <div class="ht-device-note" id="device-note-17" popover="auto" role="dialog" aria-labelledby="device-note-17-title"><div class="ht-device-note-title" id="device-note-17-title">Guition JC4880P443</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Contributor-tested on JC4880P443C_I_W with a local build: display, touch, rotation, camera tile, Wi-Fi/MQTT, microSD and OTA. Firmware is available in v0.7.0; release-image validation is pending. Portrait 480×800 layout; uses different firmware from the Waveshare LCD-4.3.</p><p class="ht-device-note-links"><a href="https://github.com/GalusPeres/HomeTiles/pull/46">PR #46</a></p></div>
 
 <div class="ht-device-note" id="device-note-25" popover="auto" role="dialog" aria-labelledby="device-note-25-title"><div class="ht-device-note-title" id="device-note-25-title">Guition JC4880P443 (P4 v3.x)</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Experimental firmware for ESP32-P4 v3.1 or newer: the JC4880P443 code with the display clock that v3 silicon accepts. Check the revision with esptool chip-id first. Community validation is pending.</p><p class="ht-device-note-links"><a href="https://github.com/GalusPeres/HomeTiles/issues/168">Issue #168</a></p></div>
+
+<div class="ht-device-note" id="device-note-31" popover="auto" role="dialog" aria-labelledby="device-note-31-title"><div class="ht-device-note-title" id="device-note-31-title">Guition JC1060F570C</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Experimental image for the 7 inch board with an ESP32-S31 module (16 MB flash, 16 MB PSRAM, native Wi-Fi 6). It is not related to the ESP32-P4 based JC1060P470C. Its own driver covers the 16-bit RGB panel, the GT911 touch controller, the LEDC backlight and the 4-bit microSD slot. A contributor confirmed boot, PSRAM, LittleFS, panel colours, orientation and touch; Wi-Fi, the Home Assistant setup, microSD, OTA and sleep are not validated yet. Audio is not supported.</p><p class="ht-device-note-links"><a href="https://github.com/GalusPeres/HomeTiles/issues/166">Issue #166</a></p></div>
 
 <script src="javascripts/device-status.js?v=3" defer></script>
 

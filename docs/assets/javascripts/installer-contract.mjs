@@ -7,6 +7,8 @@ export const INSTALLER_BAUD_RATE = 460800;
 export const ESP_ROM_CHIP_FAMILIES = Object.freeze({
   9: "ESP32-S3",
   18: "ESP32-P4",
+  // esptool-js 0.7.0 ships the ESP32-S31 class and its flasher stub.
+  32: "ESP32-S31",
 });
 
 // esptool-js 0.7.0 selects its chip class from the GET_SECURITY_INFO chip ID.

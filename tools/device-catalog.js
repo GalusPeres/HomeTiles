@@ -39,14 +39,18 @@ function validateCatalog(catalog) {
     builds.add(profile.buildProfile);
     assert(/^DEVICE_[A-Z0-9_]+$/.test(profile.define), `invalid define for ${profile.key}`);
     assert(Buffer.byteLength(profile.metadataDeviceKey) < 32, `metadata key too long for ${profile.key}`);
-    assert(['ESP32-P4', 'ESP32-S3'].includes(profile.chipFamily), `invalid chip family for ${profile.key}`);
+    assert(['ESP32-P4', 'ESP32-S3', 'ESP32-S31'].includes(profile.chipFamily), `invalid chip family for ${profile.key}`);
     assert([16 * 1024 * 1024, 32 * 1024 * 1024].includes(profile.flashSize), `invalid flash size for ${profile.key}`);
     assert(typeof profile.publish === 'boolean', `publish must be explicit for ${profile.key}`);
     const s3 = profile.chipFamily === 'ESP32-S3';
+    // The ESP32-S31 (Guition JC1060F570C, arduino-esp32 4.0) has its own
+    // Wi-Fi like the S3 and no P4 silicon variants.
+    const s31 = profile.chipFamily === 'ESP32-S31';
+    const nativeWifi = s3 || s31;
     const revision = profile.siliconVariant;
-    assert(s3 ? revision === 'default' : ['pre_v3', 'post_v3'].includes(revision),
+    assert(nativeWifi ? revision === 'default' : ['pre_v3', 'post_v3'].includes(revision),
       `invalid silicon variant for ${profile.key}`);
-    const [minimum, maximum] = s3 ? [0, 65535] : revision === 'pre_v3' ? [1, 199] : [301, 399];
+    const [minimum, maximum] = nativeWifi ? [0, 65535] : revision === 'pre_v3' ? [1, 199] : [301, 399];
     assert(profile.minimumRevision === minimum && profile.maximumRevision === maximum,
       `unsafe revision range for ${profile.key}`);
     // Only profiles whose device code selects the v3 DSI clock may build for v3.x.
@@ -62,7 +66,7 @@ function validateCatalog(catalog) {
     const is7bRev3 = profile.key === 'waveshare_touch_lcd_7b_rev3';
     // The JC4880P443 with P4 v3.x: SDIO at 20 MHz (issue #168).
     const isJc4880Rev3 = profile.key === 'guition_jc4880p443_portrait_rev3';
-    assert(profile.rxVariant === (s3 ? 'native-s3' : isGuitionV1 ? 'repo-guition-jc8012-rx-single-block' : 'repo-a8204'),
+    assert(profile.rxVariant === (s3 ? 'native-s3' : s31 ? 'native-s31' : isGuitionV1 ? 'repo-guition-jc8012-rx-single-block' : 'repo-a8204'),
       `unsafe transport variant for ${profile.key}`);
     assert(profile.elfFlags === (isGuitionV1 || isJc4880Rev3 ? '-Wl,--wrap=esp_hosted_get_default_sdio_config'
       : is7bRev3 ? '-Wl,--wrap=esp_hosted_get_default_sdio_config -Wl,--wrap=esp_hosted_get_coprocessor_fwversion' : ''),
@@ -81,7 +85,7 @@ function validateCatalog(catalog) {
     assert(typeof installer.label === 'string' && installer.label.length > 0 &&
       typeof installer.hardwareCheck === 'string' && installer.hardwareCheck.length > 0,
     `installer text is missing for ${profile.key}`);
-    assert(s3 ? installer.acceptsLegacyDescriptor === undefined : installer.acceptsLegacyDescriptor === (revision === 'pre_v3'),
+    assert(nativeWifi ? installer.acceptsLegacyDescriptor === undefined : installer.acceptsLegacyDescriptor === (revision === 'pre_v3'),
       `unsafe legacy descriptor policy for ${profile.key}`);
     assert(profile.metadataDeviceKey === profile.key || installer.explicitMetadataKey === true,
       `installer metadata key is missing for ${profile.key}`);

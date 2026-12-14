@@ -1,6 +1,7 @@
 #include "src/core/diagnostics/loop_stall.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 
 namespace loop_stall {
 namespace {
@@ -345,8 +346,23 @@ const char* currentStepName() {
   return g_stepping ? stepName(g_step) : "setup";
 }
 
+// Internal RAM a loop step kept when it ended. Names the step behind a loss
+// of the largest free block (V2 b844: 87 KB after the Bridge connect, 31 KB
+// a few seconds later). Memory taken by another task in the same moment is
+// counted to the step that ran.
+static constexpr uint32_t kStepMemoryBytes = 8 * 1024;
+static uint32_t g_step_free_bytes = 0;
+
 void enter(Step step) {
   const uint32_t now = millis();
+  const uint32_t free_bytes = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  if (g_stepping && g_step_free_bytes >= free_bytes + kStepMemoryBytes) {
+    Serial.printf("[Mem] Step %s kept %u KB of internal RAM: free %u -> %u KB, largest %u KB\n",
+                  stepName(g_step), static_cast<unsigned>((g_step_free_bytes - free_bytes) / 1024),
+                  static_cast<unsigned>(g_step_free_bytes / 1024), static_cast<unsigned>(free_bytes / 1024),
+                  static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+  }
+  g_step_free_bytes = free_bytes;
   if (g_stepping && now - g_step_since_ms >= kSlowStepMs) {
     Serial.printf("[LoopStall] Step %s took %u ms\n", stepName(g_step),
                   static_cast<unsigned>(now - g_step_since_ms));

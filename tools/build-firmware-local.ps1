@@ -109,6 +109,14 @@ if ($LASTEXITCODE -ne 0) {
 if ($LASTEXITCODE -ne 0) {
     throw 'The ESP-IDF 6 copy of GFX Library for Arduino could not be prepared.'
 }
+# arduino-esp32 4.0.0 takes one interrupt per USB poll of an open serial monitor,
+# which costs the draw core about 30 %; the connection check polls instead
+# (tools/arduino-core-hwcdc.mjs). An already patched file is left untouched.
+& $node.Source (Join-Path $PSScriptRoot 'arduino-core-hwcdc.mjs') `
+    --core (Join-Path $arduinoEsp32 "hardware\esp32\$coreVersion")
+if ($LASTEXITCODE -ne 0) {
+    throw 'The USB serial fix for arduino-esp32 could not be applied.'
+}
 if (-not $SkipTests) {
     & $node.Source (Join-Path $PSScriptRoot 'run-tests.mjs')
     if ($LASTEXITCODE -ne 0) {

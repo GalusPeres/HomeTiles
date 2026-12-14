@@ -11,7 +11,7 @@
 #if defined(DEVICE_GUITION_JC8012P4A1_V2) && \
     defined(HOMETILES_ISSUE38_BETA)
 #undef FW_VERSION
-#define FW_VERSION "v0.6.12b832"
+#define FW_VERSION "v0.6.12b837"
 #endif
 
 // Camera beta builds of every camera board (HOMETILES_LOCAL_CAMERA in

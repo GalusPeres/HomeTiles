@@ -474,6 +474,13 @@ jobs:
         shell: bash
         run: node tools/arduino-gfx-idf6.mjs --library "$HOME/Arduino/libraries/GFX_Library_for_Arduino"
 
+      # arduino-esp32 4.0.0 takes one interrupt per USB poll of an open serial
+      # monitor (about 30 % of the draw core); tools/arduino-core-hwcdc.mjs.
+      - name: Apply the USB serial polling fix to arduino-esp32
+        if: ${{ (!inputs.repair_s3_release || matrix.rx_variant == 'native-s3') && (!inputs.board || inputs.board == matrix.key) }}
+        shell: bash
+        run: node tools/arduino-core-hwcdc.mjs --core "$HOME/.arduino15/packages/esp32/hardware/esp32/${ARDUINO_CORE_VERSION}"
+
       - name: Verify release tag matches firmware version
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash

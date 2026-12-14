@@ -108,15 +108,18 @@ namespace DeviceWaveshareS3TouchLCD7 {
         config.timings.flags.pclk_active_neg = 1;
         config.timings.flags.pclk_idle_high = 0;
         config.data_width = 16;
-        config.bits_per_pixel = 16;
+        // ESP-IDF 6 names the frame buffer and panel formats instead of a
+        // bit count: RGB565 in the buffer, RGB565 on the 16 data lines.
+        config.in_color_format = LCD_COLOR_FMT_RGB565;
+        config.out_color_format = LCD_COLOR_FMT_RGB565;
         config.num_fbs = 1;
         config.bounce_buffer_size_px = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE;
         config.dma_burst_size = 64;
-        config.hsync_gpio_num = EXAMPLE_LCD_RGB_IO_HSYNC;
-        config.vsync_gpio_num = EXAMPLE_LCD_RGB_IO_VSYNC;
-        config.de_gpio_num = EXAMPLE_LCD_RGB_IO_DE;
-        config.pclk_gpio_num = EXAMPLE_LCD_RGB_IO_PCLK;
-        config.disp_gpio_num = EXAMPLE_LCD_RGB_IO_DISP;
+        config.hsync_gpio_num = static_cast<gpio_num_t>(EXAMPLE_LCD_RGB_IO_HSYNC);
+        config.vsync_gpio_num = static_cast<gpio_num_t>(EXAMPLE_LCD_RGB_IO_VSYNC);
+        config.de_gpio_num = static_cast<gpio_num_t>(EXAMPLE_LCD_RGB_IO_DE);
+        config.pclk_gpio_num = static_cast<gpio_num_t>(EXAMPLE_LCD_RGB_IO_PCLK);
+        config.disp_gpio_num = static_cast<gpio_num_t>(EXAMPLE_LCD_RGB_IO_DISP);
         const int data_pins[16] = {
             EXAMPLE_LCD_RGB_IO_DATA0,
             EXAMPLE_LCD_RGB_IO_DATA1,
@@ -135,8 +138,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
             EXAMPLE_LCD_RGB_IO_DATA14,
             EXAMPLE_LCD_RGB_IO_DATA15,
         };
-        std::copy(std::begin(data_pins), std::end(data_pins),
-                  config.data_gpio_nums);
+        for (size_t i = 0; i < 16; ++i) {
+            config.data_gpio_nums[i] = static_cast<gpio_num_t>(data_pins[i]);
+        }
         config.flags.disp_active_low = false;
         config.flags.refresh_on_demand = false;
         config.flags.fb_in_psram = true;

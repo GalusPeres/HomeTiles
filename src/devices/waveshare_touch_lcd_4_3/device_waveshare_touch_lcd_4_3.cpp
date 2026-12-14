@@ -69,6 +69,11 @@ constexpr uint8_t kPpaFaultsBeforeReset = 2;
 // full-screen bands. The 800x480 profile's widest 3-cell tile is below 500 px,
 // while its popup card and full-screen updates are wider than this threshold.
 constexpr int32_t kPpaMinRotateWidth = 600;
+// LVGL scrolling and cut areas can expose wide dirty strips only a few rows
+// tall. Those stay on the CPU: the ESP32-P4 accepts a tiny SRM transaction
+// without ever reporting it done (Waveshare 8 inch 752x3; issue #190:
+// Waveshare 10.1 restarts on 676x3, 731x7 and 996x7).
+constexpr int32_t kPpaMinRotateHeight = 8;
 // If re-registering the PPA client fails (e.g. no internal heap for the driver
 // state at that moment), don't stay on the slow CPU rotate until reboot: retry
 // the re-init on this interval from the rotate path.
@@ -578,7 +583,8 @@ bool draw_landscape_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint1
   }
 
   if (g_ppa_handle && g_ppa_async_ready && !g_ppa_reset_pending && g_panel_fb_ready &&
-      !ppa_cooldown_active() && w >= kPpaMinRotateWidth) {
+      !ppa_cooldown_active() && w >= kPpaMinRotateWidth &&
+      h >= kPpaMinRotateHeight) {
     uint16_t* fb = panel_fb();
     if (fb) {
       flush_cache_for_dma(data, static_cast<size_t>(w) * static_cast<size_t>(h) * sizeof(uint16_t));

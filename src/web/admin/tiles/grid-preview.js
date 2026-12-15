@@ -1260,6 +1260,8 @@
       });
       if (currentTileIndex !== -1 && currentTileTab) {
         restoreCurrentTileSelectionUi();
+        // A rules entity the panel just learned picks its section now (#192).
+        if (typeof syncIconColorFields === 'function') syncIconColorFields(currentTileTab);
       } else if (!isScreensaverTileTab(currentTileTab) && !pageFieldPicked()) {
         // A picked free page field is a selection too (user 2026-10-22: every
         // refresh jumped back to the last tile).

@@ -1042,13 +1042,19 @@
   }
 
   // States can be numbers or text: the current state picks the bar or the
-  // state list while neither holds colors.
-  function iconColorSensorIsText(tab, sourceEntity = null) {
+  // state list while neither holds colors. An entity the panel has no usable
+  // state for (not subscribed yet, unavailable) is neither: both stay open
+  // (#192).
+  function iconColorStateKind(state) {
+    const raw = iconColorPayloadState(state ?? '');
+    if (!raw || ['unavailable', 'unknown', 'none', 'null', '--'].includes(raw.toLowerCase())) return '';
+    return iconColorLeadingNumber(raw) === null ? 'text' : 'number';
+  }
+
+  function iconColorSensorKind(tab, sourceEntity = null) {
     const entity = sourceEntity ?? (iconColorEl(tab, '_sensor_entity')?.value || '');
     const meta = typeof sensorMetaCache === 'object' ? sensorMetaCache : null;
-    const raw = iconColorPayloadState(meta?.values?.[entity] ?? '');
-    if (!raw || ['unavailable', 'unknown', 'none', 'null', '--'].includes(raw.toLowerCase())) return false;
-    return iconColorLeadingNumber(raw) === null;
+    return iconColorStateKind(meta?.values?.[entity]);
   }
 
   function iconColorMarkActive(tab, role, value) {
@@ -1121,9 +1127,9 @@
         showBar = hasBar;
         showRows = hasRows;
       } else {
-        const text = iconColorSensorIsText(tab, kind === 'self' ? iconColorOwnEntity(tab, type) : layer.entity);
-        showBar = !text;
-        showRows = text;
+        const stateKind = iconColorSensorKind(tab, kind === 'self' ? iconColorOwnEntity(tab, type) : layer.entity);
+        showBar = stateKind !== 'text';
+        showRows = stateKind !== 'number';
         if (typeof isSensorMetaCacheLoaded === 'function' && !isSensorMetaCacheLoaded() &&
             typeof fetchSensorMetaCache === 'function' && block.dataset.metaRequested !== '1') {
           block.dataset.metaRequested = '1';

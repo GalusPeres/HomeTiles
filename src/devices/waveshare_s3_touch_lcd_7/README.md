@@ -40,17 +40,21 @@ ESP-IDF LVGL demo for this panel:
   ESP32-4848S040, Waveshare S3 4/4B; the class is taken from the 4B profile):
   two framebuffers in PSRAM, normal updates drawn into the visible one, a
   full-screen change drawn into the hidden one and switched at the frame
-  boundary, the VSYNC interrupt masked. A flash write is hidden behind a dark
-  backlight; the picture is moved to framebuffer 0 first and the driver is
-  restarted once afterwards.
+  boundary. A flash write is hidden behind a dark backlight; the picture is
+  moved to framebuffer 0 first and the driver is restarted once afterwards.
+- The VSYNC interrupt stays enabled, unlike on those profiles. With a bounce
+  buffer the driver keeps its place in the frame in software, and one lost
+  or late EOF interrupt leaves the picture offset and wrapped; the driver's
+  restart in the VSYNC interrupt is the only code that puts it back. The
+  reference profiles scan the framebuffer directly and have no such state.
 - LittleFS is mounted and the first Wi-Fi PHY calibration is written before
   the RGB stream starts.
 - The profile belongs to `DEVICE_ESP32_S3_RGB_480` and so shares the S3
   memory, storage, OTA and screensaver handling of the other S3 boards.
 - The contributor's port on arduino-esp32 3.3.7 kept the VSYNC interrupt
   enabled with a rebuilt driver object and one framebuffer; masking the
-  interrupt left the picture wrapped there, without the restart after a
-  flash write that this lifecycle adds.
+  interrupt left the picture wrapped there, and it did so again in the test
+  build b854 with this lifecycle.
 
 ## Hardware validation and limitations
 

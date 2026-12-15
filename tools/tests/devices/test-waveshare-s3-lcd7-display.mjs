@@ -56,8 +56,9 @@ assert.match(
 // The display lifecycle is the one of the proven ESP32-S3 RGB profiles
 // (Guition ESP32-4848S040, Waveshare S3 4/4B): two framebuffers, normal
 // updates into the visible one, full-screen changes as an atomic frame into
-// the hidden one, the VSYNC interrupt masked, one explicit driver restart
-// after every flash write behind a dark backlight.
+// the hidden one, one explicit driver restart after every flash write behind
+// a dark backlight. The VSYNC interrupt is the difference: those profiles
+// mask it, this one runs with a bounce buffer and has to keep it.
 const reference = fs.readFileSync(
   path.join(repoRoot, 'src/devices/waveshare_s3_touch_lcd_4b/device_waveshare_s3_touch_lcd_4b.cpp'),
   'utf8').replaceAll('\r\n', '\n');
@@ -77,15 +78,26 @@ const methodBody = (source, name) => {
 };
 // The lifecycle methods are the reference code, not a re-implementation.
 for (const name of ['bool beginAtomicFrame', 'bool commitAtomicFrame', 'void service',
-  'bool canonicalizeForStorage', 'esp_err_t restartAfterStorage', 'static void maskVsyncInterrupt',
-  'static void enableVsyncInterruptOneShot', 'static bool IRAM_ATTR onVsync']) {
+  'bool canonicalizeForStorage']) {
   assert.equal(methodBody(device, name).replaceAll('WaveshareS3Lcd7AtomicDisplay', 'WaveshareAtomicRgbDisplay'),
     methodBody(reference, name), `${name} matches the Waveshare S3 4B profile`);
 }
 assert.match(deviceCode, /config\.num_fbs = 2;/);
 assert.match(deviceCode, /config\.flags\.double_fb = true;/);
 assert.match(deviceCode, /esp_err_t err = esp_lcd_new_rgb_panel\(&config, &panel_handle_\);/);
-assert.match(deviceCode, /err = esp_lcd_panel_init\(panel_handle_\);\s*if \(err == ESP_OK\) \{\s*maskVsyncInterrupt\(\);/);
+// With a bounce buffer the driver's place in the frame is software state
+// that only its restart in the VSYNC interrupt puts back after a lost EOF
+// interrupt; a masked interrupt left the picture offset and wrapped (b854).
+assert.match(deviceCode, /config\.bounce_buffer_size_px = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE;/);
+assert.doesNotMatch(deviceCode, /lcd_ll_enable_interrupt\(/,
+  'the VSYNC interrupt of a bounce-buffer panel is never masked');
+assert.doesNotMatch(deviceCode, /maskVsyncInterrupt|enableVsyncInterruptOneShot/);
+assert.match(methodBody(device, 'esp_err_t restartAfterStorage'),
+  /esp_lcd_rgb_panel_restart\(panel_handle_\);[\s\S]*?restart_vsync_seen_[\s\S]*?waitForFrameCompletions\(/);
+assert.match(methodBody(device, 'static bool IRAM_ATTR onVsync'),
+  /restart_one_shot_armed_ = false; self->restart_eof_baseline_ = self->frame_complete_count_; self->restart_vsync_seen_ = true;/);
+// The profiles that mask the interrupt scan the framebuffer directly.
+assert.match(reference, /#define HOMETILES_WAVESHARE_S3_RGB_BOUNCE_ROWS 0/);
 // LVGL's partial copies go into the framebuffer the class currently draws to;
 // the driver is only called to switch whole framebuffers.
 assert.doesNotMatch(deviceCode, /esp_lcd_panel_draw_bitmap\(\s*g_panel/);

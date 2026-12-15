@@ -106,9 +106,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
     // ESP32-4848S040, Waveshare S3 4/4B), with this panel's vendor pin map,
     // timings and bounce buffer: two framebuffers in PSRAM, normal updates
     // drawn into the visible one, a full-screen change drawn into the hidden
-    // one and switched at the frame boundary (atomic frame), the VSYNC
-    // interrupt masked, and one explicit driver restart after every flash
-    // write. The RGB peripheral is driven directly: ESP32_Display_Panel
+    // one and switched at the frame boundary (atomic frame), and one explicit
+    // driver restart after every flash write. Unlike those profiles the VSYNC
+    // interrupt stays enabled, because this panel runs with a bounce buffer. The RGB peripheral is driven directly: ESP32_Display_Panel
     // depends on ESP32_IO_Expander, whose port sources install the legacy
     // I2C driver and abort at boot because the touch bus uses the new one.
     // Internal linkage, as in the reference profile: the class's IRAM
@@ -213,13 +213,16 @@ namespace DeviceWaveshareS3TouchLCD7 {
               panel_handle_, &callbacks, this);
         }
         if (err == ESP_OK) err = esp_lcd_panel_reset(panel_handle_);
+        // panel_init() starts the stream and enables the VSYNC interrupt, and
+        // on this board it stays enabled. With a bounce buffer the driver
+        // keeps its place in the frame in software (bounce_pos_px,
+        // bb_eof_count), advanced only by the GDMA EOF interrupt. One EOF that
+        // is lost or late, as during a flash write, leaves the picture offset
+        // and wrapped, and the only code that puts it back is the driver's
+        // restart in the VSYNC interrupt. The reference profiles mask that
+        // interrupt because they scan the framebuffer directly and have no
+        // such state.
         if (err == ESP_OK) err = esp_lcd_panel_init(panel_handle_);
-        if (err == ESP_OK) {
-          // panel_init() starts the stream and enables VSYNC. Mask immediately,
-          // before any further setup work can let Arduino-ESP32's automatic
-          // CONFIG_LCD_RGB_RESTART_IN_VSYNC path fire once at a random phase.
-          maskVsyncInterrupt();
-        }
         if (err == ESP_OK) {
           err = esp_lcd_rgb_panel_get_frame_buffer(
               panel_handle_, 2, reinterpret_cast<void**>(&framebuffers_[0]),
@@ -238,11 +241,11 @@ namespace DeviceWaveshareS3TouchLCD7 {
         canonical_fb0_valid_ = true;
         _framebuffer = framebuffers_[0];
 
-        // Arduino-ESP32 3.3.7 enables CONFIG_LCD_RGB_RESTART_IN_VSYNC. On S3,
-        // IDF 5.5.2's restart link is permanently wired to framebuffer 0, so the
-        // ISR both defeats double buffering and can itself cause the documented
-        // one-frame horizontal shift when it runs late. The hardware's continuous
-        // RGB/GDMA stream is independent of this interrupt and remains enabled.
+        // The stock SDK sets CONFIG_LCD_RGB_RESTART_IN_VSYNC, so the driver
+        // restarts the stream in every vertical blank. With a bounce buffer
+        // its restart link starts at bounce buffer 0, not at framebuffer 0,
+        // and the framebuffer switch is taken over when the bounce position
+        // wraps, so double buffering keeps working.
         return true;
       }
 
@@ -350,7 +353,6 @@ namespace DeviceWaveshareS3TouchLCD7 {
         const uint32_t started_ms = millis();
         esp_err_t err = esp_lcd_rgb_panel_restart(panel_handle_);
         if (err == ESP_OK) {
-          enableVsyncInterruptOneShot();
           while (!restart_vsync_seen_ &&
                  millis() - started_ms < kRgbFramePeriodMs * 3U + 20U) {
             delay(1);
@@ -365,12 +367,11 @@ namespace DeviceWaveshareS3TouchLCD7 {
             }
           }
         }
-        maskVsyncInterrupt();
         restart_one_shot_armed_ = false;
         if (restart_vsync_seen_) {
-          // The current VSYNC ISR performs the hardwired S3 restart to fb0 after
-          // invoking our callback, even when the subsequent EOF confirmation
-          // times out.
+          // canonicalizeForStorage() made framebuffer 0 the visible one before
+          // the write, and the restart in this vertical blank has put the
+          // bounce position back.
           active_index_ = 0;
           _framebuffer = framebuffers_[0];
         }
@@ -425,32 +426,12 @@ namespace DeviceWaveshareS3TouchLCD7 {
         auto* self = static_cast<WaveshareS3Lcd7AtomicDisplay*>(user_ctx);
         if (!self || !self->restart_one_shot_armed_) return false;
 
-        // The IDF ISR calls this callback before its restart routine. Masking the
-        // hardware bit here prevents future VSYNC interrupts; the current ISR
-        // continues and performs exactly one restart through canonical fb0.
-        PERIPH_RCC_ATOMIC() {
-          lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, false);
-        }
+        // The IDF ISR calls this callback before its restart routine, so the
+        // restart of this vertical blank follows. The interrupt stays enabled.
         self->restart_one_shot_armed_ = false;
         self->restart_eof_baseline_ = self->frame_complete_count_;
         self->restart_vsync_seen_ = true;
         return false;
-      }
-
-      static void maskVsyncInterrupt() {
-        PERIPH_RCC_ATOMIC() {
-          lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, false);
-          lcd_ll_clear_interrupt_status(&LCD_CAM, LCD_LL_EVENT_RGB);
-        }
-      }
-
-      static void enableVsyncInterruptOneShot() {
-        PERIPH_RCC_ATOMIC() {
-          // A disabled VSYNC source remains latched. Clear it before enabling or
-          // the ISR can restart DMA immediately in the middle of an active frame.
-          lcd_ll_clear_interrupt_status(&LCD_CAM, LCD_LL_EVENT_RGB);
-          lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, true);
-        }
       }
 
       bool waitForFrameCompletions(uint32_t start, uint32_t count,

@@ -170,7 +170,7 @@ for (const marker of [
   'static constexpr int kSdCmdPin = 44;',
   'static constexpr int kSdClkPin = 43;',
   'host.slot = SDMMC_HOST_SLOT_0;',
-  'host.flags = SDMMC_HOST_FLAG_4BIT;',
+  'host.flags = SDMMC_HOST_FLAG_4BIT | SDMMC_HOST_FLAG_DEINIT_ARG;',
 ]) {
   requireMarker(sdDriver, marker, 'Waveshare 7B SDMMC contract');
 }

@@ -189,7 +189,7 @@ for (const marker of ['.swap_xy = 0,', '.mirror_x = 0,', '.mirror_y = 0,', '.x_m
 requireMarker(gt911, '#if defined(DEVICE_WAVESHARE_P4_DSI_BOARD)', 'GT911 build guard');
 for (const marker of ['static constexpr int kSdD0Pin = 39;', 'static constexpr int kSdD3Pin = 42;',
   'static constexpr int kSdCmdPin = 44;', 'static constexpr int kSdClkPin = 43;',
-  'host.slot = SDMMC_HOST_SLOT_0;', 'host.flags = SDMMC_HOST_FLAG_4BIT;', 'ldo_cfg.voltage_mv = kSdLdoVoltageMv;']) {
+  'host.slot = SDMMC_HOST_SLOT_0;', 'host.flags = SDMMC_HOST_FLAG_4BIT | SDMMC_HOST_FLAG_DEINIT_ARG;', 'ldo_cfg.voltage_mv = kSdLdoVoltageMv;']) {
   requireMarker(sdSource, marker, 'Shared SDMMC slot 0');
 }
 // SD at 20 MHz like the hardware-tested Waveshare 8-inch (same slot, pins, LDO).

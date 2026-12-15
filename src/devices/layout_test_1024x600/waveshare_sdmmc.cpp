@@ -63,7 +63,9 @@ bool WaveshareSDMMCFS::begin(const char* mountpoint,
   sdmmc_host_t host = SDMMC_HOST_DEFAULT();
   host.slot = SDMMC_HOST_SLOT_0;
   host.max_freq_khz = sdmmc_frequency;
-  host.flags = SDMMC_HOST_FLAG_4BIT;
+  // DEINIT_ARG stays set: without it ESP-IDF cleans up a failed mount with a
+  // random slot number and removes the C6's SDIO slot, Wi-Fi with it (#168).
+  host.flags = SDMMC_HOST_FLAG_4BIT | SDMMC_HOST_FLAG_DEINIT_ARG;
 
   sdmmc_slot_config_t slot_config = {};
   slot_config.cd = SDMMC_SLOT_NO_CD;

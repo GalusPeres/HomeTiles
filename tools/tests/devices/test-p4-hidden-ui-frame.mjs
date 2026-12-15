@@ -73,7 +73,7 @@ assert.match(b4Device, /DeviceWaveshare4B::displayBeginAtomicFrame\(const char\*
 // a refresh. A frame begun but not drawn yet is never shown.
 const tab5 = read('src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp');
 assert.match(tab5, /uint16_t\* ui_fb\(\) \{ return g_hidden_active \? g_hidden_fb : g_panel_fb; \}/);
-assert.match(body(tab5, 'bool ppa_rotate_to_panel('), /oper\.out\.buffer = ui_fb\(\);/);
+assert.match(body(tab5, 'bool ppa_rotate_begin('), /oper\.out\.buffer = ui_fb\(\);/);
 const tab5Push = body(tab5, 'void push_pixels_with_ppa_fallback(');
 assert.match(tab5Push, /^[^\n]*\n[^\n]*\n\s*if \(g_hidden_active\) g_hidden_drawn = true;/, 'every UI flush marks the hidden frame drawn');
 assert.ok(!/g_panel_fb[^\n]*\n/.test(tab5Push.slice(tab5Push.indexOf('if (g_upright)'), tab5Push.indexOf('M5.Display.pushImageDMA'))), 'the CPU paths write where the UI writes');

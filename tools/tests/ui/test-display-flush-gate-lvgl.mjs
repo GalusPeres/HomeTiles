@@ -57,7 +57,27 @@ assert.ok(finish.indexOf('presenter.noteUiWrite(') < finish.indexOf('if (lease_h
 const sources = fs.readdirSync(path.join(root, 'src/devices'), {recursive: true})
   .filter(f => /\.(cpp|h)$/.test(f)).map(f => f.replace(/\\/g, '/'));
 assert.deepEqual(sources.filter(f => read(path.join('src/devices', f)).includes('display_flush_gate::set_backend(')),
-  ['common/p4_dsi_ui_ppa.cpp'], 'one registration, in the shared client');
+  ['common/p4_dsi_ui_ppa.cpp', 'm5stacks_tab5/device_m5stacks_tab5.cpp'],
+  'one registration in the shared client; the Tab5 registers its own PPA path over M5GFX\'s framebuffer');
+// Tab5 (user 2026-12-15: the flush gain on every board): its rotation is
+// split like the shared client's, the DMA2D lease is held from the submit to
+// the finish, and a hung engine restarts as before.
+const tab5 = read('src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp');
+const tab5Begin = fn(tab5, 'ppa_rotate_begin');
+assert.ok(tab5Begin.indexOf('ppa_rotate_finish();') >= 0 &&
+  tab5Begin.indexOf('ppa_rotate_finish();') < tab5Begin.indexOf('if (g_ppa_wedged)'), 'Tab5: one rotation at a time');
+assert.ok(tab5Begin.indexOf('ppa_do_scale_rotate_mirror(g_ppa_handle, &oper)') < tab5Begin.indexOf('dma2d_guard.detach();') &&
+  tab5Begin.indexOf('dma2d_guard.detach();') < tab5Begin.indexOf('g_ppa_pending.active = true;'),
+  'Tab5: the lease goes to the accepted rotation');
+const tab5Finish = fn(tab5, 'ppa_rotate_finish');
+assert.ok(tab5Finish.includes('restartAfterPpaTimeout(') &&
+  tab5Finish.indexOf('invalidate_panel_rect(p.dst_x, p.dst_y, p.dst_w, p.dst_h);') <
+    tab5Finish.indexOf('if (lease_held) dma2d_arbiter::unlock();'),
+  'Tab5: the lease ends after the cache step; a hung engine restarts');
+assert.match(tab5, /display_flush_gate::set_backend\(\{band_begin, ppa_rotate_done, ppa_rotate_finish\}\);/);
+assert.match(fn(tab5, 'band_begin'), /if \(!ppa_rotate_begin\(x, y, w, h, w, data, true\)\) return false;\s*if \(g_hidden_active\) g_hidden_drawn = true;/,
+  'Tab5: a band drawn out of sight still counts as drawn');
+assert.match(fn(tab5, 'ppa_copy_hidden_frame'), /^[^{]*\{\s*ppa_rotate_finish\(\);/, 'Tab5: the hidden frame copy never overlaps a band');
 assert.deepEqual(sources.filter(f => read(path.join('src/devices', f)).includes('p4_dsi_ui_ppa::registerBandCopy({')).sort(), [
   'elecrow_crowpanel_10_1/device_elecrow_crowpanel_10_1.cpp',
   'guition_jc1060p470c/device_guition_jc1060p470c.cpp',

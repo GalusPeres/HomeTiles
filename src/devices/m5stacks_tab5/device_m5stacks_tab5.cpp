@@ -11,6 +11,7 @@
 #include <esp_lcd_mipi_dsi.h>
 #include <soc/ppa_reg.h>
 
+#include "src/core/display/display_flush_gate.h"
 #include "src/core/display/dma2d_arbiter.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
@@ -114,6 +115,16 @@ uint8_t g_ppa_wedge_reset_attempts = 0;
 constexpr uint32_t kPpaWedgeResetRetryMs = 5000;      // First retry delay; doubles thereafter.
 constexpr uint32_t kPpaWedgeResetRetryMaxMs = 60000;  // Maximum backoff.
 constexpr uint8_t kPpaWedgeResetMaxAttempts = 8;      // Afterwards, only listen silently.
+
+// A rotation the engine is still working on (display_flush_gate.h): the band's
+// copy runs on while LVGL walks the next band, as on the other P4 panels
+// (p4_dsi_ui_ppa.cpp). The DMA2D lease stays held until ppa_rotate_finish().
+struct PendingRotate {
+  bool active = false;
+  int32_t x = 0, y = 0, w = 0, h = 0, stride = 0;
+  int32_t dst_x = 0, dst_y = 0, dst_w = 0, dst_h = 0;
+};
+PendingRotate g_ppa_pending;
 
 uint8_t to_panel_rotation(uint8_t logical_rotation) {
   logical_rotation &= 0x03;
@@ -342,6 +353,10 @@ bool init_tab5_ppa() {
 // Defined with the camera full screen below; registered at start for the
 // read-out waits too.
 void ensure_full_refresh_signal();
+// The background band copy (below ppa_rotate_begin()).
+bool band_begin(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data);
+bool ppa_rotate_done();
+void ppa_rotate_finish();
 
 bool init_display() {
   if (g_display_ready) {
@@ -377,6 +392,8 @@ bool init_display() {
   // (p4_dsi_readout.h): the signal's users take a passed refresh first.
   p4_dsi_readout::setPanelRows(kPanelHeight);
   ensure_full_refresh_signal();
+  // The display manager puts the gate into LVGL's draw dispatch.
+  display_flush_gate::set_backend({band_begin, ppa_rotate_done, ppa_rotate_finish});
 
   Serial.printf("[Device/M5StacksTab5] Display ready: %dx%d rot=%u\n",
                 M5.Display.width(), M5.Display.height(),
@@ -391,9 +408,13 @@ bool rect_inside_logical_bounds(int32_t x, int32_t y, int32_t w, int32_t h) {
          (y + h) <= (g_upright ? kPanelHeight : kLogicalHeight);
 }
 
-bool ppa_rotate_to_panel(int32_t x, int32_t y, int32_t w, int32_t h,
-                         int32_t source_stride, const uint16_t* data,
-                         bool byte_swap) {
+// Submits one rotation; true when the engine took it. ppa_rotate_finish()
+// then waits for it and completes it.
+bool ppa_rotate_begin(int32_t x, int32_t y, int32_t w, int32_t h,
+                      int32_t source_stride, const uint16_t* data,
+                      bool byte_swap) {
+  // One rotation at a time: a started one is completed first.
+  ppa_rotate_finish();
   if (g_ppa_wedged) {
     // A late completion means the engine is free and the client can be
     // recreated safely. Keep listening indefinitely at no additional cost.
@@ -526,27 +547,72 @@ bool ppa_rotate_to_panel(int32_t x, int32_t y, int32_t w, int32_t h,
     note_ppa_fault();
     return false;
   }
+  // The lease goes to the pending rotation: no JPEG decode may share the
+  // 2D-DMA channels while the engine writes.
+  dma2d_guard.detach();
+  g_ppa_pending.active = true;
+  g_ppa_pending.x = x;
+  g_ppa_pending.y = y;
+  g_ppa_pending.w = w;
+  g_ppa_pending.h = h;
+  g_ppa_pending.stride = source_stride;
+  g_ppa_pending.dst_x = dst_x;
+  g_ppa_pending.dst_y = dst_y;
+  g_ppa_pending.dst_w = dst_w;
+  g_ppa_pending.dst_h = dst_h;
+  return true;
+}
+
+// The started rotation finished in hardware (does not wait).
+bool ppa_rotate_done() {
+  return !g_ppa_pending.active || (g_ppa_done && uxSemaphoreGetCount(g_ppa_done) > 0);
+}
+
+// Waits for the started rotation and completes it.
+void ppa_rotate_finish() {
+  if (!g_ppa_pending.active) return;
+  const PendingRotate p = g_ppa_pending;
+  g_ppa_pending.active = false;
+  bool lease_held = true;
   if (xSemaphoreTake(g_ppa_done, pdMS_TO_TICKS(kPpaRotateTimeoutMs)) != pdTRUE) {
     // Allow a bounded grace period under heavy PSRAM, DSI and Wi-Fi load.
     if (xSemaphoreTake(g_ppa_done, pdMS_TO_TICKS(kPpaWedgeGraceMs)) == pdTRUE) {
       Serial.printf("[Device/M5StacksTab5] PPA slow (>%lu ms): %ldx%ld dst=(%ld,%ld)\n",
                     static_cast<unsigned long>(kPpaRotateTimeoutMs),
-                    static_cast<long>(w), static_cast<long>(h),
-                    static_cast<long>(dst_x), static_cast<long>(dst_y));
-      g_ppa_consecutive_faults = 0;
-      invalidate_panel_rect(dst_x, dst_y, dst_w, dst_h);
-      return true;
+                    static_cast<long>(p.w), static_cast<long>(p.h),
+                    static_cast<long>(p.dst_x), static_cast<long>(p.dst_y));
+    } else {
+      // IDF cannot cancel a submitted SRM transaction. Returning here would
+      // let M5GFX and JPEG reuse buffers while PPA may still own them: the
+      // lease stays held through the restart.
+      lease_held = false;
+      p4_dsi_camera_presenter::restartAfterPpaTimeout(
+          "M5StacksTab5", "M5GFX/LVGL PPA rotation", p.x, p.y, p.w, p.h,
+          p.stride, g_rotation,
+          kPpaRotateTimeoutMs + kPpaWedgeGraceMs);
     }
-    // IDF 5.5 cannot cancel a submitted SRM transaction. Returning here
-    // would let M5GFX and JPEG reuse buffers while PPA may still own them.
-    dma2d_guard.detach();
-    p4_dsi_camera_presenter::restartAfterPpaTimeout(
-        "M5StacksTab5", "M5GFX/LVGL PPA rotation", x, y, w, h,
-        source_stride, g_rotation,
-        kPpaRotateTimeoutMs + kPpaWedgeGraceMs);
   }
   g_ppa_consecutive_faults = 0;
-  invalidate_panel_rect(dst_x, dst_y, dst_w, dst_h);
+  invalidate_panel_rect(p.dst_x, p.dst_y, p.dst_w, p.dst_h);
+  if (lease_held) dma2d_arbiter::unlock();
+}
+
+bool ppa_rotate_to_panel(int32_t x, int32_t y, int32_t w, int32_t h,
+                         int32_t source_stride, const uint16_t* data,
+                         bool byte_swap) {
+  if (!ppa_rotate_begin(x, y, w, h, source_stride, data, byte_swap)) return false;
+  ppa_rotate_finish();
+  return true;
+}
+
+// Background band copy for the display manager's flush. The CPU's work on
+// small areas and everything the engine declines stays synchronous in
+// push_pixels_with_ppa_fallback().
+bool band_begin(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
+  if (!g_display_ready || !data || !rect_inside_logical_bounds(x, y, w, h)) return false;
+  // Tab5 LVGL uses RGB565_SWAPPED; the panel framebuffer uses RGB565.
+  if (!ppa_rotate_begin(x, y, w, h, w, data, true)) return false;
+  if (g_hidden_active) g_hidden_drawn = true;
   return true;
 }
 
@@ -668,6 +734,7 @@ void sync_panel_fb(bool memory_to_cache) {
 // The hidden frame into the panel's framebuffer in one PPA pass (no turn, no
 // byte swap). False without the PPA: the caller copies with the CPU.
 bool ppa_copy_hidden_frame() {
+  ppa_rotate_finish();
   if (!g_ppa_ready || !g_ppa_handle || !g_ppa_async_ready || !g_ppa_done || ppa_cooldown_active()) {
     return false;
   }

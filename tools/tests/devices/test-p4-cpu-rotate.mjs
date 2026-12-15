@@ -49,10 +49,14 @@ for (const driverPath of drivers) {
   assert.ok(cpu > push.source.indexOf('ppa_rotate_to_panel('), 'Tab5: the PPA first, then the CPU');
   assert.ok(cpu < push.source.indexOf('M5.Display.pushImage'), 'Tab5: M5GFX only without the framebuffer');
   assert.match(push.source, /const int32_t dst_x = flipped \? y : kLogicalHeight - y - h;\s*const int32_t dst_y = flipped \? kLogicalWidth - x - w : x;/);
-  const ppa = cppFunctionDefinitions(tab5).find(f => f.name === 'ppa_rotate_to_panel').source;
+  // The rotation is split for the background band copy (v0.9.11b3): the places
+  // are worked out where it is submitted.
+  const ppa = cppFunctionDefinitions(tab5).find(f => f.name === 'ppa_rotate_begin').source;
   assert.match(ppa, /\} else if \(g_rotation & 0x02\) \{\s*dst_x = y;\s*dst_y = kLogicalWidth - x - w;\s*\} else \{\s*dst_x = kLogicalHeight - y - h;\s*dst_y = x;/,
     'Tab5: the CPU places equal the PPA\'s');
-  assert.equal((ppa.match(/invalidate_panel_rect\(dst_x, dst_y, dst_w, dst_h\);\s*return true;/g) || []).length, 2,
+  // The slow and the normal completion share one end in ppa_rotate_finish().
+  const finish = cppFunctionDefinitions(tab5).find(f => f.name === 'ppa_rotate_finish').source;
+  assert.match(finish, /\n  g_ppa_consecutive_faults = 0;\n  invalidate_panel_rect\(p\.dst_x, p\.dst_y, p\.dst_w, p\.dst_h\);\n  if \(lease_held\) dma2d_arbiter::unlock\(\);\n\}$/,
     'Tab5: both PPA success paths drop the cached lines');
   // One cache call over the whole span (the V2's syncFramebufferSpan): one
   // per row took 1280 calls for every landscape band, ~300 ms per folder

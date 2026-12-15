@@ -27,7 +27,9 @@
 #include <esp_cache.h>
 #include <esp_cam_ctlr.h>
 #include <esp_cam_ctlr_csi.h>
+#include <esp_cpu.h>
 #include <esp_heap_caps.h>
+#include <esp_rom_sys.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
@@ -507,6 +509,14 @@ struct IsrState {
   volatile int8_t frozen = -1;
   volatile bool armed = false;
   QueueHandle_t frames = nullptr;
+  // How long a frame holds the DMA interrupt: the driver syncs the cache for
+  // two whole frame buffers between its two callbacks, on the display's core
+  // since ESP-IDF 6.1. The interrupt only adds up, the worker reads the
+  // difference (hold_max is reset by the worker, one lost peak does no harm).
+  uint32_t enter_cycles = 0;
+  volatile uint32_t hold_frames = 0;
+  volatile uint32_t hold_cycles = 0;
+  volatile uint32_t hold_max = 0;
 };
 
 // Worker-owned resources.
@@ -692,6 +702,15 @@ void traceAutoExposure(char where, uint32_t iteration, uint32_t elapsed_ms, uint
   portEXIT_CRITICAL(&g_ae_trace_mux);
 #if defined(HOMETILES_TEST_BETA) || defined(HOMETILES_ISSUE38_BETA) || \
     defined(HOMETILES_CAMERA_BETA)
+  // The running stream logs an exposure once: at the limit in the dark every
+  // frame is outside the band and nothing changes (V2 b853: 24 lines/s).
+  static AeTraceEntry printed;
+  if (where == 't' && printed.where == 't' && printed.target == entry.target &&
+      printed.lines == entry.lines && printed.gain_x16 == entry.gain_x16 &&
+      printed.digital_step == entry.digital_step) {
+    return;
+  }
+  printed = entry;
   Serial.printf("[LocalCam] AE %c %u: %u ms, luma %u/%u, lines %u, gain %u/16, digital %u, frame %u ms\n",
                 where, static_cast<unsigned>(iteration), static_cast<unsigned>(elapsed_ms),
                 static_cast<unsigned>(mean_luma), static_cast<unsigned>(target),
@@ -710,6 +729,7 @@ void traceAutoExposure(char where, uint32_t iteration, uint32_t elapsed_ms, uint
 // (g_isr and its queue).
 IRAM_ATTR bool onGetNewTransaction(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t* trans,
                                    void*) {
+  g_isr.enter_cycles = esp_cpu_get_cycle_count();
   int8_t next;
   // Read once: the worker on the other core may release the buffer meanwhile.
   const int8_t frozen = g_isr.frozen;
@@ -726,6 +746,10 @@ IRAM_ATTR bool onGetNewTransaction(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t* 
 
 IRAM_ATTR bool onTransactionFinished(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t* trans,
                                      void*) {
+  const uint32_t held = esp_cpu_get_cycle_count() - g_isr.enter_cycles;
+  g_isr.hold_frames = g_isr.hold_frames + 1;
+  g_isr.hold_cycles = g_isr.hold_cycles + held;
+  if (held > g_isr.hold_max) g_isr.hold_max = held;
   int8_t index = -1;
   if (trans->buffer == g_isr.buffers[0]) index = 0;
   else if (trans->buffer == g_isr.buffers[1]) index = 1;
@@ -2031,6 +2055,8 @@ struct StreamRun {
   ExposureSetting glide_from;
   ExposureSetting glide_to;
   uint32_t sensor_fail_seen = 0;  // g_sensor_write_failures at the window start.
+  uint32_t hold_frames_seen = 0;  // g_isr.hold_frames and hold_cycles then.
+  uint32_t hold_cycles_seen = 0;
   bool awb_next = false;
   uint32_t mean_luma = 0;
   StreamWindow window;
@@ -2702,6 +2728,21 @@ StreamStatus makeStreamStatus(const StreamRun& run, bool active, StopReason last
   return status;
 }
 
+// The time the camera's DMA interrupt held its core since the last call.
+void takeInterruptHold(StreamRun& run) {
+  const uint32_t frames = g_isr.hold_frames;
+  const uint32_t cycles = g_isr.hold_cycles;
+  const uint32_t count = frames - run.hold_frames_seen;
+  const uint32_t per_us = esp_rom_get_cpu_ticks_per_us();
+  if (count && per_us) {
+    run.window.isr_us = (cycles - run.hold_cycles_seen) / count / per_us;
+    run.window.isr_us_max = g_isr.hold_max / per_us;
+  }
+  run.hold_frames_seen = frames;
+  run.hold_cycles_seen = cycles;
+  g_isr.hold_max = 0;
+}
+
 // One aggregated diagnostic line per window, never a line per frame.
 void streamDiagnostics(StreamRun& run, bool force) {
   const uint32_t now_ms = millis();
@@ -2711,6 +2752,7 @@ void streamDiagnostics(StreamRun& run, bool force) {
   run.window.window_ms = elapsed_ms ? elapsed_ms : 1;
   run.window.sensor_fail = g_sensor_write_failures - run.sensor_fail_seen;
   run.sensor_fail_seen = g_sensor_write_failures;
+  takeInterruptHold(run);
   char line[320];
   if (local_camera_stream::formatDiagLine(line, sizeof(line), run.settings, run.quality,
                                           run.window)) {
@@ -2804,6 +2846,9 @@ uint32_t runStream() {
     run.live_changed_ms = millis();
     run.live_waiting = false;
     run.sensor_fail_seen = g_sensor_write_failures;
+    run.hold_frames_seen = g_isr.hold_frames;
+    run.hold_cycles_seen = g_isr.hold_cycles;
+    g_isr.hold_max = 0;
     Serial.printf("[LocalCamStream] Live statistics: AE %s, AWB %s\n",
                   g_live_ae_running ? "on" : "off (oneshot reads)",
                   g_live_awb_running ? "on" : "off");

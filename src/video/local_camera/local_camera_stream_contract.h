@@ -822,10 +822,13 @@ struct StreamWindow {
   uint32_t settle_timeouts = 0;
   uint32_t scene_changes = 0;
   uint32_t sensor_fail = 0;
+  // Time the camera's DMA interrupt held its core, per frame.
+  uint32_t isr_us = 0;
+  uint32_t isr_us_max = 0;
 };
 
 // Timing of one window as JSON (/api/local-camera "stream_timing") and as a
-// log line: averages per event and maxima in ms.
+// log line: averages per event and maxima in ms (isr_us in microseconds).
 inline size_t formatTimingJson(char* out, size_t capacity, const StreamWindow& w) {
   if (!out || capacity == 0) return 0;
   const uint32_t reads = w.tune_ok + w.tune_timeout;
@@ -835,7 +838,8 @@ inline size_t formatTimingJson(char* out, size_t capacity, const StreamWindow& w
       "\"freezes\":%u,\"freeze_ms\":%u,\"freeze_max\":%u,"
       "\"tune_ok\":%u,\"tune_timeout\":%u,\"tune_forced\":%u,\"tune_ms\":%u,\"tune_max\":%u,"
       "\"loop_max\":%u,\"ae_results\":%u,\"settles\":%u,\"settle_ms\":%u,"
-      "\"settle_max\":%u,\"settle_timeouts\":%u,\"scene_changes\":%u,\"sensor_fail\":%u}",
+      "\"settle_max\":%u,\"settle_timeouts\":%u,\"scene_changes\":%u,\"sensor_fail\":%u,"
+      "\"isr_us\":%u,\"isr_us_max\":%u}",
       static_cast<unsigned>(w.sender_waits),
       static_cast<unsigned>(w.sender_waits ? w.sender_wait_ms_total / w.sender_waits : 0),
       static_cast<unsigned>(w.sender_wait_ms_max), static_cast<unsigned>(w.freezes),
@@ -847,7 +851,8 @@ inline size_t formatTimingJson(char* out, size_t capacity, const StreamWindow& w
       static_cast<unsigned>(w.ae_results), static_cast<unsigned>(w.settles),
       static_cast<unsigned>(w.settles ? w.settle_ms_total / w.settles : 0),
       static_cast<unsigned>(w.settle_ms_max), static_cast<unsigned>(w.settle_timeouts),
-      static_cast<unsigned>(w.scene_changes), static_cast<unsigned>(w.sensor_fail));
+      static_cast<unsigned>(w.scene_changes), static_cast<unsigned>(w.sensor_fail),
+      static_cast<unsigned>(w.isr_us), static_cast<unsigned>(w.isr_us_max));
   if (written < 0 || static_cast<size_t>(written) >= capacity) {
     out[0] = '\0';
     return 0;

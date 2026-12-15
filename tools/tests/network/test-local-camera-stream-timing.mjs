@@ -33,6 +33,17 @@ assert.match(tune, /\+\+run\.window\.tune_forced;/);
 assert.match(body(core, 'runStream'), /if \(pass_ms > run\.window\.loop_ms_max\) run\.window\.loop_ms_max = pass_ms;/);
 assert.match(body(core, 'streamDiagnostics'), /formatTimingJson\(timing, sizeof\(timing\), run\.window\)/);
 assert.match(body(core, 'appendStatusJson'), /formatTimingJson\(stream_json, sizeof\(stream_json\), stream\.window\)/);
+// 2026-12-15: ESP-IDF 6.1 moved the camera's DMA interrupt to the display's
+// core. The driver syncs two frame buffers between its two callbacks; that
+// time is measured per frame without logging or waiting in the interrupt.
+const begin = body(core, 'onGetNewTransaction');
+const finish = body(core, 'onTransactionFinished');
+assert.match(begin, /g_isr\.enter_cycles = esp_cpu_get_cycle_count\(\);\s*int8_t next;/);
+assert.match(finish, /const uint32_t held = esp_cpu_get_cycle_count\(\) - g_isr\.enter_cycles;/);
+assert.doesNotMatch(begin + finish, /Serial|printf|esp_timer_get_time|millis/);
+assert.match(body(core, 'takeInterruptHold'), /\(cycles - run\.hold_cycles_seen\) \/ count \/ per_us/);
+assert.match(body(core, 'streamDiagnostics'), /takeInterruptHold\(run\);[\s\S]*formatTimingJson/);
+assert.ok(readRepoFile('src/video/local_camera/local_camera_stream_contract.h').includes('\\"isr_us\\":%u,\\"isr_us_max\\":%u}'));
 // One line: a newline written into this literal broke the first b209 build.
 assert.ok(readRepoFile('src/video/local_camera/local_camera.cpp')
   .includes('Serial.printf("[LocalCamStream] timing %s\\n", timing);'));

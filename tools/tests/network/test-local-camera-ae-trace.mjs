@@ -21,6 +21,11 @@ const trace = body('traceAutoExposure');
 assert.match(trace, /g_ae_trace\[g_ae_trace_count % kAeTraceSize\] = entry;/);
 assert.match(trace, /portENTER_CRITICAL\(&g_ae_trace_mux\);/, 'worker and web handler share it');
 
+// V2 b853 in the dark: 24 identical lines per second at the exposure limit.
+// The ring keeps every entry, the log shows an exposure once.
+const rawTrace = cppFunctionDefinitions(raw).find(f => f.name === 'traceAutoExposure').source;
+assert.match(rawTrace, /\+\+g_ae_trace_count;[\s\S]*if \(where == 't' && printed\.where == 't' &&[^{]*printed\.lines == entry\.lines &&[^{]*\{\s*return;\s*\}\s*printed = entry;\s*Serial\.printf/);
+
 // Character literals stay unmasked here.
 const rawBody = name => cppFunctionDefinitions(raw).find(f => f.name === name).source;
 assert.match(rawBody('captureJpeg'), /traceAutoExposure\('s', iteration,/);

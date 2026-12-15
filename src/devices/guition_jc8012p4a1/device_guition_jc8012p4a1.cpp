@@ -794,6 +794,10 @@ bool DeviceGuitionJC8012P4A1::init() {
   if (!init_display()) {
     return false;
   }
+  // Wide bands go through the engine in the background (p4_dsi_ui_ppa.h).
+  p4_dsi_ui_ppa::registerBandCopy({&g_ui_ppa, &g_camera_presenter,
+                                   static_cast<int32_t>(display_cfg.width), static_cast<int32_t>(display_cfg.height),
+                                   &g_rotation, mark_dirty_rect, false});
   Serial.println("[Device/Guition JC8012P4A1] Display OK");
 
   if (!init_touch()) {
@@ -822,6 +826,8 @@ bool DeviceGuitionJC8012P4A1::ppaCooldownActive() {
 
 void DeviceGuitionJC8012P4A1::displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
                                          const uint16_t* data) {
+  // The upright layout's wide bands: the engine copies them (p4_dsi_ui_ppa.h).
+  if (p4_dsi_ui_ppa::drawStraightBand(x, y, w, h, data)) return;
   // The upright layout: straight into the panel (the shared way).
   if (g_camera_presenter.upright()) {
     g_camera_presenter.drawUpright(x, y, w, h, data, g_rotation);

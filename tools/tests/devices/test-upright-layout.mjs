@@ -183,7 +183,7 @@ assert.ok(displaySetUpright.includes('defined(DEVICE_GUITION_JC1060P470C_FAMILY)
   displaySetUpright.includes('DeviceImpl::displaySetUpright(upright);'));
 const turnedDraw = body => body.slice(body.indexOf('bool draw_turned_area('), body.indexOf('}  // namespace\n\nbool Device'));
 const turnedRef = turnedDraw(read('src/devices/guition_jc1060p470c_v2/device_guition_jc1060p470c_v2.cpp'));
-assert.ok(turnedRef.includes('g_turn_ppa.rotate(g_camera_presenter, panel_w, panel_h, x, y, w, h, data, turn);') &&
+assert.ok(turnedRef.includes('g_ui_ppa.rotate(g_camera_presenter, panel_w, panel_h, x, y, w, h, data, turn);') &&
   turnedRef.includes('p4_dsi_cpu_rotate::rotate_into(fb, panel_w, dst_x, dst_y, w, h, data, (turn & 0x02) != 0);'),
   'the shared PPA and CPU turn');
 for (const [file, ns, own] of [

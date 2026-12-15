@@ -22,7 +22,6 @@
 #include <driver/ppa.h>
 #include <hal/lcd_types.h>
 
-#include "src/core/display/dma2d_arbiter.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
@@ -62,29 +61,14 @@ constexpr uint8_t kInvalidTouchTrackId = 0xFF;
 // so we bail out and rotate that band on the CPU instead of freezing forever.
 constexpr uint32_t kPpaRotateTimeoutMs = 200;
 constexpr uint32_t kPpaPreviewGraceMs = 800;
-constexpr uint32_t kPpaFaultCooldownMs = 1200;
-// A single stray fault just cools the engine down; this many consecutive faults
-// proves the pending slot is wedged and triggers a full client reset (self-heal).
-constexpr uint8_t kPpaFaultsBeforeReset = 2;
-// If re-registering the PPA client fails (e.g. no internal heap for the driver
-// state at that moment), don't stay on the slow CPU rotate until reboot: retry
-// the re-init on this interval from the rotate path.
-constexpr uint32_t kPpaReinitRetryMs = 1000;
 
 esp_lcd_dsi_bus_handle_t g_dsi_bus = nullptr;
 esp_lcd_panel_io_handle_t g_panel_io = nullptr;
 esp_lcd_panel_handle_t g_panel = nullptr;
 esp_lcd_touch_handle_t g_touch = nullptr;
 esp_ldo_channel_handle_t g_mipi_phy_ldo = nullptr;
-ppa_client_handle_t g_ppa_handle = nullptr;
 SemaphoreHandle_t g_transfer_done = nullptr;
 SemaphoreHandle_t g_refresh_done = nullptr;
-SemaphoreHandle_t g_ppa_done = nullptr;   // PPA rotate completion (non-blocking mode)
-bool g_ppa_async_ready = false;           // true once the PPA done-callback is armed
-uint32_t g_ppa_cooldown_until_ms = 0;     // while active, flushes use CPU rotate
-uint8_t g_ppa_consecutive_faults = 0;     // resets to 0 on any successful rotate
-uint32_t g_ppa_reinit_at_ms = 0;          // 0 = no pending re-init retry
-bool g_ppa_reset_pending = false;          // true while a wedged client is being retired
 
 DEV_I2C_Port g_i2c = {};
 bool g_i2c_ready = false;
@@ -94,6 +78,8 @@ size_t g_rotate_buf_pixels = 0;
 uint16_t* g_panel_fbs[kPanelFrameBufferCount] = {nullptr};
 bool g_panel_fb_ready = false;
 p4_dsi_camera_presenter::Presenter g_camera_presenter;
+// The UI's PPA client, shared by every P4 DSI driver (p4_dsi_ui_ppa.h).
+p4_dsi_ui_ppa::Client g_ui_ppa("GuitionJC4880P443Portrait");
 bool g_frame_dirty = false;
 int32_t g_dirty_x1 = 0;
 int32_t g_dirty_y1 = 0;
@@ -112,22 +98,6 @@ uint8_t g_touch_release_reads = 0;
 int32_t g_touch_stable_x = 0;
 int32_t g_touch_stable_y = 0;
 uint8_t g_touch_active_track_id = kInvalidTouchTrackId;
-
-bool ppa_cooldown_active() {
-  return g_ppa_cooldown_until_ms != 0 &&
-         static_cast<int32_t>(millis() - g_ppa_cooldown_until_ms) < 0;
-}
-
-void pause_ppa_for(uint32_t duration_ms) {
-  if (duration_ms == 0) {
-    return;
-  }
-  const uint32_t until = millis() + duration_ms;
-  if (g_ppa_cooldown_until_ms == 0 ||
-      static_cast<int32_t>(until - g_ppa_cooldown_until_ms) > 0) {
-    g_ppa_cooldown_until_ms = until;
-  }
-}
 
 void log_step(const char* message) {
   Serial.print("[Device/GuitionJC4880P443Portrait] ");
@@ -159,92 +129,8 @@ bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_d
   return high_task_woken == pdTRUE;
 }
 
-// Fired from the PPA ISR when a non-blocking rotate finishes. user_ctx is the
-// semaphore we passed via oper.user_data so the waiting camera presenter
-// can wake up.
-bool IRAM_ATTR on_ppa_trans_done(ppa_client_handle_t, ppa_event_data_t*, void* user_ctx) {
-  SemaphoreHandle_t sem = static_cast<SemaphoreHandle_t>(user_ctx);
-  if (!sem) {
-    return false;
-  }
-
-  BaseType_t high_task_woken = pdFALSE;
-  xSemaphoreGiveFromISR(sem, &high_task_woken);
-  return high_task_woken == pdTRUE;
-}
-
-// Tear down a wedged PPA client and bring up a fresh one so the camera
-// presenter heals itself instead of staying off until a power cycle. A stalled
-// non-blocking rotate keeps its transaction in the client's single pending slot;
-// ppa_unregister_client() is non-blocking and refuses while that slot is busy.
-// Keep the old handle in that case and retry retiring it after the pending transfer
-// has drained. Dropping that handle leaks a client slot and can leave the camera
-// preview disabled until reboot.
-void reset_ppa_client() {
-  g_ppa_async_ready = false;
-  g_ppa_reset_pending = true;
-  ppa_client_handle_t old = g_ppa_handle;
-  if (old) {
-    const esp_err_t unregister_err = ppa_unregister_client(old);
-    if (unregister_err != ESP_OK) {
-      g_ppa_handle = old;
-      g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-      if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-      Serial.printf("[Device/GuitionJC4880P443Portrait] PPA client busy err=%d, retry reset in %lu ms\n",
-                    static_cast<int>(unregister_err),
-                    static_cast<unsigned long>(kPpaReinitRetryMs));
-      return;
-    }
-  }
-  g_ppa_handle = nullptr;
-
-  ppa_client_config_t ppa_cfg = {};
-  ppa_cfg.oper_type = PPA_OPERATION_SRM;
-  ppa_client_handle_t fresh = nullptr;
-  const esp_err_t reg_err = ppa_register_client(&ppa_cfg, &fresh);
-  if (reg_err != ESP_OK || !fresh) {
-    g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-    if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-    Serial.printf("[Device/GuitionJC4880P443Portrait] PPA reset failed err=%d (int free=%u KB, largest=%u KB), retry in %lu ms\n",
-                  static_cast<int>(reg_err),
-                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                  static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
-                  static_cast<unsigned long>(kPpaReinitRetryMs));
-    return;
-  }
-  if (!g_ppa_done) {
-    // First registration may have failed before the semaphore existed; without
-    // it we would fall back to blocking PPA, which can freeze on a stall.
-    g_ppa_done = xSemaphoreCreateBinary();
-  }
-  if (g_ppa_done) {
-    ppa_event_callbacks_t ppa_cbs = {};
-    ppa_cbs.on_trans_done = on_ppa_trans_done;
-    g_ppa_async_ready =
-        (ppa_client_register_event_callbacks(fresh, &ppa_cbs) == ESP_OK);
-  }
-  g_ppa_handle = fresh;
-  if (!g_ppa_async_ready) {
-    g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-    if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-    Serial.println("[Device/GuitionJC4880P443Portrait] PPA timeout callback unavailable, retrying client reset");
-    return;
-  }
-  g_ppa_reinit_at_ms = 0;
-  g_ppa_reset_pending = false;
-  Serial.println("[Device/GuitionJC4880P443Portrait] PPA client reset after fault");
-}
-
-// Called when a PPA rotate stalls or is rejected. The first stray fault only cools
-// the engine down (a stuck transaction may still drain on its own); the next fault
-// in a row proves the slot is wedged and resets the client. The caller always falls
-// through to the CPU rotate, so the frame still lands.
 void note_ppa_fault() {
-  if (++g_ppa_consecutive_faults >= kPpaFaultsBeforeReset) {
-    reset_ppa_client();
-    g_ppa_consecutive_faults = 0;
-  }
-  pause_ppa_for(kPpaFaultCooldownMs);
+  g_ui_ppa.noteFault();
 }
 
 void drain_transfer_signal() {
@@ -811,40 +697,7 @@ bool init_display() {
   }
   log_step("Panel display on OK");
 
-  ppa_client_config_t ppa_cfg = {};
-  ppa_cfg.oper_type = PPA_OPERATION_SRM;
-  const esp_err_t ppa_err = ppa_register_client(&ppa_cfg, &g_ppa_handle);
-  if (ppa_err != ESP_OK) {
-    Serial.printf("[Device/GuitionJC4880P443Portrait] PPA client register failed err=%d, camera preview disabled until PPA re-init succeeds\n",
-                  static_cast<int>(ppa_err));
-    g_ppa_handle = nullptr;
-    g_ppa_reset_pending = true;
-    g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-    if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-  } else {
-    g_ppa_reset_pending = false;
-    log_step("PPA client registered");
-    // Arm the done-callback so the camera presenter can use the
-    // timeout-safe non-blocking path. If this fails, keep the preview
-    // disabled and retry the client instead of entering an unbounded
-    // blocking PPA call.
-    g_ppa_done = xSemaphoreCreateBinary();
-    if (g_ppa_done) {
-      ppa_event_callbacks_t ppa_cbs = {};
-      ppa_cbs.on_trans_done = on_ppa_trans_done;
-      if (ppa_client_register_event_callbacks(g_ppa_handle, &ppa_cbs) == ESP_OK) {
-        g_ppa_async_ready = true;
-        log_step("PPA timeout-safe mode ready");
-      } else {
-        Serial.println("[Device/GuitionJC4880P443Portrait] PPA event cb register failed, retrying safely");
-      }
-    }
-    if (!g_ppa_async_ready) {
-      g_ppa_reset_pending = true;
-      g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-      if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-    }
-  }
+  g_ui_ppa.init();
 
   return true;
 }
@@ -897,11 +750,10 @@ bool draw_portrait_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint16
     return false;
   }
 
-  if (g_ppa_reinit_at_ms &&
-      static_cast<int32_t>(millis() - g_ppa_reinit_at_ms) >= 0) {
-    g_ppa_reinit_at_ms = 0;
-    reset_ppa_client();
-  }
+  // Wide bands: the shared PPA client copies them into the framebuffer, turned
+  // by 180 degrees for a flipped rotation (p4_dsi_ui_ppa.h). Small regions and
+  // a busy engine keep the CPU path below.
+  if (p4_dsi_ui_ppa::drawStraightBand(x, y, w, h, data)) return true;
 
   if (!(g_rotation & 0x02)) {
     if (write_physical_to_panel(x, y, w, h, data)) {
@@ -938,8 +790,6 @@ bool draw_portrait_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint16
 // turn maps this panel's points onto it: UI (x, y) at panel (y, h - 1 - x),
 // with 180 the mirrored place.
 bool g_turned = false;
-p4_dsi_ui_ppa::Client g_turn_ppa("GuitionJC4880P443Portrait");
-bool g_turn_ppa_started = false;
 
 uint8_t turn_rotation() { return g_rotation ^ 0x02; }
 // The camera popup's frames turn with the UI.
@@ -952,7 +802,7 @@ bool draw_turned_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t
   const int32_t panel_h = static_cast<int32_t>(display_cfg.height);
   const int32_t dst_x = (turn & 0x02) ? y : panel_w - y - h;
   const int32_t dst_y = (turn & 0x02) ? panel_h - x - w : x;
-  const auto ppa_result = g_turn_ppa.rotate(g_camera_presenter, panel_w, panel_h, x, y, w, h, data, turn);
+  const auto ppa_result = g_ui_ppa.rotate(g_camera_presenter, panel_w, panel_h, x, y, w, h, data, turn);
   if (ppa_result == p4_dsi_ui_ppa::Result::Drawn) {
     mark_dirty_rect(dst_x, dst_y, h, w);
     return true;
@@ -985,6 +835,10 @@ bool DeviceGuitionJC4880P443Portrait::init() {
   if (!init_display()) {
     return false;
   }
+  // Wide bands go through the engine in the background (p4_dsi_ui_ppa.h).
+  p4_dsi_ui_ppa::registerBandCopy({&g_ui_ppa, &g_camera_presenter,
+                                   static_cast<int32_t>(display_cfg.width), static_cast<int32_t>(display_cfg.height),
+                                   &g_rotation, mark_dirty_rect, true});
   Serial.println("[Device/GuitionJC4880P443Portrait] Display OK");
 
   if (!init_touch()) {
@@ -1011,11 +865,11 @@ void DeviceGuitionJC4880P443Portrait::update() {
 }
 
 void DeviceGuitionJC4880P443Portrait::pausePpaFor(uint32_t duration_ms) {
-  pause_ppa_for(duration_ms);
+  g_ui_ppa.pauseFor(duration_ms);
 }
 
 bool DeviceGuitionJC4880P443Portrait::ppaCooldownActive() {
-  return ppa_cooldown_active();
+  return g_ui_ppa.cooldownActive();
 }
 
 void DeviceGuitionJC4880P443Portrait::displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
@@ -1040,19 +894,11 @@ bool DeviceGuitionJC4880P443Portrait::displayTryFullFramePreview(
     int32_t x, int32_t y, int32_t w, int32_t h,
     int32_t source_stride, const uint16_t* data, size_t data_size,
     bool byte_swap) {
-  const p4_dsi_camera_presenter::PpaRuntime runtime{
-      g_ppa_handle,
-      g_ppa_done,
-      g_ppa_async_ready,
-      g_ppa_reset_pending,
-      ppa_cooldown_active(),
-      note_ppa_fault,
-      nullptr,
-  };
+  const auto runtime = g_ui_ppa.runtime(note_ppa_fault);
   const bool presented = g_camera_presenter.present(
       x, y, w, h, source_stride, data, data_size, byte_swap, frame_rotation(),
       runtime);
-  if (presented) g_ppa_consecutive_faults = 0;
+  if (presented) g_ui_ppa.noteSuccess();
   return presented;
 }
 
@@ -1146,10 +992,6 @@ void DeviceGuitionJC4880P443Portrait::displaySetRotation(uint8_t rotation) {
 void DeviceGuitionJC4880P443Portrait::displaySetUpright(bool upright) {
   // The turned layout: the UI and the camera popup's frames a quarter turned.
   g_turned = upright;
-  if (upright && !g_turn_ppa_started) {
-    g_turn_ppa_started = true;
-    g_turn_ppa.init();
-  }
   g_camera_presenter.setUpright(upright);
 }
 

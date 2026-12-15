@@ -258,7 +258,10 @@ for (const profile of profiles) {
   requireMarker(source, profile.transform, `${profile.file} transform`);
   requireMarker(source, 'g_camera_presenter.noteUiWrite', `${profile.file} UI mirroring`);
   if (profile.genericPpa !== false) {
-    requireMarker(source, 'restartAfterPpaTimeout(', `${profile.file} generic PPA fail-close`);
+    // The fail-close lives in the shared PPA client every driver uses since
+    // 2026-12-15 (p4_dsi_ui_ppa.cpp rotateFinish).
+    requireMarker(source, 'p4_dsi_ui_ppa::Client g_ui_ppa(', `${profile.file} shared PPA client`);
+    requireMarker(read('src/devices/common/p4_dsi_ui_ppa.cpp'), 'restartAfterPpaTimeout(', 'shared PPA fail-close');
   }
   requireMarker(header, 'void displayEndFullFramePreview();', `${profile.header} lifecycle`);
 

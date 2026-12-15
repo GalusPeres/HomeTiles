@@ -24,7 +24,6 @@
 #include <driver/ppa.h>
 #include <hal/lcd_types.h>
 
-#include "src/core/display/display_flush_gate.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
@@ -783,46 +782,6 @@ bool init_display() {
   return true;
 }
 
-// The upright layout's wide bands: the PPA copies them into the framebuffer
-// like it turns the landscape ones. The CPU copy of a full upright frame took
-// 62-87 ms against 6-7 ms plus 15 ms of waiting in landscape (V2 b756
-// FrameProbe "flush", user 2026-12-09). False: not upright, or a small area
-// the CPU copies (drawUpright).
-bool draw_upright_band(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
-  if (!g_camera_presenter.upright()) return false;
-  return g_ui_ppa.rotate(g_camera_presenter, display_cfg.width, display_cfg.height,
-                         x, y, w, h, data, g_rotation, true) == p4_dsi_ui_ppa::Result::Drawn;
-}
-
-// A band's PPA rotation runs on while LVGL walks the next band
-// (display_flush_gate.h), in the upright layout its PPA copy. The CPU's work
-// on small areas stays synchronous in displayPushPixels().
-bool async_rotate_begin(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
-  if (!data || w <= 0 || h <= 0) return false;
-  if (g_camera_presenter.upright()) {
-    return g_ui_ppa.rotateBegin(g_camera_presenter, display_cfg.width, display_cfg.height,
-                                x, y, w, h, data, g_rotation, true) == p4_dsi_ui_ppa::Result::Drawn;
-  }
-  const int32_t logical_w = display_cfg.height;
-  const int32_t logical_h = display_cfg.width;
-  if (x < 0 || y < 0 || (x + w) > logical_w || (y + h) > logical_h) return false;
-  if (g_ui_ppa.rotateBegin(g_camera_presenter, display_cfg.width, display_cfg.height,
-                           x, y, w, h, data, g_rotation) != p4_dsi_ui_ppa::Result::Drawn) {
-    return false;
-  }
-  // As draw_landscape_area marks a drawn rotation.
-  if (g_rotation & 0x02) {
-    mark_dirty_rect(y, logical_w - x - w, h, w);
-  } else {
-    mark_dirty_rect(logical_h - y - h, x, h, w);
-  }
-  return true;
-}
-
-bool async_rotate_done() { return g_ui_ppa.rotateDone(); }
-
-void async_rotate_finish() { g_ui_ppa.rotateFinish(g_camera_presenter); }
-
 bool init_touch() {
   if (g_touch) {
     return true;
@@ -867,8 +826,10 @@ bool DeviceGuitionJC8012P4A1V2::init() {
   if (!init_display()) {
     return false;
   }
-  // The display manager puts the gate into LVGL's draw dispatch.
-  display_flush_gate::set_backend({async_rotate_begin, async_rotate_done, async_rotate_finish});
+  // Wide bands go through the engine in the background (p4_dsi_ui_ppa.h).
+  p4_dsi_ui_ppa::registerBandCopy({&g_ui_ppa, &g_camera_presenter,
+                                   static_cast<int32_t>(display_cfg.width), static_cast<int32_t>(display_cfg.height),
+                                   &g_rotation, mark_dirty_rect, false});
   Serial.println("[Device/Guition JC8012P4A1 V2] Display OK");
 
   if (!init_touch()) {
@@ -897,8 +858,11 @@ bool DeviceGuitionJC8012P4A1V2::ppaCooldownActive() {
 
 void DeviceGuitionJC8012P4A1V2::displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
                                          const uint16_t* data) {
-  // The upright layout's wide bands go through the PPA.
-  if (draw_upright_band(x, y, w, h, data)) return;
+  // The upright layout's wide bands: the PPA copies them into the framebuffer
+  // like it turns the landscape ones. The CPU copy of a full upright frame took
+  // 62-87 ms against 6-7 ms plus 15 ms of waiting in landscape (V2 b756
+  // FrameProbe "flush", user 2026-12-09).
+  if (p4_dsi_ui_ppa::drawStraightBand(x, y, w, h, data)) return;
   // The upright layout: straight into the panel (the shared way).
   if (g_camera_presenter.upright()) {
     g_camera_presenter.drawUpright(x, y, w, h, data, g_rotation);

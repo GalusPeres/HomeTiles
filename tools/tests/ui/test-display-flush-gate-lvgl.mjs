@@ -51,12 +51,34 @@ const finish = fn(ppa, 'Client::rotateFinish');
 assert.ok(finish.indexOf('presenter.noteUiWrite(') < finish.indexOf('if (lease_held) dma2d_arbiter::unlock();') &&
   finish.includes('restartAfterPpaTimeout('), 'the lease ends after the cache sync; a hung engine restarts as before');
 
-// Only the V2 registers a background copy.
-const boards = fs.readdirSync(path.join(root, 'src/devices'), {recursive: true})
-  .filter(f => /\.(cpp|h)$/.test(f))
-  .filter(f => read(path.join('src/devices', f)).includes('display_flush_gate::set_backend('));
-assert.deepEqual(boards.map(f => f.replace(/\\/g, '/')), ['guition_jc8012p4a1_v2/device_guition_jc8012p4a1_v2.cpp'],
-  'one board, the others stay synchronous');
+// Every P4 DSI driver with the shared PPA client registers its background
+// copy through that client (user 2026-12-15: the V2's gain belongs on every
+// board); no driver talks to the gate itself.
+const sources = fs.readdirSync(path.join(root, 'src/devices'), {recursive: true})
+  .filter(f => /\.(cpp|h)$/.test(f)).map(f => f.replace(/\\/g, '/'));
+assert.deepEqual(sources.filter(f => read(path.join('src/devices', f)).includes('display_flush_gate::set_backend(')),
+  ['common/p4_dsi_ui_ppa.cpp'], 'one registration, in the shared client');
+assert.deepEqual(sources.filter(f => read(path.join('src/devices', f)).includes('p4_dsi_ui_ppa::registerBandCopy({')).sort(), [
+  'elecrow_crowpanel_10_1/device_elecrow_crowpanel_10_1.cpp',
+  'guition_jc1060p470c/device_guition_jc1060p470c.cpp',
+  'guition_jc1060p470c_v2/device_guition_jc1060p470c_v2.cpp',
+  'guition_jc1060p470c_v3/device_guition_jc1060p470c_v3.cpp',
+  'guition_jc4880p443_portrait/device_guition_jc4880p443_portrait.cpp',
+  'guition_jc8012p4a1/device_guition_jc8012p4a1.cpp',
+  'guition_jc8012p4a1_v2/device_guition_jc8012p4a1_v2.cpp',
+  'waveshare_touch_lcd_10_1/device_waveshare_touch_lcd_10_1.cpp',
+  'waveshare_touch_lcd_4_3/device_waveshare_touch_lcd_4_3.cpp',
+  'waveshare_touch_lcd_5/dsi_driver/waveshare_p4_dsi.cpp',
+  'waveshare_touch_lcd_7/device_waveshare_touch_lcd_7.cpp',
+  'waveshare_touch_lcd_7b/device_waveshare_touch_lcd_7b.cpp',
+  'waveshare_touch_lcd_8/device_waveshare_touch_lcd_8.cpp',
+], 'every board with the shared client copies its bands in the background');
+// A native panel says so: its turned layout turns the other way round.
+for (const f of sources.filter(f => read(path.join('src/devices', f)).includes('p4_dsi_ui_ppa::registerBandCopy({'))) {
+  const source = read(path.join('src/devices', f));
+  const native = source.includes('Transform::Native0Or180');
+  assert.ok(new RegExp(`registerBandCopy\\(\\{[^;]*mark_dirty_rect, ${native}\\}\\);`).test(source), `${f}: native panel = ${native}`);
+}
 
 const host = await lvglHost(root);
 if (!host) {

@@ -22,9 +22,9 @@
 #include <driver/ppa.h>
 #include <hal/lcd_types.h>
 
-#include "src/core/display/dma2d_arbiter.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
+#include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/waveshare_touch_lcd_4_3/sdmmc.h"
 #include "src/devices/waveshare_touch_lcd_4_3/vendor/displays_config.h"
 #include "src/devices/waveshare_touch_lcd_4_3/vendor/gt911.h"
@@ -57,42 +57,14 @@ constexpr uint8_t kInvalidTouchTrackId = 0xFF;
 // so we bail out and rotate that band on the CPU instead of freezing forever.
 constexpr uint32_t kPpaRotateTimeoutMs = 200;
 constexpr uint32_t kPpaPreviewGraceMs = 800;
-constexpr uint32_t kPpaFaultCooldownMs = 1200;
-// A single stray fault just cools the engine down; this many consecutive faults
-// proves the pending slot is wedged and triggers a full client reset (self-heal).
-constexpr uint8_t kPpaFaultsBeforeReset = 2;
-// The PPA SRM engine can only rotate WIDE bands out of the fast SRAM draw buffer.
-// A narrower partial flush can stall it and hold the engine's single pending slot
-// ("ppa_srm: exceed maximum pending transactions").
-// The shared recovery path heals that condition, but it still costs a cooldown.
-// Keep narrow tile updates on the CPU while reserving the PPA for wide popup and
-// full-screen bands. The 800x480 profile's widest 3-cell tile is below 500 px,
-// while its popup card and full-screen updates are wider than this threshold.
-constexpr int32_t kPpaMinRotateWidth = 600;
-// LVGL scrolling and cut areas can expose wide dirty strips only a few rows
-// tall. Those stay on the CPU: the ESP32-P4 accepts a tiny SRM transaction
-// without ever reporting it done (Waveshare 8 inch 752x3; issue #190:
-// Waveshare 10.1 restarts on 676x3, 731x7 and 996x7).
-constexpr int32_t kPpaMinRotateHeight = 8;
-// If re-registering the PPA client fails (e.g. no internal heap for the driver
-// state at that moment), don't stay on the slow CPU rotate until reboot: retry
-// the re-init on this interval from the rotate path.
-constexpr uint32_t kPpaReinitRetryMs = 1000;
 
 esp_lcd_dsi_bus_handle_t g_dsi_bus = nullptr;
 esp_lcd_panel_io_handle_t g_panel_io = nullptr;
 esp_lcd_panel_handle_t g_panel = nullptr;
 esp_lcd_touch_handle_t g_touch = nullptr;
 esp_ldo_channel_handle_t g_mipi_phy_ldo = nullptr;
-ppa_client_handle_t g_ppa_handle = nullptr;
 SemaphoreHandle_t g_transfer_done = nullptr;
 SemaphoreHandle_t g_refresh_done = nullptr;
-SemaphoreHandle_t g_ppa_done = nullptr;   // PPA rotate completion (non-blocking mode)
-bool g_ppa_async_ready = false;           // true once the PPA done-callback is armed
-uint32_t g_ppa_cooldown_until_ms = 0;     // while active, flushes use CPU rotate
-uint8_t g_ppa_consecutive_faults = 0;     // resets to 0 on any successful rotate
-uint32_t g_ppa_reinit_at_ms = 0;          // 0 = no pending re-init retry
-bool g_ppa_reset_pending = false;          // true while a wedged client is being retired
 
 DEV_I2C_Port g_i2c = {};
 bool g_i2c_ready = false;
@@ -102,6 +74,8 @@ size_t g_rotate_buf_pixels = 0;
 uint16_t* g_panel_fbs[kPanelFrameBufferCount] = {nullptr};
 bool g_panel_fb_ready = false;
 p4_dsi_camera_presenter::Presenter g_camera_presenter;
+// The UI's PPA client, shared by every P4 DSI driver (p4_dsi_ui_ppa.h).
+p4_dsi_ui_ppa::Client g_ui_ppa("WaveshareTouchLCD4_3");
 bool g_frame_dirty = false;
 int32_t g_dirty_x1 = 0;
 int32_t g_dirty_y1 = 0;
@@ -120,22 +94,6 @@ uint8_t g_touch_release_reads = 0;
 int32_t g_touch_stable_x = 0;
 int32_t g_touch_stable_y = 0;
 uint8_t g_touch_active_track_id = kInvalidTouchTrackId;
-
-bool ppa_cooldown_active() {
-  return g_ppa_cooldown_until_ms != 0 &&
-         static_cast<int32_t>(millis() - g_ppa_cooldown_until_ms) < 0;
-}
-
-void pause_ppa_for(uint32_t duration_ms) {
-  if (duration_ms == 0) {
-    return;
-  }
-  const uint32_t until = millis() + duration_ms;
-  if (g_ppa_cooldown_until_ms == 0 ||
-      static_cast<int32_t>(until - g_ppa_cooldown_until_ms) > 0) {
-    g_ppa_cooldown_until_ms = until;
-  }
-}
 
 void log_step(const char* message) {
   Serial.print("[Device/WaveshareTouchLCD4_3] ");
@@ -167,91 +125,8 @@ bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_d
   return high_task_woken == pdTRUE;
 }
 
-// Fired from the PPA ISR when a non-blocking rotate finishes. user_ctx is the
-// semaphore we passed via oper.user_data so draw_landscape_area can wake up.
-bool IRAM_ATTR on_ppa_trans_done(ppa_client_handle_t, ppa_event_data_t*, void* user_ctx) {
-  SemaphoreHandle_t sem = static_cast<SemaphoreHandle_t>(user_ctx);
-  if (!sem) {
-    return false;
-  }
-
-  BaseType_t high_task_woken = pdFALSE;
-  xSemaphoreGiveFromISR(sem, &high_task_woken);
-  return high_task_woken == pdTRUE;
-}
-
-// Tear down a wedged PPA client and bring up a fresh one so the UI heals itself
-// instead of staying on the slow CPU rotate until a power cycle. A stalled
-// non-blocking rotate keeps its transaction in the client's single pending slot;
-// ppa_unregister_client() is non-blocking and refuses while that slot is busy.
-// Keep the old handle in that case and retry retiring it after the pending transfer
-// has drained. Dropping that handle leaks a client slot and can leave the device on
-// CPU-only rotation until reboot.
-void reset_ppa_client() {
-  g_ppa_async_ready = false;
-  g_ppa_reset_pending = true;
-  ppa_client_handle_t old = g_ppa_handle;
-  if (old) {
-    const esp_err_t unregister_err = ppa_unregister_client(old);
-    if (unregister_err != ESP_OK) {
-      g_ppa_handle = old;
-      g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-      if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-      Serial.printf("[Device/WaveshareTouchLCD4_3] PPA client busy err=%d, retry reset in %lu ms\n",
-                    static_cast<int>(unregister_err),
-                    static_cast<unsigned long>(kPpaReinitRetryMs));
-      return;
-    }
-  }
-  g_ppa_handle = nullptr;
-
-  ppa_client_config_t ppa_cfg = {};
-  ppa_cfg.oper_type = PPA_OPERATION_SRM;
-  ppa_client_handle_t fresh = nullptr;
-  const esp_err_t reg_err = ppa_register_client(&ppa_cfg, &fresh);
-  if (reg_err != ESP_OK || !fresh) {
-    g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-    if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-    Serial.printf("[Device/WaveshareTouchLCD4_3] PPA reset failed err=%d (int free=%u KB, largest=%u KB), retry in %lu ms\n",
-                  static_cast<int>(reg_err),
-                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                  static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
-                  static_cast<unsigned long>(kPpaReinitRetryMs));
-    return;
-  }
-  if (!g_ppa_done) {
-    // First registration may have failed before the semaphore existed; without
-    // it we would fall back to blocking PPA, which can freeze on a stall.
-    g_ppa_done = xSemaphoreCreateBinary();
-  }
-  if (g_ppa_done) {
-    ppa_event_callbacks_t ppa_cbs = {};
-    ppa_cbs.on_trans_done = on_ppa_trans_done;
-    g_ppa_async_ready =
-        (ppa_client_register_event_callbacks(fresh, &ppa_cbs) == ESP_OK);
-  }
-  g_ppa_handle = fresh;
-  if (!g_ppa_async_ready) {
-    g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-    if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-    Serial.println("[Device/WaveshareTouchLCD4_3] PPA timeout callback unavailable, retrying client reset");
-    return;
-  }
-  g_ppa_reinit_at_ms = 0;
-  g_ppa_reset_pending = false;
-  Serial.println("[Device/WaveshareTouchLCD4_3] PPA client reset after fault");
-}
-
-// Called when a PPA rotate stalls or is rejected. The first stray fault only cools
-// the engine down (a stuck transaction may still drain on its own); the next fault
-// in a row proves the slot is wedged and resets the client. The caller always falls
-// through to the CPU rotate, so the frame still lands.
 void note_ppa_fault() {
-  if (++g_ppa_consecutive_faults >= kPpaFaultsBeforeReset) {
-    reset_ppa_client();
-    g_ppa_consecutive_faults = 0;
-  }
-  pause_ppa_for(kPpaFaultCooldownMs);
+  g_ui_ppa.noteFault();
 }
 
 void drain_transfer_signal() {
@@ -576,86 +451,16 @@ bool draw_landscape_area(int32_t x, int32_t y, int32_t w, int32_t h, const uint1
     dst_y = x;
   }
 
-  if (g_ppa_reinit_at_ms &&
-      static_cast<int32_t>(millis() - g_ppa_reinit_at_ms) >= 0) {
-    g_ppa_reinit_at_ms = 0;
-    reset_ppa_client();
+  // Wide bands: the shared PPA client turns them (p4_dsi_ui_ppa.h). Small
+  // regions keep the CPU path and its exact panel geometry.
+  const auto ppa_result = g_ui_ppa.rotate(
+      g_camera_presenter, display_cfg.width, display_cfg.height,
+      x, y, w, h, data, g_rotation);
+  if (ppa_result == p4_dsi_ui_ppa::Result::Drawn) {
+    mark_dirty_rect(dst_x, dst_y, dst_w, dst_h);
+    return true;
   }
-
-  if (g_ppa_handle && g_ppa_async_ready && !g_ppa_reset_pending && g_panel_fb_ready &&
-      !ppa_cooldown_active() && w >= kPpaMinRotateWidth &&
-      h >= kPpaMinRotateHeight) {
-    uint16_t* fb = panel_fb();
-    if (fb) {
-      flush_cache_for_dma(data, static_cast<size_t>(w) * static_cast<size_t>(h) * sizeof(uint16_t));
-
-      ppa_srm_oper_config_t oper = {};
-      oper.in.buffer = data;
-      oper.in.pic_w = w;
-      oper.in.pic_h = h;
-      oper.in.block_w = w;
-      oper.in.block_h = h;
-      oper.in.block_offset_x = 0;
-      oper.in.block_offset_y = 0;
-      oper.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-
-      oper.out.buffer = fb;
-      oper.out.buffer_size = panel_frame_bytes();
-      oper.out.pic_w = display_cfg.width;
-      oper.out.pic_h = display_cfg.height;
-      oper.out.block_offset_x = dst_x;
-      oper.out.block_offset_y = dst_y;
-      oper.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-
-      oper.rotation_angle = (g_rotation & 0x02) ? PPA_SRM_ROTATION_ANGLE_90
-                                                : PPA_SRM_ROTATION_ANGLE_270;
-      oper.scale_x = 1.0f;
-      oper.scale_y = 1.0f;
-      oper.rgb_swap = false;
-      oper.byte_swap = false;
-
-      // A busy arbiter falls back to CPU rotation before submission. Once IDF
-      // accepts a non-blocking transaction, its buffers remain owned until the
-      // callback; a missing callback therefore uses the shared fail-closed path.
-      bool ppa_ok = false;
-      Dma2dArbiterGuard dma2d_guard(25);
-      if (g_ppa_async_ready && g_ppa_done && dma2d_guard.locked()) {
-        oper.mode = PPA_TRANS_MODE_NON_BLOCKING;
-        oper.user_data = g_ppa_done;
-        xSemaphoreTake(g_ppa_done, 0);  // drop any late give from a previous timeout
-        const esp_err_t err = ppa_do_scale_rotate_mirror(g_ppa_handle, &oper);
-        if (err == ESP_OK) {
-          if (xSemaphoreTake(g_ppa_done,
-                             pdMS_TO_TICKS(kPpaRotateTimeoutMs)) == pdTRUE ||
-              xSemaphoreTake(g_ppa_done,
-                             pdMS_TO_TICKS(kPpaPreviewGraceMs)) == pdTRUE) {
-            ppa_ok = true;
-            g_ppa_consecutive_faults = 0;
-          } else {
-            dma2d_guard.detach();
-            p4_dsi_camera_presenter::restartAfterPpaTimeout(
-                "WaveshareTouchLCD4_3", "LVGL PPA rotation", x, y, w, h, w,
-                g_rotation, kPpaRotateTimeoutMs + kPpaPreviewGraceMs);
-          }
-        } else {
-          Serial.printf("[Device/WaveshareTouchLCD4_3] PPA rotate submit failed err=%d -> CPU cooldown\n",
-                        static_cast<int>(err));
-          note_ppa_fault();
-        }
-      }
-
-      if (ppa_ok) {
-        if (!g_camera_presenter.noteUiWrite(
-                dst_x, dst_y, dst_w, dst_h, true)) {
-          Serial.println(
-              "[Device/WaveshareTouchLCD4_3] UI framebuffer cache sync failed");
-          return false;
-        }
-        mark_dirty_rect(dst_x, dst_y, dst_w, dst_h);
-        return true;
-      }
-    }
-  }
+  if (ppa_result == p4_dsi_ui_ppa::Result::Failed) return false;
 
   // Small regions: rotate straight into the panel framebuffer
   // (p4_dsi_cpu_rotate.h) instead of through the PSRAM rotate buffer.
@@ -974,39 +779,7 @@ bool init_display() {
   }
   log_step("Panel display on OK");
 
-  ppa_client_config_t ppa_cfg = {};
-  ppa_cfg.oper_type = PPA_OPERATION_SRM;
-  const esp_err_t ppa_err = ppa_register_client(&ppa_cfg, &g_ppa_handle);
-  if (ppa_err != ESP_OK) {
-    Serial.printf("[Device/WaveshareTouchLCD4_3] PPA client register failed err=%d, falling back to CPU rotate\n",
-                  static_cast<int>(ppa_err));
-    g_ppa_handle = nullptr;
-    g_ppa_reset_pending = true;
-    g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-    if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-  } else {
-    g_ppa_reset_pending = false;
-    log_step("PPA client registered");
-    // Arm the done-callback so draw_landscape_area can use the timeout-safe
-    // non-blocking path. If this fails, stay on the bounded CPU fallback and
-    // retry the client instead of entering an unbounded blocking PPA call.
-    g_ppa_done = xSemaphoreCreateBinary();
-    if (g_ppa_done) {
-      ppa_event_callbacks_t ppa_cbs = {};
-      ppa_cbs.on_trans_done = on_ppa_trans_done;
-      if (ppa_client_register_event_callbacks(g_ppa_handle, &ppa_cbs) == ESP_OK) {
-        g_ppa_async_ready = true;
-        log_step("PPA timeout-safe mode ready");
-      } else {
-        Serial.println("[Device/WaveshareTouchLCD4_3] PPA event cb register failed, retrying safely");
-      }
-    }
-    if (!g_ppa_async_ready) {
-      g_ppa_reset_pending = true;
-      g_ppa_reinit_at_ms = millis() + kPpaReinitRetryMs;
-      if (!g_ppa_reinit_at_ms) g_ppa_reinit_at_ms = 1;
-    }
-  }
+  g_ui_ppa.init();
 
   return true;
 }
@@ -1058,6 +831,10 @@ bool DeviceWaveshareTouchLCD4_3::init() {
   if (!init_display()) {
     return false;
   }
+  // Wide bands go through the engine in the background (p4_dsi_ui_ppa.h).
+  p4_dsi_ui_ppa::registerBandCopy({&g_ui_ppa, &g_camera_presenter,
+                                   static_cast<int32_t>(display_cfg.width), static_cast<int32_t>(display_cfg.height),
+                                   &g_rotation, mark_dirty_rect, false});
   Serial.println("[Device/WaveshareTouchLCD4_3] Display OK");
 
   if (!init_touch()) {
@@ -1084,15 +861,17 @@ void DeviceWaveshareTouchLCD4_3::update() {
 }
 
 void DeviceWaveshareTouchLCD4_3::pausePpaFor(uint32_t duration_ms) {
-  pause_ppa_for(duration_ms);
+  g_ui_ppa.pauseFor(duration_ms);
 }
 
 bool DeviceWaveshareTouchLCD4_3::ppaCooldownActive() {
-  return ppa_cooldown_active();
+  return g_ui_ppa.cooldownActive();
 }
 
 void DeviceWaveshareTouchLCD4_3::displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
                                                  const uint16_t* data) {
+  // The upright layout's wide bands: the engine copies them (p4_dsi_ui_ppa.h).
+  if (p4_dsi_ui_ppa::drawStraightBand(x, y, w, h, data)) return;
   // The upright layout: straight into the panel (the shared way).
   if (g_camera_presenter.upright()) {
     g_camera_presenter.drawUpright(x, y, w, h, data, g_rotation);
@@ -1110,19 +889,11 @@ bool DeviceWaveshareTouchLCD4_3::displayTryFullFramePreview(
     int32_t x, int32_t y, int32_t w, int32_t h,
     int32_t source_stride, const uint16_t* data, size_t data_size,
     bool byte_swap) {
-  const p4_dsi_camera_presenter::PpaRuntime runtime{
-      g_ppa_handle,
-      g_ppa_done,
-      g_ppa_async_ready,
-      g_ppa_reset_pending,
-      ppa_cooldown_active(),
-      note_ppa_fault,
-      nullptr,
-  };
+  const auto runtime = g_ui_ppa.runtime(note_ppa_fault);
   const bool presented = g_camera_presenter.present(
       x, y, w, h, source_stride, data, data_size, byte_swap, g_rotation,
       runtime);
-  if (presented) g_ppa_consecutive_faults = 0;
+  if (presented) g_ui_ppa.noteSuccess();
   return presented;
 }
 

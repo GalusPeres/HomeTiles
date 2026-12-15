@@ -14,7 +14,7 @@ Last reviewed: 2026-12-15
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4`, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
-- Test builds: `v0.9.11b1`, b2 ..., new per release (`firmware_version.h`, also GitHub's).
+- Test builds: `v0.9.11b2`, b3 ..., per release (`firmware_version.h`, also GitHub's).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
@@ -72,10 +72,10 @@ Last reviewed: 2026-12-15
 - LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - 150 KB (big tables in LVGL heap, S3 b606); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324): internal free 42 -> ~89 KB, text-heavy steps slower.
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 445 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release; System page card.
-- `-fno-exceptions` (-300 KiB per image), unused LVGL widgets off, Admin CSS minified. LVGL 9.6.0 (lvgl#10306, caches `hometiles-idf6-*`).
-- Perf: nav preload (S3 max 3 grids), S3 PCLK 12 MHz.
+- `-fno-exceptions` (-300 KiB/image), unused LVGL widgets off, Admin CSS minified. LVGL 9.6.0 (caches `hometiles-idf6-*`).
+- Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy, no Tab5/4B.
 - Cards/discs draw rounded fills and frame lines from kept corner masks (`rounded_corners.h`, b594).
-- Pending: artwork, sleep/wake, camera soak, memory minima, fixed saver picture slots (b648).
+- Pending: artwork, sleep/wake, camera soak, memory minima, saver picture slots (b648).
 
 ## Camera
 

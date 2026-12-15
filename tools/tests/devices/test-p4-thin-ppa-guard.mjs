@@ -35,8 +35,23 @@ for (const file of sources) {
     `${name} must check width and height before submitting LVGL work to the PPA`);
   checked++;
 }
-// The shared client, the Tab5, the Waveshare 8 inch and the ten drivers of
-// issue #190.
-assert.ok(checked >= 13, `only ${checked} PPA rotation paths were found`);
+// The shared client and the Tab5 (M5GFX framebuffer); the layout test profiles
+// keep a copy. The Waveshare 8 inch and the ten drivers of issue #190 gave
+// their own copies up for the shared client (2026-12-15), so the guard cannot
+// go missing in one of them again.
+assert.ok(checked >= 2, `only ${checked} PPA rotation paths were found`);
+const shared = ['waveshare_touch_lcd_8', 'waveshare_touch_lcd_10_1', 'waveshare_touch_lcd_7', 'waveshare_touch_lcd_4_3',
+  'waveshare_touch_lcd_7b', 'elecrow_crowpanel_10_1', 'guition_jc1060p470c', 'guition_jc1060p470c_v2',
+  'guition_jc1060p470c_v3', 'guition_jc4880p443_portrait', 'guition_jc8012p4a1', 'guition_jc8012p4a1_v2'];
+for (const key of shared) {
+  const source = fs.readFileSync(path.join(devices, key, `device_${key}.cpp`), 'utf8');
+  assert.ok(!source.includes('ppa_do_scale_rotate_mirror(') && !source.includes('ppa_register_client('),
+    `${key} must not own a PPA client`);
+  assert.ok(source.includes('p4_dsi_ui_ppa::Client g_ui_ppa(') && source.includes('g_ui_ppa.init();'),
+    `${key} uses the shared PPA client`);
+  assert.equal((source.match(/p4_dsi_ui_ppa::Client /g) || []).length, 1, `${key}: one client for every layout`);
+  assert.ok(source.includes('p4_dsi_ui_ppa::registerBandCopy({&g_ui_ppa, &g_camera_presenter,'),
+    `${key} copies its bands in the background`);
+}
 
 console.log(`P4 thin PPA guard: ${checked} rotation paths keep strips under 8 rows on the CPU`);

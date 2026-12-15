@@ -807,6 +807,10 @@ bool waveshare_p4_dsi::init() {
   if (!init_display()) {
     return false;
   }
+  // Wide bands go through the engine in the background (p4_dsi_ui_ppa.h).
+  p4_dsi_ui_ppa::registerBandCopy({&g_ui_ppa, &g_camera_presenter,
+                                   static_cast<int32_t>(panel_cfg.width), static_cast<int32_t>(panel_cfg.height),
+                                   &g_rotation, mark_dirty_rect, false});
   WAVESHARE_P4_DSI_LOG("Display OK");
 
   if (!init_touch()) {
@@ -842,6 +846,8 @@ bool waveshare_p4_dsi::ppaCooldownActive() {
 
 void waveshare_p4_dsi::displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
                                          const uint16_t* data) {
+  // The upright layout's wide bands: the engine copies them (p4_dsi_ui_ppa.h).
+  if (p4_dsi_ui_ppa::drawStraightBand(x, y, w, h, data)) return;
   // The upright layout: straight into the panel (the shared way).
   if (g_camera_presenter.upright()) {
     g_camera_presenter.drawUpright(x, y, w, h, data, g_rotation);

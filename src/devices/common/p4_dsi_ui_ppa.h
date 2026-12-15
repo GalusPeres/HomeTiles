@@ -39,6 +39,12 @@ class Client {
   bool rotateDone() const;
   Result rotateFinish(p4_dsi_camera_presenter::Presenter& presenter);
 
+  // Where rotate() puts a UI area in the panel's framebuffer.
+  struct PanelRect { int32_t x, y, w, h; };
+  static PanelRect panelRect(int32_t panel_width, int32_t panel_height,
+                             int32_t x, int32_t y, int32_t w, int32_t h,
+                             uint8_t rotation, bool upright);
+
  private:
   void reset(bool initial = false);
   void scheduleReinit();
@@ -61,6 +67,38 @@ class Client {
   uint32_t reinit_at_ms_ = 0;
   uint8_t consecutive_faults_ = 0;
 };
+
+// A board's band copy through the engine, for every P4 DSI driver alike
+// (user 2026-12-15: what the V2 gained belongs on every board). The driver
+// describes itself once; the wide bands of a frame then run on in the
+// background while LVGL walks the next band (display_flush_gate.h), 5-7 ms of
+// waiting per full frame against 22-25 ms (V2 and Waveshare 8-inch logs of
+// 2026-12-15, 1280x800).
+struct BandCopy {
+  Client* client = nullptr;
+  p4_dsi_camera_presenter::Presenter* presenter = nullptr;
+  int32_t panel_width = 0;
+  int32_t panel_height = 0;
+  // The driver's rotation (bit 1: turned by 180 degrees), read per band.
+  const uint8_t* rotation = nullptr;
+  // The panel rectangle of a band the engine took, as the driver's own draw
+  // marks it. May be null.
+  void (*mark_dirty)(int32_t x, int32_t y, int32_t w, int32_t h) = nullptr;
+  // False: a panel upright by itself under a landscape UI; the engine turns
+  // a band by a quarter unless the layout is upright. True: a panel that
+  // shows the UI in its own orientation; a turned layout turns it by a
+  // quarter the other way round (rotation's 180 bit flipped).
+  bool native_panel = false;
+};
+
+// Registers the board's copy as the flush gate's backend.
+void registerBandCopy(const BandCopy& copy);
+
+// The synchronous twin for the driver's own push: a wide band the engine
+// copies without a quarter turn (an upright layout on a panel upright by
+// itself, the usual layout on a native panel). False: a quarter turn is due,
+// which the driver's own draw does, or an area the CPU copies.
+bool drawStraightBand(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data);
 
 }  // namespace p4_dsi_ui_ppa
 

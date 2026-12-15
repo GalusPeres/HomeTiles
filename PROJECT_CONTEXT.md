@@ -13,7 +13,7 @@ Last reviewed: 2026-12-15
 
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
-- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4` b853, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
+- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4` b854, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
 - Test builds stay `v0.6.12bNNN` (System Update offers releases); beta define in `firmware_version.h`.
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.

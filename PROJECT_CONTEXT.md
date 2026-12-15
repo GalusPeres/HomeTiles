@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-14
+Last reviewed: 2026-12-15
 
 ## Sources of truth
 
@@ -13,7 +13,7 @@ Last reviewed: 2026-12-14
 
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
-- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4` b848, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
+- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4` b851, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
 - Test builds stay `v0.6.12bNNN` (System Update offers releases); beta define in `firmware_version.h`.
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.
@@ -51,7 +51,7 @@ Last reviewed: 2026-12-14
 - Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2; PPA/SD confirmed). Other revisions need community validation; compiling is not support.
 - P4 code is shared; panel/touch init, timings, revision and images stay profile-specific. A new board never changes another board; shared files only get list entries.
 - LCD-4 Rev 4.0 contributor-tested (display/touch/Wi-Fi/MQTT/OTA); older revisions and SD unsupported.
-- JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later. Open: SD DEINIT_ARG, P4 DSI groups.
+- JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later. Open: P4 DSI groups.
 - JC1060 V2 rotation pair 0/2 (b478, #108).
 - P4 v3 images (301-399): WS 10.1 (v3.2 ok), WS 7B (#41, 30 s Wi-Fi join), JC8012 V3 = V2 code (#44), WS 4.3/8/4B `_rev3` (#135/#140/#174); HW pending; 4B probes ST7703/JD9365DA (#173).
 - v0.9.3, HW pending by reporters: GS-T3E v2 (#93, S3, relays GPIO45/46/44 at once), Waveshare 5-inch (#76, HX8394, own `dsi_driver`, pre-v3 + `_rev3`).
@@ -79,7 +79,7 @@ Last reviewed: 2026-12-14
 
 ## Camera
 
-- Stream: one Bridge FFmpeg per camera/size/fps/quality for all panels (lingers 30 s), thinned to the panel's rate before scaling; tcp-ack-v1 with 32 KB chunks x2, 8 KB x1 after a transport error. P4 decodes JPEG in hardware, S3 with tjpgd (~4.5 FPS popup).
+- Stream: one Bridge FFmpeg per camera/size/fps/quality for all panels (lingers 30 s), thinned to the panel's rate before scaling; tcp-ack-v1 with 32 KB chunks x2, 8 KB x1 after a transport error. P4 decodes JPEG in hardware, S3 with esp_new_jpeg (b850, 7-8 FPS).
 - Full screen (#65): frames in the panel's framebuffer size and turn, HW JPEG straight into the framebuffer, black until the first frame; V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
 - Camera tile with picture (#50, b377) HW pending.
 - Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `src/devices/*/local_camera_board.*`, opt-in `local_cam_en`. Bridge quarter turn = upright centred strip, else whole image (b296); `lcam_rot` one value for all layouts, mirror never turns (b387). HW pending mostly (#56). Open: TEST `kChunkWindow = 4`.

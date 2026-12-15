@@ -3,6 +3,7 @@
 
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/idf_additions.h>
 #include <freertos/task.h>
 #include <soc/soc_caps.h>
 
@@ -1823,7 +1824,9 @@ static void camera_task(void*) {
     g_task = nullptr;
     portEXIT_CRITICAL(&g_state_mux);
   }
-  vTaskDelete(nullptr);
+  // Created WithCaps (stack in PSRAM): a plain vTaskDelete() never frees the
+  // 16 KB stack and the task's control block, one more of each per opening.
+  vTaskDeleteWithCaps(nullptr);
 }
 
 }  // namespace

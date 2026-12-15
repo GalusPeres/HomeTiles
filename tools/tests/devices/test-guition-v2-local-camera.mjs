@@ -241,7 +241,17 @@ assert.match(pipeline, /ISP_INPUT_DATA_SOURCE_CSI/);
 assert.match(pipeline, /heap_caps_aligned_calloc\(kFrameBufferAlign, 1, frameBytes\(\), MALLOC_CAP_SPIRAM\)/,
   'Frame buffers belong in PSRAM, aligned to the cache line');
 assert.ok(!pipeline.includes('esp_cam_ctlr_alloc_buffer(g_pipe'), 'No unaligned driver allocation');
-assert.ok(pipeline.indexOf('esp_cam_new_csi_ctlr') < pipeline.indexOf('esp_isp_new_processor'),
+// The display owns the DW-GDMA interrupt group on the loop's core; ESP-IDF 6.1
+// refuses the camera's channel from any other core (V2 log 2026-12-15), and the
+// camera worker runs on the other one.
+assert.equal((noComments(service).match(/esp_cam_new_csi_ctlr\(/g) || []).length, 1);
+assert.match(body('csiCreateTask'), /esp_cam_new_csi_ctlr\(job->config, job->csi\)/);
+assert.match(body('createCsiOnDisplayCore'), /xTaskCreatePinnedToCoreWithCaps\(csiCreateTask,[\s\S]*?ARDUINO_RUNNING_CORE,\s*MALLOC_CAP_SPIRAM\) != pdPASS/);
+assert.match(body('ensureWorker'), /ARDUINO_RUNNING_CORE == 0\) \? 1 : 0/);
+assert.match(pipeline, /err = createCsiOnDisplayCore\(csi_config\);/);
+// Interrupt and worker now run at the same time: one read decides the buffer.
+assert.equal((noComments(body('onGetNewTransaction')).match(/g_isr\.frozen/g) || []).length, 1);
+assert.ok(pipeline.indexOf('createCsiOnDisplayCore') < pipeline.indexOf('esp_isp_new_processor'),
   'The CSI controller must exist before the ISP claims the shared bridge');
 
 // Request handling on the loop only validates and notifies the worker.

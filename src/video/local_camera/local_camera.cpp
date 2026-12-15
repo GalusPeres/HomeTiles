@@ -711,8 +711,10 @@ void traceAutoExposure(char where, uint32_t iteration, uint32_t elapsed_ms, uint
 IRAM_ATTR bool onGetNewTransaction(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t* trans,
                                    void*) {
   int8_t next;
-  if (g_isr.frozen >= 0) {
-    next = static_cast<int8_t>(1 - g_isr.frozen);
+  // Read once: the worker on the other core may release the buffer meanwhile.
+  const int8_t frozen = g_isr.frozen;
+  if (frozen >= 0) {
+    next = static_cast<int8_t>(1 - frozen);
   } else {
     next = g_isr.inflight < 0 ? 0 : static_cast<int8_t>(1 - g_isr.inflight);
   }
@@ -1363,6 +1365,42 @@ bool createJpegEncoder() {
   return true;
 }
 
+// ESP-IDF 6.1 keeps every DW-GDMA channel (display and camera) in one interrupt
+// group on the core of its first channel and refuses one from the other core
+// (ESP_ERR_INVALID_STATE, V2 log 2026-12-15). The display takes the first one
+// in setup(), so only the receiver is created on that core, by a task that
+// ends at once; the pipeline itself stays on the worker's core.
+constexpr uint32_t kCsiCreateStackBytes = 4096;
+
+struct CsiCreateJob {
+  const esp_cam_ctlr_csi_config_t* config;
+  esp_cam_ctlr_handle_t* csi;
+  SemaphoreHandle_t done;
+  esp_err_t err;
+};
+
+void csiCreateTask(void* arg) {
+  auto* job = static_cast<CsiCreateJob*>(arg);
+  job->err = esp_cam_new_csi_ctlr(job->config, job->csi);
+  xSemaphoreGive(job->done);
+  vTaskDeleteWithCaps(nullptr);
+}
+
+// Worker task only.
+esp_err_t createCsiOnDisplayCore(const esp_cam_ctlr_csi_config_t& config) {
+  static SemaphoreHandle_t done = nullptr;
+  if (!done) done = xSemaphoreCreateBinary();
+  if (!done) return ESP_ERR_NO_MEM;
+  CsiCreateJob job{&config, &g_pipe.csi, done, ESP_FAIL};
+  if (xTaskCreatePinnedToCoreWithCaps(csiCreateTask, "csiCreate", kCsiCreateStackBytes, &job,
+                                      tskIDLE_PRIORITY + 1, nullptr, ARDUINO_RUNNING_CORE,
+                                      MALLOC_CAP_SPIRAM) != pdPASS) {
+    return ESP_ERR_NO_MEM;
+  }
+  xSemaphoreTake(done, portMAX_DELAY);
+  return job.err;
+}
+
 bool ensurePipeline() {
   if (g_pipe.ready) {
     // After an encode failure only the engine was dropped; the buffers stay
@@ -1405,7 +1443,7 @@ bool ensurePipeline() {
     csi_config.queue_items = 1;
     csi_config.byte_swap_en = 0;
     csi_config.bk_buffer_dis = 1;
-    err = esp_cam_new_csi_ctlr(&csi_config, &g_pipe.csi);
+    err = createCsiOnDisplayCore(csi_config);
     if (err != ESP_OK) {
       g_pipe.csi = nullptr;
       break;

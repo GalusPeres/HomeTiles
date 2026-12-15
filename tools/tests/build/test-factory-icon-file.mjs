@@ -93,6 +93,8 @@ try {
   fixture.writeUInt16LE(profile.minimumRevision, meta + 392);
   fixture.writeUInt16LE(profile.maximumRevision, meta + 394);
   fixture.write(profile.siliconVariant, meta + 396);
+  // The packager compares this name with the one on the file.
+  fixture.write(`${fs.readFileSync(path.join(root, 'version.txt'), 'utf8').match(/FW_VERSION "([^"]+)"/)[1]}\0`, meta + 440);
   const ota = Buffer.from(fixture.subarray(meta, meta + 512));
   const input = path.join(work, 'input');
   fs.mkdirSync(input);
@@ -105,7 +107,7 @@ try {
   const packaged = spawnSync(process.execPath, ['release-helper/package-ci-build.js', '--build-dir', input,
     '--out-dir', out, '--icon-dir', icons, '--device-key', profile.key,
     '--metadata-device-key', profile.metadataDeviceKey, '--silicon-variant', profile.siliconVariant],
-    { cwd: root, encoding: 'utf8', env: { ...process.env, MKLITTLEFS: mklittlefs } });
+    { cwd: root, encoding: 'utf8', env: { ...process.env, MKLITTLEFS: mklittlefs, HOMETILES_TEST_BUILD: 'false' } });
   assert.equal(packaged.status, 0, packaged.stdout + packaged.stderr);
   const factoryOut = fs.readdirSync(out).find((file) => file.endsWith('_factory.bin'));
   const written = fs.readFileSync(path.join(out, factoryOut));
@@ -118,7 +120,7 @@ try {
   const failed = spawnSync(process.execPath, ['release-helper/package-ci-build.js', '--build-dir', input,
     '--out-dir', out, '--icon-dir', icons, '--device-key', profile.key,
     '--metadata-device-key', profile.metadataDeviceKey, '--silicon-variant', profile.siliconVariant],
-    { cwd: root, encoding: 'utf8', env: { ...process.env, MKLITTLEFS: mklittlefs } });
+    { cwd: root, encoding: 'utf8', env: { ...process.env, MKLITTLEFS: mklittlefs, HOMETILES_TEST_BUILD: 'false' } });
   assert.notEqual(failed.status, 0);
   assert.ok(fs.readFileSync(path.join(out, factoryOut)).equals(written), 'existing output kept');
 } finally {

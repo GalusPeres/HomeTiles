@@ -96,9 +96,9 @@ const cameraBlock = deviceSelect.slice(deviceSelect.indexOf('// Built-in camera 
 assert.ok(cameraBlock.startsWith('// Built-in camera on every'), 'Camera selection block found');
 assert.doesNotMatch(cameraBlock, /HOMETILES_CAMERA_BETA/, 'Release builds include the camera boards');
 const selected = [...cameraBlock.matchAll(/defined\((DEVICE_\w+)\)/g)].map(match => match[1]);
-assert.match(version, /#if defined\(HOMETILES_CAMERA_BETA\)\n#undef FW_VERSION\n#define FW_VERSION "v[^"]+"\n#endif/,
+assert.match(version, /defined\(HOMETILES_CAMERA_BETA\)[^\n]*\\\n[^\n]*\n#undef FW_VERSION\n#define FW_VERSION HOMETILES_BETA_VERSION\n#endif/,
   'Every camera beta build carries the beta number');
-assert.match(version, /defined\(DEVICE_GUITION_JC8012P4A1_V2\) && \\\n    defined\(HOMETILES_ISSUE38_BETA\)/);
+assert.match(version, /#if defined\(HOMETILES_ISSUE38_BETA\) \|\| defined\(HOMETILES_CAMERA_BETA\)/);
 
 for (const board of boards) {
   const base = `src/devices/${board.dir}`;

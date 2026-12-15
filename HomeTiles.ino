@@ -597,7 +597,7 @@ static void icon_download_progress(size_t, size_t) {
 // requested: "Update" on the Web Admin's Icons card, which does not use up
 // one of the three automatic attempts.
 static void apply_icon_download(bool requested = false) {
-  Serial.printf("[Icons] Fetching %s of %s\n", mdi_icon_store::release_file_name(), FW_VERSION);
+  Serial.printf("[Icons] Fetching %s of %s\n", mdi_icon_store::release_file_name(), kHomeTilesReleaseTag);
   if (!requested) mdi_icon_store::note_download_attempt();
   displayManager.setInputEnabled(false);
   lv_refr_now(displayManager.getDisplay());
@@ -610,7 +610,7 @@ static void apply_icon_download(bool requested = false) {
 
   IconFileWrite file_write;
   String err;
-  bool ok = GithubUpdate::downloadReleaseFile(FW_VERSION, mdi_icon_store::release_file_name(),
+  bool ok = GithubUpdate::downloadReleaseFile(kHomeTilesReleaseTag, mdi_icon_store::release_file_name(),
                                               mdi_icon_store::file_bytes(), write_icon_file,
                                               &file_write, icon_download_progress, err);
   if (file_write.started) {

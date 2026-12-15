@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { releaseProfiles, getReleaseProfile } from '../../device-catalog.js';
+import { releaseProfiles, getReleaseProfile, releaseFileVersion } from '../../device-catalog.js';
 import { parseFirmwareMetadata, assertReleaseMetadata } from '../../../release-helper/firmware-metadata.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -11,7 +11,11 @@ const build = path.join(root, 'build');
 fs.mkdirSync(build, { recursive: true });
 const directory = fs.mkdtempSync(path.join(build, 'test-package-ci-'));
 
-function fixture(profile, offset = 0) {
+const releaseVersion = fs.readFileSync(path.join(root, 'version.txt'), 'utf8').match(/FW_VERSION "([^"]+)"/)[1];
+const betaVersion = fs.readFileSync(path.join(root, 'src/core/firmware/firmware_version.h'), 'utf8')
+  .match(/^#define HOMETILES_BETA_VERSION "([^"]+)"/m)[1];
+
+function fixture(profile, offset = 0, version = releaseVersion) {
   const bytes = Buffer.alloc(offset + 512);
   bytes[offset] = 0xe9;
   bytes.writeUInt32LE(0xabcd5432, offset + 32);
@@ -24,10 +28,11 @@ function fixture(profile, offset = 0) {
   bytes.writeUInt16LE(profile.minimumRevision, silicon + 4);
   bytes.writeUInt16LE(profile.maximumRevision, silicon + 6);
   bytes.write(profile.siliconVariant, silicon + 8);
+  bytes.write(`${version}\0`, offset + 440);
   return bytes;
 }
 
-function run(profile, ota, factory) {
+function run(profile, ota, factory, testBuild = 'false') {
   const input = path.join(directory, 'input');
   fs.mkdirSync(input, { recursive: true });
   fs.writeFileSync(path.join(input, 'HomeTiles.ino.bin'), ota);
@@ -35,7 +40,8 @@ function run(profile, ota, factory) {
   return spawnSync(process.execPath, ['release-helper/package-ci-build.js',
     '--build-dir', input, '--out-dir', path.join(directory, profile.key),
     '--device-key', profile.key, '--metadata-device-key', profile.metadataDeviceKey,
-    '--silicon-variant', profile.siliconVariant], { cwd: root, encoding: 'utf8' });
+    '--silicon-variant', profile.siliconVariant],
+    { cwd: root, encoding: 'utf8', env: { ...process.env, HOMETILES_TEST_BUILD: testBuild } });
 }
 
 try {
@@ -60,6 +66,19 @@ try {
   assert.match(mismatch.stderr, /metadata device mismatch/);
   for (const [name, bytes] of before) assert.deepEqual(fs.readFileSync(path.join(output, name)), bytes,
     'A failed verification must preserve existing packaged firmware');
+
+  // Discussion #193: the GitHub test builds all showed the last release's
+  // name. A test build is named like the version it shows on the panel, and a
+  // release never carries a beta name (or the other way round).
+  const named = run(profile, fixture(profile, 0, betaVersion), fixture(profile, 0x10000, betaVersion), 'true');
+  assert.equal(named.status, 0, named.stdout + named.stderr);
+  assert.deepEqual(fs.readdirSync(output).sort(), ['', '_factory'].map(
+    (suffix) => `hometiles_${releaseFileVersion(betaVersion)}_${profile.key}${suffix}.bin`));
+  for (const [version, testBuild] of [[releaseVersion, 'true'], [betaVersion, 'false']]) {
+    const wrongName = run(profile, fixture(profile, 0, version), fixture(profile, 0x10000, version), testBuild);
+    assert.notEqual(wrongName.status, 0, `${version} with HOMETILES_TEST_BUILD=${testBuild}`);
+    assert.match(wrongName.stderr, /does not carry the version/);
+  }
 
   const rev3 = getReleaseProfile('waveshare_touch_lcd_7b_rev3');
   const preV3 = getReleaseProfile('waveshare_touch_lcd_7b');

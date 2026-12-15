@@ -152,7 +152,7 @@ assert.match(cameraSelect,
 assert.match(deviceSelect, / {4}defined\(DEVICE_M5STACKS_TAB5\)\n#define HOMETILES_LOCAL_CAMERA 1/);
 assert.match(deviceHeader, /#if defined\(HOMETILES_LOCAL_CAMERA\)\ninline constexpr bool kBuiltinCamera = true;\n#else\ninline constexpr bool kBuiltinCamera = false;\n#endif/);
 assert.match(deviceHeader, /Device::Capabilities\{false, false, false, false, false, false, kBuiltinCamera\}/);
-assert.match(version, /#if defined\(HOMETILES_CAMERA_BETA\)\n#undef FW_VERSION/);
+assert.match(version, /defined\(HOMETILES_CAMERA_BETA\)[^\n]*\\\n[^\n]*\n#undef FW_VERSION\n#define FW_VERSION HOMETILES_BETA_VERSION\n#endif/);
 
 const cc = ['clang', 'gcc'].find(candidate => spawnSync(candidate, ['--version']).status === 0);
 if (cc) {

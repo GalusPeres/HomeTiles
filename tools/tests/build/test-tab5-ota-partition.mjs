@@ -25,6 +25,7 @@ const build = path.join(root, 'build');
 fs.mkdirSync(build, {recursive: true});
 const directory = fs.mkdtempSync(path.join(build, 'test-tab5-ota-'));
 const profile = getReleaseProfile('m5stacks_tab5');
+const releaseVersion = fs.readFileSync(path.join(root, 'version.txt'), 'utf8').match(/FW_VERSION "([^"]+)"/)[1];
 function image(size, offset = 0) {
   const bytes = Buffer.alloc(size);
   bytes[offset] = 0xe9;
@@ -35,6 +36,7 @@ function image(size, offset = 0) {
   bytes.writeUInt16LE(profile.minimumRevision, offset + 392);
   bytes.writeUInt16LE(profile.maximumRevision, offset + 394);
   bytes.write(profile.siliconVariant, offset + 396);
+  bytes.write(`${releaseVersion}\0`, offset + 440);
   return bytes;
 }
 function packageSize(size) {
@@ -42,7 +44,7 @@ function packageSize(size) {
   return spawnSync(process.execPath, ['release-helper/package-ci-build.js',
     '--build-dir', directory, '--out-dir', path.join(directory, 'packaged'),
     '--device-key', profile.key, '--silicon-variant', profile.siliconVariant],
-  {cwd: root, encoding: 'utf8'});
+  {cwd: root, encoding: 'utf8', env: {...process.env, HOMETILES_TEST_BUILD: 'false'}});
 }
 try {
   fs.writeFileSync(path.join(directory, 'HomeTiles.ino.merged.bin'), image(0x10000 + 512, 0x10000));

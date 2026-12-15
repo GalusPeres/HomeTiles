@@ -33,6 +33,10 @@ concurrency:
 env:
   ARDUINO_CORE_VERSION: "4.0.0"
   ARDUINO_CACHE_KEY: arduino-esp32-4.0.0-libs-v2-lvgl-9.6.0-m5gfx-0.2.27
+  # Everything except a release tag and an S3 release repair is a test build
+  # and carries HOMETILES_BETA_VERSION (firmware_version.h), for example
+  # v0.9.11b1, instead of the last release's name.
+  HOMETILES_TEST_BUILD: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.repair_s3_release }}
 
 jobs:
   toolchain:
@@ -539,6 +543,9 @@ jobs:
           trap restore_sketch_profiles EXIT
 
           common_flags="-DLV_CONF_INCLUDE_SIMPLE -I$GITHUB_WORKSPACE -I$HOME/Arduino/libraries"
+          if [ "${HOMETILES_TEST_BUILD}" = "true" ]; then
+            common_flags="${common_flags} -DHOMETILES_TEST_BUILD"
+          fi
           extra_libs=""
           # arduino-esp32 4.0 no longer ships TensorFlow Lite Micro (the P4
           # wake word): tools/esp-tflite-micro-4.0.0/README.md, one library per

@@ -125,7 +125,7 @@ uint32_t icon_count() { return font_data().glyph_count - 1; }
 uint32_t builtin_count() { return font_data().core_count; }
 
 String release_file_url() {
-  return String(GithubUpdate::kReleaseFilesRepoUrl) + "/releases/download/" + FW_VERSION + "/" + g_release_name;
+  return String(GithubUpdate::kRepoUrl) + "/releases/download/" + kHomeTilesReleaseTag + "/" + g_release_name;
 }
 
 void request_download() { g_download_requested = true; }

@@ -142,7 +142,7 @@ assert.doesNotMatch(boardCpp, /i2c_new_master_bus|esp_ldo_channel_adjust_voltage
 assert.match(deviceCpp, /i2c_master_bus_handle_t DeviceWaveshareTouchLCD8::sharedI2cBus\(\) \{\s*return g_i2c_ready \? g_i2c\.bus : nullptr;/);
 assert.match(deviceHeader, /#if defined\(HOMETILES_LOCAL_CAMERA\)\ninline constexpr bool kBuiltinCamera = true;\n#else\ninline constexpr bool kBuiltinCamera = false;\n#endif/);
 assert.match(deviceHeader, /Device::Capabilities\{false, false, false, false, true, false, kBuiltinCamera\}/);
-assert.match(version, /#if defined\(HOMETILES_CAMERA_BETA\)\n#undef FW_VERSION/);
+assert.match(version, /defined\(HOMETILES_CAMERA_BETA\)[^\n]*\\\n[^\n]*\n#undef FW_VERSION\n#define FW_VERSION HOMETILES_BETA_VERSION\n#endif/);
 
 // Every 8-inch build carries the camera; the original-panel JC1060P470C never.
 const cc = ['clang', 'gcc'].find(candidate => spawnSync(candidate, ['--version']).status === 0);

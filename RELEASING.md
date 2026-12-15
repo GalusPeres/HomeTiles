@@ -26,9 +26,11 @@ and hardware checks remain separate release requirements.
 ```bash
 # 1. Bump the version (only when the current state is actually ready to ship!)
 #    Edit version.txt:  #define FW_VERSION "vX.Y.Z"
+#    Set the next test build name in src/core/firmware/firmware_version.h:
+#    #define HOMETILES_BETA_VERSION "vX.Y.(Z+1)b1"
 
 # 2. Commit, tag, push (the tag must match FW_VERSION exactly)
-git add version.txt
+git add version.txt src/core/firmware/firmware_version.h
 git commit -m "Release vX.Y.Z"
 git tag vX.Y.Z
 git push --atomic origin main refs/tags/vX.Y.Z
@@ -141,6 +143,13 @@ firmware workflow manually for that branch. The workflow builds all targets and
 keeps the binaries as private GitHub Actions artifacts for 14 days. Do not bump
 `version.txt`, create the final tag, or create a GitHub draft release. This gives
 the candidate full GitHub build coverage without making it available to OTA.
+
+Test builds are named like the Bridge betas: the coming release and a number
+that restarts at b1, for example `v0.9.11b1`. Count `HOMETILES_BETA_VERSION` in
+`src/core/firmware/firmware_version.h` up before every test build. Every GitHub
+build that is not a tag (or an S3 release repair) carries it, on the panel, in
+the Web Admin and in the file name. System Update treats a test build as older
+than its release, so these panels are offered the release.
 
 ## If something goes wrong
 

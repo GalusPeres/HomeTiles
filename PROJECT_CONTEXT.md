@@ -13,7 +13,7 @@ Last reviewed: 2026-12-15
 
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
-- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4` b852, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
+- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4` b853, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
 - Test builds stay `v0.6.12bNNN` (System Update offers releases); beta define in `firmware_version.h`.
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.
@@ -82,7 +82,7 @@ Last reviewed: 2026-12-15
 - Stream: one Bridge FFmpeg per camera/size/fps/quality for all panels (lingers 30 s), thinned to the panel's rate before scaling; tcp-ack-v1 with 32 KB chunks x2, 8 KB x1 after a transport error. P4 decodes JPEG in hardware, S3 with esp_new_jpeg (b850, 7-8 FPS).
 - Full screen (#65): frames in the panel's framebuffer size and turn, HW JPEG straight into the framebuffer, black until the first frame; V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
 - Camera tile with picture (#50, b377) HW pending.
-- Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `src/devices/*/local_camera_board.*`, opt-in `local_cam_en`. Bridge quarter turn = upright centred strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). CSI input RGB565 (IDF 6.1). HW pending (#56). Open: TEST `kChunkWindow = 4`.
+- Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `local_camera_board.*`, opt-in `local_cam_en`. Bridge quarter turn = upright strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). IDF 6.1: CSI input RGB565, created on loop core. HW pending (#56). Open: TEST `kChunkWindow = 4`.
 
 ## UI decisions (do not reopen)
 

@@ -153,7 +153,7 @@ int main() {
   fields.error = ErrorCode::Timeout;
   fields.active_wake_words = 1u;
 
-  // The listen switch: the chosen words and "wake_listen" follow the lists.
+  // The chosen words and "wake_listen" (the microphone) follow the lists.
   StatusFields choice;
   choice.wake_words = true;
   choice.available_wake_words = kAllWakeWordsMask;
@@ -173,34 +173,16 @@ int main() {
   char longest_choice[384];
   assert(buildStatusJson(longest_choice, sizeof(longest_choice), choice) > 0);
 
-  // Listening and the chosen word are separate; a new panel does not listen.
-  WakeSetting setting;
-  assert(setting.chosen == kDefaultWakeWordMask && !setting.listen && activeWakeWordMask(setting) == 0u);
-  // The Bridge's switch: listen on/off keeps the word, a word chosen while
-  // off stays quiet.
-  setting = applyWakeWordsCommand(setting, 4u, true, false);
-  assert(setting.chosen == 4u && !setting.listen && activeWakeWordMask(setting) == 0u);
-  setting = applyWakeWordsCommand(setting, 0u, true, true);
-  assert(setting.chosen == 4u && setting.listen && activeWakeWordMask(setting) == 4u);
-  setting = applyWakeWordsCommand(setting, 0u, true, false);
-  assert(setting.chosen == 4u && !setting.listen);
-  // Without "listen" (Home Assistant's own setting, older Bridges): words
-  // listen, an empty list stops and keeps the word.
-  setting = applyWakeWordsCommand(setting, 2u, false, false);
-  assert(setting.chosen == 2u && setting.listen && activeWakeWordMask(setting) == 2u);
-  setting = applyWakeWordsCommand(setting, 0u, false, false);
-  assert(setting.chosen == 2u && !setting.listen);
-  // Stored settings, also from firmware before the switch (active list only).
-  setting = loadWakeSetting(nullptr, false, false);
-  assert(setting.chosen == kDefaultWakeWordMask && !setting.listen);
-  setting = loadWakeSetting("alexa", false, false);
-  assert(setting.chosen == 4u && setting.listen);
-  setting = loadWakeSetting("", false, false);
-  assert(setting.chosen == kDefaultWakeWordMask && !setting.listen);
-  setting = loadWakeSetting("hey_jarvis", true, false);
-  assert(setting.chosen == 2u && !setting.listen);
-  setting = loadWakeSetting("hey_mycroft", true, true);
-  assert(setting.chosen == kDefaultWakeWordMask && setting.listen);
+  // One switch: the chosen word is listened for while the microphone is on.
+  assert(activeWakeWordMask(4u, true) == 4u && activeWakeWordMask(4u, false) == 0u);
+  assert(storedWakeWordMask(nullptr) == kDefaultWakeWordMask);
+  assert(storedWakeWordMask("") == kDefaultWakeWordMask);
+  assert(storedWakeWordMask("alexa") == 4u);
+  assert(storedWakeWordMask("hey_mycroft") == kDefaultWakeWordMask);
+  // Only a stop switches the microphone off; choosing a word or "listen" does not.
+  assert(wakeWordsCommandStops(0u, true, false) && wakeWordsCommandStops(2u, true, false));
+  assert(!wakeWordsCommandStops(0u, true, true) && !wakeWordsCommandStops(2u, true, true));
+  assert(wakeWordsCommandStops(0u, false, false) && !wakeWordsCommandStops(2u, false, false));
 
   // assist_wake payload.
   char wake[96];
@@ -505,13 +487,16 @@ assert.match(speaker, /TopicKey::ASSIST_WAKE_STAT/);
 assert.match(speaker, /fields\.wake_words = true;/);
 assert.match(speaker, /kPrefsWakeWordsKey = "wake_words"/);
 // The command applies at once, persists and republishes the status.
-assert.match(speaker, /CommandKind::WakeWords\) \{\s*const assist::WakeSetting wake = assist::applyWakeWordsCommand\(\s*wakeSetting\(\), command\.wake_words, command\.has_listen, command\.listen\);\s*g_wake_chosen\.store\(wake\.chosen\);\s*g_wake_listen\.store\(wake\.listen\);\s*g_assist_state_generation\.fetch_add\(1\);\s*g_persist_pending = true;/);
-// Listening and the chosen word are stored apart; a new panel does not listen.
-assert.match(speaker, /std::atomic<bool> g_wake_listen\{false\};/);
-assert.match(speaker, /prefs\.putBool\(kPrefsWakeListenKey, g_wake_listen\.load\(\)\);/);
-assert.match(speaker, /assist::loadWakeSetting\(\s*wake_words\.c_str\(\), prefs\.isKey\(kPrefsWakeListenKey\),/);
-assert.match(speaker, /fields\.wake_choice = true;\s*fields\.chosen_wake_words = g_wake_chosen\.load\(\);\s*fields\.wake_listen = g_wake_listen\.load\(\);/);
-assert.match(speaker, /uint32_t activeWakeWords\(\) \{\s*return assist::activeWakeWordMask\(wakeSetting\(\)\) & availableWakeWords\(\);/);
+assert.match(speaker, /CommandKind::WakeWords\) \{\s*if \(command\.wake_words\) g_wake_chosen\.store\(command\.wake_words\);\s*g_assist_state_generation\.fetch_add\(1\);\s*g_persist_pending = true;/);
+// One microphone switch: no listening state of its own, neither in memory nor
+// stored (4B, 2026-12-15: the microphone showed on, a stored flag that nothing
+// showed kept the panel deaf and the head without its dot).
+assert.doesNotMatch(speaker, /g_wake_listen|kPrefsWakeListenKey|"wake_listen"/);
+assert.match(speaker, /uint32_t activeWakeWords\(\) \{\s*return assist::activeWakeWordMask\(g_wake_chosen\.load\(\), g_mic_enabled\.load\(\)\) &\s*availableWakeWords\(\);/);
+assert.match(speaker, /fields\.wake_choice = true;\s*fields\.chosen_wake_words = g_wake_chosen\.load\(\);\s*fields\.wake_listen = g_mic_enabled\.load\(\);/);
+// A stop from Home Assistant switches the microphone off, where it shows.
+assert.match(speaker, /if \(assist::wakeWordsCommandStops\(command\.wake_words, command\.has_listen, command\.listen\)\) \{\s*setMicEnabled\(false, "wake word command"\);/);
+assert.match(speaker, /bool micListening\(\) \{[\s\S]{0,400}?return g_mic_enabled\.load\(\) && g_mic_ready\.load\(\) && activeWakeWords\(\) != 0;/);
 const engine = read('src/audio/wakeword/wake_word_engine.cpp');
 assert.match(engine, /#if defined\(HOMETILES_WAKE_WORD\)/);
 // Every operator of okay_nabu (v2) is registered, and only those.

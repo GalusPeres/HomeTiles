@@ -28,11 +28,13 @@
 //
 // v1 addendum, on-panel wake word:
 //   {base}/cmnd/assist {"v":1,"op":"wake_words","active":["okay_nabu"]}
-//       Sets the active wake words (empty list = off), applied at once and
-//       stored in NVS for the next boot. Unknown or malformed words are
-//       ignored; ids are [a-z0-9_]{1,32}.
+//       Chooses the wake word, applied at once and stored in NVS for the
+//       next boot. An empty list, or "listen":false from older Bridges,
+//       switches the microphone off. Unknown or malformed words are ignored;
+//       ids are [a-z0-9_]{1,32}.
 //
-// v1 addendum, microphone privacy switch (stored in NVS, default on):
+// v1 addendum, microphone switch (stored in NVS, off on a new panel). It is
+// the only one: on = the panel listens for the chosen wake word.
 //   {base}/cmnd/assist {"v":1,"op":"mic","enabled":false}
 //       Turning the microphone off is always accepted; turning it on from
 //       MQTT is accepted only on the encrypted command channel, so the
@@ -179,37 +181,29 @@ inline size_t formatWakeWordList(uint32_t mask, char* out, size_t size, char sep
   return used;
 }
 
-// Listening and the chosen word are separate settings, so turning listening
-// off keeps the word. A new panel does not listen and offers the first
+// One switch (user 2026-12-13): the microphone is on = the panel listens for
+// the chosen word. There is no listening state of its own: up to b851 a
+// stored one, off on a new panel and shown nowhere, kept a panel deaf while
+// its microphone showed on (4B, 2026-12-15). A new panel offers the first
 // catalog word.
 constexpr uint32_t kDefaultWakeWordMask = 1u;
 
-struct WakeSetting {
-  uint32_t chosen = kDefaultWakeWordMask;
-  bool listen = false;
-};
-
-inline uint32_t activeWakeWordMask(const WakeSetting& setting) {
-  return setting.listen ? setting.chosen : 0;
+inline uint32_t activeWakeWordMask(uint32_t chosen, bool mic_enabled) {
+  return mic_enabled ? chosen : 0;
 }
 
-// A wake_words command. With "listen" (the Bridge's listen switch) it sets
-// listening and, when the list is not empty, the chosen words. Without it
-// (Home Assistant's own wake word setting, older Bridges) the list is the
-// active set: words are chosen and listened for, an empty list stops
-// listening and keeps the word.
-inline WakeSetting applyWakeWordsCommand(WakeSetting setting, uint32_t words, bool has_listen,
-                                         bool listen) {
-  if (words) setting.chosen = words;
-  setting.listen = has_listen ? listen : words != 0;
-  return setting;
+// The stored chosen words; names no longer in the catalog are ignored.
+inline uint32_t storedWakeWordMask(const char* list) {
+  const uint32_t words = parseWakeWordList(list);
+  return words ? words : kDefaultWakeWordMask;
 }
 
-// Stored settings: the chosen list and the listen switch. Firmware before
-// the switch stored only the active list: a word there was listening, an
-// empty list was off.
-inline WakeSetting loadWakeSetting(const char* list, bool has_listen, bool listen) {
-  return applyWakeWordsCommand(WakeSetting{}, parseWakeWordList(list), has_listen, listen);
+// True when a wake_words command asks the panel to stop listening, which
+// switches the microphone off: "listen":false (the Listening switch of
+// Bridges up to v0.9.10) or, without "listen", an empty list (Home
+// Assistant's own wake word setting). The chosen word stays.
+inline bool wakeWordsCommandStops(uint32_t words, bool has_listen, bool listen) {
+  return has_listen ? !listen : words == 0;
 }
 
 inline const char* errorCodeName(ErrorCode code) {
@@ -290,7 +284,8 @@ struct StatusFields {
   bool wake_words = false;
   uint32_t available_wake_words = 0;
   uint32_t active_wake_words = 0;
-  // Adds "chosen_wake_words" and "wake_listen" (the listen switch) when set.
+  // Adds "chosen_wake_words" and "wake_listen" (follows the microphone; older
+  // Bridges show it as their Listening switch) when set.
   bool wake_choice = false;
   uint32_t chosen_wake_words = 0;
   bool wake_listen = false;

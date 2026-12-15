@@ -45,7 +45,7 @@ struct Command {
   char id[kMaxRequestIdLength + 1] = {};
   uint32_t max_ms = kDefaultMaxMs;
   // WakeWords: catalog mask of the known ids in "active", and "listen" when
-  // the command carried it (applyWakeWordsCommand).
+  // the command carried it (wakeWordsCommandStops).
   uint32_t wake_words = 0;
   bool has_listen = false;
   bool listen = false;

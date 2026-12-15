@@ -113,16 +113,9 @@ std::atomic<uint32_t> g_assist_state_generation{0};
 uint32_t g_assist_published_generation = 0;
 
 // On-panel wake word (assist_contract.h addendum): the chosen words (catalog
-// mask) and the listen switch; set on the loop task, read by the worker.
+// mask); set on the loop task, read by the worker. They are listened for
+// while the microphone is on.
 std::atomic<uint32_t> g_wake_chosen{assist::kDefaultWakeWordMask};
-std::atomic<bool> g_wake_listen{false};
-
-assist::WakeSetting wakeSetting() {
-  assist::WakeSetting setting;
-  setting.chosen = g_wake_chosen.load();
-  setting.listen = g_wake_listen.load();
-  return setting;
-}
 // The model could not run; the status then offers no wake words.
 std::atomic<bool> g_wake_failed{false};
 
@@ -147,10 +140,8 @@ constexpr const char* kLogPrefix = "[Speaker]";
 constexpr const char* kPrefsNamespace = "speaker";
 constexpr const char* kPrefsVolumeKey = "volume";
 constexpr const char* kPrefsMutedKey = "muted";
-// Comma-separated chosen wake word ids (names, not catalog bits) and the
-// listen switch.
+// Comma-separated chosen wake word ids (names, not catalog bits).
 constexpr const char* kPrefsWakeWordsKey = "wake_words";
-constexpr const char* kPrefsWakeListenKey = "wake_listen";
 constexpr const char* kPrefsMicKey = "mic_on";
 constexpr const char* kPrefsMicGainKey = "mic_gain";
 constexpr const char* kPrefsVolumeLimitKey = "vol_limit";
@@ -1686,7 +1677,8 @@ uint32_t takeNotifications() {
 // Worker: on-panel wake word
 // ---------------------------------------------------------------------------
 uint32_t activeWakeWords() {
-  return assist::activeWakeWordMask(wakeSetting()) & availableWakeWords();
+  return assist::activeWakeWordMask(g_wake_chosen.load(), g_mic_enabled.load()) &
+         availableWakeWords();
 }
 
 bool wakeListenConfigured() {
@@ -1992,7 +1984,6 @@ void storeSettings() {
   char wake_words[assist::kMaxWakeWordListChars];
   assist::formatWakeWordList(g_wake_chosen.load(), wake_words, sizeof(wake_words));
   prefs.putString(kPrefsWakeWordsKey, wake_words);
-  prefs.putBool(kPrefsWakeListenKey, g_wake_listen.load());
   prefs.putBool(kPrefsMicKey, g_mic_enabled.load());
   prefs.putUChar(kPrefsMicGainKey, g_mic_gain.load());
   prefs.putUChar(kPrefsVolumeLimitKey, g_volume_limit_pct.load());
@@ -2040,10 +2031,11 @@ void publishAssistStatus() {
   fields.error = static_cast<assist::ErrorCode>(g_assist_error.load());
   fields.wake_words = true;
   fields.available_wake_words = availableWakeWords();
-  fields.active_wake_words = assist::activeWakeWordMask(wakeSetting());
+  fields.active_wake_words =
+      assist::activeWakeWordMask(g_wake_chosen.load(), g_mic_enabled.load());
   fields.wake_choice = true;
   fields.chosen_wake_words = g_wake_chosen.load();
-  fields.wake_listen = g_wake_listen.load();
+  fields.wake_listen = g_mic_enabled.load();
   fields.mic_state = true;
   fields.mic_enabled = g_mic_enabled.load();
   char id[assist::kMaxRequestIdLength + 1] = {};
@@ -2125,11 +2117,7 @@ void begin() {
     // Unknown names (a word dropped from the catalog) are ignored.
     const String wake_words =
         prefs.isKey(kPrefsWakeWordsKey) ? prefs.getString(kPrefsWakeWordsKey) : String();
-    const assist::WakeSetting wake = assist::loadWakeSetting(
-        wake_words.c_str(), prefs.isKey(kPrefsWakeListenKey),
-        prefs.getBool(kPrefsWakeListenKey, false));
-    g_wake_chosen.store(wake.chosen);
-    g_wake_listen.store(wake.listen);
+    g_wake_chosen.store(assist::storedWakeWordMask(wake_words.c_str()));
     g_mic_enabled.store(prefs.getBool(kPrefsMicKey, false));
     const uint8_t gain = prefs.getUChar(kPrefsMicGainKey, kDefaultMicGainStep);
     g_mic_gain.store(gain > kMaxMicGainStep ? kDefaultMicGainStep : gain);
@@ -2346,18 +2334,19 @@ void handleAssistCommandPayload(const uint8_t* payload, size_t length, bool seal
   // Wake words apply at once (the worker starts or stops listening), are
   // stored for the next boot and show in the retained status right away.
   if (command.kind == assist::CommandKind::WakeWords) {
-    const assist::WakeSetting wake = assist::applyWakeWordsCommand(
-        wakeSetting(), command.wake_words, command.has_listen, command.listen);
-    g_wake_chosen.store(wake.chosen);
-    g_wake_listen.store(wake.listen);
+    if (command.wake_words) g_wake_chosen.store(command.wake_words);
     g_assist_state_generation.fetch_add(1);
     g_persist_pending = true;
     g_persist_due_ms = millis() + kPersistDelayMs;
     notifyWorker(kNotifyWake);
     char list[assist::kMaxWakeWordListChars];
-    assist::formatWakeWordList(wake.chosen, list, sizeof(list));
-    Serial.printf("%s Wake word: %s, listening %s\n", kLogPrefix, list,
-                  wake.listen ? "on" : "off");
+    assist::formatWakeWordList(g_wake_chosen.load(), list, sizeof(list));
+    Serial.printf("%s Wake word: %s\n", kLogPrefix, list);
+    // Stopping is the microphone switch, which every side shows. A word never
+    // switches it on: that needs the panel or the encrypted channel.
+    if (assist::wakeWordsCommandStops(command.wake_words, command.has_listen, command.listen)) {
+      setMicEnabled(false, "wake word command");
+    }
     return;
   }
   if (command.kind == assist::CommandKind::Mic) {

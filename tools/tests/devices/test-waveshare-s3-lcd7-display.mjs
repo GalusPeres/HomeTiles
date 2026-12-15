@@ -119,4 +119,11 @@ assert.doesNotMatch(
   'the profile must not depend on the display panel or I2C expander libraries',
 );
 
+// Every sketch .cpp compiles for every profile; the S3-only headers must sit
+// behind the board's define (b849: the P4 builds failed on Arduino_GFX_Library.h).
+const firstInclude = device.indexOf('#include <');
+const guard = device.indexOf('#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)');
+assert.ok(guard > 0 && guard < firstInclude, 'the board guard comes before the first system header');
+assert.match(device, /#endif  \/\/ DEVICE_WAVESHARE_S3_TOUCH_LCD_7\n$/);
+
 console.log('Waveshare ESP32-S3-Touch-LCD-7 display contract OK');

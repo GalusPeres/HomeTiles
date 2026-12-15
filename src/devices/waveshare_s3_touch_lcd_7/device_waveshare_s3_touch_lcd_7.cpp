@@ -1,4 +1,10 @@
 #include "src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.h"
+#include "src/devices/device_select.h"
+
+// Every .cpp of the sketch compiles for every profile: the ESP32-S3-only
+// headers below (Arduino_GFX_Library, esp_phy_init.h) exist only in this
+// board's build, as in the other S3 profiles.
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
@@ -1332,3 +1338,5 @@ namespace DeviceWaveshareS3TouchLCD7 {
     }
 
 } // namespace DeviceWaveshareS3TouchLCD7
+
+#endif  // DEVICE_WAVESHARE_S3_TOUCH_LCD_7

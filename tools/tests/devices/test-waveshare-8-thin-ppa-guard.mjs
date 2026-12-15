@@ -25,7 +25,7 @@ assert.ok(drawStart >= 0 && drawEnd > drawStart, 'draw_landscape_area body is mi
 const drawBody = driver.slice(drawStart, drawEnd);
 assert.match(drawBody, /g_ui_ppa\.rotate\(/, 'Waveshare 8 must hand LVGL work to the shared PPA client');
 assert.ok(!driver.includes('ppa_do_scale_rotate_mirror('), 'Waveshare 8 keeps no PPA submit of its own');
-const beginStart = source.indexOf('Result Client::rotateBegin(');
+const beginStart = source.indexOf('Result Client::submit(');
 const beginBody = source.slice(beginStart, source.indexOf('ppa_do_scale_rotate_mirror(', beginStart));
 assert.match(
   beginBody,

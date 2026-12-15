@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "src/devices/common/p4_dsi_readout.h"
+#include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/waveshare_4b/dsi_display.h"
 #include "src/devices/waveshare_4b/panel_probe.h"
 #include "src/devices/waveshare_4b/waveshare_sdmmc.h"
@@ -58,6 +59,40 @@ size_t g_turn_copy_bytes = 0;
 bool g_turn_copy_failure_logged = false;
 
 void apply_backlight(uint8_t value);
+
+// The wide bands of a frame are copied by the PPA while LVGL walks the next
+// band, as on every other P4 board (p4_dsi_ui_ppa.h, user 2026-12-15).
+// Everything else stays Arduino_GFX's CPU copy: narrow areas, the last band
+// of a frame and whatever the engine does not take.
+p4_dsi_ui_ppa::Client g_ui_ppa("Waveshare4B");
+
+// The framebuffer Arduino_GFX draws into right now: the shown one, or the
+// hidden one of a frame drawn out of sight. None while camera frames own it.
+uint16_t* band_framebuffer() {
+  return g_gfx && !g_full_active ? g_gfx->getFramebuffer() : nullptr;
+}
+
+uint8_t band_quarter_turns() {
+  return g_gfx ? static_cast<uint8_t>(g_gfx->getRotation() & 0x03) : 0;
+}
+
+// The engine wrote the framebuffer's memory: the CPU cache gives up its
+// lines for those rows, or a stale line would be written back over them.
+// Arduino_GFX writes its own copies back at once, so no line here is dirty.
+bool band_written(int32_t x, int32_t y, int32_t w, int32_t h) {
+  uint16_t* framebuffer = g_gfx ? g_gfx->getFramebuffer() : nullptr;
+  if (!framebuffer || w <= 0 || h <= 0) return false;
+  constexpr uintptr_t kCacheLine = 64;
+  const uintptr_t first = reinterpret_cast<uintptr_t>(
+      framebuffer + static_cast<size_t>(y) * display_cfg.width + x);
+  const uintptr_t last = first +
+      (static_cast<size_t>(h - 1) * display_cfg.width + w) * sizeof(uint16_t);
+  const uintptr_t start = first & ~(kCacheLine - 1);
+  const uintptr_t end = (last + kCacheLine - 1) & ~(kCacheLine - 1);
+  return esp_cache_msync(reinterpret_cast<void*>(start), end - start,
+                         ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE |
+                             ESP_CACHE_MSYNC_FLAG_TYPE_DATA) == ESP_OK;
+}
 
 void hold_panel_reset_low() {
   if (display_cfg.lcd_rst < 0) {
@@ -284,6 +319,10 @@ bool init_display() {
   g_gfx->fillScreen(0x0000);
   g_gfx->flush();
   g_gfx->displayOn();
+  g_ui_ppa.init();
+  p4_dsi_ui_ppa::registerFramebufferCopy({&g_ui_ppa,
+      static_cast<int32_t>(display_cfg.width), static_cast<int32_t>(display_cfg.height),
+      band_framebuffer, band_quarter_turns, band_written});
   return true;
 }
 

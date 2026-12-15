@@ -45,11 +45,34 @@ const ppa = read('src/devices/common/p4_dsi_ui_ppa.cpp');
 assert.ok(/Result Client::rotate\([^)]*\)\s*\{\s*const Result started = rotateBegin\([^;]*\);\s*if \(started != Result::Drawn\) return started;\s*return rotateFinish\(presenter\);/.test(ppa),
   'every board keeps the synchronous rotation');
 const begin = fn(ppa, 'Client::rotateBegin');
-assert.ok(begin.includes('if (pending_.active) rotateFinish(presenter);') && begin.includes('dma2d_arbiter::lock(25)') &&
-  !begin.includes('dma2d_arbiter::unlock();\n  pending_') && begin.includes('pending_.active = true;'));
+assert.match(begin, /if \(pending_\.active\) rotateFinish\(presenter\);\s*return submit\(presenter\.activeFramebuffer\(\),/);
+const submit = fn(ppa, 'Client::submit');
+assert.ok(submit.includes('dma2d_arbiter::lock(25)') &&
+  !submit.includes('dma2d_arbiter::unlock();\n  pending_') && submit.includes('pending_.active = true;'));
+const awaitEngine = fn(ppa, 'Client::awaitEngine');
+assert.ok(awaitEngine.includes('restartAfterPpaTimeout(') && awaitEngine.includes('lease_held = false;'),
+  'a hung engine restarts as before');
 const finish = fn(ppa, 'Client::rotateFinish');
-assert.ok(finish.indexOf('presenter.noteUiWrite(') < finish.indexOf('if (lease_held) dma2d_arbiter::unlock();') &&
-  finish.includes('restartAfterPpaTimeout('), 'the lease ends after the cache sync; a hung engine restarts as before');
+assert.ok(finish.indexOf('awaitEngine(p)') >= 0 && finish.indexOf('awaitEngine(p)') < finish.indexOf('presenter.noteUiWrite(') &&
+  finish.indexOf('presenter.noteUiWrite(') < finish.indexOf('if (lease_held) dma2d_arbiter::unlock();'),
+  'the lease ends after the cache sync');
+// A board that keeps its framebuffer itself (Waveshare 4B, user 2026-12-15:
+// "everywhere" includes it): the same submit and the same wait, the lease
+// ends after the board dropped the cache lines.
+assert.match(fn(ppa, 'Client::rotateBeginInto'),
+  /if \(pending_\.active\) return Result::CpuFallback;\s*return submit\(framebuffer,/);
+const finishInto = fn(ppa, 'Client::rotateFinishInto');
+assert.ok(finishInto.indexOf('awaitEngine(p)') >= 0 && finishInto.indexOf('awaitEngine(p)') < finishInto.indexOf('written(p.dst_x, p.dst_y, p.dst_w, p.dst_h)') &&
+  finishInto.indexOf('written(p.dst_x') < finishInto.indexOf('if (lease_held) dma2d_arbiter::unlock();'));
+assert.equal((ppa.match(/display_flush_gate::set_backend\(/g) ?? []).length, 2);
+assert.match(ppa, /display_flush_gate::set_backend\(\{framebuffer_begin, framebuffer_done, framebuffer_finish\}\);/);
+const b4 = read('src/devices/waveshare_4b/device_waveshare_4b.cpp');
+assert.match(b4, /g_ui_ppa\.init\(\);\s*p4_dsi_ui_ppa::registerFramebufferCopy\(\{&g_ui_ppa,\s*static_cast<int32_t>\(display_cfg\.width\), static_cast<int32_t>\(display_cfg\.height\),\s*band_framebuffer, band_quarter_turns, band_written\}\);/);
+assert.match(fn(b4, 'band_framebuffer'), /return g_gfx && !g_full_active \? g_gfx->getFramebuffer\(\) : nullptr;/,
+  '4B: the framebuffer Arduino_GFX draws into, none while camera frames own it');
+assert.match(fn(b4, 'band_written'), /ESP_CACHE_MSYNC_FLAG_DIR_M2C \| ESP_CACHE_MSYNC_FLAG_INVALIDATE/,
+  '4B: no stale cache line is written back over the engine\'s pixels');
+assert.ok(!b4.includes('display_flush_gate') && !b4.includes('ppa_do_scale_rotate_mirror('), '4B: no gate and no engine call of its own');
 
 // Every P4 DSI driver with the shared PPA client registers its background
 // copy through that client (user 2026-12-15: the V2's gain belongs on every

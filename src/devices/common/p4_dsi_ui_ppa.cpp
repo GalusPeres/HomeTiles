@@ -157,6 +157,21 @@ Result Client::rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
                            const uint16_t* data, uint8_t rotation, bool upright) {
   // One rotation at a time: a started one is completed first.
   if (pending_.active) rotateFinish(presenter);
+  return submit(presenter.activeFramebuffer(), panel_width, panel_height, x, y, w, h, data, rotation, upright);
+}
+
+Result Client::rotateBeginInto(uint16_t* framebuffer,
+                               int32_t panel_width, int32_t panel_height,
+                               int32_t x, int32_t y, int32_t w, int32_t h,
+                               const uint16_t* data, uint8_t rotation, bool upright) {
+  // One rotation at a time: the caller completes a started one first.
+  if (pending_.active) return Result::CpuFallback;
+  return submit(framebuffer, panel_width, panel_height, x, y, w, h, data, rotation, upright);
+}
+
+Result Client::submit(uint16_t* framebuffer, int32_t panel_width, int32_t panel_height,
+                      int32_t x, int32_t y, int32_t w, int32_t h,
+                      const uint16_t* data, uint8_t rotation, bool upright) {
   if (reinit_at_ms_ && static_cast<int32_t>(millis() - reinit_at_ms_) >= 0) {
     reinit_at_ms_ = 0;
     reset();
@@ -173,7 +188,6 @@ Result Client::rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
         w >= kPpaMinRotateWidth && h >= kPpaMinRotateHeight)) {
     return Result::CpuFallback;
   }
-  uint16_t* framebuffer = presenter.activeFramebuffer();
   if (!framebuffer) return Result::CpuFallback;
 
   const uintptr_t start = reinterpret_cast<uintptr_t>(data);
@@ -246,10 +260,7 @@ bool Client::rotateDone() const {
   return !pending_.active || (done_ && uxSemaphoreGetCount(done_) > 0);
 }
 
-Result Client::rotateFinish(p4_dsi_camera_presenter::Presenter& presenter) {
-  if (!pending_.active) return Result::Drawn;
-  const Pending p = pending_;
-  pending_.active = false;
+bool Client::awaitEngine(const Pending& p) {
   bool lease_held = true;
   if (xSemaphoreTake(done_, pdMS_TO_TICKS(kPpaRotateTimeoutMs)) != pdTRUE &&
       xSemaphoreTake(done_, pdMS_TO_TICKS(kPpaPreviewGraceMs)) != pdTRUE) {
@@ -260,6 +271,29 @@ Result Client::rotateFinish(p4_dsi_camera_presenter::Presenter& presenter) {
         device_name_, "LVGL PPA rotation", p.x, p.y, p.w, p.h, p.w, p.rotation,
         kPpaRotateTimeoutMs + kPpaPreviewGraceMs);
   }
+  return lease_held;
+}
+
+Result Client::rotateFinishInto(bool (*written)(int32_t x, int32_t y, int32_t w, int32_t h)) {
+  if (!pending_.active) return Result::Drawn;
+  const Pending p = pending_;
+  pending_.active = false;
+  const bool lease_held = awaitEngine(p);
+  noteSuccess();
+  const bool synced = !written || written(p.dst_x, p.dst_y, p.dst_w, p.dst_h);
+  if (lease_held) dma2d_arbiter::unlock();
+  if (!synced) {
+    Serial.printf("[Device/%s] UI framebuffer cache sync failed\n", device_name_);
+    return Result::Failed;
+  }
+  return Result::Drawn;
+}
+
+Result Client::rotateFinish(p4_dsi_camera_presenter::Presenter& presenter) {
+  if (!pending_.active) return Result::Drawn;
+  const Pending p = pending_;
+  pending_.active = false;
+  const bool lease_held = awaitEngine(p);
   noteSuccess();
   const bool synced = presenter.noteUiWrite(p.dst_x, p.dst_y, p.dst_w, p.dst_h, true);
   if (lease_held) dma2d_arbiter::unlock();
@@ -319,6 +353,41 @@ void registerBandCopy(const BandCopy& copy) {
   g_band = copy;
   // The display manager puts the gate into LVGL's draw dispatch.
   display_flush_gate::set_backend({band_begin, band_done, band_finish});
+}
+
+namespace {
+
+FramebufferCopy g_framebuffer_copy;
+
+bool framebuffer_begin(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
+  const FramebufferCopy& copy = g_framebuffer_copy;
+  if (!copy.client || !data || w <= 0 || h <= 0) return false;
+  // Arduino_GFX's rotations as the engine's: 0 straight, 2 straight and
+  // turned by 180 degrees, 1 a quarter turn, 3 a quarter turn the other way.
+  const uint8_t turns = copy.quarter_turns() & 0x03;
+  const bool straight = (turns & 0x01) == 0;
+  const uint8_t rotation = turns >= 2 ? 0x02 : 0x00;
+  return copy.client->rotateBeginInto(copy.framebuffer(), copy.panel_width, copy.panel_height,
+                                      x, y, w, h, data, rotation, straight) == Result::Drawn;
+}
+
+bool framebuffer_done() {
+  return !g_framebuffer_copy.client || g_framebuffer_copy.client->rotateDone();
+}
+
+void framebuffer_finish() {
+  if (g_framebuffer_copy.client) g_framebuffer_copy.client->rotateFinishInto(g_framebuffer_copy.written);
+}
+
+}  // namespace
+
+void registerFramebufferCopy(const FramebufferCopy& copy) {
+  if (!copy.client || !copy.framebuffer || !copy.quarter_turns || !copy.written ||
+      copy.panel_width <= 0 || copy.panel_height <= 0) {
+    return;
+  }
+  g_framebuffer_copy = copy;
+  display_flush_gate::set_backend({framebuffer_begin, framebuffer_done, framebuffer_finish});
 }
 
 bool drawStraightBand(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {

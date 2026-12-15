@@ -39,6 +39,16 @@ class Client {
   bool rotateDone() const;
   Result rotateFinish(p4_dsi_camera_presenter::Presenter& presenter);
 
+  // The same two halves for a board that keeps its framebuffer itself
+  // (Waveshare 4B, Arduino_GFX's): the rotation goes into `framebuffer`, and
+  // `written` gets the panel rectangle the engine filled while the DMA2D
+  // lease is still held, to drop the CPU cache's lines for it.
+  Result rotateBeginInto(uint16_t* framebuffer,
+                         int32_t panel_width, int32_t panel_height,
+                         int32_t x, int32_t y, int32_t w, int32_t h,
+                         const uint16_t* data, uint8_t rotation, bool upright);
+  Result rotateFinishInto(bool (*written)(int32_t x, int32_t y, int32_t w, int32_t h));
+
   // Where rotate() puts a UI area in the panel's framebuffer.
   struct PanelRect { int32_t x, y, w, h; };
   static PanelRect panelRect(int32_t panel_width, int32_t panel_height,
@@ -48,6 +58,9 @@ class Client {
  private:
   void reset(bool initial = false);
   void scheduleReinit();
+  Result submit(uint16_t* framebuffer, int32_t panel_width, int32_t panel_height,
+                int32_t x, int32_t y, int32_t w, int32_t h,
+                const uint16_t* data, uint8_t rotation, bool upright);
 
   // The rotation rotateBegin() submitted and rotateFinish() completes.
   struct Pending {
@@ -57,6 +70,9 @@ class Client {
     uint8_t rotation = 0;
   };
   Pending pending_;
+  // Waits for the engine with rotate()'s timeouts; a hung engine restarts.
+  // True: the DMA2D lease is still this client's to give back.
+  bool awaitEngine(const Pending& pending);
 
   const char* device_name_;
   ppa_client_handle_t handle_ = nullptr;
@@ -93,6 +109,25 @@ struct BandCopy {
 
 // Registers the board's copy as the flush gate's backend.
 void registerBandCopy(const BandCopy& copy);
+
+// The band copy of a board that keeps its framebuffer itself (Waveshare 4B:
+// Arduino_GFX draws into the DPI panel's framebuffer and turns the UI by
+// quarter turns). The engine writes where the library's own copy would.
+struct FramebufferCopy {
+  Client* client = nullptr;
+  int32_t panel_width = 0;
+  int32_t panel_height = 0;
+  // The framebuffer the UI is drawn into right now; null: none, the board's
+  // own push copies the band.
+  uint16_t* (*framebuffer)() = nullptr;
+  // Clockwise quarter turns of the UI on the panel, Arduino_GFX's rotation.
+  uint8_t (*quarter_turns)() = nullptr;
+  // The panel rectangle the engine filled, to drop the CPU cache's lines.
+  bool (*written)(int32_t x, int32_t y, int32_t w, int32_t h) = nullptr;
+};
+
+// Registers that copy as the flush gate's backend.
+void registerFramebufferCopy(const FramebufferCopy& copy);
 
 // The synchronous twin for the driver's own push: a wide band the engine
 // copies without a quarter turn (an upright layout on a panel upright by

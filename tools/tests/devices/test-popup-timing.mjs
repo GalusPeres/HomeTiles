@@ -8,7 +8,7 @@ import {lvglHost} from '../../lib/lvgl-host.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 // The maintainer's test builds (V2 and S3 beta defines) measure every opening.
 assert.match(fs.readFileSync(path.join(root,'src/core/diagnostics/popup_timing.h'),'utf8'),
-  /#if \(defined\(HOMETILES_ISSUE38_BETA\) \|\| defined\(HOMETILES_TEST_BETA\)\) && !defined\(HOMETILES_POPUP_TIMING\)\s*#define HOMETILES_POPUP_TIMING\s*#endif/);
+  /#if \(defined\(HOMETILES_ISSUE38_BETA\) \|\| defined\(HOMETILES_TEST_BETA\) \|\| defined\(HOMETILES_CAMERA_BETA\)\) && \\\s*!defined\(HOMETILES_POPUP_TIMING\)\s*#define HOMETILES_POPUP_TIMING\s*#endif/);
 const host=await lvglHost(root);
 if(!host){console.log('SKIP: Popup timing requires LVGL and a host compiler');process.exit(0);}
 const out=path.join(root,'build/tests/popup-timing');fs.mkdirSync(out,{recursive:true});

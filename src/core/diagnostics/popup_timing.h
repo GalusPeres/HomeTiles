@@ -2,7 +2,10 @@
 
 // The maintainer's test builds measure every opening too (user 2026-10-14:
 // the Weather popup still felt slow, the log showed no drawing time).
-#if (defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)) && !defined(HOMETILES_POPUP_TIMING)
+// HOMETILES_CAMERA_BETA is the Tab5's test-build switch: without it its logs
+// carried no flush times (v0.9.11b3).
+#if (defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA) || defined(HOMETILES_CAMERA_BETA)) && \
+    !defined(HOMETILES_POPUP_TIMING)
 #define HOMETILES_POPUP_TIMING
 #endif
 

@@ -575,6 +575,11 @@ jobs:
           # (tools/s3-lvgl-iram, measured b716-b735), as the local build does.
           if [ "${{ matrix.rx_variant }}" = "native-s3" ]; then
             elf_flags="${elf_flags} -Wl,-T,${GITHUB_WORKSPACE}/tools/s3-lvgl-iram/lvgl-iram.ld"
+            # The camera's JPEG decoder (esp_new_jpeg) takes its memory from
+            # PSRAM first (src/video/camera_stream.cpp), as the local build does.
+            for jpeg_alloc in jpeg_calloc jpeg_calloc_inner jpeg_calloc_align jpeg_calloc_align_inner; do
+              elf_flags="${elf_flags} -Wl,--wrap=${jpeg_alloc}"
+            done
           elif [ "${{ matrix.rx_variant }}" != "native-s31" ]; then
             # Every ESP32-P4: a Wi-Fi start that lost the C6's MAC answer is
             # finished before the station comes up (issue #181,

@@ -236,6 +236,11 @@ $elfFlags = $buildProfile.elfFlags
 if ($isNativeS3) {
     $iramScript = (Join-Path $PSScriptRoot 's3-lvgl-iram\lvgl-iram.ld').Replace('\', '/')
     $elfFlags = ("$elfFlags -Wl,-T,$iramScript").Trim()
+    # The camera's JPEG decoder (esp_new_jpeg) takes its memory from PSRAM
+    # first (src/video/camera_stream.cpp), as the release workflow does.
+    foreach ($jpegAlloc in @('jpeg_calloc', 'jpeg_calloc_inner', 'jpeg_calloc_align', 'jpeg_calloc_align_inner')) {
+        $elfFlags = "$elfFlags -Wl,--wrap=$jpegAlloc"
+    }
 } elseif (-not $isNativeWifi) {
     # Every ESP32-P4 build finishes a Wi-Fi start that lost the C6's MAC answer
     # before the station comes up (issue #181,

@@ -1,5 +1,6 @@
 // The ESP32-S3 480 x 480 panels show the camera too (user 2026-10-09): the
-// same TCP stream as the P4, decoded in software (tjpgd) in the camera task
+// same TCP stream as the P4, decoded in software (esp_new_jpeg since b850,
+// tjpgd before) in the camera task
 // and drawn by LVGL; the full screen shows the whole picture (480 x 480 with
 // the Bridge's black bars, nothing cut) at fewer frames per second.
 import assert from 'node:assert/strict';
@@ -16,15 +17,39 @@ const geometry = read('src/video/camera_geometry.h');
 const popup = read('src/ui/popups/camera/camera_popup.cpp');
 const registry = read('src/types/types_registry.cpp');
 
-// One stream module: the P4 hardware decoder, or tjpgd on the S3.
+// One stream module: the P4 hardware decoder, or esp_new_jpeg on the S3
+// (b850: Espressif's decoder with the S3's SIMD, shipped with arduino-esp32
+// 4.0; tjpgd took about 125 ms a popup frame, Tessera measured 33-37 ms with
+// esp_new_jpeg on the same Guition, build/analysis/2026-12-15-analyse.md).
 assert.match(stream, /SOC_JPEG_DECODE_SUPPORTED\n#define CAMERA_STREAM_HW_JPEG 1\n#elif defined\(DEVICE_ESP32_S3_RGB_480\)\n#define CAMERA_STREAM_HW_JPEG 0/);
-assert.match(stream, /#include <libs\/tjpgd\/tjpgd\.h>/);
-assert.match(stream, /JRESULT result = jd_prepare\(&decoder, soft_jpeg_input, g_soft_work, kSoftWorkBytes, &input\);/);
+assert.match(stream, /#include <esp_jpeg_dec\.h>/);
+assert.doesNotMatch(stream, /tjpgd\.h|jd_prepare|jd_decomp/);
+assert.match(stream, /config\.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;\s*config\.block_enable = blocks;/,
+  'native RGB565 straight from the decoder, as LVGL draws the frames');
+// Whole MCU rows: one row a call with a tick between, the RGB panel scans
+// out of the same PSRAM; otherwise the picture in one call.
+assert.match(stream, /const bool blocks = probe\.ok\(\) && width % 8U == 0U && height % 8U == 0U;/);
+assert.match(stream, /error = jpeg_dec_get_process_count\(decoder\.handle, &count\);/);
+assert.match(stream, /if \(blocks && i \+ 1 < count\) vTaskDelay\(kDecodeBreath\);/);
+// Never past the frame buffer: checked before and while decoding.
+assert.match(stream, /if \(needed > g_pixel_bytes\) \{\s*error = JPEG_ERR_NO_MEM;/);
+assert.match(stream, /if \(at > g_pixel_bytes\) error = JPEG_ERR_NO_MEM;/);
+// The decoder's memory from PSRAM first, in every S3 build (local and CI).
+for (const name of ['jpeg_calloc', 'jpeg_calloc_inner', 'jpeg_calloc_align', 'jpeg_calloc_align_inner']) {
+  assert.match(stream, new RegExp(`extern "C" void\\* __wrap_${name}\\(`));
+}
+assert.match(stream, /heap_caps_calloc_prefer\(count, size, 2, MALLOC_CAP_SPIRAM \| MALLOC_CAP_8BIT,/);
+const workflow = read('.github/workflows/firmware.yml');
+const localBuild = read('tools/build-firmware-local.ps1');
+assert.match(workflow, /lvgl-iram\.ld"\n[^\n]*\n[^\n]*\n\s*for jpeg_alloc in jpeg_calloc jpeg_calloc_inner jpeg_calloc_align jpeg_calloc_align_inner; do\n\s*elf_flags="\$\{elf_flags\} -Wl,--wrap=\$\{jpeg_alloc\}"/);
+assert.match(localBuild, /if \(\$isNativeS3\) \{[\s\S]{0,400}?foreach \(\$jpegAlloc in @\('jpeg_calloc', 'jpeg_calloc_inner', 'jpeg_calloc_align', 'jpeg_calloc_align_inner'\)\) \{\s*\$elfFlags = "\$elfFlags -Wl,--wrap=\$jpegAlloc"/);
 // The popup's frames exactly its size; the full screen's the whole picture
 // without bars (Bridge fit "inside", b330: the bars were almost half of each
 // 480 x 480 frame), any size within the screen, its own size for LVGL.
-assert.match(stream, /const bool size_ok = g_full_mode\s*\? decoder\.width <= g_frame_w && decoder\.height <= g_frame_h\s*: decoder\.width == g_frame_w && decoder\.height == g_frame_h;/);
-assert.match(stream, /g_images\[index\]\.header\.w = decoder\.width;\s*g_images\[index\]\.header\.h = decoder\.height;\s*publish_write_buffer\(index\);/);
+assert.match(stream, /const bool size_ok = g_full_mode\s*\? width <= g_frame_w && height <= g_frame_h\s*: width == g_frame_w && height == g_frame_h;/);
+// The decoder writes rows one after another: a smaller full-screen picture
+// lies at its own width, so LVGL gets that row length with the size.
+assert.match(stream, /g_images\[index\]\.header\.w = width;\s*g_images\[index\]\.header\.h = height;\s*g_images\[index\]\.header\.stride = static_cast<uint32_t>\(width\) \* sizeof\(uint16_t\);\s*publish_write_buffer\(index\);/);
 assert.match(stream, /g_images\[i\]\.header\.cf = LV_COLOR_FORMAT_RGB565;/, 'native RGB565: LVGL copies the frames unconverted');
 assert.match(stream, /const bool full = CAMERA_STREAM_HW_JPEG && g_full_mode;/, 'software decoding decodes the full screen\'s frames in the task too');
 assert.match(stream, /lv_image_cache_drop\(&g_images\[ready\]\);\s*lv_image_header_cache_drop\(&g_images\[ready\]\);\s*lv_image_set_src\(image, &g_images\[ready\]\);\s*lv_obj_invalidate\(image\);/,

@@ -13,8 +13,8 @@
 #include "src/ui/shared/ui_theme.h"
 
 // The ESP32-P4 decodes with its JPEG hardware; the ESP32-S3 480 x 480 panels
-// decode the popup's frames in software (tjpgd) in the camera task, at a few
-// frames per second, and LVGL draws them (no direct output, no full screen).
+// decode the popup's frames in software (esp_new_jpeg) in the camera task, at a
+// few frames per second, and LVGL draws them (no direct output, no full screen).
 #if defined(CONFIG_IDF_TARGET_ESP32P4) && \
     defined(SOC_JPEG_DECODE_SUPPORTED) && SOC_JPEG_DECODE_SUPPORTED
 #define CAMERA_STREAM_HW_JPEG 1
@@ -27,7 +27,7 @@
 #if CAMERA_STREAM_HW_JPEG
 #include <driver/jpeg_decode.h>
 #else
-#include <libs/tjpgd/tjpgd.h>
+#include <esp_jpeg_dec.h>
 // lvgl.h no longer exports the image caches' drop calls (LVGL 9.5+).
 #include <misc/cache/instance/lv_image_cache.h>
 #include <misc/cache/instance/lv_image_header_cache.h>
@@ -161,10 +161,6 @@ volatile uint32_t g_debug_pause_ms = 0;
 // Keep the engine alive across popup opens. Creating/deleting JPEG engines
 // repeatedly churns the 2D-DMA pool shared with the display PPA.
 jpeg_decoder_handle_t g_jpeg_decoder = nullptr;
-#else
-// tjpgd's work area, kept for the stream.
-constexpr size_t kSoftWorkBytes = 4096;
-uint8_t* g_soft_work = nullptr;
 #endif
 
 // This stream's frame size: the popup's own or, in software, the full screen's.
@@ -172,7 +168,9 @@ uint16_t g_frame_w = kWidth;
 uint16_t g_frame_h = kHeight;
 
 // Pixels per row of a frame buffer: the hardware decoder writes 16-pixel steps
-// of this frame's width (camera_geometry.h), tjpgd the frame's width.
+// of this frame's width (camera_geometry.h), the S3's software decoder the
+// frame's width (a smaller full-screen picture lies at its own width,
+// decode_jpeg_frame).
 static inline uint16_t frame_stride() {
 #if CAMERA_STREAM_HW_JPEG
   return static_cast<uint16_t>((g_frame_w + 15U) & ~15U);
@@ -284,11 +282,6 @@ static void release_frame_buffers() {
   for (uint8_t i = 0; i < kFullJpegSlots; ++i) {
     heap_caps_free(jpegs[i]);
   }
-#if !CAMERA_STREAM_HW_JPEG
-  // Only the camera task decodes; it has ended or never started here.
-  heap_caps_free(g_soft_work);
-  g_soft_work = nullptr;
-#endif
 }
 
 static bool ensure_full_slots() {
@@ -535,64 +528,47 @@ static bool queue_full_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 }
 
 #if !CAMERA_STREAM_HW_JPEG
-// Software decoding (ESP32-S3): tjpgd in the camera task, straight into a
-// frame buffer at frame_stride() pixels per row, native RGB565.
-struct SoftJpegInput {
-  const uint8_t* data = nullptr;
-  size_t length = 0;
-  size_t position = 0;
-  uint16_t* pixels = nullptr;
+// Software decoding (ESP32-S3): Espressif's esp_new_jpeg with the S3's SIMD
+// (arduino-esp32 4.0 ships 1.0.2; Tessera measured 33-37 ms a picture on the
+// Guition 4848S040, against about 125 ms a popup frame with tjpgd here,
+// build/analysis/2026-12-15-analyse.md). It writes native RGB565 rows one
+// after another straight into a frame buffer, so a frame lies at its own
+// width. Both sides a multiple of 8: one MCU row a call, with a tick between
+// them, because the RGB panel scans its picture out of the same PSRAM.
+constexpr TickType_t kDecodeBreath = 1;
+
+struct SoftJpegDecoder {
+  jpeg_dec_handle_t handle = nullptr;
+  jpeg_dec_io_t io{};
+  jpeg_dec_header_info_t header{};
+  jpeg_error_t error = JPEG_ERR_OK;
+  SoftJpegDecoder(const uint8_t* jpeg, size_t jpeg_bytes, bool blocks) {
+    jpeg_dec_config_t config = DEFAULT_JPEG_DEC_CONFIG();
+    config.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
+    config.block_enable = blocks;
+    error = jpeg_dec_open(&config, &handle);
+    if (error != JPEG_ERR_OK) {
+      handle = nullptr;
+      return;
+    }
+    io.inbuf = const_cast<uint8_t*>(jpeg);
+    io.inbuf_len = static_cast<int>(jpeg_bytes);
+    error = jpeg_dec_parse_header(handle, &io, &header);
+  }
+  ~SoftJpegDecoder() {
+    if (handle) jpeg_dec_close(handle);
+  }
+  bool ok() const { return handle && error == JPEG_ERR_OK; }
 };
 
-static size_t soft_jpeg_input(JDEC* decoder, uint8_t* buffer, size_t bytes) {
-  SoftJpegInput* input = static_cast<SoftJpegInput*>(decoder->device);
-  if (!input || input->position >= input->length) return 0;
-  const size_t left = input->length - input->position;
-  const size_t take = bytes < left ? bytes : left;
-  if (buffer && take) memcpy(buffer, input->data + input->position, take);
-  input->position += take;
-  return take;
-}
-
-// tjpgd's blocks come in B, G, R byte order (like the media cover and the
-// screensaver decode read them).
-static int soft_jpeg_output(JDEC* decoder, void* bitmap, JRECT* rect) {
-  SoftJpegInput* input = static_cast<SoftJpegInput*>(decoder->device);
-  if (!input || !input->pixels || !bitmap || !rect) return 0;
-  const uint8_t* source = static_cast<const uint8_t*>(bitmap);
-  const uint32_t block_w = static_cast<uint32_t>(rect->right) - rect->left + 1U;
-  const uint16_t right = rect->right < g_frame_w ? rect->right : static_cast<uint16_t>(g_frame_w - 1U);
-  for (uint16_t y = rect->top; y <= rect->bottom && y < g_frame_h; ++y) {
-    const uint8_t* pixel = source + static_cast<size_t>(y - rect->top) * block_w * 3U;
-    uint16_t* row = input->pixels + static_cast<size_t>(y) * frame_stride();
-    for (uint16_t x = rect->left; x <= right; ++x, pixel += 3) {
-      row[x] = static_cast<uint16_t>(((pixel[2] >> 3) << 11) | ((pixel[1] >> 2) << 5) |
-                                     (pixel[0] >> 3));
-    }
-  }
-  return 1;
-}
-
 static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
-  if (!jpeg || jpeg_bytes < 4 ||
+  if (!jpeg || jpeg_bytes < 4 || jpeg_bytes > INT32_MAX ||
       jpeg[0] != 0xFF || jpeg[1] != 0xD8 ||
       jpeg[jpeg_bytes - 2] != 0xFF || jpeg[jpeg_bytes - 1] != 0xD9) {
     Serial.printf("[CameraStream] Invalid JPEG frame: %u bytes\n",
                   static_cast<unsigned>(jpeg_bytes));
     set_status(camera_text().camera_invalid_response, true);
     return false;
-  }
-  if (!g_soft_work) {
-    g_soft_work = static_cast<uint8_t*>(
-        heap_caps_malloc(kSoftWorkBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-    if (!g_soft_work) {
-      g_soft_work = static_cast<uint8_t*>(
-          heap_caps_malloc(kSoftWorkBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    }
-    if (!g_soft_work) {
-      set_status(camera_text().camera_decoder_start_failed, true);
-      return false;
-    }
   }
   const int8_t index = acquire_write_buffer();
   if (index < 0) {
@@ -602,56 +578,103 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 
   const uint32_t started_ms = millis();
   const uint32_t started_us = micros();
-  SoftJpegInput input;
-  input.data = jpeg;
-  input.length = jpeg_bytes;
-  input.pixels = g_pixels[index];
-  JDEC decoder;
-  JRESULT result = jd_prepare(&decoder, soft_jpeg_input, g_soft_work, kSoftWorkBytes, &input);
+  // The header first: block mode needs both sides in whole MCUs.
+  SoftJpegDecoder probe(jpeg, jpeg_bytes, false);
+  const uint16_t width = probe.ok() ? probe.header.width : 0;
+  const uint16_t height = probe.ok() ? probe.header.height : 0;
   // The popup's frames have exactly its size; the full screen's are the
   // whole picture without bars, any size within the screen (fit "inside",
   // Bridge b26: the bars were almost half of each 480 x 480 frame).
   const bool size_ok = g_full_mode
-                           ? decoder.width <= g_frame_w && decoder.height <= g_frame_h
-                           : decoder.width == g_frame_w && decoder.height == g_frame_h;
-  if (result == JDR_OK && !size_ok) {
+                           ? width <= g_frame_w && height <= g_frame_h
+                           : width == g_frame_w && height == g_frame_h;
+  if (probe.ok() && !size_ok) {
     release_write_buffer(index);
     Serial.printf("[CameraStream] Invalid JPEG format: size=%ux%u, expected %ux%u\n",
-                  static_cast<unsigned>(decoder.width), static_cast<unsigned>(decoder.height),
+                  static_cast<unsigned>(width), static_cast<unsigned>(height),
                   static_cast<unsigned>(g_frame_w), static_cast<unsigned>(g_frame_h));
     set_status(camera_text().camera_invalid_response, true);
     return false;
   }
-  if (result == JDR_OK) result = jd_decomp(&decoder, soft_jpeg_output, 0);
+
+  const bool blocks = probe.ok() && width % 8U == 0U && height % 8U == 0U;
+  jpeg_error_t error = probe.ok() ? JPEG_ERR_OK : probe.error;
+  if (probe.ok()) {
+    // Rows of 16 at most past the picture's last one (a last MCU row in
+    // block mode): within the buffer, which holds the frame's size rounded
+    // up to 16 rows (frame_buffer_bytes).
+    const size_t needed = static_cast<size_t>(width) * ((height + 15U) & ~15U) * sizeof(uint16_t);
+    SoftJpegDecoder decoder(jpeg, jpeg_bytes, blocks);
+    int count = 1;
+    if (needed > g_pixel_bytes) {
+      error = JPEG_ERR_NO_MEM;
+    } else if (!decoder.ok()) {
+      error = decoder.error;
+    } else if (blocks) {
+      error = jpeg_dec_get_process_count(decoder.handle, &count);
+    }
+    uint8_t* out = reinterpret_cast<uint8_t*>(g_pixels[index]);
+    size_t at = 0;
+    for (int i = 0; error == JPEG_ERR_OK && i < count; ++i) {
+      decoder.io.outbuf = out + at;
+      error = jpeg_dec_process(decoder.handle, &decoder.io);
+      if (error != JPEG_ERR_OK) break;
+      at += static_cast<size_t>(decoder.io.out_size);
+      if (at > g_pixel_bytes) error = JPEG_ERR_NO_MEM;
+      if (blocks && i + 1 < count) vTaskDelay(kDecodeBreath);
+    }
+  }
   g_decode_total_us += micros() - started_us;
   g_decode_jpeg_bytes += jpeg_bytes;
   ++g_decode_timed;
-  if (result != JDR_OK) {
+  if (error != JPEG_ERR_OK) {
     release_write_buffer(index);
-    Serial.printf("[CameraStream] JPEG decode failed: tjpgd %d\n", static_cast<int>(result));
+    Serial.printf("[CameraStream] JPEG decode failed: esp_new_jpeg %d\n", static_cast<int>(error));
     set_status(camera_text().camera_decoder_error, true);
     return false;
   }
 
   // The popup's frame has rounded corners; the full screen's has none.
   if (!g_full_mode) apply_rounded_frame_corners(g_pixels[index]);
-  // This frame's size for LVGL (not shown before it is published).
-  g_images[index].header.w = decoder.width;
-  g_images[index].header.h = decoder.height;
+  // This frame's size and row length for LVGL (not shown before it is
+  // published): a smaller full-screen picture lies at its own width.
+  g_images[index].header.w = width;
+  g_images[index].header.h = height;
+  g_images[index].header.stride = static_cast<uint32_t>(width) * sizeof(uint16_t);
   publish_write_buffer(index);
   ++g_worker_frame_count;
   if (g_worker_frame_count == 1) {
     Serial.printf(
-        "[CameraStream] First image decoded (software): jpeg=%u bytes %ux%u decode=%ums "
+        "[CameraStream] First image decoded (esp_new_jpeg, %s): jpeg=%u bytes %ux%u decode=%ums "
         "int=%uKB largest=%uKB psram=%uKB\n",
-        static_cast<unsigned>(jpeg_bytes), static_cast<unsigned>(decoder.width),
-        static_cast<unsigned>(decoder.height), static_cast<unsigned>(millis() - started_ms),
+        blocks ? "blocks" : "whole", static_cast<unsigned>(jpeg_bytes),
+        static_cast<unsigned>(width), static_cast<unsigned>(height),
+        static_cast<unsigned>(millis() - started_ms),
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024U),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024U),
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024U));
     set_status(camera_text().camera_ready);
   }
   return true;
+}
+
+// esp_new_jpeg asks for its tables and work buffers in internal RAM first
+// (its jpeg_calloc*). On the S3 that RAM is Wi-Fi's and lwIP's (about 50 KB
+// free in use, b847), so they come from PSRAM first. Linked in by
+// -Wl,--wrap for every S3 build (firmware.yml, build-firmware-local.ps1);
+// jpeg_free* release either kind with heap_caps_free.
+extern "C" void* __wrap_jpeg_calloc(size_t count, size_t size) {
+  return heap_caps_calloc_prefer(count, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
+                                 MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+extern "C" void* __wrap_jpeg_calloc_inner(size_t size) { return __wrap_jpeg_calloc(1, size); }
+extern "C" void* __wrap_jpeg_calloc_align(size_t size, int aligned) {
+  void* memory = heap_caps_aligned_calloc(aligned, 1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return memory ? memory
+                : heap_caps_aligned_calloc(aligned, 1, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+extern "C" void* __wrap_jpeg_calloc_align_inner(size_t size, int aligned) {
+  return __wrap_jpeg_calloc_align(size, aligned);
 }
 #else
 static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {

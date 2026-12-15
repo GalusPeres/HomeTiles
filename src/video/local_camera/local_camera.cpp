@@ -1397,7 +1397,10 @@ bool ensurePipeline() {
     csi_config.v_res = frameHeight();
     csi_config.data_lane_num = kMode.data_lanes;
     csi_config.lane_bit_rate_mbps = kMode.lane_bit_rate_mbps;
-    csi_config.input_data_color_type = kRaw8 ? CAM_CTLR_COLOR_RAW8 : CAM_CTLR_COLOR_RAW10;
+    // ESP-IDF 6.1: the colour entering the bridge is what the ISP delivers, not
+    // the sensor's RAW format. With RAW here the driver refuses the start
+    // (ESP_ERR_NOT_SUPPORTED, V2 log 2026-12-15); esp_video sets it the same way.
+    csi_config.input_data_color_type = CAM_CTLR_COLOR_RGB565;
     csi_config.output_data_color_type = CAM_CTLR_COLOR_RGB565;
     csi_config.queue_items = 1;
     csi_config.byte_swap_en = 0;

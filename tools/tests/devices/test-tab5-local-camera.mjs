@@ -139,7 +139,7 @@ assert.doesNotMatch(boardCpp, /esp_ldo_channel_adjust_voltage|flags\.adjustable/
 assert.match(driver, /uint8_t raw_bits = 10;\s*\};/);
 assert.match(driver, /local_camera::BoardError acquire\(SccbBus\* sccb_bus\);/);
 assert.match(service, /board::SccbBus g_sccb_bus\{\};/);
-assert.match(service, /csi_config\.input_data_color_type = kRaw8 \? CAM_CTLR_COLOR_RAW8 : CAM_CTLR_COLOR_RAW10;/);
+assert.match(service, /csi_config\.input_data_color_type = CAM_CTLR_COLOR_RGB565;/);
 assert.match(service, /isp_config\.input_data_color_type = kRaw8 \? ISP_COLOR_RAW8 : ISP_COLOR_RAW10;/);
 for (const board of ['src/devices/guition_jc8012p4a1_v2/local_camera_board.h',
                      'src/devices/waveshare_touch_lcd_8/local_camera_board.h']) {

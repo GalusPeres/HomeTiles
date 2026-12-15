@@ -226,7 +226,12 @@ assert.match(capture, /applyOrientation\(false\)[\s\S]*?esp_cam_ctlr_start\([\s\
 assert.doesNotMatch(noComments(service), /esp_isp_wbg_|esp_isp_crop_|esp_isp_blc_|JPEG_ENCODE_IN_FORMAT_YUV4[24]0|JPEG_ENCODE_IN_FORMAT_YUV444/,
   'WBG, crop, BLC and YUV420/444 JPEG input are unavailable before ESP32-P4 v3.0');
 const pipeline = body('ensurePipeline');
-assert.match(pipeline, /CAM_CTLR_COLOR_RAW10/);
+// ESP-IDF 6.1 refuses a RAW bridge input with RGB565 output: the bridge takes
+// what the ISP delivers, only the ISP sees the sensor's RAW format.
+assert.match(pipeline, /csi_config\.input_data_color_type = CAM_CTLR_COLOR_RGB565;/);
+assert.match(pipeline, /csi_config\.output_data_color_type = CAM_CTLR_COLOR_RGB565;/);
+assert.doesNotMatch(noComments(pipeline), /CAM_CTLR_COLOR_RAW/);
+assert.match(pipeline, /isp_config\.output_data_color_type = ISP_COLOR_RGB565;/);
 assert.match(pipeline, /bk_buffer_dis = 1/);
 assert.match(pipeline, /isp_config\.bayer_order = kMode\.bayer_order;/);
 assert.match(pipeline, /csi_config\.data_lane_num = kMode\.data_lanes;/);

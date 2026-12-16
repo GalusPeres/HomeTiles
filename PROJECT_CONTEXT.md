@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-16
+Last reviewed: 2026-12-17
 
 ## Sources of truth
 
@@ -14,7 +14,7 @@ Last reviewed: 2026-12-16
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4`, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
-- Test builds: `v0.9.11b18`, b19 ... (`firmware_version.h`, GitHub too).
+- Test builds: `v0.9.11b18` ... (`firmware_version.h`, GitHub too).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154; docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
@@ -26,9 +26,9 @@ Last reviewed: 2026-12-16
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill. "Zuletzt gewählt" RAM.
 - Power flow tile 28 ("Leistungsfluss", `src/types/power_flow/`, picture 65): nodes in `/_tile_flow_entities`, options in key_code, node tap = Sensor popup; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
-- #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
-- Status card, "Benachrichtigungen" (`src/ui/status/`), new message = middle card (b16); Timer tile b789, V2 ok.
-- Audio page (b830, Bridge b13, mockup audio-page-5): 4 switches/speaker, limit #182, timer sound + boost 100-200 %. Wake sounds `timer_chime` 5-7 (mic shut 0.57 s). Card text needs Bridge >= b7; V2 card ok (b824); HA STT often empty. HA 2025.10+ beeps for same-area devices.
+- #119 (Guition V1): Helix (`src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
+- Status card, "Benachrichtigungen" (`src/ui/status/`), new message = middle card; Timer tile, V2 ok.
+- Audio page (mockup audio-page-5): 4 switches/speaker, limit #182, timer sound + boost 100-200 %. Wake sounds `timer_chime` 5-7 (mic shut 0.57 s). Card text needs Bridge >= b7; V2 card ok; HA STT often empty. HA 2025.10+ beeps for same-area devices.
 - Voice: mic/wake word off on a new panel (b500), on = listens (b852). Mic button: mockup first; #91 declined.
 
 ## Do not retry (rejected with evidence)
@@ -54,9 +54,9 @@ Last reviewed: 2026-12-16
 - JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later.
 - JC1060 V2 rotation pair 0/2 (b478, #108).
 - P4 v3 images (301-399): WS 10.1 (v3.2 ok), WS 7B (#41, 30 s Wi-Fi join), JC8012 V3 = V2 code (#44), WS 4.3/8/4B `_rev3` (#135/#140/#174); HW pending; 4B probes ST7703/JD9365DA (#173).
-- v0.9.3, HW pending by reporters: GS-T3E v2 (#93, S3, relays GPIO45/46/44 at once), Waveshare 5-inch (#76, HX8394, own `dsi_driver`, pre-v3 + `_rev3`).
-- Waveshare S3 7-inch (PR #191): CI candidate (`candidate-<key>`), bounce, VSYNC on; HW pending.
-- Voice (b477) HW ok on V2, Tab5, 8-inch, 4B; per-board `kVolumeLimit` (Guition 0.6, Tab5 0.9); none on S3 and JC1060 V1.
+- v0.9.3, HW pending by reporters: GS-T3E v2 (#93, S3, relays GPIO45/46/44), Waveshare 5-inch (#76, HX8394, own `dsi_driver`, pre-v3 + `_rev3`).
+- S3 800x480, HW pending: Waveshare 7-inch (PR #191, CI `candidate-<key>`), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on.
+- Voice HW ok on V2, Tab5, 8-inch, 4B; per-board `kVolumeLimit` (Guition 0.6, Tab5 0.9); none on S3 and JC1060 V1.
 
 ## P4 network, issues #37/#38
 

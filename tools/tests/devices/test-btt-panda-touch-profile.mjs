@@ -88,8 +88,10 @@ assert.match(driver, /kPanelData\[16\] = \{17, 18, 48, 47, 39, 11, 12, 13,\s*14,
 // --- Framebuffer: two PSRAM buffers plus a DRAM bounce buffer ---------------
 assert.match(driver, /config\.num_fbs = 2;/,
   'The UI is drawn into the buffer the panel does not scan');
-assert.match(driver, /config\.bounce_buffer_size_px = kScreenWidth \* 30;/,
-  'The bounce buffer in DRAM gives the panel interrupt room under load');
+assert.match(driver, /config\.bounce_buffer_size_px = kScreenWidth \* 20;/,
+  'Two bounce buffers of 64 KB: with 30 lines (96 KB) no internal RAM was left beside LVGL\'s draw code');
+assert.match(driver, /config\.timings\.vsync_back_porch = 16;\n\s*config\.timings\.vsync_front_porch = 16;/,
+  'The long vertical blank gives the driver\'s restart in the VSYNC interrupt time under load');
 assert.match(driver, /config\.flags\.bb_invalidate_cache = true;/);
 assert.match(driver, /config\.flags\.double_fb = true;/);
 assert.match(driver, /err = esp_lcd_rgb_panel_get_frame_buffer\(g_panel, 2, &fb0, &fb1\);/,

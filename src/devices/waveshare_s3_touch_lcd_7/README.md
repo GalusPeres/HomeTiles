@@ -27,15 +27,29 @@ capacitive touch controller and a CH422G I/O expander.
 
 ## Display configuration
 
-The values come from Waveshare's board configuration and the working
-ESP-IDF LVGL demo for this panel:
+Pins and polarity come from Waveshare's board configuration and the working
+ESP-IDF LVGL demo for this panel, the clock and the blanking do not:
 
-- 16 MHz PCLK, HSYNC 4/8/8, VSYNC 4/8/8, RGB565 through 16 data lines
+- 14 MHz PCLK, HSYNC 4/8/8, VSYNC 4/16/16 (33.1 Hz), RGB565 through 16 data
+  lines, as on the BTT Panda Touch. Waveshare's demo runs 16 MHz and VSYNC
+  4/8/8 with a 64 KB data cache, 64-byte cache lines and the code in PSRAM,
+  which the prebuilt Arduino libraries do not have: in v0.9.11b6 the bounce
+  buffers were refilled too late while the camera or a page change kept the
+  PSRAM busy, and frames showed up some lines too low.
+  - Other projects run this board at 14 MHz (OWLOS Flight Radar, yamBMS) and
+    report the same jumps at 16 MHz (Tessera Deck, esp32_flight_radar #22).
+  - VSYNC 4/16/16 is ESPHome's model of this board; a Tessera user reported a
+    stable picture with it on a Rev 1.1 board (their issue #22).
+  - Do not go below 14 MHz: Tessera saw the same controller (ST7262, 4.3-inch
+    board) lose its lock at a line rate of 15 kHz. This is 17.1 kHz.
+- Test builds print how long the last refill of a frame took and how late the
+  panel's interrupt came (`[Display/S3] Refill took ...`).
 - The panel latches data on the rising PCLK edge, so the peripheral
   launches data on the falling edge (`pclk_active_neg`). The library
   default launches on the rising edge and leaves no setup time.
-- 20-line bounce buffer. It is refilled from PSRAM in the GDMA EOF
-  interrupt, so the larger buffer absorbs Wi-Fi/LVGL stalls.
+- 20-line bounce buffer (two of them, 64 KB of internal RAM). It is refilled
+  from PSRAM in the GDMA EOF interrupt, so the larger buffer absorbs
+  Wi-Fi/LVGL stalls.
 - Display lifecycle of the proven ESP32-S3 RGB profiles (Guition
   ESP32-4848S040, Waveshare S3 4/4B; the class is taken from the 4B profile):
   two framebuffers in PSRAM, normal updates drawn into the visible one, a
@@ -60,11 +74,12 @@ ESP-IDF LVGL demo for this panel:
 
 Display output and GT911 detection (`0x5D`) were verified by the contributor
 on 2026-11-07, and the picture on 2026-12-14, both on arduino-esp32 3.3.7
-with one framebuffer and the rebuilt driver object. The arduino-esp32 4.0.0
-build with the lifecycle above is compiled only: cold boots, Wi-Fi
-start/stop, flash writes, page changes, rotation and touch still need the
-board, and so do free internal RAM and PSRAM at 800x480 (the boot log and
-the System page show both).
+with one framebuffer and the rebuilt driver object. On arduino-esp32 4.0.0
+the contributor ran v0.9.11b6 with the camera and page changes: the picture
+no longer stays offset, but single frames sat too low while the panel was
+busy. The slower clock and longer blanking answer that and are compiled only.
+Cold boots, Wi-Fi start/stop, flash writes, rotation, free internal RAM and
+PSRAM at 800x480 still need the board (the boot log shows the last two).
 
 The backlight is a hard on/off through CH422G EXIO2: brightness 0, sleep and
 a flash write switch it off, everything else on; there is no dimming.

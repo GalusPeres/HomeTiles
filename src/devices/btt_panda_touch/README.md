@@ -62,13 +62,21 @@ time per line. BIGTREETECH's own firmware runs 14.8 MHz.
 The frame time is `(800 + 16) x (480 + 36) / pclk`, so the panel's own
 synchronisation needs a frame rate above roughly 30 Hz: 12 MHz falls below
 that. 14 MHz is the lowest rate that keeps the picture intact and stable.
+The rates were measured on v0.9.7 with a bounce buffer of 30 lines.
 
 ## Framebuffer and cache
 
 The stock Arduino SDK for this core has no PSRAM XIP and a 32-byte data cache
 line. A DMA that reads the PSRAM framebuffer directly loses its sync under
-load, so the panel driver serves the DMA from a bounce buffer in DRAM (30
+load, so the panel driver serves the DMA from a bounce buffer in DRAM (20
 lines) with the cache invalidation enabled.
+
+The driver takes two bounce buffers from internal RAM: 64 KB with 20 lines,
+96 KB with the 30 lines used up to v0.9.10. Since v0.9.10 every ESP32-S3
+build keeps LVGL's draw code in internal RAM (42 KB). The numbers measured on
+the Guition S3 then leave this board about 26 KB with 20 lines and nothing
+with 30. The smaller buffer has not been checked on the board yet: a refill
+now has 1.2 ms instead of 1.8 ms before the panel runs out of lines.
 
 The driver keeps two framebuffers in PSRAM: the panel scans one while the UI
 is drawn into the other, and `displayWaitDisplay` switches them once a frame

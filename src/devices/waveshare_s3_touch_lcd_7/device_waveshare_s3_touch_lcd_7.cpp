@@ -18,6 +18,7 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
 #include <esp_phy_init.h>
+#include <esp_timer.h>
 #include <esp_private/periph_ctrl.h>
 #include <hal/lcd_ll.h>
 
@@ -33,6 +34,14 @@
 #define HT7_DIAG(...) do { Serial0.printf(__VA_ARGS__); } while (0)
 #else
 #define HT7_DIAG(...) do { } while (0)
+#endif
+
+// Test builds report how late the bounce buffers are refilled
+// (logRefillTiming). Releases do not measure anything.
+#if defined(HOMETILES_TEST_BUILD) || defined(HOMETILES_TEST_BETA)
+#define HT7_REFILL_TIMING 1
+#else
+#define HT7_REFILL_TIMING 0
 #endif
 
 namespace DeviceWaveshareS3TouchLCD7 {
@@ -93,7 +102,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static uint8_t g_touch_status_error_streak = 0;
     static uint8_t g_touch_point_error_streak = 0;
 
-    // One frame of this panel: 820 x 500 clocks at 16 MHz.
+    // One frame of this panel: 820 x 516 clocks at 14 MHz.
     static constexpr uint32_t kRgbFramePeriodMs =
         (((EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
            EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP) *
@@ -102,8 +111,117 @@ namespace DeviceWaveshareS3TouchLCD7 {
          EXAMPLE_LCD_RGB_TIMING_FREQ_HZ - 1U) /
         EXAMPLE_LCD_RGB_TIMING_FREQ_HZ;
 
+#if HT7_REFILL_TIMING
+    // The panel's own clock in nanoseconds, for the refill timing below.
+    static constexpr int64_t kLineNs =
+        (EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
+         EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP) *
+        1000000000LL / EXAMPLE_LCD_RGB_TIMING_FREQ_HZ;
+    static constexpr int64_t kFrameNs =
+        (EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
+         EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP) *
+        (EXAMPLE_LCD_HEIGHT + EXAMPLE_LCD_RGB_TIMING_VPW +
+         EXAMPLE_LCD_RGB_TIMING_VBP + EXAMPLE_LCD_RGB_TIMING_VFP) *
+        1000000000LL / EXAMPLE_LCD_RGB_TIMING_FREQ_HZ;
+    static constexpr int32_t kBounceLines =
+        EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE / EXAMPLE_LCD_WIDTH;
+    // A refill has the time the panel needs for the other bounce buffer.
+    static constexpr int32_t kRefillBudgetNs =
+        static_cast<int32_t>(kLineNs * kBounceLines);
+    // The driver reports a frame after the refill with its last lines, which
+    // starts when the panel still has two buffers of lines to show. The VSYNC
+    // interrupt is taken to come at the end of the pulse; should it come at
+    // its start, the refill times read 4 lines (0.23 ms) too long and the
+    // count of slow frames is an upper bound. The interrupt's delay is exact.
+    static constexpr int64_t kLastRefillDueNs =
+        kLineNs * (EXAMPLE_LCD_RGB_TIMING_VBP + EXAMPLE_LCD_HEIGHT -
+                   2 * kBounceLines);
+
+    // Written by the panel's interrupts, once per frame each, and printed by
+    // the loop. Statics in internal RAM: the display object lies in PSRAM.
+    struct RefillTiming {
+        int64_t vsync_due_ns = 0;        // this frame's VSYNC, on time
+        int32_t vsync_late_ns = 0;       // the worst interrupt behind it
+        int32_t fastest_ns = INT32_MAX;  // last refill of a frame, done
+        int32_t slowest_ns = 0;
+        uint32_t frames = 0;
+        uint32_t slow = 0;               // longer than kRefillBudgetNs
+    };
+    static RefillTiming g_refill;
+    static portMUX_TYPE g_refill_mux = portMUX_INITIALIZER_UNLOCKED;
+    static uint32_t g_refill_logged_ms = 0;
+
+    // The panel's clock is exact, so the earliest VSYNC interrupt is taken as
+    // the one on time and the others are measured against it. 10 ns more than
+    // a frame per frame: the reference follows the earliest interrupts and
+    // does not run ahead of them over hours.
+    static inline __attribute__((always_inline)) void noteVsync(
+        int64_t now_ns, bool count)
+    {
+        g_refill.vsync_due_ns += kFrameNs + 10;
+        const int64_t late_ns = now_ns - g_refill.vsync_due_ns;
+        if (late_ns < 0 || late_ns > kFrameNs / 2) {
+            g_refill.vsync_due_ns = now_ns;
+            return;
+        }
+        if (count && late_ns > g_refill.vsync_late_ns) {
+            g_refill.vsync_late_ns = static_cast<int32_t>(late_ns);
+        }
+    }
+
+    static inline __attribute__((always_inline)) void noteRefill(
+        int64_t now_ns, bool count)
+    {
+        const int64_t took_ns =
+            now_ns - g_refill.vsync_due_ns - kLastRefillDueNs;
+        if (!count || took_ns < 0 || took_ns > kFrameNs / 2) {
+            return;
+        }
+        const int32_t took = static_cast<int32_t>(took_ns);
+        ++g_refill.frames;
+        if (took > kRefillBudgetNs) ++g_refill.slow;
+        if (took < g_refill.fastest_ns) g_refill.fastest_ns = took;
+        if (took > g_refill.slowest_ns) g_refill.slowest_ns = took;
+    }
+
+    // One line every 10 s while refills run out of time, else one a minute.
+    static void logRefillTiming()
+    {
+        const uint32_t now_ms = millis();
+        const uint32_t since_ms = now_ms - g_refill_logged_ms;
+        // Most passes of the loop end here, without holding the interrupts.
+        if (since_ms < 10000U || (since_ms < 60000U && g_refill.slow == 0)) {
+            return;
+        }
+        portENTER_CRITICAL(&g_refill_mux);
+        const RefillTiming seen = g_refill;
+        const bool print = seen.slow > 0 || since_ms >= 60000U;
+        if (print) {
+            g_refill = RefillTiming();
+            g_refill.vsync_due_ns = seen.vsync_due_ns;
+        }
+        portEXIT_CRITICAL(&g_refill_mux);
+        if (!print) {
+            return;
+        }
+        g_refill_logged_ms = now_ms;
+        if (seen.frames == 0) {
+            return;
+        }
+        Serial.printf(
+            "[Display/S3] Refill took %ld-%ld us of %ld us, interrupt up to "
+            "%ld us late, %lu of %lu frames too slow\n",
+            static_cast<long>(seen.fastest_ns / 1000),
+            static_cast<long>(seen.slowest_ns / 1000),
+            static_cast<long>(kRefillBudgetNs / 1000),
+            static_cast<long>(seen.vsync_late_ns / 1000),
+            static_cast<unsigned long>(seen.slow),
+            static_cast<unsigned long>(seen.frames));
+    }
+#endif
+
     // The display lifecycle of the proven ESP32-S3 RGB profiles (Guition
-    // ESP32-4848S040, Waveshare S3 4/4B), with this panel's vendor pin map,
+    // ESP32-4848S040, Waveshare S3 4/4B), with this panel's pin map,
     // timings and bounce buffer: two framebuffers in PSRAM, normal updates
     // drawn into the visible one, a full-screen change drawn into the hidden
     // one and switched at the frame boundary (atomic frame), and one explicit
@@ -415,6 +533,12 @@ namespace DeviceWaveshareS3TouchLCD7 {
         (void)event_data;
         auto* self = static_cast<WaveshareS3Lcd7AtomicDisplay*>(user_ctx);
         if (self) ++self->frame_complete_count_;
+#if HT7_REFILL_TIMING
+        // A flash write holds the interrupts off behind a dark backlight.
+        if (self) {
+          noteRefill(esp_timer_get_time() * 1000, !self->storage_transition_);
+        }
+#endif
         return false;
       }
 
@@ -424,6 +548,11 @@ namespace DeviceWaveshareS3TouchLCD7 {
         (void)panel;
         (void)event_data;
         auto* self = static_cast<WaveshareS3Lcd7AtomicDisplay*>(user_ctx);
+#if HT7_REFILL_TIMING
+        if (self) {
+          noteVsync(esp_timer_get_time() * 1000, !self->storage_transition_);
+        }
+#endif
         if (!self || !self->restart_one_shot_armed_) return false;
 
         // The IDF ISR calls this callback before its restart routine, so the
@@ -556,6 +685,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
     {
         if (g_gfx) {
             g_gfx->service();
+#if HT7_REFILL_TIMING
+            logRefillTiming();
+#endif
         }
     }
 

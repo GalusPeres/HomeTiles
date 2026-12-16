@@ -270,8 +270,13 @@ bool initDisplay() {
   // driver copies every line into the bounce buffer and invalidates the CPU
   // cache while it does so. The second framebuffer lets the UI be drawn into
   // the buffer the panel does not read, so a redraw never tears.
+  // 20 lines: the driver takes two of these buffers from internal RAM. With
+  // 30 lines they were 96 KB, and since every S3 build keeps LVGL's draw code
+  // in internal RAM (42 KB, v0.9.10) Wi-Fi and the tasks had no room left by
+  // the Guition S3's measured numbers. 64 KB is what the Waveshare S3 7-inch
+  // runs with, at the same pixel clock and blanking.
   config.num_fbs = 2;
-  config.bounce_buffer_size_px = kScreenWidth * 30;
+  config.bounce_buffer_size_px = kScreenWidth * 20;
   config.flags.bb_invalidate_cache = true;
   config.flags.double_fb = true;
   config.hsync_gpio_num = GPIO_NUM_NC;

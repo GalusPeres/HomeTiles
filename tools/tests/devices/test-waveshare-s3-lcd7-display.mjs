@@ -25,14 +25,31 @@ const deviceCode = device.replace(/\/\/[^\n]*/g, '');
 
 assert.match(
   port,
-  /#define EXAMPLE_LCD_RGB_TIMING_FREQ_HZ\s+\(16 \* 1000 \* 1000\)/,
-  'The panel must keep the vendor 16 MHz PCLK',
-);
-assert.match(
-  port,
   /#define EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE\s+\(EXAMPLE_LCD_WIDTH \* 20\)/,
   'The bounce buffer must span 20 lines for the GDMA refill budget',
 );
+// The CPU refills the bounce buffers from PSRAM in an interrupt, and the
+// driver restarts its DMA in every vertical blank. Both have to be done in
+// time while the camera or a page change keeps the PSRAM busy: with the
+// vendor's 16 MHz and 4/8/8 a buffer lasted 1.0 ms and the restart had 0.4 ms,
+// and frames sat some lines too low (v0.9.11b6). Another project measured the
+// interrupt about 1 ms late under such a load.
+const timing = name => {
+  const value = port.match(new RegExp(`#define EXAMPLE_LCD_RGB_TIMING_${name}\\s+\\((\\d+)\\)`));
+  assert.ok(value, `${name} is set`);
+  return Number(value[1]);
+};
+const pclkMhz = Number(port.match(
+  /#define EXAMPLE_LCD_RGB_TIMING_FREQ_HZ\s+\((\d+) \* 1000 \* 1000\)/)?.[1]);
+const bounceLines = 20;
+const lineUs = (800 + timing('HPW') + timing('HBP') + timing('HFP')) / pclkMhz;
+const frameLines = 480 + timing('VPW') + timing('VBP') + timing('VFP');
+assert.ok(bounceLines * lineUs > 1150, 'a bounce buffer lasts longer than the interrupt runs late');
+assert.ok(timing('VBP') * lineUs > 900, 'the restart in the vertical blank is done before the first visible line');
+// The panel needs a line rate above about 15 kHz (ST7262) and 30 frames.
+assert.ok(1000 / lineUs > 16.5, `line rate ${(1000 / lineUs).toFixed(1)} kHz`);
+assert.ok(1e6 / (lineUs * frameLines) > 30, 'the panel keeps its lock above 30 frames a second');
+assert.equal((480 / bounceLines) % 2, 0, 'the driver needs an even number of bounce buffers per frame');
 
 // The panel latches on the rising edge; the peripheral must launch data on
 // the falling edge. The remaining RGB timing flags stay at their idle levels.
@@ -96,6 +113,17 @@ assert.match(methodBody(device, 'esp_err_t restartAfterStorage'),
   /esp_lcd_rgb_panel_restart\(panel_handle_\);[\s\S]*?restart_vsync_seen_[\s\S]*?waitForFrameCompletions\(/);
 assert.match(methodBody(device, 'static bool IRAM_ATTR onVsync'),
   /restart_one_shot_armed_ = false; self->restart_eof_baseline_ = self->frame_complete_count_; self->restart_vsync_seen_ = true;/);
+// Test builds print how late the refills are, releases measure nothing. The
+// VSYNC is noted on every frame, not only on the restart after a flash write.
+assert.match(device,
+  /#if defined\(HOMETILES_TEST_BUILD\) \|\| defined\(HOMETILES_TEST_BETA\)\n#define HT7_REFILL_TIMING 1\n#else\n#define HT7_REFILL_TIMING 0\n#endif/);
+assert.match(methodBody(device, 'static bool IRAM_ATTR onVsync'),
+  /#if HT7_REFILL_TIMING if \(self\) \{ noteVsync\([^;]*; \} #endif if \(!self \|\| !self->restart_one_shot_armed_\) return false;/);
+for (const call of ['noteVsync(esp_timer', 'noteRefill(esp_timer', 'logRefillTiming();']) {
+  const at = deviceCode.indexOf(call);
+  assert.ok(at > 0 && deviceCode.lastIndexOf('#if HT7_REFILL_TIMING', at) > deviceCode.lastIndexOf('#endif', at),
+    `${call} runs in test builds only`);
+}
 // The profiles that mask the interrupt scan the framebuffer directly.
 assert.match(reference, /#define HOMETILES_WAVESHARE_S3_RGB_BOUNCE_ROWS 0/);
 // LVGL's partial copies go into the framebuffer the class currently draws to;

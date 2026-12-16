@@ -31,26 +31,38 @@
 #define EXAMPLE_LCD_RGB_DATA_WIDTH              (16)  // Width of RGB data
 #define EXAMPLE_LCD_RGB_COLOR_BITS          (16)    // |      24      |      16       |
 
-// Exact values from the vendor board configuration and the working ESP-IDF
-// LVGL demo for this panel (NuttX and ESPHome ports of the same board agree):
-// 16 MHz PCLK, 4/8/8 porches. The panel latches data on the rising PCLK edge,
-// so the peripheral must launch it on the falling edge
-// (`pclk_active_neg = true`, applied in device_waveshare_s3_touch_lcd_7.cpp).
-// The library's default flags launch on the rising edge, which leaves the
-// panel no data setup time.
-#define EXAMPLE_LCD_RGB_TIMING_FREQ_HZ          (16 * 1000 * 1000) // RGB timing frequency
+// Waveshare's demo runs 16 MHz and 4/8/8 porches, with a 64 KB data cache,
+// 64-byte cache lines and the code in PSRAM. The prebuilt Arduino libraries
+// have none of that, and the bounce buffers were refilled too late while the
+// camera or a page change kept the PSRAM busy: the panel showed frames that
+// sat too low, text and icons doubled (tester, v0.9.11b6). So, as on the BTT
+// Panda Touch (the same chip, size and libraries):
+//  - 14 MHz: every refill has more time and needs less of the PSRAM. Other
+//    projects run this board at 14 MHz. Do not go lower: at a line rate of
+//    15 kHz the same controller (4.3-inch board) lost its lock after a while
+//    and showed flat colors. 820 clocks at 14 MHz are 17.1 kHz.
+//  - Vertical porches of 16, ESPHome's model of this very board: the driver
+//    restarts its DMA in every vertical blank, and a restart that falls into
+//    the visible lines moves the whole frame down.
+// 820 x 516 clocks at 14 MHz are 33.1 Hz.
+// The panel latches data on the rising PCLK edge, so the peripheral must
+// launch it on the falling edge (`pclk_active_neg = true`, applied in
+// device_waveshare_s3_touch_lcd_7.cpp). The library's default flags launch on
+// the rising edge, which leaves the panel no data setup time.
+#define EXAMPLE_LCD_RGB_TIMING_FREQ_HZ          (14 * 1000 * 1000) // RGB timing frequency
 #define EXAMPLE_LCD_RGB_TIMING_HPW              (4)   // Horizontal pulse width
 #define EXAMPLE_LCD_RGB_TIMING_HBP              (8)   // Horizontal back porch
 #define EXAMPLE_LCD_RGB_TIMING_HFP              (8)   // Horizontal front porch
 #define EXAMPLE_LCD_RGB_TIMING_VPW              (4)   // Vertical pulse width
-#define EXAMPLE_LCD_RGB_TIMING_VBP              (8)   // Vertical back porch
-#define EXAMPLE_LCD_RGB_TIMING_VFP              (8)   // Vertical front porch
+#define EXAMPLE_LCD_RGB_TIMING_VBP              (16)  // Vertical back porch
+#define EXAMPLE_LCD_RGB_TIMING_VFP              (16)  // Vertical front porch
 // 20 lines, as in the vendor's ESP-IDF LVGL demo for this panel
 // (width * 10 * 16 / 8 passed to esp_lcd as a pixel count). Espressif's RGB
 // application note asks for at least 20 lines: the bounce buffers are
 // refilled from PSRAM in the GDMA EOF interrupt, and a larger buffer absorbs
-// Wi-Fi/LVGL PSRAM stalls before the LCD FIFO underruns. Keep 20 lines: a
-// 40-line buffer was tried earlier and did not initialize on this board.
+// Wi-Fi/LVGL PSRAM stalls before the LCD FIFO underruns. Keep 20 lines: the
+// two buffers take 64 KB of internal RAM, there is no room for more, and a
+// 40-line buffer did not initialize on this board.
 #define EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE  (EXAMPLE_LCD_WIDTH * 20)
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

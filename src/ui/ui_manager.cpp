@@ -35,6 +35,7 @@
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/shared/camera_indicator.h"
 #include "src/ui/popups/popup_shell.h"
+#include "src/ui/shared/card_cover.h"
 #include "src/ui/shared/touch_drag.h"
 #include "src/ui/popups/popup_first_frame.h"
 #include "src/ui/tabs/settings/settings_screen.h"
@@ -685,6 +686,8 @@ void UIManager::finishFolderSwitch(uint16_t folder_id, bool success) {
 }
 
 void UIManager::createSettingsGestureZone() {
+  // The head's cards open over a popup too (armPopupGesture).
+  card_cover::set_under_probe(popup_shell_active);
   if (lv_indev_t* input = displayManager.getInput()) {
     lv_indev_remove_event_cb_with_user_data(
         input, settings_gesture_indev_event_cb, this);
@@ -801,8 +804,15 @@ void UIManager::armPopupGesture(lv_indev_t* input, lv_obj_t* pressed_object) {
       edge = candidate;
     }
   }
-  const bool head_pull = !over_saver && !owned.upright && home_bar::in_head(point.y);
+  // The head's rows are the head's on a popup too, whatever lies there
+  // (V2 2026-12-16: the pages' overview did not open over a popup).
+  const bool head_pull = !over_saver && home_bar::in_head(point.y);
   const bool close_swipe = !owned.sideways;
+  if (head_pull) {
+    Serial.printf("[Swipe] popup head press x=%d y=%d own=%d/%d edge=%u\n", static_cast<int>(point.x),
+                  static_cast<int>(point.y), owned.sideways ? 1 : 0, owned.upright ? 1 : 0,
+                  static_cast<unsigned>(edge));
+  }
   if (edge == swipe_gestures::kEdgeOff && !close_swipe && !head_pull) return;
 
   access_gesture_start = point;

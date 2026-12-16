@@ -1086,6 +1086,10 @@ struct Strings {
   // sound and its volume, a boost on each speaker's volume.
   const char* audio_timer;
   const char* audio_timer_volume;
+  // The Display page's last group (user 2026-12-16): Back to Home and an
+  // open popup's closing time.
+  const char* settings_advanced;
+  const char* settings_popup_close;
 };
 
 // Locale-specific display rules and short runtime strings shared by

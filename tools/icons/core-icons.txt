@@ -336,6 +336,7 @@ wifi-strength-outline
 window-close
 window-closed
 window-open
+window-restore
 window-shutter
 window-shutter-open
 

@@ -81,6 +81,8 @@ static bool persisted_config_equal(const DeviceConfig& a,
          a.auto_screensaver_seconds == b.auto_screensaver_seconds &&
          a.home_return_enabled == b.home_return_enabled &&
          a.home_return_seconds == b.home_return_seconds &&
+         a.popup_close_enabled == b.popup_close_enabled &&
+         a.popup_close_seconds == b.popup_close_seconds &&
          a.auto_sleep_battery_enabled == b.auto_sleep_battery_enabled &&
          a.auto_sleep_battery_seconds == b.auto_sleep_battery_seconds &&
          a.status_time_font_size == b.status_time_font_size &&
@@ -271,6 +273,9 @@ ConfigManager::ConfigManager() {
   // Off by default (#163): an existing panel keeps its page.
   config.home_return_enabled = false;
   config.home_return_seconds = 60;
+  // Off by default (user 2026-12-16): a popup stays until it is closed.
+  config.popup_close_enabled = false;
+  config.popup_close_seconds = 60;
   config.auto_sleep_battery_enabled = config.auto_sleep_enabled;
   config.auto_sleep_battery_seconds = config.auto_sleep_seconds;
   config.status_time_font_size = 48;
@@ -459,6 +464,8 @@ bool ConfigManager::load() {
       prefs.getUShort("ss_auto_sec", 60));
   config.home_return_enabled = prefs.getBool("home_ret_en", false);
   config.home_return_seconds = normalize_sleep_seconds(prefs.getUShort("home_ret_sec", 60));
+  config.popup_close_enabled = prefs.getBool("popup_cl_en", false);
+  config.popup_close_seconds = normalize_sleep_seconds(prefs.getUShort("popup_cl_sec", 60));
   config.auto_sleep_battery_enabled = prefs.isKey("sleep_bat_en")
                                       ? prefs.getBool("sleep_bat_en", config.auto_sleep_enabled)
                                       : config.auto_sleep_enabled;
@@ -767,6 +774,8 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
                   normalize_sleep_seconds(normalized.auto_screensaver_seconds));
   prefs.putBool("home_ret_en", normalized.home_return_enabled);
   prefs.putUShort("home_ret_sec", normalize_sleep_seconds(normalized.home_return_seconds));
+  prefs.putBool("popup_cl_en", normalized.popup_close_enabled);
+  prefs.putUShort("popup_cl_sec", normalize_sleep_seconds(normalized.popup_close_seconds));
   prefs.putBool("sleep_bat_en", normalized.auto_sleep_battery_enabled);
   prefs.putUShort("sleep_bat_sec", normalized.auto_sleep_battery_seconds);
   prefs.putUChar(STATUS_TIME_FONT_KEY,
@@ -972,6 +981,28 @@ bool ConfigManager::saveHomeReturn(bool enabled, uint16_t seconds) {
 
   config.home_return_enabled = enabled;
   config.home_return_seconds = normalized_seconds;
+  return true;
+}
+
+// An open popup closes after the time without a touch (user 2026-12-16),
+// stored like Back to Home.
+bool ConfigManager::savePopupClose(bool enabled, uint16_t seconds) {
+  const uint16_t normalized_seconds = normalize_sleep_seconds(seconds);
+  if (config.popup_close_enabled == enabled && config.popup_close_seconds == normalized_seconds) {
+    return true;
+  }
+  Device::ScopedStorageWrite storage_write(BatchedNvsWrite::kNeedsDisplayGuard);
+  BatchedNvsWrite::Preferences prefs;
+  if (!prefs.begin(PREF_NAMESPACE, false)) {
+    Serial.println("ConfigManager: Failed to open popup close preferences");
+    return false;
+  }
+  prefs.putBool("popup_cl_en", enabled);
+  prefs.putUShort("popup_cl_sec", normalized_seconds);
+  if (!BatchedNvsWrite::finish(prefs)) return false;
+
+  config.popup_close_enabled = enabled;
+  config.popup_close_seconds = normalized_seconds;
   return true;
 }
 

@@ -19,6 +19,12 @@
 // the area; a card that was deleted or hidden without a word covers nothing.
 namespace card_cover {
 
+// Tells that something else than the tiles lies under the cards (an open
+// popup). The card's pieces each drew the popup under them again and came
+// up one after another (user's V2 video 2026-12-16, the status card over
+// the Weather popup). Over a popup a card shows without its shadow, and only
+// its four corner squares draw what lies under it.
+void set_under_probe(bool (*something_under)());
 // The card is on screen now (placed: lv_obj_update_layout before): the
 // screen under its inner area is left out, the card is marked for drawing.
 void shown(lv_obj_t* card);

@@ -536,6 +536,34 @@ void viewNavigationServiceHomeReturn(uint32_t last_activity_ms) {
                 static_cast<unsigned>(cfg.home_return_seconds));
 }
 
+// An open popup closes after the time without a touch (user 2026-12-16),
+// once per quiet spell; the page under it stays. While the display sleeps it
+// waits for the wake. The PIN popup stays (its own time), and a streaming
+// camera popup counts as activity (HomeTiles.ino).
+void viewNavigationServicePopupClose(uint32_t last_activity_ms) {
+  static bool handled = false;
+  static uint32_t handled_activity_ms = 0;
+  static bool due = false;
+  const DeviceConfig& cfg = configManager.getConfig();
+  if (!cfg.popup_close_enabled || cfg.popup_close_seconds == 0) {
+    due = false;
+    return;
+  }
+  const uint32_t quiet_ms = static_cast<uint32_t>(cfg.popup_close_seconds) * 1000U;
+  if (static_cast<uint32_t>(millis() - last_activity_ms) >= quiet_ms &&
+      !(handled && handled_activity_ms == last_activity_ms)) {
+    handled = true;
+    handled_activity_ms = last_activity_ms;
+    due = true;
+  }
+  if (!due || powerManager.isInSleep()) return;
+  due = false;
+  if (uiManager.activeTab() != 0 || !popupShown()) return;
+  viewNavigationClosePopups();
+  Serial.printf("[PopupClose] Popup closed after %u s without a touch\n",
+                static_cast<unsigned>(cfg.popup_close_seconds));
+}
+
 void viewNavigationScreensaver(bool on) {
   if (on) {
     showScreensaverNow();

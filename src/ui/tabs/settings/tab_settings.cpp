@@ -262,6 +262,7 @@ DisplayValues display_values() {
   values.brightness_max = kSettingsBrightnessPctMax;
   values.sleep_index = sleep_index_of(cfg.auto_sleep_enabled, cfg.auto_sleep_seconds);
   values.home_return_index = sleep_index_of(cfg.home_return_enabled, cfg.home_return_seconds);
+  values.popup_close_index = sleep_index_of(cfg.popup_close_enabled, cfg.popup_close_seconds);
   values.saver_index = sleep_index_of(cfg.auto_screensaver_enabled, cfg.auto_screensaver_seconds);
   values.saver_brightness = cfg.screensaver_brightness_pct;
   // The screensaver brightness starts at the device floor too.
@@ -320,6 +321,16 @@ void home_return_changed(int index, bool final) {
   const bool enabled = !sleep_index_is_never(index);
   configManager.saveHomeReturn(enabled, enabled ? sleep_seconds_from_index(index) : cfg.home_return_seconds);
   // Home Assistant's "Back to Home after" select follows (#176).
+  mqttPublishDeviceSettings();
+}
+
+// An open popup's closing time: the same steps, the last one "never".
+void popup_close_changed(int index, bool final) {
+  if (!final) return;
+  const DeviceConfig& cfg = configManager.getConfig();
+  const bool enabled = !sleep_index_is_never(index);
+  configManager.savePopupClose(enabled, enabled ? sleep_seconds_from_index(index) : cfg.popup_close_seconds);
+  // Home Assistant's "Close popup after" select follows.
   mqttPublishDeviceSettings();
 }
 

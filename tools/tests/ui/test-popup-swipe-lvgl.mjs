@@ -38,7 +38,15 @@ const arm = slice(manager, 'void UIManager::armPopupGesture(', '\n}\n');
 assert.match(arm, /actions\[static_cast<uint8_t>\(SettingsRevealEdge::Left\)\] = swipe_gestures::kOff;/);
 assert.match(arm, /const bool own = candidate < 2 \? owned\.sideways : owned\.upright;/);
 assert.match(arm, /candidate < swipe_gestures::kEdgeCount && !over_saver;/);
-assert.match(arm, /const bool head_pull = !over_saver && !owned\.upright && home_bar::in_head\(point\.y\);/);
+assert.match(arm, /const bool head_pull = !over_saver && home_bar::in_head\(point\.y\);/);
+// The cards over a popup leave the popup out but for their corner squares
+// and show without their shadow (card_cover.h).
+assert.match(manager, /card_cover::set_under_probe\(popup_shell_active\);/);
+const coverSource = read('src/ui/shared/card_cover.cpp');
+assert.match(coverSource, /const bool over = g_something_under && g_something_under\(\);/);
+assert.match(coverSource, /lv_obj_set_style_shadow_opa\(card, over \? LV_OPA_TRANSP : slot->shadow_opa, 0\);/);
+assert.match(coverSource, /if \(over\) \{\s*mark_over\(card, inner, strips\);\s*return;\s*\}/);
+assert.match(coverSource, /void gone\(lv_obj_t\* card\) \{[\s\S]*?if \(slot->shadow_hidden\) \{[\s\S]*?lv_obj_set_style_shadow_opa\(card, slot->shadow_opa, 0\);/);
 assert.match(arm, /const bool close_swipe = !owned\.sideways;/);
 assert.match(arm, /if \(edge == swipe_gestures::kEdgeOff && !close_swipe && !head_pull\) return;/);
 assert.match(arm, /access_over_popup = true;\s*access_page_swipe = close_swipe;/);

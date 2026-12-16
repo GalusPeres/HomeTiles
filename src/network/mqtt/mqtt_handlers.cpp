@@ -1295,6 +1295,15 @@ static void handleHomeAfterCommand(const char* payload, size_t) {
   mqttPublishDeviceSettings();
 }
 
+static void handlePopupAfterCommand(const char* payload, size_t) {
+  bool enabled = false;
+  uint16_t seconds = 0;
+  if (!parseSleepPayload(payload, &enabled, &seconds)) return;
+  const DeviceConfig& cfg = configManager.getConfig();
+  configManager.savePopupClose(enabled, enabled ? seconds : cfg.popup_close_seconds);
+  mqttPublishDeviceSettings();
+}
+
 static void handleSleepBatteryCommand(const char* payload, size_t) {
   bool enabled = false;
   uint16_t seconds = 0;
@@ -1449,6 +1458,7 @@ static const TopicRoute kRoutes[] = {
   {TopicKey::SCREENSAVER_CMND, handleScreensaverCommand, false},
   {TopicKey::SCREENSAVER_AFTER_CMND, handleScreensaverAfterCommand, false},
   {TopicKey::HOME_AFTER_CMND, handleHomeAfterCommand, false},
+  {TopicKey::POPUP_AFTER_CMND, handlePopupAfterCommand, false},
   {TopicKey::CAMERA_STAT, handleCameraStatus, true},
   // The answers carry the entity id (up to 255 bytes): an alarm panel's
   // answer outgrew SMALL_BUF, was cut off, failed to parse and the code entry
@@ -2461,6 +2471,8 @@ void mqttPublishDeviceSettings() {
                 sleepLabelFromConfig(cfg.auto_screensaver_enabled, cfg.auto_screensaver_seconds));
   publish_state(TopicKey::HOME_AFTER_STAT,
                 sleepLabelFromConfig(cfg.home_return_enabled, cfg.home_return_seconds));
+  publish_state(TopicKey::POPUP_AFTER_STAT,
+                sleepLabelFromConfig(cfg.popup_close_enabled, cfg.popup_close_seconds));
 }
 
 void mqttServiceLocalSensors() {

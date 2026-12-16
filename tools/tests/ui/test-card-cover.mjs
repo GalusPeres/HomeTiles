@@ -13,7 +13,7 @@ const preview = read('src/ui/tabs/tiles/page_preview.cpp');
 // The cover answers only for an area wholly inside the card's rows clear of
 // the rounded corners, and only while the card is visible and opaque.
 assert.match(cover, /out->y1 \+= radius;\s*out->y2 -= radius;/);
-assert.match(cover, /if \(!lv_obj_is_visible\(card\) \|\| !inner_area\(card, &inner\) \|\| !inside\(own, inner\) \|\|\s*lv_obj_get_style_bg_opa\(card, LV_PART_MAIN\) < LV_OPA_MAX \|\| lv_obj_get_style_opa\(card, LV_PART_MAIN\) < LV_OPA_MAX\) \{\s*return;\s*\}\s*if \(inside\(\*info->area, own\)\) info->res = LV_COVER_RES_COVER;/);
+assert.match(cover, /bool hides = lv_obj_is_visible\(card\) && inner_area\(card, &inner\);[\s\S]*?\} else if \(hides\) \{\s*hides = inside\(own, inner\);\s*\}\s*if \(!hides \|\|\s*lv_obj_get_style_bg_opa\(card, LV_PART_MAIN\) < LV_OPA_MAX \|\| lv_obj_get_style_opa\(card, LV_PART_MAIN\) < LV_OPA_MAX\) \{\s*return;\s*\}\s*if \(inside\(\*info->area, own\)\) info->res = LV_COVER_RES_COVER;/);
 // It draws nothing and takes no touch.
 assert.match(cover, /lv_obj_remove_style_all\(cover\);\s*lv_obj_remove_flag\(cover, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_CLICKABLE \| LV_OBJ_FLAG_SCROLLABLE\)\);/);
 // The inner area is marked apart from the shadow's ring, in pieces that do

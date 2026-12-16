@@ -14,16 +14,16 @@ Last reviewed: 2026-12-16
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4`, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
-- Test builds: `v0.9.11b7`, b8 ..., per release (`firmware_version.h`, also GitHub's).
+- Test builds: `v0.9.11b8`, b9 ..., per release (`firmware_version.h`, also GitHub's).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
-- Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.
+- Docs CI: Chrome for Testing 154; dispatch docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
-- Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill. "Zuletzt gewählt" RAM. Bergfex: no.
+- Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill. "Zuletzt gewählt" RAM.
 - Power flow tile 28 ("Leistungsfluss", `src/types/power_flow/`, picture 65): nodes in `/_tile_flow_entities`, options in key_code, node tap = Sensor popup; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
 - #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
@@ -51,7 +51,7 @@ Last reviewed: 2026-12-16
 - Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2; PPA/SD confirmed). Other revisions need community validation; compiling is not support.
 - P4 code is shared; panel/touch init, timings, revision and images stay profile-specific. A new board never changes another board; shared files only get list entries.
 - LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
-- JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later. Open: P4 DSI groups.
+- JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later.
 - JC1060 V2 rotation pair 0/2 (b478, #108).
 - P4 v3 images (301-399): WS 10.1 (v3.2 ok), WS 7B (#41, 30 s Wi-Fi join), JC8012 V3 = V2 code (#44), WS 4.3/8/4B `_rev3` (#135/#140/#174); HW pending; 4B probes ST7703/JD9365DA (#173).
 - v0.9.3, HW pending by reporters: GS-T3E v2 (#93, S3, relays GPIO45/46/44 at once), Waveshare 5-inch (#76, HX8394, own `dsi_driver`, pre-v3 + `_rev3`).
@@ -71,7 +71,7 @@ Last reviewed: 2026-12-16
 
 - LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - 150 KB (big tables in LVGL heap, S3 b606); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324): internal free 42 -> ~89 KB, text-heavy steps slower.
-- Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 445 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release; System page card.
+- Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release; System page card.
 - `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).
 - Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy (Tab5, 4B own).
 - Cards/discs: fills and frame lines from kept corner masks (`rounded_corners.h`, b594).
@@ -97,7 +97,7 @@ Last reviewed: 2026-12-16
 - Light theme: `ui_theme` roles + `SurfaceScope`; popups take the opener's surface. Screensaver Dark/Light: own screen (`tile_screen.h`), fills/popups like pages; b655 HW pending. Remembered LVGL objects clear on delete (9.6 `lv_obj_is_valid` reads freed ones).
 - Settings: 4 pages (`build/design-mockups/settings`), Display with a Sound group on speaker boards (#123); setup in the popup card.
 - Lights (#130, b554): HA colors in both themes; Fill fills while on (white grey); Switch tiles off unfilled. HW pending.
-- Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; HW pending.
+- Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; popup close time (b8, Bridge b16); HW pending.
 - Units (b551): a step smaller after the number, digit tops level (`value_unit.h`, `.tile-unit`, `unitTextHtml`): tiles, state lines, popups; two units in one line keep one size.
 
 ## Tiles and Bridge contracts

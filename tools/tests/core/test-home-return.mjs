@@ -97,9 +97,10 @@ assert.match(config, /prefs\.putBool\("home_ret_en", normalized\.home_return_ena
 assert.match(config, /bool ConfigManager::saveHomeReturn\(bool enabled, uint16_t seconds\) \{[\s\S]*?prefs\.putUShort\("home_ret_sec", normalized_seconds\);/);
 assert.match(config, /a\.home_return_enabled == b\.home_return_enabled &&\s*a\.home_return_seconds == b\.home_return_seconds/);
 
-// The Settings row: the sleep steps, under Sleep.
+// The Settings row: the sleep steps, in the page's last group "Advanced"
+// (user 2026-12-16; until then under Sleep).
 const screen = read('src/ui/tabs/settings/settings_screen.cpp');
-assert.match(screen, /set_step_text\(g_sleep_value, values\.sleep_index\);\n(?:\s*\/\/[^\n]*\n)*\s*display_slider_row\(screen, "home-import-outline", s\.settings_home_return, width, 0, never,\s*values\.home_return_index, on_home_return, &g_home_return_value\);/);
+assert.match(screen, /settings_parts::section\(page, s\.settings_advanced, false\);\s*lv_obj_t\* advanced = settings_parts::group\(page, palette\);\s*display_slider_row\(advanced, "home-import-outline", s\.settings_home_return, width, 0, never,\s*values\.home_return_index, on_home_return, &g_home_return_value\);/);
 assert.match(read('src/ui/tabs/settings/tab_settings.cpp'),
   /void home_return_changed\(int index, bool final\) \{[\s\S]*?configManager\.saveHomeReturn\(enabled, enabled \? sleep_seconds_from_index\(index\) : cfg\.home_return_seconds\);/);
 

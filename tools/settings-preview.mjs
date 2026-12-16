@@ -115,7 +115,7 @@ const time = new Intl.DateTimeFormat('en-US', {timeZone: 'Europe/Berlin', hour: 
 
 // MDI codepoints of the icons the screen uses, from the firmware's table.
 const mdi = read('src/tiles/icons/mdi_icons.cpp');
-const icons = ['cog', 'window-close', 'monitor', 'wifi', 'wifi-off', 'access-point', 'translate', 'chip',
+const icons = ['cog', 'window-close', 'window-restore', 'home-import-outline', 'monitor', 'wifi', 'wifi-off', 'access-point', 'translate', 'chip',
   'brightness-6', 'power-sleep', 'screen-rotation', 'timer-outline', 'brightness-4', 'earth', 'clock-outline',
   'calendar-blank-outline', 'keyboard-outline', 'chevron-down', 'chevron-up', 'chevron-right', 'check', 'lan-connect',
   'link-variant', 'link-variant-off', 'form-textbox-password', 'rocket-launch-outline', 'restart', 'github', 'magnify',
@@ -274,7 +274,7 @@ const i18n::Strings& text_of(uint8_t language) {
   return *kTables[language < ${codes.length} ? language : 0];
 }
 uint32_t card_color() { return 0x1A1A1A; }
-DisplayValues display_values() { return {80, 1, 100, 4, 8, 3, 20, 1, 100}; }
+DisplayValues display_values() { return {80, 1, 100, 4, 8, 8, 3, 20, 1, 100}; }
 int saved_brightness() { return 80; }
 int saved_sleep_index() { return 4; }
 int sleep_steps() { return 8; }
@@ -287,6 +287,7 @@ uint8_t rotation_index() { return 0; }
 void brightness_changed(int, bool) {}
 void sleep_changed(int, bool) {}
 void home_return_changed(int, bool) {}
+void popup_close_changed(int, bool) {}
 void saver_changed(int, bool) {}
 void saver_brightness_changed(int, bool) {}
 void rotation_selected(uint8_t) {}

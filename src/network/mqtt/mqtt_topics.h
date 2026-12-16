@@ -69,6 +69,9 @@ enum class TopicKey : uint8_t {
   SCREENSAVER_AFTER_STAT,
   HOME_AFTER_CMND,
   HOME_AFTER_STAT,
+  // An open popup's closing time (capability popup_close), like home_after.
+  POPUP_AFTER_CMND,
+  POPUP_AFTER_STAT,
   // The Audio page's speakers and the sounds they play (audio_out.h): panel
   // -> Bridge requests, not retained.
   SOUND_STAT,

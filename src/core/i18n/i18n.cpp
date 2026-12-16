@@ -863,6 +863,8 @@ static const Strings kStringsDe = {
     "Aktivierungswort",
     "Timer:",
     "Timer-Lautstärke:",
+    "Erweitert",
+    "Popup schließen",
 };
 
 static const Strings kStringsEn = {
@@ -1721,6 +1723,8 @@ static const Strings kStringsEn = {
     "Wake word",
     "Timer:",
     "Timer volume:",
+    "Advanced",
+    "Close popup",
 };
 
 static const Strings kStringsFr = {
@@ -2579,6 +2583,8 @@ static const Strings kStringsFr = {
     "Mot d’activation",
     "Minuteur :",
     "Volume du minuteur :",
+    "Avancé",
+    "Fermer le popup",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3855,6 +3861,8 @@ static const Strings kStringsPl = {
     "Słowo aktywujące",
     "Minutnik:",
     "Głośność minutnika:",
+    "Zaawansowane",
+    "Zamknij popup",
 };
 
 static const Strings kStringsCs = {
@@ -4683,6 +4691,8 @@ static const Strings kStringsCs = {
     "Aktivační slovo",
     "Časovač:",
     "Hlasitost časovače:",
+    "Pokročilé",
+    "Zavřít popup",
 };
 
 static const Strings kStringsEs = {
@@ -5511,6 +5521,8 @@ static const Strings kStringsEs = {
     "Palabra de activación",
     "Temporizador:",
     "Volumen del temporizador:",
+    "Avanzado",
+    "Cerrar popup",
 };
 
 static const Strings kStringsSk = {
@@ -6339,6 +6351,8 @@ static const Strings kStringsSk = {
     "Aktivačné slovo",
     "Časovač:",
     "Hlasitosť časovača:",
+    "Rozšírené",
+    "Zavrieť popup",
 };
 
 static const Strings kStringsRu = {
@@ -7196,6 +7210,8 @@ static const Strings kStringsRu = {
     "Слово активации",
     "Таймер:",
     "Громкость таймера:",
+    "Дополнительно",
+    "Закрыть окно",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8604,6 +8620,8 @@ static const Strings kStringsIt = {
     "Parola di attivazione",
     "Timer:",
     "Volume del timer:",
+    "Avanzate",
+    "Chiudi popup",
 };
 
 static const LocaleProfile kLocaleIt = {

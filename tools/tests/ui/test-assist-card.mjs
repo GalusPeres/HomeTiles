@@ -141,8 +141,9 @@ const i18n = read('src/core/i18n/i18n.cpp');
 for (const [table, words] of [['kStringsDe', ['"Assist-Antwort",', '"Aktivierungswort:",', '"Aus",', '"Absenken",', '"Töne",', '"Stärke:",', '"Testen",', '"Zweiklang",', '"Ping",', '"Dreiklang",', '"Aktivierungswort",']],
   ['kStringsEn', ['"Assist answer",', '"Wake word:",', '"Off",', '"Lower music",', '"Sounds",', '"Amount:",', '"Test",', '"Two tones",', '"Ping",', '"Three tones",', '"Wake word",']]]) {
   const start = i18n.indexOf(`static const Strings ${table} = {`);
-  // The timer's two rows follow them (user 2026-12-13).
-  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-13, -2).map((l) => l.trim());
+  // The timer's two rows (user 2026-12-13) and the Display page's Advanced
+  // group (2026-12-16) follow them.
+  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-15, -4).map((l) => l.trim());
   assert.deepEqual(tail, words, table);
 }
 

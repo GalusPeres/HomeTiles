@@ -80,8 +80,11 @@ const tables = [...i18n.matchAll(/static const Strings (kStrings\w+) = \{\n([\s\
 assert.equal(tables.length, 9, 'nine languages');
 for (const [, name, body] of tables) {
   const values = [...body.matchAll(/^\s+"((?:[^"\\]|\\.)*)",?\s*(?:\/\/.*)?$/gm)].map((match) => match[1]);
-  const timer = values[values.length - 2];
-  const volume = values[values.length - 1];
+  // Counted from the table's end: the Display page's Advanced texts follow
+  // them (2026-12-16).
+  const later = fields.indexOf('settings_popup_close') - timerIndex - 1;
+  const timer = values[values.length - 2 - later];
+  const volume = values[values.length - 1 - later];
   for (const text of [timer, volume]) {
     assert.ok(text && text.length > 2, `${name}: a timer label`);
     if (name === 'kStringsFr') assert.ok(text.endsWith(' :'), `${name}: "${text}" keeps the French colon`);
@@ -89,7 +92,7 @@ for (const [, name, body] of tables) {
   }
 }
 const de = tables.find(([, name]) => name === 'kStringsDe')[2];
-assert.match(de, /"Timer:",\n\s+"Timer-Lautstärke:",\n?$/);
+assert.match(de, /"Timer:",\n\s+"Timer-Lautstärke:",\n\s+"Erweitert",\n\s+"Popup schließen",\n?$/);
 
 // --- The page's own code: the Timer list with the Bridge's sounds ----------
 {

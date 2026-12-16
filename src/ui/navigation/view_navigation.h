@@ -26,6 +26,9 @@ void viewNavigationForEachTarget(void (*visit)(const char* id, const char* label
 // Back to Home after the configured time without a touch (#163); main loop,
 // awake and asleep, with the display's last activity.
 void viewNavigationServiceHomeReturn(uint32_t last_activity_ms);
+// An open popup closes after the configured time without a touch; the page
+// under it stays.
+void viewNavigationServicePopupClose(uint32_t last_activity_ms);
 // The screensaver from Home Assistant (#176): on shows it now, off ends a
 // shown one and shows Home.
 void viewNavigationScreensaver(bool on);

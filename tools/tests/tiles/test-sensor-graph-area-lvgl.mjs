@@ -74,6 +74,15 @@ assert.ok(read('src/types/sensor/renderer.cpp').includes('if (graph_enabled && t
   'a new graph tile asks through the service, not every graph of a page at once');
 assert.ok(read('HomeTiles.ino').includes('    process_tile_graph_queue();\n    tile_graph_service_periodic();'),
   'the main loop runs the graph tile service');
+// With the display asleep the round goes on: a wake asked for every graph
+// again and built them up one by one (user 2026-12-16, Tab5 log).
+{
+  const ino = read('HomeTiles.ino');
+  const asleep = ino.slice(ino.indexOf('loop_stall::enter(loop_stall::Step::SleepTiles);'),
+    ino.indexOf('loop_stall::enter(loop_stall::Step::SleepTouch);'));
+  assert.match(asleep, /process_tile_update_queues<TileUpdateBudget::DrainAll>\(\);[\s\S]*process_tile_graph_queue\(\);\s*tile_graph_service_periodic\(\);/,
+    'the sleep loop runs the graph tile service too');
+}
 
 // Web Admin preview: the graph tile shows the same header beside the disc
 // (the graph itself needs the Bridge's history, which the preview lacks).

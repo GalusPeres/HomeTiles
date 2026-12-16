@@ -1492,8 +1492,12 @@ void loop() {
       loop_stall::enter(loop_stall::Step::SleepTiles);
       // Keep live tile state current during sleep. The paused refresh timer
       // prevents drawing to the sleeping display, so wake needs no catch-up.
-      // Graph history remains on the active request/response path below.
       process_tile_update_queues<TileUpdateBudget::DrainAll>();
+      // The graph tiles' five-minute round runs here too (user 2026-12-16:
+      // after a wake every graph was asked for again and built up one by one,
+      // because the round had stood still and came "far too late").
+      process_tile_graph_queue();
+      tile_graph_service_periodic();
       // Keep clock, Wi-Fi and power labels current during sleep. Servicing them
       // only in the active loop left the clock stale until wake. These inexpensive
       // status reads and label updates can also run at the sleep-loop cadence.

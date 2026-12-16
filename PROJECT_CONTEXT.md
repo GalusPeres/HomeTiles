@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-15
+Last reviewed: 2026-12-16
 
 ## Sources of truth
 
@@ -14,7 +14,7 @@ Last reviewed: 2026-12-15
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4`, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
-- Test builds: `v0.9.11b6`, b7 ..., per release (`firmware_version.h`, also GitHub's).
+- Test builds: `v0.9.11b7`, b8 ..., per release (`firmware_version.h`, also GitHub's).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154.0.8037.57; dispatch docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
@@ -39,7 +39,7 @@ Last reviewed: 2026-12-15
 - Page pictures by CPU copy (b579): 60 ms copy each way, page turn 350 vs 230 ms.
 - V2 band 100 KB (b588/b589): 14 % faster, but the PPA hung on a 614x71 piece.
 - Page turn in tile columns (b587): flush 85 vs 22 ms, page came up in blocks. PSRAM is not the cost (b586).
-- S3 GT911 (fw 0x1060) steps slow drags and ignores config writes (also esp32-macropad #101).
+- S3 GT911 (fw 0x1060) steps slow drags and ignores config writes.
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
 - Issue #30: a8204 markers, 20 MHz, 1-bit alone, 2.9.3 rollback. `JC-C6-slave_v2.3.2.bin` is packet mode: never flash it alone.
 - Camera: `-skip_loop_filter` (drift, PSNR 18.6 dB), key-frame-only fallback (1 FPS), H.264 on the panel (no HW decoder), `-flags low_delay` (one thread).
@@ -50,7 +50,7 @@ Last reviewed: 2026-12-15
 
 - Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2; PPA/SD confirmed). Other revisions need community validation; compiling is not support.
 - P4 code is shared; panel/touch init, timings, revision and images stay profile-specific. A new board never changes another board; shared files only get list entries.
-- LCD-4 Rev 4.0 contributor-tested (display/touch/Wi-Fi/MQTT/OTA); older revisions and SD unsupported.
+- LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
 - JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later. Open: P4 DSI groups.
 - JC1060 V2 rotation pair 0/2 (b478, #108).
 - P4 v3 images (301-399): WS 10.1 (v3.2 ok), WS 7B (#41, 30 s Wi-Fi join), JC8012 V3 = V2 code (#44), WS 4.3/8/4B `_rev3` (#135/#140/#174); HW pending; 4B probes ST7703/JD9365DA (#173).
@@ -72,9 +72,9 @@ Last reviewed: 2026-12-15
 - LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - 150 KB (big tables in LVGL heap, S3 b606); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324): internal free 42 -> ~89 KB, text-heavy steps slower.
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 445 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release; System page card.
-- `-fno-exceptions` (-300 KiB), unused LVGL widgets off, Admin CSS minified. LVGL 9.6.0 (caches `hometiles-idf6-*`).
+- `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).
 - Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy (Tab5, 4B own).
-- Cards/discs draw rounded fills and frame lines from kept corner masks (`rounded_corners.h`, b594).
+- Cards/discs: fills and frame lines from kept corner masks (`rounded_corners.h`, b594).
 - Pending: artwork, sleep/wake, camera soak, memory minima, saver picture slots (b648).
 
 ## Camera
@@ -97,6 +97,7 @@ Last reviewed: 2026-12-15
 - Light theme: `ui_theme` roles + `SurfaceScope`; popups take the opener's surface. Screensaver Dark/Light: own screen (`tile_screen.h`), fills/popups like pages; b655 HW pending. Remembered LVGL objects clear on delete (9.6 `lv_obj_is_valid` reads freed ones).
 - Settings: 4 pages (`build/design-mockups/settings`), Display with a Sound group on speaker boards (#123); setup in the popup card.
 - Lights (#130, b554): HA colors in both themes; Fill fills while on (white grey); Switch tiles off unfilled. HW pending.
+- Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; HW pending.
 - Units (b551): a step smaller after the number, digit tops level (`value_unit.h`, `.tile-unit`, `unitTextHtml`): tiles, state lines, popups; two units in one line keep one size.
 
 ## Tiles and Bridge contracts

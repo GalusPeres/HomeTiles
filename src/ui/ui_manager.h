@@ -79,6 +79,9 @@ private:
   // The swipe started where a sideways move turns the page (the head
   // beside its buttons, a tile or the grid, a side edge, the overview).
   bool access_page_swipe = false;
+  // The touch came down on an open popup (armPopupGesture): a swipe to the
+  // right closes it, an edge's action closes it first.
+  bool access_over_popup = false;
   // A touch on Home that may become a swipe, and whether it moved further
   // than a tap (touch_rules.h): then its tile gets no click or long press.
   bool touch_watched = false;
@@ -126,6 +129,8 @@ private:
   void detachSettingsGesturePressedObject();
   void processSettingsGestureMotion(lv_indev_t *input, bool released);
   void processPageSwipeMotion(lv_indev_t *input, bool released);
+  void armPopupGesture(lv_indev_t *input, lv_obj_t *pressed_object);
+  void processPopupSwipeMotion(lv_indev_t *input, bool released);
   void processScreensaverSwipeMotion(lv_indev_t *input, bool released);
   void processHeadPullMotion(lv_indev_t *input, bool released);
   void noteTouchMotion(lv_indev_t *input);

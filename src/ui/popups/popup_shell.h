@@ -40,6 +40,15 @@ bool popup_shell_over_screensaver();
 bool popup_shell_covers_over_screensaver(const lv_area_t& area);
 // The open popup's body (its card), nullptr without one.
 lv_obj_t* popup_shell_body();
+// The shell that holds the open popup (frame, header and body), nullptr
+// without one; `obj` lies in the open popup.
+lv_obj_t* popup_shell_root();
+bool popup_shell_contains(lv_obj_t* obj);
+// Closes the open popup the way its X does: the popup's own handler still
+// owns command completion, PIN handling and cleanup, and may refuse or only
+// go a step back (popup_shell_active() tells). False without an open popup
+// or while its X is disabled.
+bool popup_shell_request_close();
 // Sets the active popup body's background; the frame copies it on the next
 // sync. Used when an open popup follows its tile's color.
 void popup_shell_follow_tile_color(uint32_t color);

@@ -822,6 +822,26 @@ bool popup_shell_covers_over_screensaver(const lv_area_t& area) {
 
 lv_obj_t* popup_shell_body() { return shell.active ? shell.active->body : nullptr; }
 
+lv_obj_t* popup_shell_root() { return shell.active ? shell.overlay : nullptr; }
+
+bool popup_shell_contains(lv_obj_t* obj) {
+  if (!shell.active || !shell.overlay) return false;
+  for (; obj; obj = lv_obj_get_parent(obj)) {
+    if (obj == shell.overlay) return true;
+  }
+  return false;
+}
+
+bool popup_shell_request_close() {
+  if (!shell.active) return false;
+  lv_obj_t* close = shell.active->close;
+  if (!close || lv_obj_has_state(close, LV_STATE_DISABLED)) return false;
+  lv_obj_send_event(close, LV_EVENT_CLICKED, nullptr);
+  // The original handler may refuse closing (PIN) or navigate back (Wi-Fi).
+  sync_popup_shell();
+  return true;
+}
+
 void popup_shell_pulse_icon(lv_obj_t* body, bool on) {
   if (!shell.active || shell.active->body != body || !shell.icon) return;
   if (!on) {

@@ -61,7 +61,7 @@ assert.match(stream, /g_full_shown = CAMERA_STREAM_HW_JPEG && full_screen;/);
 assert.match(stream, /#if !CAMERA_STREAM_HW_JPEG\n[^#]*take_frame = take_frame && !g_stop_requested;\n#endif\n  if \(take_frame\) \{/);
 
 // The S3's sizes and rate: the whole screen in full screen, a few frames.
-assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kFps = 8;[\s\S]*?kSoftFullWidth = 480;\s*inline constexpr uint16_t kSoftFullHeight = 480;/);
+assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kFps = 12;[\s\S]*?kSoftFullWidth = 480;\s*inline constexpr uint16_t kSoftFullHeight = 480;/);
 // b329's JPEG quality 5 looked no different and cost FPS: the Bridge's own.
 assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kJpegQuality = 0;[\s\S]*?kFullFit = "inside";[\s\S]*?#else[\s\S]*?kFullFit = "contain";/);
 const mqttHandlers = read('src/network/mqtt/mqtt_handlers.cpp');

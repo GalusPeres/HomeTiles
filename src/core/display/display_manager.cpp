@@ -2,6 +2,7 @@
 #include "src/devices/hidden_ui_frame.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/display/display_flush_gate.h"
+#include "src/core/display/scroll_loop_pacing.h"
 #include "src/core/power/power_manager.h"
 #include "src/core/hardware/board_hal.h"
 #include "src/devices/device_select.h"
@@ -1035,6 +1036,17 @@ bool DisplayManager::init() {
 
   Serial.println("[OK] Display Manager initialized");
   return true;
+}
+
+// scroll_loop_pacing.h: while a list is dragged or still gliding, the loop's
+// services run every 20 ms.
+bool DisplayManager::deferLoopServices() {
+  static uint32_t last_service_ms = 0;
+  bool scrolling = false;
+  for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev && !scrolling; indev = lv_indev_get_next(indev)) {
+    scrolling = lv_indev_get_scroll_obj(indev) != nullptr;
+  }
+  return scroll_loop_pacing::defer(scrolling, millis(), last_service_ms);
 }
 
 void DisplayManager::noteLvglHandler(bool entering) {

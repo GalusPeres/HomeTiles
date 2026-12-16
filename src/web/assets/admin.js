@@ -2063,6 +2063,15 @@ async function saveGestureEdge(select) {
       every.appendChild(option);
       every.value = option.value;
     }
+    // The same for the card's time.
+    const card = notifyEl('notifyCardTime');
+    if (card && 'card_s' in settings && card.value !== String(settings.card_s)) {
+      const option = document.createElement('option');
+      option.value = String(settings.card_s);
+      option.textContent = t('notifySeconds').replace('%d', String(settings.card_s));
+      card.appendChild(option);
+      card.value = option.value;
+    }
     updateNotifyDependents();
     renderNotifyRules();
   }

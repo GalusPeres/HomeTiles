@@ -14,9 +14,9 @@ Last reviewed: 2026-12-16
 - FW + Bridge v0.9.10 released 2026-12-11.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4`, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
-- Test builds: `v0.9.11b12`, b13 ..., per release (`firmware_version.h`, also GitHub's).
+- Test builds: `v0.9.11b17`, b18 ... (`firmware_version.h`, GitHub too).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
-- Docs CI: Chrome for Testing 154; dispatch docs after release.
+- Docs CI: Chrome for Testing 154; docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
@@ -27,7 +27,7 @@ Last reviewed: 2026-12-16
 - Power flow tile 28 ("Leistungsfluss", `src/types/power_flow/`, picture 65): nodes in `/_tile_flow_entities`, options in key_code, node tap = Sensor popup; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
 - #119 (Guition V1): Helix (b501, `src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
-- Status card, "Benachrichtigungen" (`src/ui/status/`), Timer tile (b789); timers V2 ok.
+- Status card, "Benachrichtigungen" (`src/ui/status/`), new message = middle card (b16); Timer tile b789, V2 ok.
 - Audio page (b830, Bridge b13, mockup audio-page-5): 4 switches/speaker, limit #182, timer sound + boost 100-200 %. Wake sounds `timer_chime` 5-7 (mic shut 0.57 s). Card text needs Bridge >= b7; V2 card ok (b824); HA STT often empty. HA 2025.10+ beeps for same-area devices.
 - Voice: mic/wake word off on a new panel (b500), on = listens (b852). Mic button: mockup first; #91 declined.
 
@@ -37,13 +37,13 @@ Last reviewed: 2026-12-16
 - LVGL 2 draw threads: shared font RLE state, glyph artifacts.
 - LVGL drawing into PSRAM (b576): frame 385 vs 170 ms.
 - Page pictures by CPU copy (b579): 60 ms copy each way, page turn 350 vs 230 ms.
-- V2 band 100 KB (b588/b589): 14 % faster, but the PPA hung on a 614x71 piece.
+- V2 band 100 KB (b588/b589): PPA hung on a 614x71 piece; two bands (b13) slower.
 - Page turn in tile columns (b587): flush 85 vs 22 ms, page came up in blocks. PSRAM is not the cost (b586).
 - S3 GT911 (fw 0x1060) steps slow drags and ignores config writes.
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
 - Issue #30: a8204 markers, 20 MHz, 1-bit alone, 2.9.3 rollback. `JC-C6-slave_v2.3.2.bin` is packet mode: never flash it alone.
 - Camera: `-skip_loop_filter` (drift, PSNR 18.6 dB), key-frame-only fallback (1 FPS), H.264 on the panel (no HW decoder), `-flags low_delay` (one thread).
-- Picker lists from the Bridge (b232-235 loop); b126 cover fade, b128/b582 frame swap (lag); Wi-Fi power saving (P4 Hosted TX asserts, S3 link drops).
+- Picker lists from the Bridge (b232-235 loop); b126 cover fade, b128/b582/b14 frame swap (lag); Wi-Fi power saving (P4 Hosted TX asserts, S3 link drops).
 - Tab5 second DPI framebuffer by re-creating M5GFX's panel after `M5.begin()` (b795/b796): picture shifted; needs `num_fbs = 2` at the first init.
 
 ## Hardware validation

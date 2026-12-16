@@ -25,5 +25,7 @@ void service();
 bool serviceSleep();
 // Closes the card (a screen change, sleep).
 void hide();
+// The card is on the screen.
+bool showing();
 
 }  // namespace assist_card

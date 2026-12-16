@@ -41,9 +41,9 @@ lv_obj_t* message_row(lv_obj_t* parent, int row_width, const panel_message::Mess
 int row_px();
 int full_width();
 // The count at a pile's upper right corner, in `parent` for a pile whose
-// right edge is `right` and top `top`: the head's and the pill's over a popup
-// (user 2026-12-10: the pill over a popup came without its "1"). It stands
-// badge_overhang() past that corner to the right and above.
+// right edge is `right` and top `top`. A pile of one has none (user
+// 2026-12-16). It stands badge_overhang() past that corner to the right and
+// above.
 lv_obj_t* count_badge(lv_obj_t* parent, int right, int top, uint8_t count);
 int badge_overhang();
 // What the head's pile counts now: messages and timers as the heads show them.

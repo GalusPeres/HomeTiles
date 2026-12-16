@@ -583,7 +583,8 @@ lv_obj_t* message_row(lv_obj_t* parent, int row_width, const panel_message::Mess
 int badge_overhang() { return s(6); }
 
 lv_obj_t* count_badge(lv_obj_t* parent, int right, int top, uint8_t count) {
-  if (!parent || !count) return nullptr;
+  // One entry needs no number (user 2026-12-16: a lone "1" looked odd).
+  if (!parent || count < 2) return nullptr;
   const lv_font_t* font = settings_style::small_font();
   char text[8];
   snprintf(text, sizeof(text), "%u", static_cast<unsigned>(count));

@@ -506,6 +506,8 @@ void theme_changed() {
 
 bool popup_visible() { return status_menu::timer_tab_open(); }
 
+bool alert_showing() { return g_alert.backdrop && !lv_obj_has_flag(g_alert.backdrop, LV_OBJ_FLAG_HIDDEN); }
+
 void service() {
   if (!voice_timers::supported()) return;
   voice_timers::checkExpired();

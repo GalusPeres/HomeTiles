@@ -1652,6 +1652,9 @@ void loop() {
   tiles_process_pending_folder_switch();
   GuitionS3Diagnostics::service();
   yield();  // Yield so the watchdog can be serviced.
+  // While something is scrolled (scroll_loop_pacing.h) the services below
+  // run every 20 ms, not between every two frames.
+  if (!first_run && DisplayManager::deferLoopServices()) return;
   if (first_run) {
     Serial.println("[Loop] lv_timer_handler() COMPLETE!");
     Serial.flush();

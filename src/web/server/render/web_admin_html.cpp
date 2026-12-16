@@ -1946,6 +1946,19 @@ static void appendNotificationSettingsHtml(String& html, const i18n::Strings& tr
   appendHtmlEscaped(html, tr.notify_wake);
   html += R"html(</span></label>
 </div>
+<div><label for="notifyCardTime">)html";
+  appendHtmlEscaped(html, tr.notify_card_time);
+  // 0: the card stays until it is tapped; -1: no card (message_settings.h).
+  html += R"html(</label><select id="notifyCardTime" data-notify="card_s"><option value="-1">)html";
+  appendHtmlEscaped(html, tr.notify_card_off);
+  html += "</option>";
+  appendNotifyNumberOption(html, tr.notify_seconds, 10, 10);
+  appendNotifyNumberOption(html, tr.notify_seconds, 20, 20);
+  appendNotifyNumberOption(html, tr.notify_seconds, 30, 30);
+  appendNotifyNumberOption(html, tr.notify_minutes, 1, 60);
+  html += "<option value=\"0\">";
+  appendHtmlEscaped(html, tr.notify_card_until_tap);
+  html += R"html(</option></select></div>
 </div>
 </div>)html";
 }

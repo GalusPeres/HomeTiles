@@ -37,11 +37,9 @@ assert.match(stack, /if \(g_glide\.home\) come_to_rest\(\);/);
 assert.ok(stack.includes('lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);'));
 // In the screen's middle when that is free, else at the right.
 assert.match(stack, /const int x = mid >= nav_end \+ s\(16\) && mid \+ pile_w <= right \? mid : right - pile_w;/);
-// The count from two on, always red.
-// One item shows its 1 too.
-// The count for a single message too, from one badge shared with the pill
-// over a popup (message_banner.cpp).
-assert.match(stack, /lv_obj_t\* count_badge\(lv_obj_t\* parent, int right, int top, uint8_t count\) \{\n\s+if \(!parent \|\| !count\) return nullptr;[\s\S]*?lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
+// The count from two on, always red. One item shows none (user 2026-12-16:
+// a lone "1" looked odd).
+assert.match(stack, /lv_obj_t\* count_badge\(lv_obj_t\* parent, int right, int top, uint8_t count\) \{\n(?:\s*\/\/[^\n]*\n)*\s+if \(!parent \|\| count < 2\) return nullptr;[\s\S]*?lv_obj_set_style_bg_color\(badge, lv_color_hex\(kBadgeRed\), 0\);/);
 assert.match(stack, /count_badge\(bar, x \+ pile_w, top, g_count\);/);
 
 // --- Touch --------------------------------------------------------------------

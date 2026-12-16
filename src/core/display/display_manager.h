@@ -23,6 +23,9 @@ public:
   static bool isTouchHeld();
   // Around the loop's lv_timer_handler call, for the scroll timing log.
   static void noteLvglHandler(bool entering);
+  // True while something is scrolled and the loop's services ran less than
+  // 20 ms ago: the loop goes straight to the next frame.
+  static bool deferLoopServices();
 
   void armWakeTouchGuard();
   void setInputEnabled(bool enable);

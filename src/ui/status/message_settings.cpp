@@ -52,6 +52,7 @@ void defaults(Settings* s) {
   s->shake = true;
   s->shake_s = kDefaultShakeSeconds;
   s->wake = true;
+  s->card_s = kDefaultCardSeconds;
 }
 
 Settings* settings() {
@@ -141,6 +142,8 @@ bool read_settings(JsonObjectConst object, const Settings& base, Settings* out, 
   long quiet_from = out->quiet_from;
   long quiet_to = out->quiet_to;
   long shake_s = out->shake_s;
+  // Settings stored before v0.9.11b16 have none: the default stays.
+  long card_s = out->card_s;
   const char* bad = nullptr;
   if (!read_bool(object, "panel", &out->panel)) bad = "panel";
   else if (!read_bool(object, "ha", &out->home_assistant)) bad = "ha";
@@ -153,6 +156,7 @@ bool read_settings(JsonObjectConst object, const Settings& base, Settings* out, 
   else if (!read_bool(object, "shake", &out->shake)) bad = "shake";
   else if (!read_int(object, "shake_s", 1, kMaxShakeSeconds, &shake_s)) bad = "shake_s";
   else if (!read_bool(object, "wake", &out->wake)) bad = "wake";
+  else if (!read_int(object, "card_s", kCardOff, kMaxCardSeconds, &card_s)) bad = "card_s";
   if (!bad && !object["rules"].isNull()) {
     JsonVariantConst rules = object["rules"];
     if (!rules.is<JsonArrayConst>() || rules.as<JsonArrayConst>().size() > panel_message::kMaxRules) {
@@ -178,6 +182,7 @@ bool read_settings(JsonObjectConst object, const Settings& base, Settings* out, 
   out->quiet_from = static_cast<int16_t>(quiet_from);
   out->quiet_to = static_cast<int16_t>(quiet_to);
   out->shake_s = static_cast<uint16_t>(shake_s);
+  out->card_s = static_cast<int16_t>(card_s);
   return true;
 }
 
@@ -293,8 +298,8 @@ void chime(const Settings& s, int8_t own) {
   audio_out::playChime(id, 1, 1.0f);
 }
 
-// What a message that just arrived sets off: its rule's view, its pill over
-// an open popup, its sound. True when one arrived.
+// What a message that just arrived sets off: its rule's view, its card in
+// the middle (or its pill over an open popup), its sound. True when one arrived.
 bool announce(bool* wake) {
   panel_message::Message message;
   if (!panel_messages::takeNew(&message)) return false;
@@ -383,6 +388,8 @@ void appendJson(String& out) {
   out += String(s.shake_s);
   out += ",\"wake\":";
   out += s.wake ? "true" : "false";
+  out += ",\"card_s\":";
+  out += String(s.card_s);
   out += ",\"rules\":[";
   for (uint8_t i = 0; i < s.rule_count; ++i) {
     const Rule& rule = s.rules[i];

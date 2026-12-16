@@ -102,6 +102,13 @@ struct Strings {
   const char* notify_shake;
   const char* notify_shake_every;
   const char* notify_wake;
+  // A new message's card in the middle (message_banner.h): its title on the
+  // panel, the Web Admin's label for how long it stands, the choice that
+  // keeps it until a tap and the one for no card.
+  const char* notify_card_title;
+  const char* notify_card_time;
+  const char* notify_card_until_tap;
+  const char* notify_card_off;
   const char* notify_current_title;
   const char* notify_test;
   // The test message's text on the panel.

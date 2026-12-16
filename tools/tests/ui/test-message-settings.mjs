@@ -67,24 +67,53 @@ for (const key of ['message', 'chime', 'open', 'close']) {
   assert.match(navigation, /cancelPending\(\);\n\s+auto_close\.active = false;\n\s+viewNavigationClosePopups\(\);/);
   assert.match(navigation, /if \(!target \|\| !\*target \|\| !catalog_complete \|\| !networkManager\.isMqttConnected\(\)\) return false;/);
 }
-// The pill over a popup: ten seconds, a tap ends it, never over the full screen.
+// The card in the middle (user 2026-12-16, mockup notify-center): a new
+// message comes as the Assist card over the dimmed page, stands for the Web
+// Admin's time, fades and stays in the pile. It replaced the pill that only
+// showed over a popup.
 {
   const banner = read('src/ui/status/message_banner.cpp');
-  assert.match(read('src/ui/status/message_banner.h'), /constexpr uint32_t kShownMs = 10000;/);
-  assert.match(banner, /const bool popup = viewNavigationPopupOpen\(\) && !camera_popup_is_full_screen\(\) && !powerManager\.isInSleep\(\);/);
-  assert.match(banner, /\} else if \(!g_leaving && millis\(\) - g_shown_ms >= kShownMs\) \{\n\s+leave\(\);/);
-  assert.match(banner, /lv_obj_add_event_cb\(box, tapped, LV_EVENT_CLICKED, nullptr\);\n\s+lv_obj_add_event_cb\(box, forget, LV_EVENT_DELETE, nullptr\);/);
-  assert.match(banner, /if \(!head_stack::message_row\(row, width, g_message\)\) \{/);
-  // With the pile's count (user 2026-12-10: the "1" was missing) from the
-  // head's own badge.
-  assert.match(banner, /const uint8_t count = head_stack::count\(\);\n\s+head_stack::count_badge\(box, width, over, count \? count : 1\);/);
+  // Over everything, popups too, dimmed like the timer's alert.
+  assert.match(banner, /lv_obj_t\* dim = plain\(lv_layer_top\(\)\);/);
+  assert.match(banner, /constexpr lv_opa_t kBackdropOpa = LV_OPA_60;/);
+  assert.doesNotMatch(banner, /viewNavigationPopupOpen|head_stack::message_row|count_badge/, 'the pill is gone');
+  // The Assist card's size, growing with a longer text.
+  assert.match(banner, /int card_w = screen_w > screen_h \? popup_layout::scale\(624\) : screen_w \* 5 \/ 6;/);
+  assert.match(banner, /const int body_h = LV_MAX\(popup_layout::scale\(146\), text_h \+ 2 \* popup_layout::scale\(24\)\);/);
+  assert.match(banner, /lv_label_set_long_mode\(text, LV_LABEL_LONG_WRAP\);/);
+  // The title from Strings, the age under it, no close button.
+  assert.match(banner, /card_label\(card, title_font, ui_theme::text\(\), tr\(\)\.notify_card_title\);/);
+  assert.match(banner, /g_card_age = card_label\(card, small, ui_theme::text_secondary\(\), age\);\n[\s\S]*?lv_obj_set_pos\(g_card_age, name_x, top \+ title_line\);/);
+  assert.match(banner, /panel_message::formatAge\(age, tr\(\)\.message_age_now, tr\(\)\.message_age_minutes,/);
+  assert.doesNotMatch(banner, /"close"|window-close/);
+  // The message's colors as in its row at the top: a filled one fills the card.
+  assert.match(banner, /const bool filled = g_message\.fill && g_message\.has_color;\n\s+const uint32_t surface = filled \? settings_style::from_icon_card\(base, g_message\.color\) : c\.group;/);
+  assert.match(banner, /lv_color_hex\(tinted \? tone\.disc : c\.button\)/);
+  assert.match(banner, /const char\* name = g_message\.icon\[0\] && getMdiChar\(g_message\.icon\)\.length\(\) \? g_message\.icon : "bell";/);
+  // Its time from the settings; none: until a tap. A tap anywhere ends it.
+  assert.match(banner, /card_build\(static_cast<uint32_t>\(card_s\) \* 1000U\);/);
+  assert.match(banner, /if \(g_card_stay_ms && now - g_card_shown_ms >= g_card_stay_ms\) \{\n\s+card_leave\(\);/);
+  assert.match(banner, /lv_obj_add_event_cb\(dim, card_tapped, LV_EVENT_CLICKED, nullptr\);\n\s+lv_obj_add_event_cb\(dim, card_forget, LV_EVENT_DELETE, nullptr\);/);
+  // It fades in and out on its place.
+  assert.match(banner, /lv_obj_set_style_opa\(dim, LV_OPA_TRANSP, 0\);\n\s+fade\(dim, LV_OPA_COVER, kFadeInMs, lv_anim_path_ease_out, nullptr\);/);
+  assert.match(banner, /fade\(g_card, LV_OPA_TRANSP, kFadeOutMs, lv_anim_path_ease_in, card_gone\);/);
+  // Never over the camera's full screen, a ringing timer or Assist; asleep
+  // it waits for the wake.
+  assert.match(banner, /if \(powerManager\.isInSleep\(\) \|\| camera_popup_is_full_screen\(\)\) return;\n\s+if \(timer_ui::alert_showing\(\) \|\| assist_card::showing\(\)\) return;\n\s+g_wanted = false;/);
+  assert.match(read('src/ui/timers/timer_ui.cpp'), /bool alert_showing\(\) \{ return g_alert\.backdrop && !lv_obj_has_flag\(g_alert\.backdrop, LV_OBJ_FLAG_HIDDEN\); \}/);
+  assert.match(read('src/ui/assist/assist_card.cpp'), /bool showing\(\) \{ return g_phase != Phase::Hidden; \}/);
+  // One message at the top carries no "1" (user 2026-12-16).
+  assert.match(read('src/ui/status/head_stack.cpp'), /if \(!parent \|\| count < 2\) return nullptr;/);
   assert.match(read('src/ui/status/head_stack.cpp'), /count_badge\(bar, x \+ pile_w, top, g_count\);/);
-  // It fades in and out on its place (user 2026-12-10: it slid in slowly over
-  // a camera popup); nothing moves it.
-  assert.match(banner, /lv_obj_set_style_opa\(box, LV_OPA_TRANSP, 0\);[\s\S]*fade\(box, LV_OPA_COVER, kFadeInMs, lv_anim_path_ease_out, nullptr\);/);
-  assert.match(banner, /fade\(g_box, LV_OPA_TRANSP, kFadeOutMs, lv_anim_path_ease_in, gone\);/);
-  assert.doesNotMatch(banner, /lv_obj_set_y|set_y\b/);
   assert.match(settings, /announce\(nullptr\);\n\s+message_banner::service\(\);/);
+  // Switched off in the Web Admin: no card, the message only comes to the head.
+  assert.match(banner, /if \(card_s == message_settings::kCardOff\) \{\n\s+g_wanted = false;\n\s+card_drop\(\);\n\s+return;/);
+  assert.match(read('src/ui/status/message_settings.h'), /constexpr int16_t kCardOff = -1;/);
+  // The time: ten seconds unless set, kept by settings stored before it.
+  assert.match(settings, /s->card_s = kDefaultCardSeconds;/);
+  assert.match(read('src/ui/status/message_settings.h'), /constexpr int16_t kDefaultCardSeconds = 10;/);
+  assert.match(settings, /else if \(!read_int\(object, "card_s", kCardOff, kMaxCardSeconds, &card_s\)\) bad = "card_s";/);
+  assert.match(settings, /out->card_s = static_cast<int16_t>\(card_s\);/);
 }
 assert.match(settings, /if \(!announce\(&wake\) \|\| !wake\) return false;\n\s+powerManager\.wakeFromDisplaySleep\("message"\);/);
 const ino = read('HomeTiles.ino');
@@ -124,7 +153,7 @@ assert.match(html, /<section class="settings-page" data-settings-page="notificat
 // The message sound plays at each speaker's own volume (Audio page, user
 // 2026-12-12): the page has no volume field; the stored value stays.
 assert.doesNotMatch(html, /data-notify="volume"/);
-for (const key of ['panel', 'ha', 'rules_on', 'sound', 'chime', 'volume', 'quiet_from', 'quiet_to', 'shake', 'shake_s', 'wake']) {
+for (const key of ['panel', 'ha', 'rules_on', 'sound', 'chime', 'volume', 'quiet_from', 'quiet_to', 'shake', 'shake_s', 'wake', 'card_s']) {
   if (key !== 'volume') assert.match(html, new RegExp(`data-notify="${key}"`), key);
   assert.match(settings, new RegExp(`"${key}"`), `${key} is read`);
   assert.match(settings, new RegExp(`\\\\"${key}\\\\":`), `${key} is written`);
@@ -186,13 +215,18 @@ for (const key of [...new Set([...script.matchAll(/\bt\('(\w+)'\)/g)].map((m) =>
 assert.match(read('src/web/assets/admin.js'), /function initNotifications\(\)/);
 assert.match(read('src/web/assets/admin.css'), /\.msg-row \{/);
 
+// The card's time: 10 s, 20 s, 30 s, 1 min or until a tap, all from Strings;
+// a stored time the list does not offer stays what it is.
+assert.match(html, /<select id="notifyCardTime" data-notify="card_s"><option value="-1">\)html";\n\s+appendHtmlEscaped\(html, tr\.notify_card_off\);\n\s+html \+= "<\/option>";\n\s+appendNotifyNumberOption\(html, tr\.notify_seconds, 10, 10\);\n\s+appendNotifyNumberOption\(html, tr\.notify_seconds, 20, 20\);\n\s+appendNotifyNumberOption\(html, tr\.notify_seconds, 30, 30\);\n\s+appendNotifyNumberOption\(html, tr\.notify_minutes, 1, 60\);\n\s+html \+= "<option value=\\"0\\">";\n\s+appendHtmlEscaped\(html, tr\.notify_card_until_tap\);/);
+assert.match(script, /if \(card && 'card_s' in settings && card\.value !== String\(settings\.card_s\)\) \{/);
+
 // --- Texts in every language ---------------------------------------------------
 const header = read('src/core/i18n/i18n.h');
 const fields = [...header.slice(header.indexOf('struct Strings {'), header.indexOf('const char* code;'))
   .matchAll(/const char\* (\w+);/g)].map((m) => m[1]);
 const first = fields.indexOf('notify_title');
 const last = fields.indexOf('notify_remove');
-assert.ok(first > 0 && last - first === 61, 'the page\'s 62 texts are one block');
+assert.ok(first > 0 && last - first === 65, 'the page\'s 66 texts are one block');
 for (const label of labels) assert.ok(header.includes(`const char* ${label};`), `${label} is a Strings field`);
 const source = read('src/core/i18n/i18n.cpp');
 const starts = [...source.matchAll(/static const Strings kStrings(\w+) = \{\n/g)];
@@ -206,7 +240,7 @@ for (const start of starts) {
   let match;
   while (values.length <= last && (match = literal.exec(body))) values.push(match[1]);
   const block = values.slice(first, last + 1);
-  assert.equal(block.length, 62, start[1]);
+  assert.equal(block.length, 66, start[1]);
   for (const value of block) assert.ok(value.length > 0, `${start[1]}: an empty text`);
   const at = (name) => block[fields.indexOf(name) - first];
   // The numbers keep their place, the settings labels their colon.
@@ -214,7 +248,7 @@ for (const start of starts) {
   assert.match(at('notify_seconds'), /^%d \S/, start[1]);
   for (const name of ['notify_rule_entity', 'notify_rule_when', 'notify_rule_value', 'notify_rule_text', 'notify_rule_icon', 'notify_rule_color',
                       'notify_rule_delay', 'notify_chime', 'notify_volume', 'notify_quiet_from', 'notify_quiet_to',
-                      'notify_shake_every', 'notify_rule_open_what', 'notify_rule_close']) {
+                      'notify_shake_every', 'notify_card_time', 'notify_rule_open_what', 'notify_rule_close']) {
     assert.match(at(name), /:$/, `${start[1]} ${name}`);
   }
   // The head names a rule's view in the text.

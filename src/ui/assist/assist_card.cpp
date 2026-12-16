@@ -437,4 +437,6 @@ void hide() {
   g_answer[0] = '\0';
 }
 
+bool showing() { return g_phase != Phase::Hidden; }
+
 }  // namespace assist_card

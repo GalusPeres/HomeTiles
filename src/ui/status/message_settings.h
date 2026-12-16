@@ -17,6 +17,11 @@ namespace message_settings {
 constexpr uint8_t kDefaultVolume = 50;
 constexpr uint16_t kDefaultShakeSeconds = 6;
 constexpr uint16_t kMaxShakeSeconds = 3600;
+// A new message's card in the middle of the screen (message_banner.h).
+constexpr int16_t kDefaultCardSeconds = 10;
+constexpr int16_t kMaxCardSeconds = 3600;
+constexpr int16_t kCardUntilTap = 0;
+constexpr int16_t kCardOff = -1;
 constexpr int16_t kNoQuietTime = -1;
 constexpr int16_t kMinutesPerDay = 24 * 60;
 
@@ -39,6 +44,9 @@ struct Settings {
   uint16_t shake_s;
   // A new message ends the display's sleep.
   bool wake;
+  // How long a new message stands as a card in the middle; kCardUntilTap:
+  // until tapped; kCardOff: no card, the message only comes to the head.
+  int16_t card_s;
   uint8_t rule_count;
   panel_message::Rule rules[panel_message::kMaxRules];
 };

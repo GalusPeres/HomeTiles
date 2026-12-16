@@ -2855,12 +2855,19 @@ size_t tiles_page_schematic(uint16_t folder_id, PageTileRect* out, size_t max) {
 }
 
 void tiles_process_pending_folder_switch() {
-  if (!g_folder_switch_pending) return;
+  if (!g_folder_switch_pending) {
+    // The switch ran in the loop's own reload pass: a tab that waited for it.
+    uiManager.showTilesAfterFolderSwitch();
+    return;
+  }
 
   // Touch callbacks run inside lv_timer_handler(). Commit only after that
   // handler has returned, before unrelated Web/MQTT work can delay navigation.
   tiles_process_reload_requests();
   if (g_folder_switch_pending) return;
+  // Asked for from another tab (Settings): the tiles' tab comes with its
+  // new page, never with the one it was left on.
+  uiManager.showTilesAfterFolderSwitch();
 
   // The cache transaction invalidates the new grid and the PIN completion
   // invalidates its overlay. Flush both together so the old folder is never

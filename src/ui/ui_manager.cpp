@@ -438,6 +438,8 @@ void UIManager::switchToTab(uint8_t index) {
   // keeps it (tiles_switch_to_folder: page_preview::follow).
   if (index != active_tab_index) page_preview::close();
   viewNavigationClosePopups();
+  // Any tab asked for directly replaces one that waits for a folder switch.
+  tiles_tab_after_switch = false;
   if (index >= TAB_COUNT) return;
   if (active_tab_index == index) return;
 
@@ -534,6 +536,21 @@ void UIManager::switchToTab(uint8_t index) {
 void UIManager::switchToFolder(uint16_t folder_id) {
   // Prioritize navigation by briefly pausing thumbnail/URL background work.
   tiles_switch_to_folder(folder_id);
+  // From another tab (Settings opened from a page or folder, then the swipe
+  // to Home): the tiles' tab still holds the page it was left on, and showing
+  // it now drew that page for one frame before the switch (user 2026-12-16,
+  // "er nimmt einen Umweg"). The tab comes once its page is the asked one
+  // (showTilesAfterFolderSwitch).
+  if (active_tab_index != 0 && active_tab_index != UINT8_MAX && tiles_folder_switch_pending()) {
+    tiles_tab_after_switch = true;
+    return;
+  }
+  switchToTab(0);
+}
+
+void UIManager::showTilesAfterFolderSwitch() {
+  if (!tiles_tab_after_switch) return;
+  tiles_tab_after_switch = false;
   switchToTab(0);
 }
 

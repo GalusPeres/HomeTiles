@@ -30,6 +30,8 @@ public:
   uint8_t activeTab() const { return active_tab_index; }
   void switchToTab(uint8_t index);
   void switchToFolder(uint16_t folder_id);
+  // After a folder switch asked for from another tab: shows the tiles' tab.
+  void showTilesAfterFolderSwitch();
   void requestSettingsAccess();
   void requestFolderAccess(uint16_t folder_id, const String& title,
                            const String& icon_name,
@@ -82,6 +84,8 @@ private:
   // The touch came down on an open popup (armPopupGesture): a swipe to the
   // right closes it, an edge's action closes it first.
   bool access_over_popup = false;
+  // switchToFolder from another tab: the tiles' tab waits for the switch.
+  bool tiles_tab_after_switch = false;
   // A touch on Home that may become a swipe, and whether it moved further
   // than a tap (touch_rules.h): then its tile gets no click or long press.
   bool touch_watched = false;

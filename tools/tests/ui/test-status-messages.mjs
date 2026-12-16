@@ -101,6 +101,10 @@ assert.ok(card.includes('lv_obj_set_style_radius(box, ui_surface_style::radius(t
 assert.ok(card.includes('if (!g_state.row_count && !g_state.message_count) {'), 'the empty text only without rows');
 assert.match(card, /panel_messages::dismiss\(g_state\.messages\[index\]\.id\);/);
 assert.ok(card.includes('if (panel_messages::generation() != g_state.message_generation) {'));
+// The rows of the list are as tall as the head's pill on every screen (user
+// 2026-12-16: the fixed 68 only matched the 1280x800 panels).
+assert.equal((card.match(/const int height = head_stack::row_px\(\);/g) || []).length, 2, 'the timer and the message row');
+assert.doesNotMatch(card, /const int height = s\(68\);/);
 // An unknown icon falls back to the bell.
 assert.match(card, /getMdiChar\(message\.icon\)\.length\(\) \? message\.icon : "bell"/);
 

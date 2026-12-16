@@ -568,7 +568,9 @@ void timer_row(lv_obj_t* list, int width, const Timer& timer, uint32_t left_s, b
 
   const settings_style::Colors c = pill_colors();
   const settings_style::Tone tone = settings_style::tone(c.card, timer_ui::kAmber);
-  const int height = s(68);
+  // As tall as the head's pill (user 2026-12-16: only the 1280x800 panels
+  // matched the fixed 68).
+  const int height = head_stack::row_px();
   const int inset = s(4);
   const int button = height - 2 * inset;
   lv_obj_t* box = plain(list);
@@ -645,7 +647,9 @@ void message_row(lv_obj_t* list, int width, const panel_message::Message& messag
   // the status card and looked wrong on it).
   const settings_style::Colors c = colors();
   const settings_style::Tone tone = settings_style::tone(c.card, message.color);
-  const int height = s(68);
+  // As tall as the head's pill (user 2026-12-16: only the 1280x800 panels
+  // matched the fixed 68).
+  const int height = head_stack::row_px();
   const int inset = s(4);
   const int button = height - 2 * inset;
   lv_obj_t* box = plain(list);

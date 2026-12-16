@@ -156,8 +156,10 @@ void process_tile_graph_queue();  // Call from the main loop before lv_timer_han
 void tile_graph_service_periodic();
 // A page was shown: its graph tiles without a day ask at once.
 void tile_graph_request_soon();
-// Graphs without their day take the kept one now (tile_graph_days.h).
-void tile_graph_show_kept_days();
+// Graphs without their day take the kept one now (tile_graph_days.h); with
+// hidden_ms (how long the shown page was hidden) also the page's graphs whose
+// kept day came in that time.
+void tile_graph_show_kept_days(uint32_t hidden_ms = 0);
 void request_tile_graph_history(const char* entity_id);  // Request history for an entity.
 
 void tile_renderer_snapshot_tab0(TileWidgetCache* out);

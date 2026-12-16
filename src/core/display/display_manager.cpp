@@ -1037,6 +1037,14 @@ bool DisplayManager::init() {
   return true;
 }
 
+void DisplayManager::noteLvglHandler(bool entering) {
+#if defined(HOMETILES_POPUP_TIMING)
+  popup_timing::loop_handler(entering);
+#else
+  (void)entering;
+#endif
+}
+
 bool DisplayManager::isTouchHeld() {
   return g_touch_held;
 }

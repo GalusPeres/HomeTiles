@@ -21,6 +21,8 @@ public:
   uint32_t getLastActivityTime() { return last_activity_time; }
   // True while the last touch read reported a finger on the panel.
   static bool isTouchHeld();
+  // Around the loop's lv_timer_handler call, for the scroll timing log.
+  static void noteLvglHandler(bool entering);
 
   void armWakeTouchGuard();
   void setInputEnabled(bool enable);

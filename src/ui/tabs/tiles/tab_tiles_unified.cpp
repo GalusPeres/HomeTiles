@@ -2694,10 +2694,12 @@ void tiles_process_reload_requests() {
         // post-input fast path refreshes once after this function returns, so
         // never nest a full-screen refresh inside the cache transaction.
         lv_obj_invalidate(target->grid);
+        // Since the page was left (snapshot_active_cache) or prepared.
+        const uint32_t hidden_ms = target == previous ? 0 : millis() - target->last_used_ms;
         target->last_used_ms = millis();
         // Graph tiles whose day came while this page was hidden take it
         // before the page's first frame; one that has none asks again.
-        tile_graph_show_kept_days();
+        tile_graph_show_kept_days(hidden_ms);
         tile_graph_request_soon();
         schedule_preview_load(GridType::TAB0);
         schedule_navigation_preload(folder_id, tileConfig.getActiveGrid());

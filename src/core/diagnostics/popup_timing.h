@@ -253,21 +253,40 @@ struct ScrollSample {
   uint32_t started = 0, frame_started = 0, flush_started = 0, last_frame = 0;
   uint32_t frames = 0, frame_us = 0, frame_max_us = 0, gap_max_us = 0;
   uint32_t flush_us = 0, flushes = 0, pixels = 0, frame_flushes = 0;
+  // Between two drawn frames (user 2026-12-16, V2 Settings: frames of 26 ms
+  // came only every 34 ms): the time from a frame's end to the next one's
+  // start, the part of it the loop spent outside lv_timer_handler, the
+  // handler calls, and the refresh passes that drew nothing.
+  uint32_t last_ready = 0, idle_us = 0, out_us = 0, passes = 0, empty = 0;
   bool in_frame = false;
 };
 inline ScrollSample scroll;
+inline uint32_t handler_left = 0;
+// Around the loop's lv_timer_handler call.
+inline void loop_handler(bool entering) {
+  const uint32_t now = micros();
+  if (!entering) {
+    handler_left = now;
+    return;
+  }
+  if (!scroll.obj || !scroll.last_ready || !handler_left) return;
+  scroll.out_us += now - handler_left;
+  ++scroll.passes;
+}
 inline lv_indev_t* scroll_input = nullptr;
 
 inline void report_scroll(uint32_t now) {
   if (scroll.frames) {
     Serial.printf(
         "[ScrollPerf] obj=%ldx%ld ms=%lu frames=%lu frame_avg_us=%lu frame_max_us=%lu gap_max_us=%lu "
-        "flush_avg_us=%lu flushes_avg=%lu px_avg=%lu\n",
+        "flush_avg_us=%lu flushes_avg=%lu px_avg=%lu idle_us=%lu out_us=%lu passes=%lu empty=%lu\n",
         static_cast<long>(scroll.width), static_cast<long>(scroll.height),
         static_cast<unsigned long>((now - scroll.started) / 1000), static_cast<unsigned long>(scroll.frames),
         static_cast<unsigned long>(scroll.frame_us / scroll.frames), static_cast<unsigned long>(scroll.frame_max_us),
         static_cast<unsigned long>(scroll.gap_max_us), static_cast<unsigned long>(scroll.flush_us / scroll.frames),
-        static_cast<unsigned long>(scroll.flushes / scroll.frames), static_cast<unsigned long>(scroll.pixels / scroll.frames));
+        static_cast<unsigned long>(scroll.flushes / scroll.frames), static_cast<unsigned long>(scroll.pixels / scroll.frames),
+        static_cast<unsigned long>(scroll.idle_us), static_cast<unsigned long>(scroll.out_us),
+        static_cast<unsigned long>(scroll.passes), static_cast<unsigned long>(scroll.empty));
   }
   scroll = {};
 }
@@ -299,7 +318,12 @@ inline void scroll_display_event(lv_event_code_t code, lv_event_t* event, uint32
     scroll.flush_us += now - scroll.flush_started;
   } else if (code == LV_EVENT_REFR_READY) {
     scroll.in_frame = false;
-    if (!scroll.frame_flushes) return;  // a timer pass that drew nothing
+    if (!scroll.frame_flushes) {  // a timer pass that drew nothing
+      if (scroll.last_ready) ++scroll.empty;
+      return;
+    }
+    if (scroll.last_ready) scroll.idle_us += scroll.frame_started - scroll.last_ready;
+    scroll.last_ready = now;
     const uint32_t frame_us = now - scroll.frame_started;
     ++scroll.frames;
     scroll.frame_us += frame_us;

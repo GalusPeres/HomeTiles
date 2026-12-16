@@ -197,10 +197,10 @@ int main() {
   sensors[0].day = false;
   applied.clear();
   requests.clear();
-  tile_graph_show_kept_days();
+  tile_graph_show_kept_days(0);
   std::printf("filled %zu %d\n", applied.size(), !applied.empty() && applied[0] == day ? 1 : 0);
   sensors[0].day = true;
-  tile_graph_show_kept_days();
+  tile_graph_show_kept_days(0);
   now_ms += 1000;
   tile_graph_request_soon();
   tile_graph_service_periodic();
@@ -232,6 +232,37 @@ int main() {
   size_t late_again = 0;
   for (const std::string& asked : requests) late_again += asked == "sensor.late";
   std::printf("again %zu %zu\n", late_asked, late_again);
+  // A kept day gets old while its page is not shown (user 2026-12-16: the PV
+  // page drew every graph again after the switch): it is asked for again
+  // ahead once it is older than a round, not before, and not twice.
+  tile_graph_days::keep("sensor.old", R"({"entity_id":"sensor.old","hours":24,"values":[4]})", now_ms);
+  const auto asked_old = [&] {
+    size_t count = 0;
+    for (const std::string& asked : requests) count += asked == "sensor.old";
+    return count;
+  };
+  for (int i = 0; i < 33; ++i) {
+    now_ms += 10000;
+    tile_graph_service_periodic();
+  }
+  const size_t old_early = asked_old();
+  for (int i = 0; i < 20; ++i) {
+    now_ms += 1100;
+    tile_graph_service_periodic();
+  }
+  std::printf("old %zu %zu\n", old_early, asked_old());
+  // A page graph that still has its day takes a kept one that came while its
+  // page was hidden, and none that is older than that.
+  sensors[0].day = true;
+  tile_graph_days::keep("sensor.hauslast", day, now_ms);
+  now_ms += 2000;
+  applied.clear();
+  tile_graph_show_kept_days(0);
+  const size_t shown_plain = applied.size();
+  tile_graph_show_kept_days(1000);
+  const size_t shown_older = applied.size();
+  tile_graph_show_kept_days(5000);
+  std::printf("hidden %zu %zu %zu\n", shown_plain, shown_older, applied.size());
   applied.clear();
   // Two answers in one loop pass: both applied, oldest first; then empty.
   queue_tile_graph_history("sensor.a", "first", 5);
@@ -285,11 +316,13 @@ if (output !== null) {
   assert.deepEqual(rows.ahead, ['1', 'sensor.ahead'], 'a graph on a page not shown is asked for ahead, once');
   assert.deepEqual(rows.had, ['1'], 'not again once its day is kept');
   assert.deepEqual(rows.again, ['1', '2'], 'without its day again a minute later, not before');
-  assert.ok(renderer.includes('if (age_ms >= kTileGraphRefreshMs) g_tile_graph_due[i] = kTileGraphMissing;'),
-    'a kept day older than a round is asked for again at once');
+  assert.ok(renderer.includes('if (age_ms >= 2 * kTileGraphRefreshMs) g_tile_graph_due[i] = kTileGraphMissing;'),
+    'only a kept day that missed two rounds is asked for again at once');
+  assert.deepEqual(rows.old, ['0', '1'], 'a kept day is asked for again ahead once it is older than a round');
+  assert.deepEqual(rows.hidden, ['0', '0', '1'], 'a graph with its day takes a kept day that came while hidden');
   const switched = readRepoFile('src/ui/tabs/tiles/tab_tiles_unified.cpp');
-  assert.ok(switched.indexOf('tile_graph_show_kept_days();') > 0 &&
-    switched.indexOf('tile_graph_show_kept_days();') < switched.indexOf('tile_graph_request_soon();'),
+  assert.ok(switched.indexOf('tile_graph_show_kept_days(hidden_ms);') > 0 &&
+    switched.indexOf('tile_graph_show_kept_days(hidden_ms);') < switched.indexOf('tile_graph_request_soon();'),
     'a shown cached page takes its kept days before its first frame');
   assert.ok(readRepoFile('src/types/sensor/renderer.cpp').includes(
     'if (graph_enabled && tile.sensor_entity.length()) tile_graph_days::want(tile.sensor_entity.c_str(), millis());'),

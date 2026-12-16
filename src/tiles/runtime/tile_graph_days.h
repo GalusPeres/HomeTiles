@@ -151,19 +151,36 @@ inline const char* day(const char* entity, uint32_t now, uint32_t& age_ms) {
   return found->payload;
 }
 
-// A wanted entity without its day that was not asked for lately, marked as
-// asked now; null when there is none.
-inline const char* ask_next(uint32_t now) {
+// A wanted entity that was not asked for lately, marked as asked now: one
+// without its day first, else the one whose kept day is oldest and at least
+// refresh_ms old (0 = a kept day is never asked for again). So the graphs of
+// a page that is not shown have a current day when the page comes (user
+// 2026-12-16, V2: after ten minutes on Home the PV page showed its kept days
+// and then drew every graph again, one every 0.3 s). Null when there is none.
+inline const char* ask_next(uint32_t now, uint32_t refresh_ms = 0) {
   Day* days = detail::table();
+  Day* oldest = nullptr;
+  uint32_t oldest_age = 0;
   for (size_t i = 0; days && i < kSlots; ++i) {
     Day& d = days[i];
-    if (!d.entity[0] || d.payload) continue;
+    if (!d.entity[0]) continue;
     if (d.asked && static_cast<uint32_t>(now - d.asked_ms) < kAskAgainMs) continue;
-    d.asked = true;
-    d.asked_ms = now;
-    return d.entity;
+    if (!d.payload) {
+      d.asked = true;
+      d.asked_ms = now;
+      return d.entity;
+    }
+    const uint32_t age = static_cast<uint32_t>(now - d.kept_ms);
+    if (!refresh_ms || age < refresh_ms) continue;
+    if (!oldest || age > oldest_age) {
+      oldest = &d;
+      oldest_age = age;
+    }
   }
-  return nullptr;
+  if (!oldest) return nullptr;
+  oldest->asked = true;
+  oldest->asked_ms = now;
+  return oldest->entity;
 }
 
 }  // namespace tile_graph_days

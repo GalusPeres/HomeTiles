@@ -5104,6 +5104,9 @@ constexpr uint32_t kTileGraphRetryMs = 15UL * 1000UL;
 constexpr uint32_t kTileGraphCatchUpGapMs = 300UL;
 // Between the days asked for ahead, for graphs of pages that are not shown.
 constexpr uint32_t kTileGraphAheadGapMs = 1000UL;
+// A kept day this old is asked for again ahead, whichever page shows it.
+// Later than a round, so a shown graph's own turn always comes first.
+constexpr uint32_t kTileGraphAheadRefreshMs = kTileGraphRefreshMs + 30UL * 1000UL;
 enum : uint8_t { kTileGraphNotDue = 0, kTileGraphDue = 1, kTileGraphMissing = 2 };
 // The graph slots: the shown page's tiles, then an open screensaver's (user
 // 2026-10-31: Sensor graphs on the screensaver too).
@@ -5116,6 +5119,9 @@ static uint32_t g_tile_graph_retried_ms = 0;
 // between the turns of this round.
 static uint32_t g_tile_graph_sent_ms = 0;
 static uint32_t g_tile_graph_turn_ms = 0;
+// The last day asked for ahead; these have their own gap, so they never push
+// a round's turn back.
+static uint32_t g_tile_graph_ahead_ms = 0;
 static bool g_tile_graph_page_shown = false;
 
 // A slot's tile and widgets; false when it shows no graph (or no
@@ -5135,19 +5141,26 @@ void tile_graph_request_soon() { g_tile_graph_page_shown = true; }
 
 // A graph without its day takes the kept one (tile_graph_days.h): a page
 // shown for the first time or built again has its graphs at once instead of
-// one every 0.3 s. A kept day older than a round is asked for again right
-// away; the graph shows the older day meanwhile.
-void tile_graph_show_kept_days() {
+// one every 0.3 s. The kept days are asked for again ahead
+// (kTileGraphAheadRefreshMs), so only one that missed two rounds is asked for
+// right away; the graph shows the older day meanwhile.
+// hidden_ms: how long the shown page was hidden. A page graph that still has
+// its day takes a kept one that came in that time, before the page's first
+// frame; 0 leaves graphs with a day alone.
+void tile_graph_show_kept_days(uint32_t hidden_ms) {
   const uint32_t now = millis();
   for (uint16_t i = 0; i < kTileGraphSlots; ++i) {
     const Tile* tile = nullptr;
     SensorTileWidgets* widgets = nullptr;
-    if (!tile_graph_slot(i, tile, widgets) || tile_graph_has_day(*widgets)) continue;
+    if (!tile_graph_slot(i, tile, widgets)) continue;
+    const bool empty = !tile_graph_has_day(*widgets);
+    if (!empty && (!hidden_ms || i >= TILES_PER_GRID)) continue;
     uint32_t age_ms = 0;
     const char* kept = tile_graph_days::day(tile->sensor_entity.c_str(), now, age_ms);
     if (!kept) continue;
+    if (!empty && age_ms >= hidden_ms) continue;
     apply_tile_graph_history(tile->sensor_entity.c_str(), kept);
-    if (age_ms >= kTileGraphRefreshMs) g_tile_graph_due[i] = kTileGraphMissing;
+    if (age_ms >= 2 * kTileGraphRefreshMs) g_tile_graph_due[i] = kTileGraphMissing;
   }
 }
 
@@ -5160,7 +5173,7 @@ void tile_graph_service_periodic() {
   const bool refresh = !g_tile_graph_online || (uint32_t)(now - g_tile_graph_asked_ms) >= kTileGraphRefreshMs;
   const bool retry = g_tile_graph_page_shown || (uint32_t)(now - g_tile_graph_retried_ms) >= kTileGraphRetryMs;
   if (refresh || retry) {
-    tile_graph_show_kept_days();
+    tile_graph_show_kept_days(0);
     // A round far too late (display sleep, a reconnect) catches every graph
     // up like a missing day instead of spreading old graphs over minutes.
     const bool late = refresh && (!g_tile_graph_online ||
@@ -5195,12 +5208,17 @@ void tile_graph_service_periodic() {
     }
     if (pick < 0 && g_tile_graph_due[i] == kTileGraphDue) pick = i;
   }
-  if (pick < 0) {
-    // Nothing to ask for the shown page: the day of a graph on a page that
-    // is built but not shown, so it is there when the page comes.
+  const bool turn_waits = pick >= 0 && g_tile_graph_due[pick] == kTileGraphDue && g_tile_graph_sent_ms != 0 &&
+                          (uint32_t)(now - g_tile_graph_sent_ms) < g_tile_graph_turn_ms;
+  if (pick < 0 || turn_waits) {
+    // Nothing to ask for the shown page right now (also between a round's
+    // turns): the day of a graph on a page that is built but not shown, so
+    // it is there when the page comes, and a kept day that got old, so the
+    // page comes with current graphs.
     if (g_tile_graph_sent_ms != 0 && (uint32_t)(now - g_tile_graph_sent_ms) < kTileGraphAheadGapMs) return;
-    if (const char* entity = tile_graph_days::ask_next(now)) {
-      g_tile_graph_sent_ms = now ? now : 1;
+    if (g_tile_graph_ahead_ms != 0 && (uint32_t)(now - g_tile_graph_ahead_ms) < kTileGraphAheadGapMs) return;
+    if (const char* entity = tile_graph_days::ask_next(now, kTileGraphAheadRefreshMs)) {
+      g_tile_graph_ahead_ms = now ? now : 1;
       request_tile_graph_history(entity);
     }
     return;

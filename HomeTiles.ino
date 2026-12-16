@@ -1641,7 +1641,9 @@ void loop() {
   loop_stall::enter(loop_stall::Step::Lvgl);
   yield();  // Yield so the watchdog can be serviced.
   sync_popup_shell();
+  DisplayManager::noteLvglHandler(true);
   lv_timer_handler();
+  DisplayManager::noteLvglHandler(false);
 #if HOMETILES_GUITION_S3_DIAGNOSTICS_ACTIVE
   GuitionS3Diagnostics::noteUiLoop(
       s3_pre_lvgl_us, micros() - s3_lvgl_started_us);

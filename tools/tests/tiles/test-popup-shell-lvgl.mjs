@@ -55,6 +55,8 @@ ${withoutIncludes(read('src/ui/popups/popup_open.cpp'))}
 ${withoutIncludes(read('src/ui/shared/ui_pulse.h'))}
 ${withoutIncludes(read('src/tiles/icons/mdi_bar_icons.h'))}
 ${withoutIncludes(read('src/ui/shared/icon_lock_mark.h'))}
+// No head card over the popup here (card_cover.h).
+namespace card_cover { inline bool take_card_area(lv_area_t*) { return false; } }
 ${withoutIncludes(read('src/ui/popups/popup_shell.cpp'))}
 struct Popup{lv_obj_t*owner,*body,*title,*icon,*close,*content;bool allow_close=true,back=false;int closed=0;};
 Popup make(){

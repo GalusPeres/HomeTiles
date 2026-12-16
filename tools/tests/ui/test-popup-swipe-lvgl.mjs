@@ -39,14 +39,13 @@ assert.match(arm, /actions\[static_cast<uint8_t>\(SettingsRevealEdge::Left\)\] =
 assert.match(arm, /const bool own = candidate < 2 \? owned\.sideways : owned\.upright;/);
 assert.match(arm, /candidate < swipe_gestures::kEdgeCount && !over_saver;/);
 assert.match(arm, /const bool head_pull = !over_saver && home_bar::in_head\(point\.y\);/);
-// The cards over a popup leave the popup out but for their corner squares
-// and show without their shadow (card_cover.h).
-assert.match(manager, /card_cover::set_under_probe\(popup_shell_active\);/);
+// The popup does not cut a card's areas along its own edge, also in the
+// refresh after the card went: cut, they were narrow pieces the P4 copies
+// on the CPU, and the card came up and went in steps.
 const coverSource = read('src/ui/shared/card_cover.cpp');
-assert.match(coverSource, /const bool over = g_something_under && g_something_under\(\);/);
-assert.match(coverSource, /lv_obj_set_style_shadow_opa\(card, over \? LV_OPA_TRANSP : slot->shadow_opa, 0\);/);
-assert.match(coverSource, /if \(over\) \{\s*mark_over\(card, inner, strips\);\s*return;\s*\}/);
-assert.match(coverSource, /void gone\(lv_obj_t\* card\) \{[\s\S]*?if \(slot->shadow_hidden\) \{[\s\S]*?lv_obj_set_style_shadow_opa\(card, slot->shadow_opa, 0\);/);
+assert.match(coverSource, /bool take_card_area\(lv_area_t\* out\) \{\s*if \(lv_obj_t\* card = shown_card\(\)\) \{\s*\*out = outer_area\(card\);\s*return true;\s*\}\s*if \(!g_gone\) return false;\s*g_gone = false;/);
+assert.match(coverSource, /void gone\(lv_obj_t\* card\) \{[\s\S]*?g_gone_area = outer_area\(card\);\s*g_gone = true;/);
+assert.match(read('src/ui/popups/popup_shell.cpp'), /const bool card = card_cover::take_card_area\(&card_area\);[\s\S]*?if \(card && area\.x1 >= card_area\.x1 && area\.y1 >= card_area\.y1 && area\.x2 <= card_area\.x2 &&\s*area\.y2 <= card_area\.y2\) \{[\s\S]*?outside\[out\+\+\] = area;\s*continue;/);
 assert.match(arm, /const bool close_swipe = !owned\.sideways;/);
 assert.match(arm, /if \(edge == swipe_gestures::kEdgeOff && !close_swipe && !head_pull\) return;/);
 assert.match(arm, /access_over_popup = true;\s*access_page_swipe = close_swipe;/);

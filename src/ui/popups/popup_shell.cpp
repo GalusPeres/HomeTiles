@@ -3,6 +3,7 @@
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/popups/popup_open.h"
 #include "src/ui/popups/popup_layout.h"
+#include "src/ui/shared/card_cover.h"
 #include "src/ui/shared/title_label.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/tone_color.h"
@@ -150,9 +151,19 @@ void cut_at_popup(lv_event_t* event) {
   Part inside[LV_INV_BUF_SIZE];
   lv_area_t outside[LV_INV_BUF_SIZE];
   uint32_t in = 0, out = 0;
+  // A head card over the popup (the status card, the pages' overview) keeps
+  // its areas whole, also in the refresh after it went (card_cover.h).
+  lv_area_t card_area;
+  const bool card = card_cover::take_card_area(&card_area);
   for (uint32_t i = 0; i < display->inv_p; ++i) {
     if (display->inv_area_joined[i]) continue;
     const lv_area_t& area = display->inv_areas[i];
+    if (card && area.x1 >= card_area.x1 && area.y1 >= card_area.y1 && area.x2 <= card_area.x2 &&
+        area.y2 <= card_area.y2) {
+      if (out == LV_INV_BUF_SIZE) return;
+      outside[out++] = area;
+      continue;
+    }
     lv_area_t rest[4];
     const int rest_count = area_without(area, outer, rest);
     // Too many areas: LVGL's own list stays as it is.

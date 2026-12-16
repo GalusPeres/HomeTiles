@@ -19,17 +19,18 @@
 // the area; a card that was deleted or hidden without a word covers nothing.
 namespace card_cover {
 
-// Tells that something else than the tiles lies under the cards (an open
-// popup). The card's pieces each drew the popup under them again and came
-// up one after another (user's V2 video 2026-12-16, the status card over
-// the Weather popup). Over a popup a card shows without its shadow, and only
-// its four corner squares draw what lies under it.
-void set_under_probe(bool (*something_under)());
 // The card is on screen now (placed: lv_obj_update_layout before): the
 // screen under its inner area is left out, the card is marked for drawing.
 void shown(lv_obj_t* card);
 // The card goes, hidden or deleted: the screen under it is drawn again.
 void gone(lv_obj_t* card);
+// The card's area with its shadow while it is on screen, and once more for
+// the refresh after it went (taken: the next call without a card is false).
+// An open popup leaves a marked area inside it whole (popup_shell.cpp): cut
+// along the popup's edge, the card came up and went in narrow pieces, which
+// a P4 panel copies slowly on the CPU (V2 log 2026-12-16: closing the status
+// card over the Weather popup, 41 ms of copying instead of 5).
+bool take_card_area(lv_area_t* out);
 // The card that is on screen now, or none (diagnostics: popup_timing.h).
 lv_obj_t* shown_card();
 

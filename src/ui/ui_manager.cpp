@@ -686,8 +686,6 @@ void UIManager::finishFolderSwitch(uint16_t folder_id, bool success) {
 }
 
 void UIManager::createSettingsGestureZone() {
-  // The head's cards open over a popup too (armPopupGesture).
-  card_cover::set_under_probe(popup_shell_active);
   if (lv_indev_t* input = displayManager.getInput()) {
     lv_indev_remove_event_cb_with_user_data(
         input, settings_gesture_indev_event_cb, this);

@@ -146,11 +146,12 @@
         settings_tile: exportSettingsTileState(layoutData),
         // Every layout goes with the tiles (user 2026-10-21): the bar and
         // upright places with the pages, the screensaver clock and where
-        // Settings is parked per layout. Only a panel with the same screen
-        // takes them back.
+        // Settings is parked per layout. Another screen takes the layouts
+        // whose places fit into its own grid (layoutPlacesHere).
         layouts: layoutData?.success ? {
           screen_width: LAYOUTS.classic.screenW,
           screen_height: LAYOUTS.classic.screenH,
+          grids: {bar: [LAYOUTS.bar?.cols, LAYOUTS.bar?.rows], portrait: [LAYOUTS.portrait?.cols, LAYOUTS.portrait?.rows]},
           active: layoutData.stored,
           places: layoutData.places,
           clock: layoutData.clock,
@@ -507,16 +508,55 @@
     await applyImportGrid(folderId, currentTiles, plan, systemType, folderName, sourceToTarget, sourceFolderId);
   }
 
-  // Every layout of an export from a panel with the same screen comes back
-  // with its tiles (user 2026-10-21: all three together). The classic places
+  // The head bar and upright grids of the boards' screens, for backups that do
+  // not name theirs (before 2026-12-17).
+  const BACKUP_GRIDS = {
+    '1280x800': {bar: [6, 4], portrait: [4, 6.5]}, '1280x720': {bar: [5, 3], portrait: [3, 6]},
+    '1024x600': {bar: [5, 3], portrait: [3, 6]}, '720x720': {bar: [3, 3]}, '480x480': {bar: [3, 3]},
+    '800x480': {bar: [4, 3], portrait: [3, 5.5]}, '480x800': {bar: [4, 3], portrait: [3, 5.5]}
+  };
+
+  // A layout's places from the backup for this panel's grid, or null when it
+  // cannot hold them all. Places are cells: they stay where they are, the
+  // screensaver's keep to the bottom rows, and a tile beside the screen (the
+  // layout window's storage) stays beside it.
+  function layoutPlacesHere(layouts, key) {
+    const places = layouts.places?.[key];
+    if (!places || typeof places !== 'object') return null;
+    const to = [Number(LAYOUTS[key].cols), Number(LAYOUTS[key].rows)];
+    const sameScreen = Number(layouts.screen_width) === LAYOUTS.classic.screenW &&
+      Number(layouts.screen_height) === LAYOUTS.classic.screenH;
+    if (sameScreen) return places;
+    const from = [layouts.grids?.[key], BACKUP_GRIDS[`${layouts.screen_width}x${layouts.screen_height}`]?.[key]]
+      .find(grid => Array.isArray(grid) && grid.length === 2 && grid.every(value => Number(value) > 0));
+    if (!from) return null;
+    const moved = {};
+    for (const [folder, views] of Object.entries(places)) {
+      const here = moved[folder] = {};
+      for (const [view, place] of Object.entries(views || {})) {
+        if (!Array.isArray(place) || place.length !== 4) continue;
+        const [col, row, w, h] = place.map(Number);
+        if (col < 0 || row < 0 || col + w > from[0] || row + h > from[1]) {
+          here[view] = [col + w > from[0] ? Math.max(to[0], col + to[0] - from[0]) : col,
+                        row + h > from[1] ? Math.max(to[1], row + to[1] - from[1]) : row, w, h];
+          continue;
+        }
+        const at = Number(folder) === SCREENSAVER_FOLDER_ID ? row + to[1] - from[1] : row;
+        if (at < 0 || col + w > to[0] || at + h > to[1]) return null;
+        here[view] = [col, at, w, h];
+      }
+    }
+    return moved;
+  }
+
+  // Every layout of an export comes back with its tiles (user 2026-10-21: all
+  // three together), on another screen the ones that fit. The classic places
   // came with the tiles; the bar and upright places go to the imported tiles
   // (their new IDs) and the screensaver's (its slot keys, screensaver_places.h),
   // with the pages, the screensaver clock and where Settings is parked.
   // False when the panel refused a layout (its reason in the log).
   async function restoreImportLayouts(layouts, sourceToTarget, screensaverTiles) {
     if (!layouts || typeof layouts !== 'object') return true;
-    if (Number(layouts.screen_width) !== LAYOUTS.classic.screenW ||
-        Number(layouts.screen_height) !== LAYOUTS.classic.screenH) return true;
     const tiles = {};
     for (const target of new Set(importedSlots.map(slot => slot.target))) {
       tiles[target] = await fetchTilesForImport(target);
@@ -542,7 +582,7 @@
       if (!LAYOUTS[key]?.available) continue;
       const request = {layout: key};
       if (typeof parked[layoutIndex] === 'boolean') request.settings_parked = parked[layoutIndex];
-      const places = key !== 'classic' ? layouts.places?.[key] : null;
+      const places = key !== 'classic' ? layoutPlacesHere(layouts, key) : null;
       if (places && typeof places === 'object') {
         const folders = {};
         for (const slot of importedSlots) {
@@ -572,7 +612,7 @@
       }
       // The pages belong to both bar layouts: the first one stores them.
       // Pages have no PIN (an export carries none).
-      if (key === 'bar' && pages) {
+      if (key === 'bar' && pages && places) {
         request.pages = pages;
         request.unlock = true;
       }

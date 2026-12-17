@@ -4,6 +4,7 @@
 #include <driver/gpio.h>
 #include <driver/pulse_cnt.h>
 #include <esp_timer.h>
+#include <new>
 
 namespace hardware_inputs {
 namespace {
@@ -40,7 +41,6 @@ struct Contact {
 };
 
 struct Slot {
-  bool used = false;
   Contact contact;
   Button button;
   pcnt_unit_handle_t unit = nullptr;
@@ -56,8 +56,10 @@ struct Slot {
   uint32_t turn_event_ms = 0;
 };
 
-Slot g_slots[kMaxSlots];
-// Guards the contacts between the timer task and the loop.
+// Only what is connected takes memory. The loop task opens and closes the
+// slots, the timer task reads their contacts.
+Slot* g_slots[kMaxSlots] = {};
+// Guards the slots' contacts between the two.
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 esp_timer_handle_t g_timer = nullptr;
 bool g_timer_running = false;
@@ -70,9 +72,10 @@ bool read_pressed(const Contact& contact) {
 void sample_contacts(void*) {
   const uint32_t now = millis();
   portENTER_CRITICAL(&g_mux);
-  for (Slot& slot : g_slots) {
-    Contact& contact = slot.contact;
-    if (contact.gpio < 0 || !contact.debounce.sample(read_pressed(contact))) continue;
+  for (Slot* slot : g_slots) {
+    if (!slot || slot->contact.gpio < 0) continue;
+    Contact& contact = slot->contact;
+    if (!contact.debounce.sample(read_pressed(contact))) continue;
     constexpr uint8_t kRing = sizeof(contact.edges) / sizeof(contact.edges[0]);
     if (contact.count == kRing) continue;  // The loop stood still for four presses.
     contact.edges[(contact.head + contact.count) % kRing] = {now, contact.debounce.pressed()};
@@ -97,7 +100,7 @@ bool take_edge(Contact& contact, Edge& out) {
 // The timer runs only while there is a contact to read.
 void update_timer() {
   bool wanted = false;
-  for (const Slot& slot : g_slots) wanted = wanted || slot.contact.gpio >= 0;
+  for (const Slot* slot : g_slots) wanted = wanted || (slot && slot->contact.gpio >= 0);
   if (wanted == g_timer_running) return;
   if (!wanted) {
     esp_timer_stop(g_timer);
@@ -135,25 +138,32 @@ void release_pin(int8_t gpio) {
   gpio_set_pull_mode(pin, GPIO_FLOATING);
 }
 
-void open_contact(Slot& slot, int8_t gpio, bool to_ground) {
+void open_contact(Contact& contact, int8_t gpio, bool to_ground) {
   configure_input(gpio, to_ground);
   // The pull resistor needs a moment; a button held right now is no press.
   delayMicroseconds(50);
-  Contact contact;
   contact.gpio = gpio;
   contact.to_ground = to_ground;
   contact.debounce.reset(read_pressed(contact));
-  portENTER_CRITICAL(&g_mux);
-  slot.contact = contact;
-  portEXIT_CRITICAL(&g_mux);
-  update_timer();
+}
+
+Slot* slot_at(int8_t index) {
+  return index >= 0 && index < kMaxSlots ? g_slots[index] : nullptr;
 }
 
 int8_t free_slot() {
   for (uint8_t i = 0; i < kMaxSlots; ++i) {
-    if (!g_slots[i].used) return static_cast<int8_t>(i);
+    if (!g_slots[i]) return static_cast<int8_t>(i);
   }
   return kNoSlot;
+}
+
+// Hands a finished slot to the timer task, or takes it back.
+void set_slot(int8_t index, Slot* slot) {
+  portENTER_CRITICAL(&g_mux);
+  g_slots[index] = slot;
+  portEXIT_CRITICAL(&g_mux);
+  update_timer();
 }
 
 void delete_counter(Slot& slot) {
@@ -214,56 +224,54 @@ bool create_counter(Slot& slot) {
 int8_t openButton(int8_t gpio, bool to_ground) {
   const int8_t index = free_slot();
   if (index < 0 || gpio < 0) return kNoSlot;
-  Slot& slot = g_slots[index];
-  slot = Slot{};
-  slot.used = true;
-  open_contact(slot, gpio, to_ground);
+  Slot* slot = new (std::nothrow) Slot();
+  if (!slot) return kNoSlot;
+  open_contact(slot->contact, gpio, to_ground);
+  set_slot(index, slot);
   return index;
 }
 
 int8_t openEncoder(int8_t gpio_a, int8_t gpio_b, int8_t gpio_key) {
   const int8_t index = free_slot();
   if (index < 0 || gpio_a < 0 || gpio_b < 0) return kNoSlot;
-  Slot& slot = g_slots[index];
-  slot = Slot{};
-  slot.gpio_a = gpio_a;
-  slot.gpio_b = gpio_b;
-  if (!create_counter(slot)) {
-    delete_counter(slot);
+  Slot* slot = new (std::nothrow) Slot();
+  if (!slot) return kNoSlot;
+  slot->gpio_a = gpio_a;
+  slot->gpio_b = gpio_b;
+  if (!create_counter(*slot)) {
+    delete_counter(*slot);
     release_pin(gpio_a);
     release_pin(gpio_b);
-    slot = Slot{};
+    delete slot;
     return kNoSlot;
   }
-  slot.used = true;
-  if (gpio_key >= 0) open_contact(slot, gpio_key, true);
+  if (gpio_key >= 0) open_contact(slot->contact, gpio_key, true);
+  set_slot(index, slot);
   return index;
 }
 
-void setEncoder(int8_t slot, bool reversed, uint8_t counts_per_click) {
-  if (slot < 0 || slot >= kMaxSlots || !g_slots[slot].used) return;
-  g_slots[slot].reversed = reversed;
-  g_slots[slot].counts_per_click = counts_per_click;
+void setEncoder(int8_t index, bool reversed, uint8_t counts_per_click) {
+  Slot* slot = slot_at(index);
+  if (!slot) return;
+  slot->reversed = reversed;
+  slot->counts_per_click = counts_per_click;
 }
 
 void close(int8_t index) {
-  if (index < 0 || index >= kMaxSlots || !g_slots[index].used) return;
-  Slot& slot = g_slots[index];
-  const int8_t contact = slot.contact.gpio;
-  portENTER_CRITICAL(&g_mux);
-  slot.contact.gpio = -1;
-  portEXIT_CRITICAL(&g_mux);
-  delete_counter(slot);
-  release_pin(contact);
-  release_pin(slot.gpio_a);
-  release_pin(slot.gpio_b);
-  slot = Slot{};
-  update_timer();
+  Slot* slot = slot_at(index);
+  if (!slot) return;
+  set_slot(index, nullptr);
+  delete_counter(*slot);
+  release_pin(slot->contact.gpio);
+  release_pin(slot->gpio_a);
+  release_pin(slot->gpio_b);
+  delete slot;
 }
 
 bool next(int8_t index, uint32_t now_ms, Event& out) {
-  if (index < 0 || index >= kMaxSlots || !g_slots[index].used) return false;
-  Slot& slot = g_slots[index];
+  Slot* open = slot_at(index);
+  if (!open) return false;
+  Slot& slot = *open;
   if (slot.contact.gpio >= 0) {
     Edge edge;
     while (take_edge(slot.contact, edge)) slot.button.edge(edge.pressed, edge.ms);

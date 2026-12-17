@@ -325,6 +325,8 @@ Open **I/O** to configure outputs, relays, or DS18B20 sensors. Only pins availab
 
 **Export** saves folders, tiles, the places of every layout, the pages and the screensaver in one JSON file. It excludes local I/O assignments and PINs. Older files without layouts or screensaver data leave those unchanged.
 
+The file name contains Home's title if you set one in the [Head bar](#head-bar) tab, the model and a short ID of the display, for example `hometiles_Kitchen_Waveshare-Touch-LCD-8_9C3F_2026-12-18_10-30-00.json`.
+
 <figure class="ht-screenshot">
 <img src="../images/v09-webadmin-import-export.png" alt="Import and export" width="1018" height="158" loading="lazy">
 <figcaption>Import and export settings</figcaption>

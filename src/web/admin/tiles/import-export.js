@@ -11,6 +11,18 @@
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
+  // An export's file name tells the panels apart (issue #194): Home's own
+  // title (the head bar tab's, left out when it is the automatic one), the
+  // model and the start of the device ID, whose end is the same on many boards.
+  function exportFileName() {
+    const tab = document.querySelector('textarea.home-head-title')?.id.replace(/_head_tile_title$/, '');
+    const parts = ['hometiles', tab ? homeHeadState(tab).title : '', PANEL_MODEL, PANEL_ID.slice(0, 4)]
+      .map(part => part.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')).filter(Boolean);
+    const now = new Date();
+    const time = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    return [...parts, time.replace('T', '_').replace(/:/g, '-')].join('_') + '.json';
+  }
+
   function parseBgColorValue(value) {
     if (value === undefined || value === null) return 0;
     if (typeof value === 'string') {
@@ -170,8 +182,7 @@
           }
         }
       };
-      const ts = new Date().toISOString().replace(/[:.]/g, '-');
-      downloadJsonFile('waveshare_tiles_' + ts + '.json', JSON.stringify(payload, null, 2));
+      downloadJsonFile(exportFileName(), JSON.stringify(payload, null, 2));
       showNotification(t('exportCreated'));
     } catch (e) {
       showNotification(t('exportFailed'), false);

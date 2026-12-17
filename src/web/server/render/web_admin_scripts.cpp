@@ -5,6 +5,7 @@
 #include "src/tiles/config/grid_layout.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
+#include "src/network/network_manager.h"
 #include "src/ui/screensaver/screensaver_config.h"
 #include "src/types/clock/clock_format.h"
 
@@ -281,6 +282,16 @@ void appendAdminScripts(String& html) {
           String(static_cast<unsigned>(TILES_PER_GRID)) + ";\n";
   html += "  const ADMIN_WEB_SESSION_TOKEN = " +
           String(adminWebSessionToken()) + ";\n";
+  // What names this panel in an export's file name (tiles/import-export.js).
+  {
+    char device_id[24];
+    buildDeviceId(device_id, sizeof(device_id));
+    html += "  const PANEL_MODEL = ";
+    appendJsStringLiteral(html, Device::displayName());
+    html += ";\n  const PANEL_ID = ";
+    appendJsStringLiteral(html, device_id);
+    html += ";\n";
+  }
   html += "  const MEDIA_TILE_TYPE = " +
           String(static_cast<unsigned>(TILE_MEDIA)) + ";\n";
   html += "  const MEDIA_TILE_MIN_SPAN = " +

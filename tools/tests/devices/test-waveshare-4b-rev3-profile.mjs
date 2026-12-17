@@ -23,7 +23,7 @@ assert.deepEqual([rev3.buildProfile, rev3.metadataDeviceKey, rev3.define, rev3.s
   rev3.minimumRevision, rev3.maximumRevision, rev3.installer.acceptsLegacyDescriptor,
   rev3.installer.explicitMetadataKey, rev3.installer.status],
 ['waveshare_b4_rev3', 'waveshare_4b', 'DEVICE_WAVESHARE_4B', 'post_v3', 301, 399, false, true,
-  'validation-pending']);
+  'supported']);
 assert.equal(getBuildProfile('waveshare_b4_rev3').define, 'DEVICE_WAVESHARE_4B');
 
 const catalog = JSON.parse(read('tools/device-profiles.json'));

@@ -41,7 +41,7 @@ assert.equal(t3e.rxVariant, 'native-s3');
 assert.equal(t3e.elfFlags, '');
 assert.equal(t3e.publish, true);
 assert.equal(t3e.legacySlug, 'golden-security-gs-t3e-v2');
-assert.equal(t3e.installer.status, 'validation-pending');
+assert.equal(t3e.installer.status, 'supported');
 assert.match(t3e.installer.hardwareCheck, /ESP32-S3-WROOM-1/);
 assert.match(t3e.installer.hardwareCheck, /PCB revision v2\.3/);
 assert.match(t3e.installer.hardwareCheck, /v1\.23/, 'The check names the unsupported first revision');

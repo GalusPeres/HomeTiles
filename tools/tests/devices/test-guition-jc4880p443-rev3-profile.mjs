@@ -23,7 +23,7 @@ assert.deepEqual([rev3.buildProfile, rev3.metadataDeviceKey, rev3.define, rev3.s
 ['guition_jc4880p443_portrait_rev3', 'guition_jc4880p443_portrait', 'DEVICE_GUITION_JC4880P443_PORTRAIT', 'post_v3',
   301, 399, 16777216, false, true]);
 assert.equal(getBuildProfile('guition_jc4880p443_portrait_rev3').define, 'DEVICE_GUITION_JC4880P443_PORTRAIT');
-assert.match(rev3.installer.label, /experimental/);
+assert.match(rev3.installer.label, /\(ESP32-P4 v3\.1 or newer\)/);
 
 const catalog = JSON.parse(read('tools/device-profiles.json'));
 const widened = structuredClone(catalog);

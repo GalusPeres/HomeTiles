@@ -31,7 +31,7 @@ assert.equal(profile.define, 'DEVICE_ELECROW_CROWPANEL_10_1');
 assert.equal(profile.chipFamily, 'ESP32-P4');
 assert.equal(profile.siliconVariant, 'pre_v3');
 assert.equal(profile.publish, true);
-assert.equal(profile.installer.status, 'validation-pending');
+assert.equal(profile.installer.status, 'supported');
 assert.match(read('src/core/firmware/firmware_metadata.cpp'),
   /#elif defined\(DEVICE_ELECROW_CROWPANEL_10_1\)\n#define FW_META_TARGET_DEVICE_KEY "elecrow_crowpanel_10_1"/);
 assert.match(read('src/web/setup/web_config.cpp'), /return "CrowPanel_10_1_Config";/);

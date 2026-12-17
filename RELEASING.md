@@ -38,9 +38,9 @@ git push --atomic origin main refs/tags/vX.Y.Z
 
 That's it. The action then:
 
-1. Builds 25 explicit installer/release profiles for seventeen physical device
-   profiles with the pinned toolchain (ESP32 core + libraries, see workflow
-   `env`). Eight boards have a pre-v3 build (revisions 1–199) and a separate,
+1. Builds every release profile of `tools/device-profiles.json` (33 in v0.9.11)
+   with the pinned toolchain (ESP32 core + libraries, see workflow
+   `env`). Ten boards have a pre-v3 build (revisions 1–199) and a separate,
    experimental v3.1-or-newer build (revisions 301–399): Waveshare 4B / 86
    Panel (`waveshare_b4_rev3`, assets containing `waveshare_4b_rev3`, #174),
    Guition JC4880P443 (`guition_jc4880p443_portrait_rev3`, #168),
@@ -51,7 +51,10 @@ That's it. The action then:
    (`waveshare_5_rev3`, assets containing `waveshare_touch_lcd_5_rev3`),
    Waveshare 7B/7B-C
    (`waveshare_7b_rev3`, assets containing `waveshare_touch_lcd_7b_rev3`),
-   Waveshare 10.1 (`waveshare_10_1_rev3`, contributor-tested on v3.2) and the
+   Waveshare 10.1 (`waveshare_10_1_rev3`, contributor-tested on v3.2),
+   Waveshare 7-inch (`waveshare_7_rev3`, assets containing
+   `waveshare_touch_lcd_7_rev3`), Elecrow CrowPanel Advanced 10.1
+   (`elecrow_crowpanel_10_1_rev3`) and the
    Guition JC8012P4A1 V3, the V2 board with v3 silicon
    (`guition_jc8012p4a1_v3`). The 7B v3 build replaces the former exact-v3.1
    `waveshare_7b_rev3_1` build; panels running that image need one browser

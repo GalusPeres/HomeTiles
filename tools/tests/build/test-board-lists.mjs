@@ -22,6 +22,7 @@ const DOCS_ROWS = {
   waveshare_touch_lcd_5: 'Waveshare LCD-5 (P4 pre-v3)',
   waveshare_touch_lcd_5_rev3: 'Waveshare LCD-5 (P4 v3.x)',
   waveshare_touch_lcd_7: 'Waveshare LCD-7 (P4)',
+  waveshare_touch_lcd_7_rev3: 'Waveshare LCD-7 (P4 v3.x)',
   waveshare_touch_lcd_7b: 'Waveshare 7B/7B-C (P4 pre-v3)',
   waveshare_touch_lcd_7b_rev3: 'Waveshare 7B/7B-C (P4 v3.x)',
   waveshare_touch_lcd_8: 'Waveshare LCD-8 (P4)',
@@ -42,6 +43,7 @@ const DOCS_ROWS = {
   golden_security_gs_t3e_v2: 'Golden Security GS-T3E v2',
   golden_security_gs_t3e_v24: 'Golden Security GS-T3E v2.4',
   elecrow_crowpanel_10_1: 'Elecrow CrowPanel Advanced 10.1',
+  elecrow_crowpanel_10_1_rev3: 'Elecrow CrowPanel Advanced 10.1 (P4 v3.x)',
   btt_panda_touch: 'BIGTREETECH Panda Touch',
   panlee_zx3d95ce01s: 'Panlee ZX3D95CE01S'
 };

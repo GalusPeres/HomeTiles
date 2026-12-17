@@ -147,15 +147,29 @@ export const DEVICE_PROFILES = Object.freeze([
   Object.freeze({
     "key": "waveshare_touch_lcd_7",
     "buildProfile": "waveshare_7",
-    "label": "Waveshare Touch LCD 7 inch",
+    "label": "Waveshare Touch LCD 7 inch (ESP32-P4 before v3.0)",
     "chipFamily": "ESP32-P4",
     "flashSize": 33554432,
     "status": "validation-pending",
-    "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model.",
+    "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model with an ESP32-P4 revision before v3.0.",
     "siliconVariant": "pre_v3",
     "minimumRevision": 1,
     "maximumRevision": 199,
     "acceptsLegacyDescriptor": true
+  }),
+  Object.freeze({
+    "key": "waveshare_touch_lcd_7_rev3",
+    "buildProfile": "waveshare_7_rev3",
+    "label": "Waveshare Touch LCD 7 inch (ESP32-P4 v3.1 or newer, experimental)",
+    "chipFamily": "ESP32-P4",
+    "flashSize": 33554432,
+    "status": "validation-pending",
+    "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+    "metadataDeviceKey": "waveshare_touch_lcd_7",
+    "siliconVariant": "post_v3",
+    "minimumRevision": 301,
+    "maximumRevision": 399,
+    "acceptsLegacyDescriptor": false
   }),
   Object.freeze({
     "key": "waveshare_touch_lcd_10_1",
@@ -353,7 +367,7 @@ export const DEVICE_PROFILES = Object.freeze([
   Object.freeze({
     "key": "elecrow_crowpanel_10_1",
     "buildProfile": "elecrow_crowpanel_10_1",
-    "label": "Elecrow CrowPanel Advanced 10.1 (V1.2)",
+    "label": "Elecrow CrowPanel Advanced 10.1 (ESP32-P4 before v3.0)",
     "chipFamily": "ESP32-P4",
     "flashSize": 16777216,
     "status": "supported",
@@ -362,6 +376,20 @@ export const DEVICE_PROFILES = Object.freeze([
     "minimumRevision": 1,
     "maximumRevision": 199,
     "acceptsLegacyDescriptor": true
+  }),
+  Object.freeze({
+    "key": "elecrow_crowpanel_10_1_rev3",
+    "buildProfile": "elecrow_crowpanel_10_1_rev3",
+    "label": "Elecrow CrowPanel Advanced 10.1 (ESP32-P4 v3.1 or newer, experimental)",
+    "chipFamily": "ESP32-P4",
+    "flashSize": 16777216,
+    "status": "validation-pending",
+    "hardwareCheck": "The device is an Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600) and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+    "metadataDeviceKey": "elecrow_crowpanel_10_1",
+    "siliconVariant": "post_v3",
+    "minimumRevision": 301,
+    "maximumRevision": 399,
+    "acceptsLegacyDescriptor": false
   }),
   Object.freeze({
     "key": "btt_panda_touch",

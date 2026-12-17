@@ -16,6 +16,8 @@ const POST_V3_TARGETS = Object.freeze({
   waveshare_touch_lcd_4_3_rev3: { metadataDeviceKey: 'waveshare_touch_lcd_4_3', define: 'DEVICE_WAVESHARE_TOUCH_LCD_4_3' },
   waveshare_touch_lcd_8_rev3: { metadataDeviceKey: 'waveshare_touch_lcd_8', define: 'DEVICE_WAVESHARE_TOUCH_LCD_8' },
   waveshare_4b_rev3: { metadataDeviceKey: 'waveshare_4b', define: 'DEVICE_WAVESHARE_4B' },
+  waveshare_touch_lcd_7_rev3: { metadataDeviceKey: 'waveshare_touch_lcd_7', define: 'DEVICE_WAVESHARE_TOUCH_LCD_7' },
+  elecrow_crowpanel_10_1_rev3: { metadataDeviceKey: 'elecrow_crowpanel_10_1', define: 'DEVICE_ELECROW_CROWPANEL_10_1' },
   guition_jc4880p443_portrait_rev3: {
     metadataDeviceKey: 'guition_jc4880p443_portrait', define: 'DEVICE_GUITION_JC4880P443_PORTRAIT',
   },

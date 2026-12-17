@@ -100,6 +100,8 @@ const p4Profiles = [
   'waveshare_5',
   'waveshare_5_rev3',
   'waveshare_7',
+  'waveshare_7_rev3',
+  'elecrow_crowpanel_10_1_rev3',
   'waveshare_7b',
   'waveshare_8',
   'waveshare_10_1',

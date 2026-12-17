@@ -17,7 +17,7 @@ const releaseTargets = new Map([
   }],
   ['DEVICE_WAVESHARE_TOUCH_LCD_7', {
     key: 'waveshare_touch_lcd_7',
-    siliconVariant: 'pre_v3',
+    siliconVariant: null,
   }],
   ['DEVICE_WAVESHARE_TOUCH_LCD_7B', {
     key: 'waveshare_touch_lcd_7b',

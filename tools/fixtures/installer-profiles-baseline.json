@@ -79,7 +79,7 @@
     {
       "key": "waveshare_touch_lcd_7",
       "buildProfile": "waveshare_7",
-      "label": "Waveshare Touch LCD 7 inch",
+      "label": "Waveshare Touch LCD 7 inch (ESP32-P4 before v3.0)",
       "chipFamily": "ESP32-P4",
       "siliconVariant": "pre_v3",
       "minimumRevision": 1,
@@ -87,7 +87,7 @@
       "acceptsLegacyDescriptor": true,
       "flashSize": 33554432,
       "status": "validation-pending",
-      "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model."
+      "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model with an ESP32-P4 revision before v3.0."
     },
     {
       "key": "waveshare_touch_lcd_10_1",

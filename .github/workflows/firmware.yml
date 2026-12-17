@@ -358,6 +358,22 @@ jobs:
             define: DEVICE_GUITION_JC1060F570C
             rx_variant: native-s31
             publish: true
+          - label: Waveshare 7 inch (ESP32-P4 v3.1 or newer, experimental)
+            profile: waveshare_7_rev3
+            key: waveshare_touch_lcd_7_rev3
+            metadata_key: waveshare_touch_lcd_7
+            define: DEVICE_WAVESHARE_TOUCH_LCD_7
+            silicon_variant: post_v3
+            rx_variant: repo-a8204
+            publish: true
+          - label: Elecrow CrowPanel Advanced 10.1 (ESP32-P4 v3.1 or newer, experimental)
+            profile: elecrow_crowpanel_10_1_rev3
+            key: elecrow_crowpanel_10_1_rev3
+            metadata_key: elecrow_crowpanel_10_1
+            define: DEVICE_ELECROW_CROWPANEL_10_1
+            silicon_variant: post_v3
+            rx_variant: repo-a8204
+            publish: true
           - label: Waveshare ESP32-S3 Touch LCD 7 (candidate, not released)
             profile: waveshare_s3_touch_lcd_7
             key: waveshare_s3_touch_lcd_7

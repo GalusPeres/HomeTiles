@@ -275,10 +275,34 @@
       "ciLabel": "Waveshare 7 inch",
       "legacySlug": "waveshare-touch-lcd-7",
       "installer": {
-        "label": "Waveshare Touch LCD 7 inch",
+        "label": "Waveshare Touch LCD 7 inch (ESP32-P4 before v3.0)",
         "status": "validation-pending",
-        "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model.",
+        "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model with an ESP32-P4 revision before v3.0.",
         "acceptsLegacyDescriptor": true
+      }
+    },
+    {
+      "buildProfile": "waveshare_7_rev3",
+      "key": "waveshare_touch_lcd_7_rev3",
+      "metadataDeviceKey": "waveshare_touch_lcd_7",
+      "define": "DEVICE_WAVESHARE_TOUCH_LCD_7",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "rxVariant": "repo-a8204",
+      "elfFlags": "",
+      "publish": true,
+      "ciOrder": 31,
+      "ciLabel": "Waveshare 7 inch (ESP32-P4 v3.1 or newer, experimental)",
+      "legacySlug": "waveshare-touch-lcd-7-rev3",
+      "installer": {
+        "label": "Waveshare Touch LCD 7 inch (ESP32-P4 v3.1 or newer, experimental)",
+        "status": "validation-pending",
+        "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+        "acceptsLegacyDescriptor": false,
+        "explicitMetadataKey": true
       }
     },
     {
@@ -682,10 +706,34 @@
       "ciLabel": "Elecrow CrowPanel Advanced 10.1",
       "legacySlug": "elecrow-crowpanel-10-1",
       "installer": {
-        "label": "Elecrow CrowPanel Advanced 10.1 (V1.2)",
+        "label": "Elecrow CrowPanel Advanced 10.1 (ESP32-P4 before v3.0)",
         "status": "supported",
         "hardwareCheck": "The device is an Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600, model DHE04310D) with an ESP32-P4 below revision v3.0 and board version V1.2.",
         "acceptsLegacyDescriptor": true
+      }
+    },
+    {
+      "buildProfile": "elecrow_crowpanel_10_1_rev3",
+      "key": "elecrow_crowpanel_10_1_rev3",
+      "metadataDeviceKey": "elecrow_crowpanel_10_1",
+      "define": "DEVICE_ELECROW_CROWPANEL_10_1",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "rxVariant": "repo-a8204",
+      "elfFlags": "",
+      "publish": true,
+      "ciOrder": 32,
+      "ciLabel": "Elecrow CrowPanel Advanced 10.1 (ESP32-P4 v3.1 or newer, experimental)",
+      "legacySlug": "elecrow-crowpanel-10-1-rev3",
+      "installer": {
+        "label": "Elecrow CrowPanel Advanced 10.1 (ESP32-P4 v3.1 or newer, experimental)",
+        "status": "validation-pending",
+        "hardwareCheck": "The device is an Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600) and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+        "acceptsLegacyDescriptor": false,
+        "explicitMetadataKey": true
       }
     },
     {

@@ -83,10 +83,10 @@ function firmwareFixture(deviceKey, appOffset = 0, silicon = null) {
   return bytes;
 }
 
-assert.equal(DEVICE_PROFILES.length, 31, "Every explicit firmware choice needs an installer profile.");
-assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 31);
+assert.equal(DEVICE_PROFILES.length, 33, "Every explicit firmware choice needs an installer profile.");
+assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 33);
 assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S3").length, 7);
-assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-P4").length, 23);
+assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-P4").length, 25);
 assert.deepEqual(
   DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S31").map((device) => device.key),
   ["guition_jc1060f570c"],
@@ -101,6 +101,8 @@ for (const device of DEVICE_PROFILES.filter((candidate) => candidate.chipFamily 
     waveshare_touch_lcd_4_3_rev3: ["post_v3", 301, 399],
     waveshare_touch_lcd_8_rev3: ["post_v3", 301, 399],
     waveshare_4b_rev3: ["post_v3", 301, 399],
+    waveshare_touch_lcd_7_rev3: ["post_v3", 301, 399],
+    elecrow_crowpanel_10_1_rev3: ["post_v3", 301, 399],
     guition_jc4880p443_portrait_rev3: ["post_v3", 301, 399],
   }[device.key] || ["pre_v3", 1, 199];
   assert.equal(device.siliconVariant, contract[0]);
@@ -186,7 +188,7 @@ assert.throws(
 
 const sketchProfiles = read("sketch.yaml");
 const releaseTargets = DEVICE_PROFILES;
-assert.equal(releaseTargets.length, 31, "The explicit 4B, 4.3-inch, 5-inch, 7B, 8-inch, 10.1, JC1060 V3, JC4880 and JC8012 silicon choices and the ESP32-S31 JC1060F570C need separate release builds.");
+assert.equal(releaseTargets.length, 33, "The explicit 4B, 4.3-inch, 5-inch, 7-inch, 7B, 8-inch, 10.1, CrowPanel, JC1060 V3, JC4880 and JC8012 silicon choices and the ESP32-S31 JC1060F570C need separate release builds.");
 for (const target of releaseTargets) {
   const escapedProfile = target.buildProfile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = sketchProfiles.match(new RegExp(`^  ${escapedProfile}:\\r?\\n    fqbn: ([^\\r\\n]+)$`, "m"));
@@ -247,7 +249,7 @@ assert.match(packageSource, /const otaSlotSize = 0x680000;/);
 
 const releaseIndex = buildReleaseIndex(fixtureRelease());
 assert.equal(releaseIndex.tag, "v0.6.5");
-assert.equal(releaseIndex.devices.length, 31);
+assert.equal(releaseIndex.devices.length, 33);
 for (const device of releaseIndex.devices) {
   const names = releaseAssetNames("v0.6.5", device.key);
   assert.equal(device.update.file, names.update);
@@ -344,7 +346,7 @@ for (const revision of [0, 200, 300, 400]) {
 
 const fullPublication = selectDevicesForPublication(releaseIndex);
 assert.equal(fullPublication.partial, false);
-assert.equal(fullPublication.devices.length, 31);
+assert.equal(fullPublication.devices.length, 33);
 const localPublication = selectDevicesForPublication(releaseIndex, "guition_esp32_4848s040");
 assert.equal(localPublication.partial, true);
 assert.deepEqual(localPublication.devices.map((device) => device.key), ["guition_esp32_4848s040"]);
@@ -369,7 +371,7 @@ legacy7bRelease.assets = legacy7bRelease.assets.filter(
 );
 assert.throws(() => buildReleaseIndex(legacy7bRelease), /waveshare_touch_lcd_7b_rev3/);
 const legacy7bIndex = buildReleaseIndex(legacy7bRelease, { allowMissingProfiles: true });
-assert.equal(legacy7bIndex.devices.length, 27);
+assert.equal(legacy7bIndex.devices.length, 29);
 assert.equal(
   legacy7bIndex.devices.some((device) => device.key === "waveshare_touch_lcd_7b"),
   true,
@@ -387,6 +389,8 @@ const pendingDeviceKeys = new Set([
   "waveshare_touch_lcd_4_3_rev3",
   "waveshare_touch_lcd_8_rev3",
   "waveshare_4b_rev3",
+  "waveshare_touch_lcd_7_rev3",
+  "elecrow_crowpanel_10_1_rev3",
   "guition_jc4880p443_portrait_rev3",
   "waveshare_touch_lcd_5",
   "waveshare_touch_lcd_5_rev3",
@@ -440,7 +444,7 @@ beforeLcd4Release.assets = beforeLcd4Release.assets.filter(
 const beforeLcd4Publication = selectDevicesForPublication(
   buildReleaseIndex(beforeLcd4Release, { allowMissingProfiles: true }),
 );
-assert.equal(beforeLcd4Publication.devices.length, 28);
+assert.equal(beforeLcd4Publication.devices.length, 30);
 assert.equal(beforeLcd4Publication.partial, true);
 assert.equal(beforeLcd4Publication.devices.some((device) => device.key === waveshareS3Lcd4.key), false);
 assert.throws(
@@ -838,7 +842,7 @@ for (const heading of ["Manual Flashing { #manual-flashing }", "Flashing Problem
 }
 assert.match(advancedDocs, /write-flash --erase-all 0x0/);
 assert.match(advancedDocs, /chip-id/);
-assert.match(advancedDocs, /7B and 10\.1 `_rev3` images and the Guition JC8012P4A1 V3 image are for v3\.1 and newer, including v3\.2/);
+assert.match(advancedDocs, /Every `_rev3` image and the Guition JC8012P4A1 V3 and JC1060P470C V3 images are for v3\.1 and newer, including v3\.2/);
 assert.doesNotMatch(advancedDocs, /exact v3\.1 only|v3\.2 or newer are not supported/);
 assert.doesNotMatch(installerDocs, /Local test before publication|Update safety and partition details/);
 assert.doesNotMatch(installerDocs, /manual flashing guide\]\(flashing\.md\)/);

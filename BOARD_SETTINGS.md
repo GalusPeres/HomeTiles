@@ -181,8 +181,8 @@ Used for:
 - `src/devices/waveshare_touch_lcd_7`
 - `src/devices/waveshare_touch_lcd_8`
 - `src/devices/waveshare_touch_lcd_10_1`
-- build profiles `waveshare_7`, `waveshare_8`, `waveshare_8_rev3`,
-  `waveshare_10_1`, and `waveshare_10_1_rev3`
+- build profiles `waveshare_7`, `waveshare_7_rev3`, `waveshare_8`,
+  `waveshare_8_rev3`, `waveshare_10_1`, and `waveshare_10_1_rev3`
 
 Important:
 - The 8-inch profile is hardware-confirmed. The 7-inch and 10.1-inch profiles
@@ -197,12 +197,12 @@ Important:
 - Leave `Partition Scheme` on the normal 32MB ESP32-P4 setting.
 - The actual partition layout still comes from the shared repo `partitions.csv`.
 - The `Chip Variant` must be set to `Before v3.00` for this hardware, except
-  for 8-inch and 10.1-inch boards with ESP32-P4 v3.1 or newer: use
+  for boards with ESP32-P4 v3.1 or newer: use `waveshare_7_rev3`,
   `waveshare_8_rev3` (#140, v3.2) or `waveshare_10_1_rev3` with
   `v3.00 or newer`; the same code then selects the default MIPI DSI PHY clock
   that v3 silicon accepts. Check the revision with `esptool chip-id` first.
   The v3 builds are experimental; the 10.1 one is contributor-tested on v3.2,
-  the 8-inch one is not yet hardware-tested.
+  the 7-inch and 8-inch ones are not yet hardware-tested.
 
 Arduino IDE:
 - Board: `ESP32P4 Dev Module`
@@ -499,13 +499,15 @@ Used for:
 - `src/devices/elecrow_crowpanel_10_1` (its own driver, derived from the
   Waveshare 7B driver)
 - build profile `elecrow_crowpanel_10_1`
+- build profile `elecrow_crowpanel_10_1_rev3` for ESP32-P4 v3.1 or newer
+  (301–399), `Chip Variant` `v3.00 or newer`; experimental, not hardware-tested
 
 Important:
 - Community profile for the Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI
   display (model DHE04310D, board V1.2), contributed in
   [PR #143](https://github.com/GalusPeres/HomeTiles/pull/143); display, touch
   and Wi-Fi reported working by the contributor, the rest needs validation.
-- ESP32-P4 below v3.0 with `16MB` flash and `32MB` PSRAM.
+- `16MB` flash and `32MB` PSRAM; the tested panel has an ESP32-P4 below v3.0.
 - `1024x600` EK79007 MIPI-DSI panel, `6x4` grid like the Waveshare 7B, upright
   layout supported. MIPI-DSI PHY power uses P4 LDO channel 3 at 2500 mV.
 - Backlight PWM on GPIO 31 (30 kHz, active high); LCD reset GPIO 41.

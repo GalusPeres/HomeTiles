@@ -8,6 +8,9 @@
 // Settings is parked. The real export and import code runs here between two
 // fake panels with the firmware's rules (handleSaveTiles with layout=classic,
 // handleSaveLayouts).
+// And a screensaver tile made in a bar layout without room in the classic one
+// (screensaver_places::take) has only a placeholder place there, under another
+// tile: the import stopped at it with "Tile overlaps" (user 2026-12-17).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,15 +105,23 @@ function makePanel(active = 'bar') {
       if (!grid) return answer(404, {success: false, error: 'Folder not found'});
       const rect = {col: Number(fd.get('col')), row: Number(fd.get('row')),
                     span_w: Number(fd.get('span_w')), span_h: Number(fd.get('span_h'))};
+      const hidden = type !== 0 && fd.get('layout_hidden') === '1';
       if (type !== 0 && !supported(type, rect)) return answer(400, {success: false, error: 'Unsupported tile size'});
-      if (type !== 0 && overlaps(grid, index, rect)) return answer(409, {success: false, error: 'Tile overlaps'});
+      if (type !== 0 && !hidden && overlaps(grid, index, rect)) return answer(409, {success: false, error: 'Tile overlaps'});
+      if (folder === SAVER) {
+        const parked = panel.places.classic_parked[SAVER] || (panel.places.classic_parked[SAVER] = {});
+        delete parked[index + 1];
+        if (hidden) parked[index + 1] = (fd.get('layout_spot') || '0,0,0,0').split(',').map(Number);
+        if (!Object.keys(parked).length) delete panel.places.classic_parked[SAVER];
+      }
       const previous = grid[index];
       if (previous.type === 4 && type !== 4) deleteFolder(previous.navigate_target);
       if (type === 0) {
         grid[index] = empty();
         return answer(200, {success: true});
       }
-      const saved = {...empty(), type, title: fd.get('title') || '', icon_name: fd.get('icon_name') || '', ...rect};
+      const saved = {...empty(), type, title: fd.get('title') || '', icon_name: fd.get('icon_name') || '', ...rect,
+                     ...(hidden ? {layout_hidden: true} : {})};
       if (type === 4) {
         const target = Number(fd.get('navigate_target'));
         saved.navigate_target = target > 0 && panel.grids[target] ? target : panel.createFolder(folder, saved.title, saved.icon_name);
@@ -229,25 +240,28 @@ const camera = source.put(rooms.navigate_target, 1, tile(18, 'Door', 6, 0));
 const inside = source.put(cams.navigate_target, 1, tile(1, 'Inside', 3, 2));
 source.put(SAVER, 0, tile(1, 'Saver low', 6, 4));
 source.put(SAVER, 3, tile(5, 'Saver switch', 0, 3));
+// No room in the classic layout: the placeholder is its first cell.
+source.put(SAVER, 1, tile(1, 'Saver early', 0, 3, 1, 1, {layout_hidden: true}));
+source.put(SAVER, 5, tile(14, 'Saver late', 0, 3, 1, 1, {layout_hidden: true}));
 source.places = {
   bar: {
     0: {[test.view_id]: [5, 0, 1, 0.5], [neighbour.view_id]: [4, 0, 1, 0.5], [cams.view_id]: [0, 0, 1, 1],
         [settings.view_id]: [5, 3, 1, 1]},
     [rooms.navigate_target]: {[camera.view_id]: [2, 1, 2, 2]},
     [cams.navigate_target]: {[inside.view_id]: [1, 1, 1, 1]},
-    [SAVER]: {1: [5, 3, 1, 1], 4: [0, 3, 1, 1]}
+    [SAVER]: {1: [5, 3, 1, 1], 2: [1, 3, 1, 1], 4: [0, 3, 1, 1], 6: [2, 3, 1, 1]}
   },
   portrait: {
     0: {[test.view_id]: [3, 0, 1, 0.5], [neighbour.view_id]: [2, 0, 1, 0.5], [cams.view_id]: [0, 0, 1, 1],
         [settings.view_id]: [3, 5, 1, 1]},
     [rooms.navigate_target]: {[camera.view_id]: [0, 1, 2, 2]},
     [cams.navigate_target]: {[inside.view_id]: [0, 0, 1, 1]},
-    [SAVER]: {1: [3, 5.5, 1, 1], 4: [0, 4.5, 1, 1]}
+    [SAVER]: {1: [3, 5.5, 1, 1], 2: [1, 4.5, 1, 1], 4: [0, 4.5, 1, 1], 6: [2, 4.5, 1, 1]}
   },
-  classic_parked: {},
+  classic_parked: {[SAVER]: {2: [0, 0, 0, 0], 6: [0, 0, 0, 0]}},
   pages: [rooms.navigate_target]
 };
-source.clock = {classic: [500, 350, 48, 28], bar: [120, 640, 64, 30], portrait: [300, 900, 56, 26]};
+source.clock = {classic: [588, 273, 96, 72], bar: [120, 640, 64, 30], portrait: [300, 900, 56, 26]};
 source.parked = [false, false, true];
 assert.equal(home.filter(entry => entry.type).length, 5);
 
@@ -283,8 +297,14 @@ assert.deepEqual(backup.layouts.clock, source.clock, 'the screensaver clock per 
 assert.deepEqual(backup.layouts.settings_parked, source.parked, 'where Settings is parked per layout');
 assert.deepEqual(Object.keys(backup.layouts.places).sort(), [...placeKeys].sort(), 'every key of the places');
 
+// Backups made before 2026-12-17 do not mark the screensaver's tiles without a
+// classic place; only the layouts' places tell (classic_parked).
+const unmarked = structuredClone(backup);
+for (const entry of unmarked.screensaver.grid) delete entry.layout_hidden;
+assert.ok(backup.screensaver.grid.some(entry => entry.layout_hidden), 'a new backup marks them');
+
 // The 8-inch showing each layout in turn: its own tiles, folder and places.
-for (const active of LAYOUT_KEYS) {
+for (const [active, file] of LAYOUT_KEYS.flatMap(key => [[key, backup], [key, unmarked]])) {
   const target = makePanel(active);
   target.put(0, 63, tile(7, '', 6, 4, 1, 1, {icon_name: 'cog'}));
   target.put(0, 0, tile(1, 'Old', 0, 0));
@@ -295,7 +315,7 @@ for (const active of LAYOUT_KEYS) {
   // 2. The import takes the classic places as exported, on the stored grid,
   // whatever layout the panel shows.
   const importer = loadPage(target, active);
-  await importer.context.importTilesPayload(JSON.parse(JSON.stringify(backup)));
+  await importer.context.importTilesPayload(JSON.parse(JSON.stringify(file)));
   assert.deepEqual(importer.notifications.at(-1), {text: 'importComplete', ok: true}, active + ' ' + JSON.stringify(importer.notifications));
   assert.ok(target.tilePosts.every(post => post.layout === 'classic'), 'every tile is written with its classic place');
   const find = (folder, title) => target.grids[folder].find(entry => entry.type && entry.title === title);
@@ -306,6 +326,13 @@ for (const active of LAYOUT_KEYS) {
   assert.deepEqual([find(roomsId, 'Door').col, find(roomsId, 'Door').row], [6, 0], 'the camera in the seventh column');
   assert.deepEqual([target.grids[SAVER][0].col, target.grids[SAVER][0].row], [6, 4], 'the screensaver keeps its bottom row');
   assert.deepEqual([target.grids[SAVER][3].col, target.grids[SAVER][3].row], [0, 3]);
+
+  for (const [slot, title] of [[1, 'Saver early'], [5, 'Saver late']]) {
+    assert.equal(target.grids[SAVER][slot].title, title);
+    assert.equal(target.grids[SAVER][slot].layout_hidden, true, `${title} has no classic place here either`);
+  }
+  assert.ok(!target.grids[SAVER][3].layout_hidden, 'the tile that stands there stays');
+  assert.deepEqual(target.places.classic_parked, source.places.classic_parked);
 
   // 3. Every layout came along, on the imported tiles' new IDs.
   const view = (folder, title) => find(folder, title).view_id;
@@ -333,6 +360,41 @@ for (const active of LAYOUT_KEYS) {
   assert.deepEqual(second.layouts.clock, backup.layouts.clock);
   assert.deepEqual(second.layouts.settings_parked, backup.layouts.settings_parked);
   assert.equal(Object.keys(second.layouts.places.bar).length, Object.keys(backup.layouts.places.bar).length);
+}
+
+// 4b. A backup that says nothing about it (no layouts): the screensaver never
+// stops the import halfway. The tile that finds its place taken goes to the
+// classic storage, every other one is there.
+{
+  const bare = structuredClone(unmarked);
+  delete bare.layouts;
+  const target = makePanel('classic');
+  target.put(0, 63, tile(7, '', 6, 4, 1, 1, {icon_name: 'cog'}));
+  const importer = loadPage(target, 'classic');
+  await importer.context.importTilesPayload(bare);
+  assert.deepEqual(importer.notifications.at(-1), {text: 'importComplete', ok: true}, JSON.stringify(importer.notifications));
+  const saver = target.grids[SAVER].filter(entry => entry.type);
+  assert.deepEqual(saver.map(entry => entry.title).sort(), ['Saver early', 'Saver late', 'Saver low', 'Saver switch']);
+  const shown = saver.filter(entry => !entry.layout_hidden);
+  assert.equal(shown.filter(entry => entry.col === 0 && entry.row === 3).length, 1, 'one tile per cell');
+}
+
+// 4c. Into another grid (a backup of a 4 x 4 panel with a full screensaver and
+// one more): what finds no room goes to the storage too.
+{
+  const other = structuredClone(unmarked);
+  delete other.layouts;
+  other.screensaver.source_layout = {screen_width: 480, screen_height: 480, grid_cols: 4, grid_rows: 4};
+  other.screensaver.grid = Array.from({length: 16}, (_, i) =>
+    (i < 15 ? tile(1, 'Saver ' + i, i % 4, 2 + (Math.floor(i / 4) % 2)) : empty()));
+  const target = makePanel('bar');
+  target.put(0, 63, tile(7, '', 6, 4, 1, 1, {icon_name: 'cog'}));
+  const importer = loadPage(target, 'bar');
+  await importer.context.importTilesPayload(other);
+  assert.deepEqual(importer.notifications.at(-1), {text: 'importComplete', ok: true}, JSON.stringify(importer.notifications));
+  const saver = target.grids[SAVER].filter(entry => entry.type);
+  assert.equal(saver.length, 15, 'every tile came along');
+  assert.equal(saver.filter(entry => !entry.layout_hidden).length, 14, 'the two rows are full');
 }
 
 // 5. Settings parked off Home: its kept places follow the target's parked

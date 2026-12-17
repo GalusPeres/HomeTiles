@@ -37,7 +37,12 @@ assert.ok(!screen.includes('row_shift'), 'no more shifted classic rows');
 // store them in the layout file; the classic request (export/import) keeps
 // the classic ones.
 const handler = read('src/web/server/handlers/web_admin_tiles.cpp');
-assert.match(handler, /if \(server\.arg\("layout"\) != "classic"\) screensaver_places::overlay\(grid\);/);
+assert.match(handler, /screensaver_places::overlay\(grid, server\.arg\("layout"\) == "classic" \? grid_layout::Layout::kClassic\s*: grid_layout::active\(\)\);/);
+// A tile without a classic place: marked in the export, taken back by the
+// import, and no obstacle for the tile that stands at its placeholder.
+assert.match(handler, /screensaver_places::overlay\(\*grid, screensaver_layout \? grid_layout::active\(\) : grid_layout::Layout::kClassic\);/);
+assert.match(handler, /tile_layouts::set_classic_hidden\(folder_id, key, tile\.layout_hidden\);/);
+assert.match(places, /if \(tile_layouts::classic_hidden\(kFolder, key\(index\)\)\) return false;\s*out = classic_place\(tile\);/);
 assert.match(handler, /screensaver_places::take\(\*grid, \*classic_grid, static_cast<size_t>\(index\)\);/);
 assert.match(handler, /if \(screensaver_layout\) screensaver_places::take_places\(grid\);/);
 assert.match(handler, /bool success = screensaver_layout \? tile_layouts::commit\(\)/);

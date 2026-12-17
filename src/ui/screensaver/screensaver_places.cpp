@@ -65,7 +65,9 @@ bool find(Layout layout, size_t index, const Tile& tile, tile_layouts::Place& ou
   if (tile_layouts::has_folder(layout, kFolder)) {
     if (!tile_layouts::find(layout, kFolder, key(index), out)) return false;
   } else {
-    // Not set up yet: the classic place, its bottom rows on the layout's.
+    // Not set up yet: the classic place, its bottom rows on the layout's. A
+    // tile without one has only a placeholder there.
+    if (tile_layouts::classic_hidden(kFolder, key(index))) return false;
     out = classic_place(tile);
     out.row -= rows_of(grid_layout::profile_grid()) - rows_of(grid);
   }
@@ -73,8 +75,9 @@ bool find(Layout layout, size_t index, const Tile& tile, tile_layouts::Place& ou
          grid_layout::inside(grid, out.col, out.row, out.span_w, out.span_h);
 }
 
-void overlay(TileGridConfig& grid) {
-  const Layout layout = grid_layout::active();
+void overlay(TileGridConfig& grid) { overlay(grid, grid_layout::active()); }
+
+void overlay(TileGridConfig& grid, Layout layout) {
   for (size_t i = 0; i < TILES_PER_GRID; ++i) {
     Tile& tile = grid.tiles[i];
     tile.layout_hidden = false;

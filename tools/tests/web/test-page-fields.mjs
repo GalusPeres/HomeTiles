@@ -361,7 +361,7 @@ try {
   if (!/if \(!page_tile\) \{\s*auto parse_geometry[\s\S]*?tile\.col = col; tile\.row = row; tile\.span_w = span_w; tile\.span_h = span_h;\s*\}/.test(save)) {
     throw Error('An edited page must keep its stored place and size');
   }
-  if (!save.includes('tile.layout_hidden = page_tile || (classic_places') ||
+  if (!save.includes('tile.layout_hidden = page_tile || ((classic_places || screensaver_classic)') ||
       !save.includes('if (tile.type != TILE_EMPTY && !page_tile) {')) {
     throw Error('An edited page must stay hidden and unchecked');
   }

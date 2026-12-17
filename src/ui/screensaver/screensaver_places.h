@@ -27,9 +27,12 @@ float first_row(grid_layout::Layout layout);
 // it fits). False when the tile is not shown there.
 bool find(grid_layout::Layout layout, size_t index, const Tile& tile, tile_layouts::Place& out);
 
-// The grid as the active layout shows it: the places moved, a tile without
-// one marked layout_hidden.
+// The grid as a layout shows it (the active one without an argument): the
+// places moved, a tile without one marked layout_hidden. The classic layout's
+// marks matter too: such a tile keeps a placeholder place that lies under
+// another tile.
 void overlay(TileGridConfig& grid);
+void overlay(TileGridConfig& grid, grid_layout::Layout layout);
 
 // An edit of slot `index` made in the active (bar) layout's grid `shown`:
 // every shown tile's place goes to the layout file (written by

@@ -576,7 +576,9 @@
         request.pages = pages;
         request.unlock = true;
       }
-      const clock = key !== 'classic' ? layouts.clock?.[key] : null;
+      // The screensaver clock of every layout, the classic one too: its config
+      // carries only the place in the layout the panel showed.
+      const clock = layouts.clock?.[key];
       if (Array.isArray(clock) && clock.length === 4) request.clock = clock;
       if (Object.keys(request).length === 1) continue;
       const res = await fetch('/api/layouts', {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -590,6 +592,21 @@
     return ok;
   }
 
+  // The screensaver's tiles with their classic storage: a tile made in a bar
+  // layout without room in the classic one has only a placeholder place there,
+  // under another tile. New backups mark it, older ones name it only in the
+  // layouts' places (classic_parked, keyed by slot + 1).
+  function screensaverTilesWithStorage(tiles, layouts, sameScreen) {
+    const parked = layouts?.places?.classic_parked?.[String(SCREENSAVER_FOLDER_ID)] || {};
+    return tiles.map((tile, index) => {
+      const spot = parked[String(index + 1)];
+      if (!tile || !(tile.layout_hidden || spot)) return tile;
+      const marked = {...tile, layout_hidden: true};
+      if (sameScreen && Array.isArray(spot) && spot.length === 4) marked.layout_spot = spot;
+      return marked;
+    });
+  }
+
   function prepareScreensaverTilesForImport(sourceTiles, sourceLayout) {
     const tileCount = TILES_PER_GRID;
     const sourceCols = Number(sourceLayout?.grid_cols || 0);
@@ -600,11 +617,21 @@
       .filter(entry => Number(entry.tile.type || 0) !== 0);
 
     if (sameLayout) {
-      return sourceEntries.slice(0, tileCount).map(entry => ({
-        targetIndex: entry.sourceIndex,
-        sourceIndex: entry.sourceIndex,
-        tile: entry.tile
-      }));
+      // A tile that finds its place taken goes to the classic storage: the
+      // panel would refuse it, and an import never stops halfway for it.
+      const size = value => (Number(value) >= 0.5 ? Number(value) : 1);
+      const shown = [];
+      return sourceEntries.slice(0, tileCount).map(entry => {
+        let tile = entry.tile;
+        if (!tile.layout_hidden) {
+          const place = {col: Number(tile.col || 0), row: Number(tile.row || 0), w: size(tile.span_w), h: size(tile.span_h)};
+          const taken = shown.some(other => place.col < other.col + other.w && other.col < place.col + place.w &&
+            place.row < other.row + other.h && other.row < place.row + place.h);
+          if (taken) tile = {...tile, layout_hidden: true};
+          else shown.push(place);
+        }
+        return {targetIndex: entry.sourceIndex, sourceIndex: entry.sourceIndex, tile};
+      });
     }
 
     // An import between 7xN and 4xN keeps the relative arrangement of the two
@@ -640,7 +667,7 @@
       const desiredRow = Math.min(GRID_ROWS - spanH, firstTargetRow + sourceRowOffset);
 
       let best = null;
-      for (let row = firstTargetRow; row <= GRID_ROWS - spanH; row += 0.5) {
+      for (let row = firstTargetRow; !tile.layout_hidden && row <= GRID_ROWS - spanH; row += 0.5) {
         for (let col = 0; col <= GRID_COLS - spanW; col += 0.5) {
           let free = true;
           for (let y = row * 2; y < (row + spanH) * 2 && free; y++) {
@@ -653,8 +680,16 @@
           if (!best || score < best.score) best = { row, col, score };
         }
       }
+      // No room here, or none where it came from: the classic storage, with a
+      // placeholder place. One tile too many never refuses the whole import.
       if (!best) {
-        throw new TileImportError('Screensaver grid does not fit', 'conflict', tile, t('importScreensaver'));
+        prepared.push({
+          targetIndex: prepared.length,
+          sourceIndex: entry.sourceIndex,
+          tile: {...tile, layout_hidden: true, layout_spot: undefined, col: 0, row: firstTargetRow,
+                 span_w: mediaTile ? MEDIA_TILE_MIN_SPAN : 1, span_h: mediaTile ? MEDIA_TILE_MIN_SPAN : 1}
+        });
+        continue;
       }
       for (let y = best.row * 2; y < (best.row + spanH) * 2; y++) {
         for (let x = best.col * 2; x < (best.col + spanW) * 2; x++) occupied[y][x] = true;
@@ -765,7 +800,9 @@
         ? payload.screensaver
         : null;
       const screensaverConfig = screensaverBlock?.config || payload.screensaver_config;
-      const screensaverGrid = screensaverBlock?.grid || payload.screensaver_grid;
+      const screensaverSource = screensaverBlock?.grid || payload.screensaver_grid;
+      const screensaverGrid = Array.isArray(screensaverSource)
+        ? screensaverTilesWithStorage(screensaverSource, layoutsBlock, sameScreen) : screensaverSource;
 
       // The Settings tile follows the export (issue #70): hidden there is
       // hidden here, shown there comes back at its exported place. Exports
@@ -1067,6 +1104,8 @@
       fd.append('media_more', (mediaBits & 2) ? '1' : '0');
     } else if (safeType === 17) {
       fd.append('climate_entity', tile.sensor_entity || tile.climate_entity || '');
+      // What its header shows (types/climate/web_handler.cpp).
+      fd.append('climate_view', Number(tile.sensor_display_mode) === 1 ? '1' : '0');
       fd.append(
         'climate_slots_packed',
         (tile.sensor_gauge_min !== undefined &&
@@ -1083,6 +1122,7 @@
       }
     } else if (safeType === 19) {
       fd.append('cover_entity', tile.sensor_entity || tile.cover_entity || '');
+      fd.append('sensor_value_font', tile.sensor_value_font ?? 0);
       if (tile.popup_open_mode !== undefined && tile.popup_open_mode !== null) {
         fd.append('popup_open_mode', tile.popup_open_mode);
       }
@@ -1098,6 +1138,7 @@
     } else if (safeType === 24 || safeType === 25 || safeType === 26 || safeType === 29) {
       const kind = devicePreviewKind(safeType);
       fd.append(kind + '_entity', tile.sensor_entity || tile[kind + '_entity'] || '');
+      fd.append('sensor_value_font', tile.sensor_value_font ?? 0);
       if (safeType === 26) fd.append('bar_orientation', Number(tile.bar_orientation) === 1 ? '1' : '0');
       if (safeType === 29) {
         fd.append('vacuum_layout', Number(tile.sensor_display_mode) === 1 ? '1' : '0');

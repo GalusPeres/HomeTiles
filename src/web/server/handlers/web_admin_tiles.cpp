@@ -473,9 +473,11 @@ void WebAdminServer::handleGetTiles() {
   if (screensaver_grid) {
     grid = screensaverConfig.tileGrid();
     // The active layout's places (screensaver_places.h), the export the
-    // classic ones. Its tiles carry their key in the layout file as ID (the
-    // layout window's places).
-    if (server.arg("layout") != "classic") screensaver_places::overlay(grid);
+    // classic ones with their marks (markClassicStorage does it for folders).
+    // Its tiles carry their key in the layout file as ID (the layout window's
+    // places).
+    screensaver_places::overlay(grid, server.arg("layout") == "classic" ? grid_layout::Layout::kClassic
+                                                                        : grid_layout::active());
     for (size_t i = 0; i < TILES_PER_GRID; ++i) {
       grid.tiles[i].view_id = grid.tiles[i].type == TILE_EMPTY ? 0 : screensaver_places::key(i);
     }
@@ -703,7 +705,8 @@ void WebAdminServer::handleSaveTiles() {
                                   server.arg("layout") != "classic";
   if (screensaver_grid) {
     *grid = screensaverConfig.tileGrid();
-    if (screensaver_layout) screensaver_places::overlay(*grid);
+    // In the classic places a tile without one takes no room.
+    screensaver_places::overlay(*grid, screensaver_layout ? grid_layout::active() : grid_layout::Layout::kClassic);
   } else {
     grid_loaded = classic_places ? tileConfig.loadFolderGridClassic(folder_id, *grid)
                                  : tileConfig.loadFolderGrid(folder_id, *grid);
@@ -900,7 +903,9 @@ void WebAdminServer::handleSaveTiles() {
   // no room (its stored place is only a valid placeholder).
   // A page's tile stays hidden: no place is written for it, it is not drawn
   // on Home (resolveLayoutPlaces, previewActiveFolderGrid).
-  tile.layout_hidden = page_tile || (classic_places && tile.type != TILE_EMPTY && server.arg("layout_hidden") == "1");
+  const bool screensaver_classic = screensaver_grid && !screensaver_layout;
+  tile.layout_hidden = page_tile || ((classic_places || screensaver_classic) && tile.type != TILE_EMPTY &&
+                                     server.arg("layout_hidden") == "1");
   tile_layouts::Place storage_spot{};
   const bool has_storage_spot = tile.layout_hidden && parseClassicStorageSpot(server.arg("layout_spot"), storage_spot);
   // A page's stored place may lie outside the shown grid or under a shown
@@ -936,9 +941,17 @@ void WebAdminServer::handleSaveTiles() {
     screensaver_places::take(*grid, *classic_grid, static_cast<size_t>(index));
   }
   TileGridConfig& saved_grid = classic_grid ? *classic_grid : *grid;
-  // An emptied slot's places in the other layouts go too.
-  if (screensaver_grid && !screensaver_layout && tile.type == TILE_EMPTY) {
-    screensaver_places::forget(static_cast<size_t>(index));
+  // An emptied slot's places in the other layouts go too. A tile written with
+  // its classic place has one now, an imported one without stays without.
+  if (screensaver_classic) {
+    const uint16_t key = screensaver_places::key(static_cast<size_t>(index));
+    if (tile.type == TILE_EMPTY) {
+      screensaver_places::forget(static_cast<size_t>(index));
+    } else if (has_storage_spot) {
+      tile_layouts::set(grid_layout::Layout::kClassic, folder_id, key, storage_spot);
+    } else {
+      tile_layouts::set_classic_hidden(folder_id, key, tile.layout_hidden);
+    }
   }
   const bool display_awake = !powerManager.isInSleep();
   const bool shown_before_save =
@@ -1104,7 +1117,7 @@ void WebAdminServer::handleReorderTiles() {
   const bool screensaver_layout = screensaver_grid && grid_layout::active() != grid_layout::Layout::kClassic;
   if (screensaver_grid) {
     grid = screensaverConfig.tileGrid();
-    if (screensaver_layout) screensaver_places::overlay(grid);
+    screensaver_places::overlay(grid);
   } else {
     grid_loaded = tileConfig.loadFolderGrid(folder_id, grid);
   }

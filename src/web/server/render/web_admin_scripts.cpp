@@ -179,7 +179,6 @@ void appendAdminScripts(String& html) {
   appendJsEntry("ioConnectsTo", tr.admin_io_connects_to);
   appendJsEntry("ioGround", tr.admin_io_ground);
   appendJsEntry("ioSupply", tr.admin_io_supply);
-  appendJsEntry("ioGpioButton", tr.admin_io_gpio_button);
   appendJsEntry("ioNone", tr.clock_weekday_none);
   appendJsEntry("ioDirection", tr.admin_io_direction);
   appendJsEntry("ioDirectionNormal", tr.admin_io_direction_normal);

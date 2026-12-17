@@ -29,13 +29,13 @@ Home Assistant receives `press`, `double_press`, and `long_press` (held for 0.6 
 
 ## Rotary Encoders
 
-Select **+ Encoder**, enter a name, and choose the GPIOs. An encoder uses two, and a third for its push button. Select **None** under **Button GPIO** if it has none. Up to four encoders are possible.
+Select **+ Encoder**, enter a name, and choose the GPIOs. An encoder uses two, and a third for its push button. Select **None** under **GPIO Push button** if it has none. Up to four encoders are possible.
 
 | Pin on the encoder | I/O page or display |
 | --- | --- |
 | CLK or A | **GPIO A** |
 | DT or B | **GPIO B** |
-| SW | **Button GPIO** |
+| SW | **GPIO Push button** |
 | + | 3.3 V, never 5 V |
 | GND or C | GND |
 

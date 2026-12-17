@@ -293,7 +293,8 @@
       fields.append(
         createHardwareIoField(t('ioGpio') + ' B', makeHardwareIoPinSelect(channel, 'gpio_b')),
         createHardwareIoField(t('ioDirection'), direction),
-        createHardwareIoField(t('ioGpioButton'), makeHardwareIoPinSelect(channel, 'gpio_key', true)),
+        createHardwareIoField(t('ioGpio') + ' ' + t('ioButton'),
+          makeHardwareIoPinSelect(channel, 'gpio_key', true)),
         createHardwareIoField(t('ioStepsPerClick'), steps));
     } else {
       const precision = makeHardwareIoSelect([

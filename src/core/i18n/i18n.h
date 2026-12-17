@@ -621,7 +621,6 @@ struct Strings {
   const char* admin_io_connects_to;
   const char* admin_io_ground;
   const char* admin_io_supply;
-  const char* admin_io_gpio_button;
   const char* admin_io_direction;
   const char* admin_io_direction_normal;
   const char* admin_io_direction_reversed;

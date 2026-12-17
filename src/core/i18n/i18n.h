@@ -615,6 +615,17 @@ struct Strings {
   const char* admin_io_could_not_load;
   const char* admin_io_restart_unsaved_confirm;
   const char* admin_io_restarting;
+  // Push buttons and rotary encoders.
+  const char* admin_io_button;
+  const char* admin_io_encoder;
+  const char* admin_io_connects_to;
+  const char* admin_io_ground;
+  const char* admin_io_supply;
+  const char* admin_io_gpio_button;
+  const char* admin_io_direction;
+  const char* admin_io_direction_normal;
+  const char* admin_io_direction_reversed;
+  const char* admin_io_steps_per_click;
 
   // Web Admin and device UI: local parental-control PIN protection.
   const char* settings_lock_enable;

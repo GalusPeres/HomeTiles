@@ -1,6 +1,6 @@
 # Local Hardware I/O
 
-Use up to eight available GPIOs for switches or DS18B20 temperature inputs. These work locally, including when Home Assistant or MQTT is offline.
+Connect up to eight switches, push buttons, rotary encoders, or DS18B20 temperature sensors to available GPIOs. Switches and temperatures work locally, including when Home Assistant or MQTT is offline. Push buttons and encoders send events to Home Assistant.
 
 Open **I/O** in the Web Admin. Assignments belong to the physical panel and are excluded from dashboard exports.
 
@@ -21,6 +21,49 @@ For the **86-Panel-ETH-2RO**, select **Relay 1** or **Relay 2** explicitly; the 
 
 Relay-equipped Guition ESP32-4848S040 variants expose their first onboard relay. The Golden Security GS-T3E v2 offers the two relays every published variant has, on GPIO45 and GPIO46.
 
+## Push Buttons
+
+Select **+ Push button**, enter a name, choose a GPIO, then save. Wire the button between the GPIO and **GND**. For a button that switches 3.3 V, select **3.3 V** under **Connects to**. No resistor is needed.
+
+Home Assistant receives `press`, `double_press`, and `long_press` (held for 0.6 seconds).
+
+## Rotary Encoders
+
+Select **+ Encoder**, enter a name, and choose the GPIOs. An encoder uses two, and a third for its push button. Select **None** under **Button GPIO** if it has none. Up to four encoders are possible.
+
+| Pin on the encoder | I/O page or display |
+| --- | --- |
+| CLK or A | **GPIO A** |
+| DT or B | **GPIO B** |
+| SW | **Button GPIO** |
+| + | 3.3 V, never 5 V |
+| GND or C | GND |
+
+- **Direction:** select **Reversed** if a turn to the right arrives as a turn to the left.
+- **Steps per click:** 4 fits most encoders. Select 2 if only every second click arrives, 1 if only every fourth does.
+
+Home Assistant receives `turn_left` and `turn_right`, and the events of a push button. A fast turn arrives as one event with several `steps`.
+
+??? example "Dim a light with an encoder"
+    ```yaml
+    alias: Dim the living room
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: event.m5stacks_tab5_knob
+        not_from: unavailable
+    conditions:
+      - "{{ trigger.to_state.attributes.event_type in ['turn_left', 'turn_right'] }}"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.living_room
+        data:
+          brightness_step_pct: >
+            {% set steps = trigger.to_state.attributes.steps * 5 %}
+            {{ steps if trigger.to_state.attributes.event_type == 'turn_right' else -steps }}
+    ```
+
 ## DS18B20 Temperature Inputs { data-toc-label="DS18B20 inputs" }
 
 Select **+ Temperature**, enter a name, choose a GPIO and precision, then save.
@@ -29,9 +72,9 @@ Use **one DS18B20 per GPIO**, external sensor power, and a **4.7 kΩ pull-up fro
 
 ## Tiles And Home Assistant { data-toc-label="Tiles & HA" }
 
-After saving, select the local entity in a Switch or Sensor tile on the same panel.
+After saving, select a local switch or temperature in a Switch or Sensor tile on the same panel.
 
-Bridge v0.6.32 or newer also adds it to the panel's Home Assistant device. Outputs become `switch` entities; temperatures become `sensor` entities. Existing names changed manually in Home Assistant are preserved.
+Bridge v0.6.32 or newer also adds it to the panel's Home Assistant device. Outputs become `switch` entities; temperatures become `sensor` entities. Push buttons and encoders become `event` entities and need HomeTiles and Bridge v0.9.12 or newer. Existing names changed manually in Home Assistant are preserved.
 
 ## Available Pins
 
@@ -60,4 +103,4 @@ The I/O selector offers only pins assigned for use by that device's firmware pro
     | Waveshare S3 LCD-4 Rev 4.0 / S3 LCD-4B | None | No configurable GPIOs in these profiles |
 
 !!! danger "3.3 V logic only"
-    Never connect a relay coil, mains voltage, or another high-current load directly to an ESP32 GPIO. Use a 3.3 V-compatible driver or relay module and follow the manufacturer's schematic. Do not assign a pin already used by an attached module.
+    Never connect 5 V, a relay coil, mains voltage, or another high-current load directly to an ESP32 GPIO. Use a 3.3 V-compatible driver or relay module and follow the manufacturer's schematic. Do not assign a pin already used by an attached module.

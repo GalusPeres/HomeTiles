@@ -17285,6 +17285,14 @@ async function saveGestureEdge(select) {
   let hardwareIoDirty = false;
   let hardwareIoEditVersion = 0;
   let hardwareIoEntityRefreshTimers = [];
+  // What the page knows of a type: its name, the beginning of its hidden ID,
+  // its Home Assistant domain, its pins and what a pin must be able to do.
+  const hardwareIoTypes = {
+    relay: {label: 'ioSwitch', id: 'switch_', domain: 'switch.', pins: ['gpio'], use: 'relay'},
+    button: {label: 'ioButton', id: 'button_', domain: 'event.', pins: ['gpio'], use: 'input'},
+    encoder: {label: 'ioEncoder', id: 'encoder_', domain: 'event.', pins: ['gpio', 'gpio_b', 'gpio_key'], use: 'input'},
+    temperature: {label: 'ioTemperature', id: 'temperature_', domain: 'sensor.', pins: ['gpio'], use: 'temperature'}
+  };
 
   function setHardwareIoSaveState(text, state = '') {
     const el = document.getElementById('hardwareIoSaveState');
@@ -17310,32 +17318,35 @@ async function saveGestureEdge(select) {
   function hardwareIoSupportsPin(pin, type) {
     if (!hardwareIoModel || !Array.isArray(hardwareIoModel.pin_options)) return false;
     const option = hardwareIoModel.pin_options.find(item => Number(item.gpio) === Number(pin));
-    if (!option || !option[type]) return false;
+    if (!option || !option[hardwareIoTypes[type].use]) return false;
     return !option.requires_variant ||
       option.requires_variant === hardwareIoModel.board_variant;
   }
 
-  function hardwareIoUnusedPins(type, exceptIndex = -1, includeOtherVariants = false) {
+  // The pins nothing uses yet; those of `field` of `except` count as free.
+  function hardwareIoUnusedPins(type, except = null, field = '', includeOtherVariants = false) {
     if (!hardwareIoModel || !Array.isArray(hardwareIoModel.pin_options)) return [];
-    const used = new Set((hardwareIoModel.channels || [])
-      .map((channel, index) => index === exceptIndex ? null : Number(channel.gpio))
-      .filter(pin => Number.isFinite(pin)));
+    const used = new Set((hardwareIoModel.channels || []).flatMap(channel =>
+      hardwareIoTypes[channel.type].pins
+        .filter(name => channel !== except || name !== field)
+        .map(name => Number(channel[name]))));
     return hardwareIoModel.pin_options.filter(option => {
-      if (!option || !option[type] || used.has(Number(option.gpio))) return false;
+      if (!option || !option[hardwareIoTypes[type].use] || used.has(Number(option.gpio))) return false;
       return includeOtherVariants || hardwareIoSupportsPin(option.gpio, type);
     });
   }
 
   function syncHardwareIoBoardVariant() {
-    const selectedVariant = (hardwareIoModel?.channels || []).map(channel =>
-      (hardwareIoModel.pin_options || []).find(option =>
-        Number(option.gpio) === Number(channel.gpio))?.requires_variant || '')
+    const selectedVariant = (hardwareIoModel?.channels || [])
+      .flatMap(channel => hardwareIoTypes[channel.type].pins.map(name => Number(channel[name])))
+      .map(pin => (hardwareIoModel.pin_options || []).find(option =>
+        Number(option.gpio) === pin)?.requires_variant || '')
       .find(Boolean);
     hardwareIoModel.board_variant = selectedVariant || 'standard';
   }
 
   function nextHardwareIoId(type) {
-    const prefix = type === 'temperature' ? 'temperature_' : 'switch_';
+    const prefix = hardwareIoTypes[type].id;
     const existing = new Set((hardwareIoModel?.channels || []).map(channel => String(channel.id || '')));
     for (let i = 1; i < 100; i++) {
       const candidate = prefix + i;
@@ -17362,25 +17373,27 @@ async function saveGestureEdge(select) {
   }
 
   function hardwareIoLocalEntityId(channel) {
-    const domain = channel?.type === 'temperature' ? 'sensor.' : 'switch.';
-    return domain + hardwareIoDeviceSlug() + '_' + hardwareIoNameSlug(channel);
+    return hardwareIoTypes[channel.type].domain + hardwareIoDeviceSlug() + '_' + hardwareIoNameSlug(channel);
   }
 
   function updateHardwareIoActions() {
     const channels = hardwareIoModel?.channels || [];
     const atLimit = channels.length >= Number(hardwareIoModel?.max_channels || 8);
-    const addSwitch = document.getElementById('hardwareIoAddSwitch');
-    const addTemperature = document.getElementById('hardwareIoAddTemperature');
     const onboardSwitchAvailable = (hardwareIoModel.pin_options || []).some(option =>
       option.onboard && option.relay &&
       !channels.some(channel => Number(channel.gpio) === Number(option.gpio)));
-    if (addSwitch) {
-      addSwitch.disabled = atLimit ||
-        (!onboardSwitchAvailable && hardwareIoUnusedPins('relay').length === 0);
-    }
-    if (addTemperature) {
-      addTemperature.disabled = atLimit || hardwareIoUnusedPins('temperature').length === 0;
-    }
+    const encoders = channels.filter(channel => channel.type === 'encoder').length;
+    const blocked = {
+      relay: !onboardSwitchAvailable && hardwareIoUnusedPins('relay').length === 0,
+      button: hardwareIoUnusedPins('button').length === 0,
+      // An encoder needs two pins; its push button can stay unconnected.
+      encoder: hardwareIoUnusedPins('encoder').length < 2 ||
+        encoders >= Number(hardwareIoModel?.max_encoders || 4),
+      temperature: hardwareIoUnusedPins('temperature').length === 0
+    };
+    document.querySelectorAll('[data-hardware-io-add]').forEach(button => {
+      button.disabled = atLimit || blocked[button.dataset.hardwareIoAdd];
+    });
     updateHardwareIoSaveActions();
   }
 
@@ -17435,17 +17448,62 @@ async function saveGestureEdge(select) {
     return group;
   }
 
+  // Two toggles that share one column.
+  function pairHardwareIoFields(...fields) {
+    const pair = document.createElement('div');
+    pair.className = 'hardware-io-pair hardware-io-wide';
+    pair.append(...fields);
+    return pair;
+  }
+
+  function makeHardwareIoPinSelect(channel, field, optional = false) {
+    const type = channel.type;
+    const available = hardwareIoUnusedPins(type, channel, field);
+    if (type === 'relay') {
+      hardwareIoUnusedPins(type, channel, field, true).forEach(option => {
+        if (!available.some(existing => Number(existing.gpio) === Number(option.gpio))) {
+          available.push(option);
+        }
+      });
+    }
+    const selected = (hardwareIoModel.pin_options || []).find(option =>
+      Number(option.gpio) === Number(channel[field]) && option[hardwareIoTypes[type].use]);
+    if (selected && !available.some(option => Number(option.gpio) === Number(channel[field]))) {
+      available.unshift(selected);
+    }
+    const options = available.map(option => ({
+      value: option.gpio, label: option.label || ('GPIO ' + option.gpio)
+    }));
+    if (optional) options.unshift({value: -1, label: t('ioNone')});
+    else if (!options.length) options.push({value: -1, label: t('ioNoFreeGpio')});
+    const select = makeHardwareIoSelect(options, channel[field] ?? -1);
+    select.disabled = available.length === 0;
+    select.addEventListener('change', () => {
+      channel[field] = Number(select.value);
+      syncHardwareIoBoardVariant();
+      renderHardwareIo();
+      markHardwareIoDirty();
+    });
+    return select;
+  }
+
+  // One of a few values next to each other; the change marks the page unsaved.
+  function makeHardwareIoChoice(options, value, onChange) {
+    return makeHardwareIoToggle(options, value, next => {
+      onChange(next);
+      markHardwareIoDirty();
+    });
+  }
+
   function renderHardwareIoCard(channel, index) {
     const card = document.createElement('div');
-    card.className = 'hardware-io-card hardware-io-card-' +
-      (channel.type === 'temperature' ? 'temperature' : 'switch');
+    card.className = 'hardware-io-card';
 
     const header = document.createElement('div');
     header.className = 'hardware-io-card-header';
     const typeLabel = document.createElement('div');
     typeLabel.className = 'hardware-io-card-type';
-    typeLabel.textContent = channel.type === 'temperature'
-      ? t('ioTemperature') : t('ioSwitch');
+    typeLabel.textContent = t(hardwareIoTypes[channel.type].label);
     const idPreview = document.createElement('div');
     idPreview.className = 'hardware-io-card-id';
     idPreview.textContent = hardwareIoLocalEntityId(channel);
@@ -17459,43 +17517,17 @@ async function saveGestureEdge(select) {
     nameInput.maxLength = 48;
     nameInput.required = true;
     nameInput.value = channel.name || '';
-    nameInput.placeholder = channel.type === 'temperature'
-      ? t('ioTemperature') : t('ioSwitch');
+    nameInput.placeholder = t(hardwareIoTypes[channel.type].label);
     nameInput.addEventListener('input', () => {
       channel.name = nameInput.value;
       idPreview.textContent = hardwareIoLocalEntityId(channel);
       markHardwareIoDirty();
     });
-    fields.appendChild(createHardwareIoField(
-      t('ioName'), nameInput, 'hardware-io-field-name'));
+    fields.appendChild(createHardwareIoField(t('ioName'), nameInput));
 
-    const availablePins = hardwareIoUnusedPins(channel.type, index);
-    if (channel.type === 'relay') {
-      hardwareIoUnusedPins(channel.type, index, true).forEach(option => {
-        if (!availablePins.some(existing => Number(existing.gpio) === Number(option.gpio))) {
-          availablePins.push(option);
-        }
-      });
-    }
-    const selectedOption = (hardwareIoModel.pin_options || []).find(option =>
-      Number(option.gpio) === Number(channel.gpio) && option[channel.type]);
-    if (selectedOption && !availablePins.some(option => Number(option.gpio) === Number(channel.gpio))) {
-      availablePins.unshift(selectedOption);
-    }
-    const gpioSelect = makeHardwareIoSelect(
-      availablePins.length
-        ? availablePins.map(option => ({value: option.gpio, label: option.label || ('GPIO ' + option.gpio)}))
-        : [{value: -1, label: t('ioNoFreeGpio')}],
-      channel.gpio);
-    gpioSelect.disabled = availablePins.length === 0;
-    gpioSelect.addEventListener('change', () => {
-      channel.gpio = Number(gpioSelect.value);
-      syncHardwareIoBoardVariant();
-      renderHardwareIo();
-      markHardwareIoDirty();
-    });
+    const encoder = channel.type === 'encoder';
     fields.appendChild(createHardwareIoField(
-      t('ioGpio'), gpioSelect, 'hardware-io-field-gpio'));
+      t('ioGpio') + (encoder ? ' A' : ''), makeHardwareIoPinSelect(channel, 'gpio')));
 
     if (channel.type === 'relay') {
       const pinDescriptor = (hardwareIoModel.pin_options || []).find(option =>
@@ -17510,26 +17542,37 @@ async function saveGestureEdge(select) {
         logicControl.textContent = fixedOutputLogic === 'low'
           ? t('ioActiveLow') : t('ioActiveHigh');
       } else {
-        logicControl = makeHardwareIoToggle([
+        logicControl = makeHardwareIoChoice([
           {value: 'high', label: t('ioHigh')},
           {value: 'low', label: t('ioLow')}
-        ], channel.inverted ? 'low' : 'high', value => {
-          channel.inverted = value === 'low';
-          markHardwareIoDirty();
-        });
+        ], channel.inverted ? 'low' : 'high', value => { channel.inverted = value === 'low'; });
       }
-      fields.appendChild(createHardwareIoField(
-        t('ioOutputLogic'), logicControl, 'hardware-io-field-logic'));
-
-      const boot = makeHardwareIoToggle([
+      const boot = makeHardwareIoChoice([
         {value: 'off', label: t('ioOff')},
         {value: 'on', label: t('ioOn')}
-      ], channel.boot_state || 'off', value => {
-        channel.boot_state = value;
-        markHardwareIoDirty();
-      });
-      fields.appendChild(createHardwareIoField(
-        t('ioAfterRestart'), boot, 'hardware-io-field-boot'));
+      ], channel.boot_state || 'off', value => { channel.boot_state = value; });
+      fields.appendChild(pairHardwareIoFields(
+        createHardwareIoField(t('ioOutputLogic'), logicControl),
+        createHardwareIoField(t('ioAfterRestart'), boot)));
+    } else if (channel.type === 'button') {
+      const level = makeHardwareIoChoice([
+        {value: 'ground', label: t('ioGround')},
+        {value: 'supply', label: t('ioSupply')}
+      ], channel.inverted ? 'ground' : 'supply', value => { channel.inverted = value === 'ground'; });
+      fields.appendChild(createHardwareIoField(t('ioConnectsTo'), level, 'hardware-io-wide'));
+    } else if (encoder) {
+      const direction = makeHardwareIoChoice([
+        {value: 'normal', label: t('ioDirectionNormal')},
+        {value: 'reversed', label: t('ioDirectionReversed')}
+      ], channel.reversed ? 'reversed' : 'normal', value => { channel.reversed = value === 'reversed'; });
+      const steps = makeHardwareIoChoice(
+        [1, 2, 4].map(value => ({value, label: String(value)})),
+        channel.counts_per_click ?? 4, value => { channel.counts_per_click = value; });
+      fields.append(
+        createHardwareIoField(t('ioGpio') + ' B', makeHardwareIoPinSelect(channel, 'gpio_b')),
+        createHardwareIoField(t('ioDirection'), direction),
+        createHardwareIoField(t('ioGpioButton'), makeHardwareIoPinSelect(channel, 'gpio_key', true)),
+        createHardwareIoField(t('ioStepsPerClick'), steps));
     } else {
       const precision = makeHardwareIoSelect([
         {value: 0, label: t('ioDecimalsZero')},
@@ -17541,8 +17584,7 @@ async function saveGestureEdge(select) {
         channel.precision = Number(precision.value);
         markHardwareIoDirty();
       });
-      fields.appendChild(createHardwareIoField(
-        t('ioPrecision'), precision, 'hardware-io-field-precision'));
+      fields.appendChild(createHardwareIoField(t('ioPrecision'), precision, 'hardware-io-wide'));
     }
 
     const remove = document.createElement('button');
@@ -17584,26 +17626,30 @@ async function saveGestureEdge(select) {
     if (!hardwareIoModel) return;
     const channels = hardwareIoModel.channels || (hardwareIoModel.channels = []);
     if (channels.length >= Number(hardwareIoModel.max_channels || 8)) return;
-    let pin = null;
-    if (type === 'relay') {
-      pin = hardwareIoUnusedPins(type)[0] || hardwareIoUnusedPins(type, -1, true)[0] || null;
-    }
-    if (!pin) pin = hardwareIoUnusedPins(type)[0];
-    if (!pin) {
+    let pins = hardwareIoUnusedPins(type);
+    if (type === 'relay' && !pins.length) pins = hardwareIoUnusedPins(type, null, '', true);
+    if (pins.length < (type === 'encoder' ? 2 : 1)) {
       setHardwareIoSaveState(t('ioNoCompatibleGpio'), 'error');
       return;
     }
     const sequence = channels.filter(channel => channel.type === type).length + 1;
-    channels.push({
+    const channel = {
       id: nextHardwareIoId(type),
-      name: (type === 'temperature' ? t('ioTemperature') : t('ioSwitch')) +
-        ' ' + sequence,
+      name: t(hardwareIoTypes[type].label) + ' ' + sequence,
       type,
-      gpio: Number(pin.gpio),
-      inverted: pin.fixed_output_logic === 'low',
+      gpio: Number(pins[0].gpio),
+      // A push button connects to ground unless it is set otherwise.
+      inverted: type === 'button' || pins[0].fixed_output_logic === 'low',
       boot_state: 'off',
       precision: 1
-    });
+    };
+    if (type === 'encoder') {
+      channel.gpio_b = Number(pins[1].gpio);
+      channel.gpio_key = Number(pins[2]?.gpio ?? -1);
+      channel.reversed = false;
+      channel.counts_per_click = 4;
+    }
+    channels.push(channel);
     syncHardwareIoBoardVariant();
     renderHardwareIo();
     markHardwareIoDirty();
@@ -17612,11 +17658,8 @@ async function saveGestureEdge(select) {
   function bindHardwareIo() {
     if (hardwareIoBound) return;
     hardwareIoBound = true;
-    document.getElementById('hardwareIoAddSwitch')?.addEventListener('click', () => {
-      addHardwareIoChannel('relay');
-    });
-    document.getElementById('hardwareIoAddTemperature')?.addEventListener('click', () => {
-      addHardwareIoChannel('temperature');
+    document.querySelectorAll('[data-hardware-io-add]').forEach(button => {
+      button.addEventListener('click', () => addHardwareIoChannel(button.dataset.hardwareIoAdd));
     });
     document.getElementById('hardwareIoSave')?.addEventListener('click', () => {
       saveHardwareIoNow();
@@ -17667,11 +17710,17 @@ async function saveGestureEdge(select) {
     const channels = (hardwareIoModel.channels || []).map(channel => ({
       id: String(channel.id || ''),
       name: String(channel.name || '').trim(),
-      type: channel.type === 'temperature' ? 'temperature' : 'relay',
+      type: channel.type,
       gpio: Number(channel.gpio),
       inverted: !!channel.inverted,
       boot_state: channel.boot_state === 'on' ? 'on' : 'off',
-      precision: Math.max(0, Math.min(3, Number(channel.precision ?? 1)))
+      precision: Math.max(0, Math.min(3, Number(channel.precision ?? 1))),
+      ...(channel.type === 'encoder' ? {
+        gpio_b: Number(channel.gpio_b),
+        gpio_key: Number(channel.gpio_key ?? -1),
+        reversed: !!channel.reversed,
+        counts_per_click: Number(channel.counts_per_click ?? 4)
+      } : {})
     }));
     setHardwareIoSaveState(t('ioSaving'), 'saving');
     let saved = false;

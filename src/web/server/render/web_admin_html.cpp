@@ -2652,17 +2652,23 @@ autocomplete="new-password" value=")html";
 </div>
 </section>
 
-<!-- Local GPIO / relay / temperature assignments -->
+<!-- Local GPIO assignments (hardware/editor.js: hardwareIoTypes) -->
 <section class="settings-page settings-page-io" data-settings-page="io">
 <div class="hardware-io-content">
 <div class="settings-actions hardware-io-toolbar">
-<button id="hardwareIoAddSwitch" class="btn btn-secondary hardware-io-add-button" type="button">+ )html";
-  html += tr.tile_type_switch;
-  html += R"html(</button>
-<button id="hardwareIoAddTemperature" class="btn btn-secondary hardware-io-add-button" type="button">+ )html";
-  html += tr.admin_io_temperature;
-  html += R"html(</button>
-</div>
+)html";
+  const struct { const char* type; const char* label; } io_types[] = {
+      {"relay", tr.tile_type_switch}, {"button", tr.admin_io_button},
+      {"encoder", tr.admin_io_encoder}, {"temperature", tr.admin_io_temperature}};
+  for (const auto& io_type : io_types) {
+    html += R"html(<button data-hardware-io-add=")html";
+    html += io_type.type;
+    html += R"html(" class="btn btn-secondary hardware-io-add-button" type="button">+ )html";
+    html += io_type.label;
+    html += R"html(</button>
+)html";
+  }
+  html += R"html(</div>
 <div id="hardwareIoList" class="hardware-io-list">
 <div class="hardware-io-loading">)html";
   html += tr.loading;

@@ -8,6 +8,7 @@
 #include <driver/gpio.h>
 
 #include "src/devices/device.h"
+#include "src/io/hardware_inputs.h"
 #include "src/network/bridge/ha_bridge_config.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/network_manager.h"
@@ -43,7 +44,24 @@ bool replace_file_atomically(fs::FS& fs) {
 }
 
 const char* type_name(HardwareIoType type) {
-  return type == HardwareIoType::Temperature ? "temperature" : "relay";
+  switch (type) {
+    case HardwareIoType::Temperature: return "temperature";
+    case HardwareIoType::Button: return "button";
+    case HardwareIoType::Encoder: return "encoder";
+    case HardwareIoType::Relay: break;
+  }
+  return "relay";
+}
+
+// Buttons and encoders: events, no state.
+bool is_input(HardwareIoType type) {
+  return type == HardwareIoType::Button || type == HardwareIoType::Encoder;
+}
+
+// The entity ID's domain on the panel and in Home Assistant.
+const char* entity_domain(HardwareIoType type) {
+  if (is_input(type)) return "event.";
+  return type == HardwareIoType::Temperature ? "sensor." : "switch.";
 }
 
 bool parse_type(const char* raw, HardwareIoType& out) {
@@ -57,6 +75,14 @@ bool parse_type(const char* raw, HardwareIoType& out) {
     out = HardwareIoType::Temperature;
     return true;
   }
+  if (strcasecmp(raw, "button") == 0) {
+    out = HardwareIoType::Button;
+    return true;
+  }
+  if (strcasecmp(raw, "encoder") == 0) {
+    out = HardwareIoType::Encoder;
+    return true;
+  }
   return false;
 }
 
@@ -67,9 +93,12 @@ const char* default_hardware_variant() {
 
 bool pin_supports_type(const Device::HardwareIoPinOption& option,
                        HardwareIoType type) {
-  const uint8_t wanted = type == HardwareIoType::Temperature
-                             ? Device::kHardwareIoPinTemperature
-                             : Device::kHardwareIoPinSwitch;
+  // A pin offered for a 1-Wire sensor is a free header pin that reads and
+  // writes, so it takes a button or an encoder as well; a relay's own pin
+  // (switch only) does not.
+  const uint8_t wanted = type == HardwareIoType::Relay
+                             ? Device::kHardwareIoPinSwitch
+                             : Device::kHardwareIoPinTemperature;
   return (option.capabilities & wanted) != 0;
 }
 
@@ -278,9 +307,7 @@ String local_entity_name_slug(const HardwareIoChannelConfig& config) {
 }
 
 String make_local_entity_id(const HardwareIoChannelConfig& config) {
-  String entity(config.type == HardwareIoType::Temperature
-                    ? "sensor."
-                    : "switch.");
+  String entity(entity_domain(config.type));
   entity += local_device_slug();
   entity += '_';
   entity += local_entity_name_slug(config);
@@ -289,9 +316,7 @@ String make_local_entity_id(const HardwareIoChannelConfig& config) {
 
 String make_legacy_name_local_entity_id(
     const HardwareIoChannelConfig& config) {
-  String entity(config.type == HardwareIoType::Temperature
-                    ? "sensor."
-                    : "switch.");
+  String entity(entity_domain(config.type));
   entity += legacy_model_slug();
   entity += '_';
   entity += local_entity_name_slug(config);
@@ -300,9 +325,7 @@ String make_legacy_name_local_entity_id(
 
 String make_legacy_channel_local_entity_id(
     const HardwareIoChannelConfig& config) {
-  String entity(config.type == HardwareIoType::Temperature
-                    ? "sensor."
-                    : "switch.");
+  String entity(entity_domain(config.type));
   entity += legacy_model_slug();
   entity += '_';
   entity += config.id;
@@ -485,13 +508,28 @@ bool HardwareIoManager::parseDocument(
                   out_board_variant.c_str(), default_hardware_variant());
     out_board_variant = default_hardware_variant();
   }
-  JsonArrayConst input = doc["channels"].as<JsonArrayConst>();
-  if (input.size() > kHardwareIoMaxChannels) {
-    error = "Too many channels";
-    return false;
+  // The file keeps the newer types in a list of their own ("local_devices"):
+  // firmware before v0.9.12 refuses a "channels" list with a type it does not
+  // know, and its relays would be gone. "pos" is the order on the page; without
+  // it the lists follow each other.
+  JsonObjectConst items[kHardwareIoMaxChannels];
+  uint8_t item_count = 0;
+  for (const char* list : {"channels", "local_devices"}) {
+    for (JsonObjectConst item : doc[list].as<JsonArrayConst>()) {
+      if (item_count >= kHardwareIoMaxChannels) {
+        error = "Too many channels";
+        return false;
+      }
+      const int pos = item["pos"] | 0;
+      uint8_t at = item_count++;
+      for (; at > 0 && (items[at - 1]["pos"] | 0) > pos; --at) items[at] = items[at - 1];
+      items[at] = item;
+    }
   }
 
-  for (JsonObjectConst item : input) {
+  uint8_t encoder_count = 0;
+  for (uint8_t n = 0; n < item_count; ++n) {
+    const JsonObjectConst item = items[n];
     HardwareIoChannelConfig config;
     if (!parse_type(item["type"] | "", config.type)) {
       error = "Unknown channel type";
@@ -527,9 +565,10 @@ bool HardwareIoManager::parseDocument(
         error = "Channel name is required";
         return false;
       }
-      config.name = config.type == HardwareIoType::Temperature
-                        ? "Temperature GPIO "
-                        : "Switch GPIO ";
+      config.name = config.type == HardwareIoType::Temperature ? "Temperature GPIO "
+                    : config.type == HardwareIoType::Button    ? "Button GPIO "
+                    : config.type == HardwareIoType::Encoder   ? "Encoder GPIO "
+                                                               : "Switch GPIO ";
       config.name += String(static_cast<unsigned>(config.gpio));
     }
     if (config.name.length() > 48) {
@@ -542,14 +581,47 @@ bool HardwareIoManager::parseDocument(
     config.precision = static_cast<uint8_t>(
         constrain(item["precision"] | 1, 0, 3));
 
+    if (config.type == HardwareIoType::Button) config.inverted = item["inverted"] | true;
+    if (config.type == HardwareIoType::Encoder) {
+      const int gpio_b = item["gpio_b"] | -1;
+      const int gpio_key = item["gpio_key"] | -1;
+      if (gpio_b < 0 || gpio_b > 63 || gpio_key > 63) {
+        error = "An encoder needs two GPIOs";
+        return false;
+      }
+      config.gpio_b = static_cast<int8_t>(gpio_b);
+      config.gpio_key = static_cast<int8_t>(gpio_key < 0 ? -1 : gpio_key);
+      config.reversed = item["reversed"] | false;
+      const int counts = item["counts_per_click"] | 4;
+      if (counts != 1 && counts != 2 && counts != 4) {
+        error = "An encoder has 1, 2 or 4 counts per click";
+        return false;
+      }
+      config.counts_per_click = static_cast<uint8_t>(counts);
+      if (++encoder_count > hardware_inputs::kMaxEncoders) {
+        error = "Too many encoders";
+        return false;
+      }
+    }
+
     const Device::HardwareIoPinOption* pin_option =
         find_pin_option(config.gpio, config.type, out_board_variant);
-    if (!pin_option) {
-      error = "GPIO ";
-      error += String(static_cast<int>(config.gpio));
-      error += " is not available for this channel type on ";
-      error += Device::displayName();
-      return false;
+    const int8_t pins[] = {config.gpio, config.gpio_b, config.gpio_key};
+    for (uint8_t p = 0; p < 3; ++p) {
+      if (p && pins[p] < 0) continue;
+      if (!find_pin_option(pins[p], config.type, out_board_variant)) {
+        error = "GPIO ";
+        error += String(static_cast<int>(pins[p]));
+        error += " is not available for this channel type on ";
+        error += Device::displayName();
+        return false;
+      }
+      for (uint8_t q = 0; q < p; ++q) {
+        if (pins[q] == pins[p]) {
+          error = "A GPIO can only be assigned once";
+          return false;
+        }
+      }
     }
     if (config.type == HardwareIoType::Relay) {
       const Device::HardwareIoOutputLogic logic = pin_option->output_logic;
@@ -565,9 +637,12 @@ bool HardwareIoManager::parseDocument(
       }
     }
     for (uint8_t i = 0; i < out_count; ++i) {
-      if (out_channels[i].gpio == config.gpio) {
-        error = "A GPIO can only be assigned once";
-        return false;
+      for (const int8_t pin : pins) {
+        if (pin >= 0 && (out_channels[i].gpio == pin || out_channels[i].gpio_b == pin ||
+                         out_channels[i].gpio_key == pin)) {
+          error = "A GPIO can only be assigned once";
+          return false;
+        }
       }
       if (out_channels[i].id.equalsIgnoreCase(config.id)) {
         error = "Channel IDs must be unique";
@@ -646,6 +721,11 @@ void HardwareIoManager::stopRuntime() {
   for (uint8_t i = 0; i < channel_count_; ++i) {
     const HardwareIoChannelConfig& config = channels_[i];
     if (config.gpio < 0) continue;
+    if (is_input(config.type)) {
+      hardware_inputs::close(runtime_[i].input_slot);
+      runtime_[i].input_slot = hardware_inputs::kNoSlot;
+      continue;
+    }
     if (config.type == HardwareIoType::Relay) {
       const int off_level = config.inverted ? 1 : 0;
       gpio_set_level(static_cast<gpio_num_t>(config.gpio), off_level);
@@ -657,29 +737,44 @@ void HardwareIoManager::stopRuntime() {
   }
 }
 
+void HardwareIoManager::startChannel(uint8_t index, uint32_t now_ms) {
+  const HardwareIoChannelConfig& config = channels_[index];
+  RuntimeChannel& runtime = runtime_[index];
+  const int gpio = static_cast<int>(config.gpio);
+  if (config.type == HardwareIoType::Relay) {
+    const int level = config.boot_on ? (config.inverted ? 0 : 1) : (config.inverted ? 1 : 0);
+    // Set the safe level before enabling output to prevent a startup relay pulse.
+    gpio_set_level(static_cast<gpio_num_t>(gpio), level);
+    gpio_set_direction(static_cast<gpio_num_t>(gpio), GPIO_MODE_OUTPUT);
+    runtime.relay_state = config.boot_on;
+    Serial.printf("[HardwareIO] Relay '%s' GPIO %d: %s (active-%s)\n", config.id.c_str(), gpio,
+                  config.boot_on ? "ON" : "OFF", config.inverted ? "low" : "high");
+    return;
+  }
+  if (config.type == HardwareIoType::Temperature) {
+    configure_one_wire_pin(gpio);
+    runtime.next_action_ms = now_ms + 250U + static_cast<uint32_t>(index) * 350U;
+    Serial.printf("[HardwareIO] DS18x20 '%s' enabled on GPIO %d\n", config.id.c_str(), gpio);
+    return;
+  }
+  if (config.type == HardwareIoType::Button) {
+    runtime.input_slot = hardware_inputs::openButton(config.gpio, config.inverted);
+    Serial.printf("[HardwareIO] Button '%s' GPIO %d to %s: %s\n", config.id.c_str(), gpio,
+                  config.inverted ? "ground" : "3.3 V", runtime.input_slot < 0 ? "failed" : "enabled");
+    return;
+  }
+  runtime.input_slot = hardware_inputs::openEncoder(config.gpio, config.gpio_b, config.gpio_key);
+  hardware_inputs::setEncoder(runtime.input_slot, config.reversed, config.counts_per_click);
+  Serial.printf("[HardwareIO] Encoder '%s' GPIO %d/%d, button %d: %s\n", config.id.c_str(), gpio,
+                static_cast<int>(config.gpio_b), static_cast<int>(config.gpio_key),
+                runtime.input_slot < 0 ? "failed" : "enabled");
+}
+
 void HardwareIoManager::startRuntime() {
   const uint32_t now = millis();
   for (uint8_t i = 0; i < channel_count_; ++i) {
     runtime_[i] = RuntimeChannel{};
-    const HardwareIoChannelConfig& config = channels_[i];
-    if (config.type == HardwareIoType::Relay) {
-      const int level = config.boot_on
-                            ? (config.inverted ? 0 : 1)
-                            : (config.inverted ? 1 : 0);
-      // Set the safe level before enabling output to prevent a startup relay pulse.
-      gpio_set_level(static_cast<gpio_num_t>(config.gpio), level);
-      gpio_set_direction(static_cast<gpio_num_t>(config.gpio), GPIO_MODE_OUTPUT);
-      runtime_[i].relay_state = config.boot_on;
-      Serial.printf("[HardwareIO] Relay '%s' GPIO %d: %s (active-%s)\n",
-                    config.id.c_str(), static_cast<int>(config.gpio),
-                    config.boot_on ? "ON" : "OFF",
-                    config.inverted ? "low" : "high");
-    } else {
-      configure_one_wire_pin(config.gpio);
-      runtime_[i].next_action_ms = now + 250U + static_cast<uint32_t>(i) * 350U;
-      Serial.printf("[HardwareIO] DS18x20 '%s' enabled on GPIO %d\n",
-                    config.id.c_str(), static_cast<int>(config.gpio));
-    }
+    startChannel(i, now);
   }
   rebuildMqttTopics();
   syncAllLocalEntityStates(true);
@@ -702,13 +797,17 @@ void HardwareIoManager::transitionRuntime(
     for (uint8_t old = 0; old < previous_count; ++old) {
       if (previous_kept[old] ||
           previous_channels[old].gpio != next_channels[next].gpio ||
+          previous_channels[old].gpio_b != next_channels[next].gpio_b ||
+          previous_channels[old].gpio_key != next_channels[next].gpio_key ||
           previous_channels[old].type != next_channels[next].type) {
         continue;
       }
-      // Relay polarity belongs to the physical mapping. Changing it requires
-      // safely turning the old output off before reinitializing it. Changes to
-      // name, ID or boot preference must preserve the current switched state.
-      if (next_channels[next].type == HardwareIoType::Relay &&
+      // Relay polarity and a button's side belong to the physical mapping.
+      // Changing them requires safely turning the old output off before
+      // reinitializing it. Changes to name, ID or boot preference must preserve
+      // the current switched state.
+      if ((next_channels[next].type == HardwareIoType::Relay ||
+           next_channels[next].type == HardwareIoType::Button) &&
           previous_channels[old].inverted != next_channels[next].inverted) {
         continue;
       }
@@ -723,6 +822,10 @@ void HardwareIoManager::transitionRuntime(
   for (uint8_t old = 0; old < previous_count; ++old) {
     if (previous_kept[old]) continue;
     const HardwareIoChannelConfig& config = previous_channels[old];
+    if (is_input(config.type)) {
+      hardware_inputs::close(previous_runtime[old].input_slot);
+      continue;
+    }
     const gpio_num_t pin = static_cast<gpio_num_t>(config.gpio);
     if (config.type == HardwareIoType::Relay) {
       gpio_set_level(pin, config.inverted ? 1 : 0);
@@ -745,23 +848,14 @@ void HardwareIoManager::transitionRuntime(
     const int8_t old = previous_match[next];
     if (old >= 0) {
       runtime_[next] = previous_runtime[static_cast<uint8_t>(old)];
+      // The direction and the counts per click only change the reading.
+      if (channels_[next].type == HardwareIoType::Encoder) {
+        hardware_inputs::setEncoder(runtime_[next].input_slot, channels_[next].reversed,
+                                    channels_[next].counts_per_click);
+      }
       continue;
     }
-
-    const HardwareIoChannelConfig& config = channels_[next];
-    const gpio_num_t pin = static_cast<gpio_num_t>(config.gpio);
-    if (config.type == HardwareIoType::Relay) {
-      const int level = config.boot_on
-                            ? (config.inverted ? 0 : 1)
-                            : (config.inverted ? 1 : 0);
-      gpio_set_level(pin, level);
-      gpio_set_direction(pin, GPIO_MODE_OUTPUT);
-      runtime_[next].relay_state = config.boot_on;
-    } else {
-      configure_one_wire_pin(config.gpio);
-      runtime_[next].next_action_ms =
-          now + 250U + static_cast<uint32_t>(next) * 350U;
-    }
+    startChannel(next, now);
   }
   if (channel_count_ > 0) service_cursor_ %= channel_count_;
   else service_cursor_ = 0;
@@ -782,9 +876,11 @@ bool HardwareIoManager::saveChannels(
   doc["version"] = kConfigVersion;
   doc["board_variant"] = board_variant;
   JsonArray array = doc["channels"].to<JsonArray>();
+  JsonArray devices = doc["local_devices"].to<JsonArray>();
   for (uint8_t i = 0; i < count; ++i) {
     const HardwareIoChannelConfig& config = channels[i];
-    JsonObject item = array.add<JsonObject>();
+    JsonObject item = (is_input(config.type) ? devices : array).add<JsonObject>();
+    item["pos"] = i;
     item["id"] = config.id;
     item["name"] = config.name;
     item["type"] = type_name(config.type);
@@ -792,8 +888,15 @@ bool HardwareIoManager::saveChannels(
     if (config.type == HardwareIoType::Relay) {
       item["inverted"] = config.inverted;
       item["boot_state"] = config.boot_on ? "on" : "off";
-    } else {
+    } else if (config.type == HardwareIoType::Temperature) {
       item["precision"] = config.precision;
+    } else if (config.type == HardwareIoType::Button) {
+      item["inverted"] = config.inverted;
+    } else {
+      item["gpio_b"] = config.gpio_b;
+      item["gpio_key"] = config.gpio_key;
+      item["reversed"] = config.reversed;
+      item["counts_per_click"] = config.counts_per_click;
     }
   }
 
@@ -840,9 +943,12 @@ bool HardwareIoManager::replaceFromJson(const String& json, String& error) {
         topic_kept = true;
       }
     }
-    if (!topic_kept && runtime_[old].state_topic.length()) {
+    // An input's events are not retained: nothing to clear.
+    if (!topic_kept && !is_input(channels_[old].type) && runtime_[old].state_topic.length()) {
       rememberStaleStateTopic(runtime_[old].state_topic);
     }
+
+    if (is_input(channels_[old].type)) continue;  // No state on the panel.
 
     // Clear every obsolete local ID, but never clear an ID still claimed by
     // any candidate as its primary ID or one of the two upgrade aliases.
@@ -904,6 +1010,7 @@ String HardwareIoManager::toJson(bool include_device_meta) const {
   JsonDocument doc;
   doc["version"] = kConfigVersion;
   doc["max_channels"] = kHardwareIoMaxChannels;
+  doc["max_encoders"] = hardware_inputs::kMaxEncoders;
   doc["board_variant"] = board_variant_;
   if (include_device_meta) {
     doc["device_key"] = Device::profile().key;
@@ -920,6 +1027,8 @@ String HardwareIoManager::toJson(bool include_device_meta) const {
     option["relay"] =
         (pins[i].capabilities & Device::kHardwareIoPinSwitch) != 0;
     option["temperature"] =
+        (pins[i].capabilities & Device::kHardwareIoPinTemperature) != 0;
+    option["input"] =
         (pins[i].capabilities & Device::kHardwareIoPinTemperature) != 0;
     option["onboard"] =
         (pins[i].capabilities & Device::kHardwareIoPinOnboard) != 0;
@@ -945,6 +1054,12 @@ String HardwareIoManager::toJson(bool include_device_meta) const {
     item["inverted"] = config.inverted;
     item["boot_state"] = config.boot_on ? "on" : "off";
     item["precision"] = config.precision;
+    if (config.type == HardwareIoType::Encoder) {
+      item["gpio_b"] = config.gpio_b;
+      item["gpio_key"] = config.gpio_key;
+      item["reversed"] = config.reversed;
+      item["counts_per_click"] = config.counts_per_click;
+    }
   }
   String json;
   serializeJson(doc, json);
@@ -953,9 +1068,12 @@ String HardwareIoManager::toJson(bool include_device_meta) const {
 
 void HardwareIoManager::appendBridgeJson(String& json) const {
   json += ",\"local_io\":[";
+  bool first = true;
   for (uint8_t i = 0; i < channel_count_; ++i) {
-    if (i) json += ',';
     const HardwareIoChannelConfig& config = channels_[i];
+    if (is_input(config.type)) continue;
+    if (!first) json += ',';
+    first = false;
     json += "{\"id\":\"";
     append_json_escaped(json, config.id);
     json += "\",\"entity_id\":\"";
@@ -1016,6 +1134,30 @@ void HardwareIoManager::appendBridgeJson(String& json) const {
       json += String(static_cast<unsigned>(config.precision));
     }
     json += '}';
+  }
+  // Buttons and encoders apart from local_io: a Bridge before v0.9.12 refuses
+  // the whole announcement when that list has a type it does not know.
+  json += "],\"local_devices\":[";
+  first = true;
+  for (uint8_t i = 0; i < channel_count_; ++i) {
+    const HardwareIoChannelConfig& config = channels_[i];
+    if (!is_input(config.type)) continue;
+    if (!first) json += ',';
+    first = false;
+    json += "{\"id\":\"";
+    append_json_escaped(json, config.id);
+    json += "\",\"entity_id\":\"";
+    append_json_escaped(json, make_local_entity_id(config));
+    json += "\",\"type\":\"";
+    json += type_name(config.type);
+    json += "\",\"name\":\"";
+    append_json_escaped(json, config.name);
+    if (config.type == HardwareIoType::Encoder) {
+      json += "\",\"button\":";
+      json += config.gpio_key >= 0 ? "true}" : "false}";
+    } else {
+      json += "\"}";
+    }
   }
   json += ']';
 }
@@ -1147,7 +1289,7 @@ void HardwareIoManager::markLocalEntityUnavailable(
 void HardwareIoManager::syncLocalEntityState(uint8_t index,
                                              const char* payload,
                                              bool force) {
-  if (index >= channel_count_ || !payload) return;
+  if (index >= channel_count_ || !payload || is_input(channels_[index].type)) return;
   RuntimeChannel& runtime = runtime_[index];
   if (!runtime.local_entity_id.length()) {
     runtime.local_entity_id = make_local_entity_id(channels_[index]);
@@ -1219,7 +1361,7 @@ void HardwareIoManager::refreshLocalEntityCache() {
 }
 
 void HardwareIoManager::publishChannelState(uint8_t index, bool force) {
-  if (index >= channel_count_) return;
+  if (index >= channel_count_ || is_input(channels_[index].type)) return;
   RuntimeChannel& runtime = runtime_[index];
   char payload[24] = {0};
   buildChannelPayload(index, payload, sizeof(payload));
@@ -1282,6 +1424,23 @@ bool HardwareIoManager::handleMqttMessage(
     return true;
   }
   return false;
+}
+
+// What was done with a button or an encoder, once and not retained: an event
+// nobody received is over. Home Assistant decides what it does.
+void HardwareIoManager::serviceInput(uint8_t index, uint32_t now_ms) {
+  const RuntimeChannel& runtime = runtime_[index];
+  hardware_inputs::Event event;
+  while (hardware_inputs::next(runtime.input_slot, now_ms, event)) {
+    char steps[20] = "";
+    if (event.steps) snprintf(steps, sizeof(steps), ",\"steps\":%u", static_cast<unsigned>(event.steps));
+    char payload[64];
+    snprintf(payload, sizeof(payload), "{\"event_type\":\"%s\"%s}", input_gestures::name(event.type), steps);
+    const bool sent = networkManager.isMqttConnected() && runtime.state_topic.length() &&
+                      networkManager.mqttEnqueuePublish(runtime.state_topic.c_str(), payload, false);
+    Serial.printf("[HardwareIO] %s '%s': %s%s\n", type_name(channels_[index].type),
+                  channels_[index].id.c_str(), payload, sent ? "" : " (not connected)");
+  }
 }
 
 bool HardwareIoManager::serviceTemperature(uint8_t index, uint32_t now_ms) {
@@ -1374,6 +1533,9 @@ void HardwareIoManager::service() {
     flushStaleStateTopics();
   }
   if (!begun_ || channel_count_ == 0) return;
+  for (uint8_t i = 0; i < channel_count_; ++i) {
+    if (is_input(channels_[i].type)) serviceInput(i, now);
+  }
   for (uint8_t n = 0; n < channel_count_; ++n) {
     const uint8_t index = static_cast<uint8_t>(
         (service_cursor_ + n) % channel_count_);

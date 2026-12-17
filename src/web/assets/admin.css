@@ -202,18 +202,20 @@
     .hardware-io-toolbar.settings-actions {
       flex:0 0 auto;
       display:grid;
-      grid-template-columns:repeat(2, minmax(0, 1fr));
-      width:min(100%, 290px);
-      align-self:flex-end;
+      grid-template-columns:repeat(auto-fit, minmax(120px, 1fr));
+      width:100%;
       gap:10px;
       padding:0 0 12px;
       background:var(--card);
     }
     .hardware-io-toolbar.settings-actions .hardware-io-add-button {
       width:100%;
+      padding-left:8px;
+      padding-right:8px;
       white-space:nowrap;
     }
     .hardware-io-list {
+      container:hardware-io / inline-size;
       flex:1 1 auto;
       min-height:0;
       display:flex;
@@ -272,16 +274,21 @@
       text-overflow:ellipsis;
       white-space:nowrap;
     }
+    /* Every card on the same three columns plus the delete button, so names,
+       pins and the last field stand under each other from card to card. A
+       narrower list takes two columns, then one (@container below): its own
+       width counts, the page list may stand beside it or above it. */
     .hardware-io-fields {
       display:grid;
-      grid-template-columns:minmax(0, 1.55fr) minmax(0, 1.15fr) 104px 104px 34px;
+      grid-template-columns:minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 34px;
       align-items:start;
       gap:10px;
     }
-    .hardware-io-card-temperature .hardware-io-fields {
-      grid-template-columns:minmax(0, 1.55fr) minmax(0, 1.15fr) minmax(120px, .7fr) 34px;
-    }
-    .hardware-io-card-temperature .hardware-io-delete { grid-column:4; }
+    /* Two choices in one column; the longer words of some languages put the
+       second one below the first. */
+    .hardware-io-pair { display:flex; flex-wrap:wrap; gap:10px; min-width:0; }
+    .hardware-io-pair > .hardware-io-field { flex:1 1 auto; }
+    .hardware-io-pair .hardware-io-toggle button { min-width:0; padding-left:6px; padding-right:6px; }
     .hardware-io-delete {
       display:inline-flex;
       align-items:center;
@@ -298,11 +305,24 @@
       font-family:inherit;
       font-size:18px;
       cursor:pointer;
-      grid-column:5;
+      grid-column:4;
+      grid-row:1;
       align-self:start;
       margin-top:16px;
     }
     .hardware-io-delete:hover { background:rgba(193,68,68,.14); border-color:var(--danger); }
+    @container hardware-io (max-width: 560px) {
+      .hardware-io-fields { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) 34px; }
+      .hardware-io-fields > :nth-child(odd) { grid-column:1; }
+      .hardware-io-fields > :nth-child(even) { grid-column:2; }
+      .hardware-io-fields > .hardware-io-wide { grid-column:1 / span 2; }
+      .hardware-io-fields > .hardware-io-delete { grid-column:3; }
+    }
+    @container hardware-io (max-width: 380px) {
+      .hardware-io-fields { grid-template-columns:minmax(0, 1fr) 34px; }
+      .hardware-io-fields > :nth-child(n) { grid-column:1; }
+      .hardware-io-fields > .hardware-io-delete { grid-column:2; }
+    }
     .hardware-io-field { min-width:0; }
     .hardware-io-field label { margin:0 0 4px; font-size:11px; }
     .hardware-io-field input,
@@ -1789,20 +1809,6 @@
       .settings-nav-sep { display:none; }
       .settings-page { flex:none; overflow:visible; scrollbar-gutter:auto; margin-right:0; padding-right:0; }
       .settings-fold-body { padding-left:0; }
-      .hardware-io-fields,
-      .hardware-io-card-temperature .hardware-io-fields {
-        grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) 34px;
-      }
-      .hardware-io-field-name { grid-column:1; grid-row:1; }
-      .hardware-io-field-gpio { grid-column:2; grid-row:1; }
-      .hardware-io-field-logic { grid-column:1; grid-row:2; }
-      .hardware-io-field-boot { grid-column:2; grid-row:2; }
-      .hardware-io-field-precision { grid-column:1 / span 2; grid-row:2; }
-      .hardware-io-card .hardware-io-delete,
-      .hardware-io-card-temperature .hardware-io-delete {
-        grid-column:3;
-        grid-row:1;
-      }
       .admin-footer-actions {
         position:sticky;
         bottom:0;
@@ -1824,20 +1830,6 @@
       .file-manager-selection-actions { justify-content:flex-start; }
     }
     @media (max-width: 520px) {
-      .hardware-io-fields,
-      .hardware-io-card-temperature .hardware-io-fields {
-        grid-template-columns:minmax(0, 1fr) 34px;
-      }
-      .hardware-io-field-name { grid-column:1; grid-row:1; }
-      .hardware-io-field-gpio { grid-column:1; grid-row:2; }
-      .hardware-io-field-logic,
-      .hardware-io-field-precision { grid-column:1; grid-row:3; }
-      .hardware-io-field-boot { grid-column:1; grid-row:4; }
-      .hardware-io-card .hardware-io-delete,
-      .hardware-io-card-temperature .hardware-io-delete {
-        grid-column:2;
-        grid-row:1;
-      }
       .hardware-io-save-state {
         flex:1 1 100%;
         min-width:0;

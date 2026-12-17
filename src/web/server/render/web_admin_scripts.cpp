@@ -174,6 +174,17 @@ void appendAdminScripts(String& html) {
   appendJsEntry("notifySourceRule", tr.notify_source_rule);
   appendJsEntry("ioSwitch", tr.tile_type_switch);
   appendJsEntry("ioTemperature", tr.admin_io_temperature);
+  appendJsEntry("ioButton", tr.admin_io_button);
+  appendJsEntry("ioEncoder", tr.admin_io_encoder);
+  appendJsEntry("ioConnectsTo", tr.admin_io_connects_to);
+  appendJsEntry("ioGround", tr.admin_io_ground);
+  appendJsEntry("ioSupply", tr.admin_io_supply);
+  appendJsEntry("ioGpioButton", tr.admin_io_gpio_button);
+  appendJsEntry("ioNone", tr.clock_weekday_none);
+  appendJsEntry("ioDirection", tr.admin_io_direction);
+  appendJsEntry("ioDirectionNormal", tr.admin_io_direction_normal);
+  appendJsEntry("ioDirectionReversed", tr.admin_io_direction_reversed);
+  appendJsEntry("ioStepsPerClick", tr.admin_io_steps_per_click);
   appendJsEntry("ioName", tr.admin_io_name);
   appendJsEntry("ioGpio", tr.admin_io_gpio);
   appendJsEntry("ioNoFreeGpio", tr.admin_io_no_free_gpio);

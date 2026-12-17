@@ -334,7 +334,7 @@ Displays with a supported camera show this section. **Allow Home Assistant to us
 
 ## Local Hardware I/O
 
-Open **I/O** to configure outputs, relays, or DS18B20 sensors. Only pins available for the selected device are offered. See [Local Hardware I/O](hardware-io.md) for setup and wiring.
+Open **I/O** to configure outputs, relays, push buttons, rotary encoders, or DS18B20 sensors. Only pins available for the selected device are offered. See [Local Hardware I/O](hardware-io.md) for setup and wiring.
 
 ## Import / Export
 

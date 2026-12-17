@@ -73,6 +73,7 @@ With Bridge versions before v0.9.10, **Display Brightness** and **Display Standb
 | --- | --- |
 | **Screensaver After** | The time without a touch before the screensaver starts, in the steps of **Display Standby After**; **Never** switches it off. HomeTiles and Bridge v0.9.10. |
 | **Back to Home After** | The time without a touch before the display closes popups and shows Home, in the same steps. HomeTiles and Bridge v0.9.10. |
+| **Close Popup After** | The time without a touch before an open popup closes, in the same steps. HomeTiles and Bridge v0.9.11. |
 | **Theme** | **Dark**, **Light** or **Automatic** (light by day, dark at night), the same choice as under **Settings → Display** on the display. |
 | **Display Rotation** | The steps the display offers: 0°, 90°, 180° and 270° on displays that turn in quarter turns, 0° and 180° on the others. |
 
@@ -209,9 +210,11 @@ The display keeps up to eight messages, newest first. Home Assistant's own notif
 
 ## Voice Assistant (early version) { #voice-assistant data-toc-label="Voice assistant" }
 
-ESP32-P4 displays with a speaker and microphone can play audio from Home Assistant and work as an Assist voice satellite. This needs HomeTiles v0.9.2 and Bridge v0.9.2. It is an early version: the display has no microphone button and no audio settings yet; everything is set in Home Assistant.
+ESP32-P4 displays with a speaker and microphone can play audio from Home Assistant and work as an Assist voice satellite. This needs HomeTiles v0.9.2 and Bridge v0.9.2. It is an early version: the display has no microphone button yet. Where its sounds and answers play is set on the Web Admin's [Audio](web-admin.md#audio) page (v0.9.11), the rest in Home Assistant.
 
-It runs on the Waveshare ESP32-P4 4B, 4.3-inch, 7-inch, 7B, 8-inch and 10.1-inch, the Guition JC8012P4A1 V1, V2 and V3, JC1060P470C V2 and JC4880P443, and the M5Stack Tab5. Displays with only a speaker connector need a speaker fitted. Tested on the Guition JC8012P4A1 V2, Waveshare 4B and 8-inch, and M5Stack Tab5. The ESP32-S3 displays have no voice support.
+While Assist works, a card on the display shows that it listens, what it heard, and its answer. A tap closes it and cancels the request.
+
+It runs on the Waveshare ESP32-P4 4B, 4.3-inch, 7-inch, 7B, 8-inch and 10.1-inch, the Guition JC8012P4A1 V1, V2 and V3, JC1060P470C V2 and JC4880P443, and the M5Stack Tab5. Displays with only a speaker connector need a speaker fitted. Tested on the Guition JC8012P4A1 V2, Waveshare 4B and 8-inch, and M5Stack Tab5. The ESP32-S3 displays have no voice support; their [timers](tiles.md#timer) and messages can sound on a media player.
 
 The Bridge adds these entities to the display's Home Assistant device while the display announces its speaker or microphone:
 
@@ -220,12 +223,14 @@ The Bridge adds these entities to the display's Home Assistant device while the 
 | **Speaker** | Media player: plays sounds, music, announcements and spoken answers from Home Assistant, with title, position, pause and seeking, and sets the volume. The Bridge decodes every format and sends the display plain audio at the pace it plays (HomeTiles and Bridge v0.9.4 or newer). When a camera's stream has sound, the display plays it in step with the picture while the camera popup or full screen is open. While it plays, the display does not listen for its wake word. |
 | **Assist** | Assist satellite: Home Assistant's voice pipeline listens through the display's microphone, and the answer plays on its speaker. |
 | **Start Assist** button | Starts a voice request without a wake word. |
-| **Listening** | The display listens for its wake word by itself. Off on a new display. |
-| **Wake word** | Okay Nabu, Hey Jarvis or Alexa. Kept while Listening is off. |
+| **Microphone** | On: the display listens for its wake word. Off on a new display. Turning it on from Home Assistant needs a [paired](#encrypted-commands) display. |
+| **Wake word** | Okay Nabu, Hey Jarvis or Alexa. Kept while the microphone is off. |
 | **Assistant** | The Assist pipeline the display uses. |
 | **Finished speaking detection** | How quickly a request ends after you stop speaking. |
-| **Microphone** | Off on a new display. Turning it on from Home Assistant needs a [paired](#encrypted-commands) display. |
-The sound and volume of a finished [voice timer](tiles.md#timer) are set in the Web Admin under **Settings → Audio**: five built-in sounds, off, or your own files in `<config>/hometiles/sounds`, and how much louder than the other sounds it rings (100 to 200 % of each speaker's volume). HomeTiles and Bridge v0.9.11; with older firmware the Bridge still adds **Timer sound** and **Timer volume** to Home Assistant.
+
+Up to v0.9.10 there was a separate **Listening** switch. From v0.9.11 the microphone switch does both: a display whose microphone is on listens for its wake word.
+
+The sound and volume of a finished [timer](tiles.md#timer) are set on the [Audio](web-admin.md#audio) page. With firmware before v0.9.11 the Bridge still adds **Timer sound** and **Timer volume** to Home Assistant.
 
 Voice timers ("set a timer for 10 minutes named pasta") show in the display's head bar; pause, resume, +1 min and cancel on the display act on Home Assistant's timer.
 

@@ -228,8 +228,9 @@ The **Notifications** page sets what reaches the panel's [head bar and Status ca
 
 - **Where messages come from:** **Messages to this panel** are what automations send to the panel's notify entity ([Messages](bridge.md#messages-and-notifications)). **Notifications from Home Assistant** shows everything under the bell in Home Assistant's sidebar, system notices included; removing one on the panel dismisses it there too.
 - **Own rules:** up to eight. **When:** an **Entity**, a **Condition** (is, is not, above, below), a **Value** and **Only after** a waiting time. **Message:** a **Text**, an **Icon** and **Color** like a tile's, **Fill**, and **With sound**. **Then:** **Open** a view of the panel and **Closes after** a time. The message stays while the condition holds and then disappears by itself. **Test** shows the message as the fields stand.
-- **Sound:** a sound for a new message, five sounds to choose and **Listen** to, the **Volume**, and a quiet time without sound.
+- **Sound:** a sound for a new message, five sounds to choose and **Listen** to, and a quiet time without sound. It plays on the speakers of the [Audio](#audio) page.
 - **Getting attention:** shake the message's icon while it is unseen, at an interval, and wake the screen for a new message.
+- **Notification:** **Shown in the middle** sets how long a new message stands as a card in the middle of the screen: 10 seconds on a new display, up to a minute, **until tapped**, or **off**.
 
 The rule's entity field searches every Home Assistant entity when the panel has a [Web Admin password](#web-admin-password), otherwise the released ones.
 
@@ -255,6 +256,7 @@ The rule's entity field searches every Home Assistant entity when the panel has 
 - **WiFi:** WiFi credentials, connection type on Ethernet-capable devices, and an optional static IP shared by WiFi and Ethernet.
 - **Localization:** language, time zone (**Auto (Home Assistant)** takes Home Assistant's zone through the Bridge), date/time formats, and the first day of the week for the Energy popup, the Calendar, and the 30-day graph lines.
 - **System:** firmware update, the [icon file](#icons), the **Radar source** for the [rain radar](bridge.md#rain-radar-and-webcams) (empty uses the default), the connection to Home Assistant, pairing, and the [Web Admin password](#web-admin-password). The **MQTT** settings are folded in here; while the direct link is active they stay saved but unused.
+- **Audio:** the speakers the display's sounds play on, see below.
 - **I/O:** [local hardware](hardware-io.md).
 - **Built-in camera:** on displays with a camera, see below.
 - **Files** and **Diagnostics:** see below.
@@ -264,16 +266,29 @@ The rule's entity field searches every Home Assistant entity when the panel has 
 <figcaption>Device settings in the Web Admin</figcaption>
 </figure>
 
+### Audio
+
+**Audio** sets where the display's sounds play and how loud. The page is on every display, also on those without a speaker of their own: their messages and timers then sound on a media player. Media players need HomeTiles Bridge v0.9.11.
+
+- **Panel speaker:** **Highest volume** is how loud the display's own speaker plays at its loudest setting, up to 100 %. Only on displays with a speaker.
+- **Speakers:** **This panel** and up to four media players from Home Assistant, for example a Sonos. **Add speaker** opens the entity picker. Each speaker has its own volume, **Listen** for a test, and four switches:
+    - **Notifications and timers:** plays the sound of a new message and of a finished timer.
+    - **Wake word:** plays the short sound after the wake word.
+    - **Assist answer:** plays the spoken answer.
+    - **Lower music:** gets quieter while one of these sounds plays or Assist listens, and goes back to its volume afterwards.
+- **Sounds:** the sound after the **Wake word**, and the sound and volume of a finished **Timer**: five built-in sounds, off, or your own files from `<config>/hometiles/sounds`. **Timer volume** is measured against each speaker's own volume, from 100 to 200 %.
+- **Lower music:** **Amount** sets by how much, **Test** lets you hear it.
+
 ### Icons
 
-All 7447 Material Design Icons live in an icon file in the display's internal storage; 399 common icons, including Home Assistant's default icons, are built into the firmware. Without a valid icon file the display shows the built-in icons and a placeholder for the others.
+All 7447 Material Design Icons live in an icon file in the display's internal storage; 448 common icons, including Home Assistant's default icons, are built into the firmware. Without a valid icon file the display shows the built-in icons and a placeholder for the others.
 
 A display without the file downloads it from the GitHub release of its own firmware version and restarts. If that fails, it tries again on the next restarts, up to three times per firmware version. Displays flashed with a factory image already have the file.
 
 The **Icons** card below the firmware update shows the file:
 
 - **Present:** the file name, the number of icons and a check mark.
-- **Missing or not usable:** a download link to the right file for this display and firmware version (`hometiles-icons-<size>.bin`), the built-in and total icon count (for example 399 / 7447), and in red why the last download or install failed. **Update** makes the display download the file now, also after three failed attempts.
+- **Missing or not usable:** a download link to the right file for this display and firmware version (`hometiles-icons-<size>.bin`), the built-in and total icon count (for example 448 / 7447), and in red why the last download or install failed. **Update** makes the display download the file now, also after three failed attempts.
 
 If the display cannot reach GitHub, for example behind a firewall, download the file with the link on your computer, select it under **Icon file** with **Choose file**, and press **Update**. The display checks the file before it installs it and refuses one that does not match its firmware's icons, such as a file for another icon size.
 
@@ -323,7 +338,9 @@ Open **I/O** to configure outputs, relays, or DS18B20 sensors. Only pins availab
 
 ## Import / Export
 
-**Export** saves folders, tiles, the places of every layout, the pages and the screensaver in one JSON file. It excludes local I/O assignments and PINs. Older files without layouts or screensaver data leave those unchanged.
+**Export** saves folders, tiles, the places of every layout, the pages and the screensaver in one JSON file. It excludes local I/O assignments and PINs. Older files without layouts or screensaver data leave those unchanged. Both work in the browser, a microSD card is not needed.
+
+A file from another display brings its arrangement and pages along when they fit the grid of this one. Otherwise the tiles wait in the [layout window](#layouts), or the import stops before it changes anything and names the tile that has no room.
 
 The file name contains Home's title if you set one in the [Head bar](#head-bar) tab, the model and a short ID of the display, for example `hometiles_Kitchen_Waveshare-Touch-LCD-8_9C3F_2026-12-18_10-30-00.json`.
 

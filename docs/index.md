@@ -181,7 +181,7 @@ Match the exact hardware revision before flashing. [Open online flasher](install
 
 <div class="ht-device-note" id="device-note-30" popover="auto" role="dialog" aria-labelledby="device-note-30-title"><div class="ht-device-note-title" id="device-note-30-title">Guition JC1060P470C V3</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Experimental image for ESP32-P4 v3.1–v3.99, with its own V3 display, touch and camera drivers. A contributor confirms that the image boots and display, touch, OV02C10 camera and microSD work. SDMMC uses the JC1060 slot-0 wiring. Expansion GPIO and audio are taken over from the V2 and not yet tested on a V3.</p><p class="ht-device-note-links"><a href="https://github.com/jtenniswood/espcontrol/tree/main/devices/guition-esp32-p4-jc1060p470-v3">Upstream V3 device definition</a></p></div>
 
-<div class="ht-device-note" id="device-note-14" popover="auto" role="dialog" aria-labelledby="device-note-14-title"><div class="ht-device-note-title" id="device-note-14-title">Guition ESP32-4848S040C_I</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Hardware-tested by the maintainer. Camera tiles show about 4 frames per second; a brief black screen while saving is expected.</p></div>
+<div class="ht-device-note" id="device-note-14" popover="auto" role="dialog" aria-labelledby="device-note-14-title"><div class="ht-device-note-title" id="device-note-14-title">Guition ESP32-4848S040C_I</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>Hardware-tested by the maintainer. Camera tiles show about 10 frames per second; a brief black screen while saving is expected.</p></div>
 
 <div class="ht-device-note" id="device-note-15" popover="auto" role="dialog" aria-labelledby="device-note-15-title"><div class="ht-device-note-title" id="device-note-15-title">Waveshare LCD-4 Rev 4.0 (S3)</div><button type="button" class="ht-device-note-close" aria-label="Close support details">×</button><p>First released in v0.6.10. Display, backlight, touch, Wi-Fi, Web Admin, MQTT and Web OTA are contributor-tested. Rev 4.0 only; Camera tiles and SD access are unavailable.</p><p class="ht-device-note-links"><a href="https://github.com/GalusPeres/HomeTiles/pull/35">PR #35</a></p></div>
 
@@ -201,6 +201,6 @@ Match the exact hardware revision before flashing. [Open online flasher](install
 
 <script src="javascripts/device-status.js?v=3" defer></script>
 
-**New in v0.9.0:** a direct connection without MQTT, pages, an upright mode and a light theme. [Release notes](releases/v0.9.0.md)
+**New in v0.9.11:** faster page changes and popups on ESP32-P4, an Audio page for speakers in Home Assistant, and new messages in the middle of the screen. [Release notes](releases/v0.9.11.md)
 
 Firmware and Bridge are MIT-licensed. [Support HomeTiles](https://buymeacoffee.com/galusperes).

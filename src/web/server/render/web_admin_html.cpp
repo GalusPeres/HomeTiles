@@ -2659,7 +2659,8 @@ autocomplete="new-password" value=")html";
 )html";
   const struct { const char* type; const char* label; } io_types[] = {
       {"relay", tr.tile_type_switch}, {"button", tr.admin_io_button},
-      {"encoder", tr.admin_io_encoder}, {"temperature", tr.admin_io_temperature}};
+      {"encoder", tr.admin_io_encoder}, {"temperature", tr.tile_type_sensor},
+      {"led", tr.admin_io_led_strip}};
   for (const auto& io_type : io_types) {
     html += R"html(<button data-hardware-io-add=")html";
     html += io_type.type;

@@ -1,7 +1,7 @@
-// Push buttons and rotary encoders on the I/O page: the real
-// src/io/hardware_io.cpp runs on the host with a file system, a network and
-// pins of its own. Saving, restarting, renaming, events and the announcement
-// to the Bridge. Two things must never break an existing setup: firmware
+// Push buttons, rotary encoders, DHT sensors and LED strips on the I/O page:
+// the real src/io/hardware_io.cpp runs on the host with a file system, a
+// network and pins of its own. Saving, restarting, renaming, events, readings,
+// light commands and the announcement to the Bridge. Two things must never break an existing setup: firmware
 // before v0.9.12 refuses a stored list with a type it does not know (its
 // relays would be gone after a downgrade), and a Bridge before v0.9.12 refuses
 // a whole "local_io" announcement for the same reason.
@@ -172,6 +172,31 @@ struct NetworkHost {
 };
 extern NetworkHost networkManager;
 `,
+  'Preferences.h': String.raw`
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+struct Preferences {
+  static std::map<std::string, std::vector<uint8_t>>& store() { static std::map<std::string, std::vector<uint8_t>> s; return s; }
+  bool open = false;
+  bool begin(const char*, bool read_only) { open = !read_only || !store().empty(); return open; }
+  size_t getBytes(const char* key, void* out, size_t size) {
+    auto it = store().find(key);
+    if (it == store().end() || it->second.size() != size) return 0;
+    std::memcpy(out, it->second.data(), size);
+    return size;
+  }
+  size_t putBytes(const char* key, const void* data, size_t size) {
+    std::printf("saved\t%s\n", key);
+    store()[key].assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+    return size;
+  }
+  void end() {}
+};
+`,
+  'src/core/config/config_manager.h': '#pragma once\nstruct DeviceConfig { char language[8] = "de"; };\nstruct ConfigHost { DeviceConfig config; const DeviceConfig& getConfig() const { return config; } };\nextern ConfigHost configManager;\n',
+  'src/core/i18n/i18n.h': '#pragma once\nnamespace i18n {\nstruct Strings { const char* admin_io_temperature; const char* tile_icon_color_preset_humidity; };\ninline const Strings& strings(const char*) { static const Strings s{"Temperatur", "Luftfeuchte"}; return s; }\n}\n',
   'src/ui/tabs/tiles/tab_tiles_unified.h': String.raw`
 #pragma once
 enum class GridType { TAB0, TAB1, TAB2, SCREENSAVER };
@@ -194,6 +219,35 @@ int g_level[64] = {};
 BridgeConfigHost haBridgeConfig;
 TopicsHost mqttTopics;
 NetworkHost networkManager;
+ConfigHost configManager;
+
+namespace dht_reader {
+static std::deque<std::pair<Result, dht_frame::Values>> g_answers;
+static int8_t g_open = 0;
+int8_t open(int8_t gpio, bool dht11) { std::printf("open\tdht%d %d\n", dht11 ? 11 : 22, gpio); return g_open++; }
+void close(int8_t slot) { std::printf("close\tdht %d\n", slot); }
+bool start(int8_t) { return true; }
+Result take(int8_t, dht_frame::Values& out) {
+  if (g_answers.empty()) return Result::Busy;
+  const auto answer = g_answers.front();
+  g_answers.pop_front();
+  out = answer.second;
+  return answer.first;
+}
+}  // namespace dht_reader
+
+namespace led_strip {
+static int8_t g_open = 0;
+int8_t open(int8_t gpio, led_effects::Model model, uint16_t count, uint16_t supply_ma) {
+  std::printf("open\tled %d %d %u %u\n", gpio, static_cast<int>(model), count, supply_ma);
+  return g_open++;
+}
+void close(int8_t slot) { std::printf("close\tled %d\n", slot); }
+void set(int8_t slot, const led_effects::Light& l) {
+  std::printf("strip\t%d %s %u %u,%u,%u %s %u\n", slot, l.on ? "on" : "off", l.brightness, l.color.r, l.color.g, l.color.b,
+              led_effects::name(l.effect), l.speed);
+}
+}  // namespace led_strip
 
 namespace Device {
 // Six free header pins and one relay on the board.
@@ -263,6 +317,27 @@ int main() {
       event.steps = static_cast<uint16_t>(steps);
       hardware_inputs::g_events.emplace_back(static_cast<int8_t>(slot), event);
       hardwareIo.service();
+    } else if (command == "dht") {
+      // "busy" or "fail", or the two values of an answer.
+      dht_frame::Values v;
+      if (rest == "fail") dht_reader::g_answers.push_back({dht_reader::Result::Failed, v});
+      else if (rest != "busy" && std::sscanf(rest.c_str(), "%f %f", &v.temperature, &v.humidity) == 2) dht_reader::g_answers.push_back({dht_reader::Result::Done, v});
+      hardwareIo.service();
+    } else if (command == "time") {
+      g_now += static_cast<uint32_t>(std::atoi(rest.c_str()));
+      hardwareIo.service();
+    } else if (command == "mqtt") {
+      const size_t tab = rest.find('\t');
+      const std::string topic = rest.substr(0, tab), body = rest.substr(tab + 1);
+      hardwareIo.handleMqttMessage(topic.c_str(), reinterpret_cast<const uint8_t*>(body.data()), body.size());
+    } else if (command == "tile") {
+      char entity[64] = {}, state[8] = {};
+      int pct = -1;
+      unsigned color = 0, has_color = 0;
+      std::sscanf(rest.c_str(), "%63s %7s %d %u %x", entity, state, &pct, &has_color, &color);
+      std::printf("local\t%d\n", hardwareIo.handleLocalLightCommand(entity, state, pct, has_color != 0, color));
+    } else if (command == "toggle") {
+      std::printf("local\t%d\n", hardwareIo.handleLocalEntityCommand(rest.c_str(), "toggle"));
     } else if (command == "page") {
       std::printf("page\t%s\n", hardwareIo.toJson(true).c_str());
     } else if (command == "file") {
@@ -283,6 +358,8 @@ const bath = {id: 'temperature_1', name: 'Bath', type: 'temperature', gpio: 5, p
 const save = channels => `save\t${JSON.stringify({board_variant: 'standard', channels})}`;
 const with_ = (channel, change) => ({...channel, ...change});
 const EVENT = {press: 1, double: 2, long: 3, left: 4, right: 5};
+const bath2 = {id: 'dht_1', name: 'Bath', type: 'dht', model: 22, gpio: 5, precision: 1};
+const strip = {id: 'led_1', name: 'Frame', type: 'led', model: 'ws2812b', count: 60, supply_ma: 2000, gpio: 6, boot_state: 'on'};
 
 const steps = [
   'restart',
@@ -305,6 +382,24 @@ const steps = [
   save([0, 1, 2, 3, 4].map(i => ({id: `encoder_${i}`, name: `Knob ${i}`, type: 'encoder', gpio: 1 + 2 * i, gpio_b: 2 + 2 * i}))),
   save([0, 1, 2, 3].map(i => ({id: `encoder_${i}`, name: `Knob ${i}`, type: 'encoder', gpio: 1 + 2 * i, gpio_b: 2 + 2 * i}))),
   save([{id: 'led_1', name: 'Light', type: 'led', gpio: 1}]),
+  save([{id: 'x_1', name: 'X', type: 'servo', gpio: 1}]),
+  // A DHT22 and an LED strip beside a relay.
+  save([relay, bath2, strip]),
+  'file', 'page', 'announce', 'connect',
+  'time\t2000', 'dht\tbusy', 'dht\t21.5 45.3', 'time\t4000', 'time\t1100', 'dht\tfail', 'time\t5100', 'dht\tfail', 'time\t5100', 'dht\tfail',
+  `mqtt\tht/cmnd/io/led_1\t{"state":"on","brightness":200,"rgb_color":[255,0,0],"effect":"rainbow","speed":70}`,
+  `mqtt\tht/cmnd/io/led_1\t{"rgb_color":[0,0,255]}`,
+  `mqtt\tht/cmnd/io/led_1\t{"effect":"breathe"}`,
+  'tile\tlight.test_panel_frame on 50 1 00ff00', 'toggle\tlight.test_panel_frame', 'tile\tsensor.test_panel_bath_temperature on 50 0 0',
+  `mqtt\tht/cmnd/io/led_1\tnonsense`,
+  'time\t5100', 'restart', 'page',
+  // Limits: four DHTs fill the eight channels, a fifth does not fit.
+  save([0, 1, 2, 3].map(i => ({...bath2, id: `dht_${i}`, name: `Room ${i}`, gpio: 1 + i}))),
+  save([0, 1, 2, 3].map(i => ({...bath2, id: `dht_${i}`, name: `Room ${i}`, gpio: 1 + i})).concat([relay])),
+  save([0, 1, 2, 3, 4].map(i => ({...bath2, id: `dht_${i}`, name: `Room ${i}`, gpio: 1 + i}))),
+  save([0, 1, 2].map(i => ({...strip, id: `led_${i}`, name: `Strip ${i}`, gpio: 1 + i}))),
+  save([{...strip, count: 0}]), save([{...strip, count: 301}]), save([{...strip, model: 'apa102'}]), save([{...bath2, model: 21}]),
+  save([{...bath2, name: 'Bath'}, {...bath, id: 'temperature_2', name: 'Bath Humidity', gpio: 6}]),
 ];
 const output = compileAndRun({label: 'Hardware I/O inputs', files, harness, includes: [arduinoJson], input: steps.join('\n') + '\n'});
 if (output === null) process.exit(0);
@@ -330,7 +425,7 @@ assert.deepEqual(file.local_devices.map(c => c.type), ['button', 'encoder']);
 const page = json(next('page'), 'page');
 assert.deepEqual(page.channels.map(c => c.id), ['button_1', 'switch_1', 'encoder_1', 'temperature_1'], 'the order of the page');
 assert.equal(page.max_encoders, 4);
-assert.deepEqual(page.pin_options.filter(p => p.input).map(p => p.gpio), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'a relay on the board takes no input');
+assert.deepEqual(page.pin_options.filter(p => p.temperature).map(p => p.gpio), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'a relay on the board takes no input');
 
 const announced = json(next('announce'), 'announce');
 assert.deepEqual(announced.local_io.map(c => c.type), ['relay', 'temperature'], 'an older Bridge reads its own types only');
@@ -369,6 +464,57 @@ const refused = [/only be assigned once/, /only be assigned once/, /two GPIOs/, 
   /GPIO 40 is not available/, /1, 2 or 4 counts/, /Too many encoders/];
 for (const reason of refused) assert.match(of(next('save'), 'save')[0], reason);
 assert.deepEqual(of(next('save'), 'save'), ['ok'], 'four encoders');
+assert.match(of(next('save'), 'save')[0], /Invalid LED strip/, 'led without its count');
 assert.match(of(next('save'), 'save')[0], /Unknown channel type/);
+
+const mixed = next('save');
+assert.deepEqual([of(mixed, 'save'), of(mixed, 'open')], [['ok'], ['dht22 5', 'led 6 0 60 2000']]);
+assert.deepEqual(of(mixed, 'strip'), ['0 on 128 255,180,107 off 50'], 'a new strip starts warm white at half, as set for a restart');
+const stored = json(next('file'), 'file');
+assert.deepEqual(stored.channels.map(c => c.type), ['relay'], 'older firmware keeps its relay');
+assert.deepEqual(stored.local_devices.map(c => [c.type, c.model]), [['dht', 22], ['led', 'ws2812b']], 'no humidity: it is made from its DHT');
+const shown = json(next('page'), 'page');
+assert.deepEqual(shown.channels.map(c => c.id), ['switch_1', 'dht_1', 'led_1']);
+assert.deepEqual([shown.max_dht, shown.max_strips, shown.max_leds], [4, 2, 300]);
+const told = json(next('announce'), 'announce');
+assert.deepEqual(told.local_io.map(c => [c.id, c.type, c.entity_id, c.name]), [
+  ['switch_1', 'relay', 'switch.test_panel_door', 'Door'],
+  ['dht_1', 'temperature', 'sensor.test_panel_bath_temperature', 'Bath Temperatur']], 'an older Bridge shows the DHT\'s temperature');
+assert.deepEqual(told.local_devices, [
+  {id: 'dht_1_humidity', entity_id: 'sensor.test_panel_bath_humidity', type: 'humidity', name: 'Bath Luftfeuchte', unit: '%', precision: 1},
+  {id: 'led_1', entity_id: 'light.test_panel_frame', type: 'led', name: 'Frame',
+    effects: ['off', 'rainbow', 'color_cycle', 'breathe', 'chase', 'sparkle', 'fire']}]);
+assert.ok(of(next('connect'), 'publish').some(line => line.startsWith('ht/stat/io/led_1 {"state":"on","brightness":128')));
+assert.deepEqual(of(next('time'), 'publish'), [], 'asked');
+assert.deepEqual(of(next('dht'), 'publish'), [], 'still busy');
+assert.deepEqual(of(next('dht'), 'publish'), ['ht/stat/io/dht_1 21.5 1', 'ht/stat/io/dht_1_humidity 45.3 1']);
+assert.deepEqual(next('time').length, 0, 'the next reading only after 5 s');
+next('time');
+assert.deepEqual(of(next('dht'), 'publish'), [], 'one failed answer changes nothing');
+next('time');
+assert.deepEqual(of(next('dht'), 'publish'), [], 'neither does a second');
+next('time');
+assert.deepEqual(of(next('dht'), 'publish'), ['ht/stat/io/dht_1 unavailable 1', 'ht/stat/io/dht_1_humidity unavailable 1'], 'the third does');
+
+const lit = next('mqtt');
+assert.deepEqual(of(lit, 'strip'), ['0 on 200 255,0,0 rainbow 70']);
+assert.deepEqual(of(lit, 'publish'), ['ht/stat/io/led_1 {"state":"on","brightness":200,"brightness_pct":78,"rgb_color":[255,0,0],"effect":"rainbow","speed":70,"color_mode":"rgb","supported_color_modes":["rgb"]} 1']);
+assert.deepEqual(of(next('mqtt'), 'strip'), ['0 on 200 0,0,255 off 70'], 'a color ends an effect with colors of its own');
+assert.deepEqual(of(next('mqtt'), 'strip'), ['0 on 200 0,0,255 breathe 70']);
+const tile = next('tile');
+assert.deepEqual([of(tile, 'local'), of(tile, 'strip')], [['1'], ['0 on 128 0,255,0 breathe 70']], 'the light tile, without Home Assistant');
+assert.deepEqual(of(next('toggle'), 'strip'), ['0 off 128 0,255,0 breathe 70']);
+assert.deepEqual(of(next('tile'), 'local'), ['0'], 'a sensor is no light');
+assert.deepEqual(of(next('mqtt'), 'strip'), [], 'a broken command changes nothing');
+assert.deepEqual(of(next('time'), 'saved'), ['led_1'], 'kept 5 s after the last change');
+const again = next('restart');
+assert.deepEqual(of(again, 'strip'), ['1 on 128 0,255,0 breathe 70'], 'after a restart: on, as set, with its last color');
+assert.deepEqual(json(next('page'), 'page').channels.map(c => c.id), ['switch_1', 'dht_1', 'led_1']);
+
+assert.deepEqual(of(next('save'), 'save'), ['ok'], 'four DHTs are eight channels');
+for (const reason of [/Too many channels/, /Too many channels|Too many DHT/, /Too many LED strips/, /Invalid LED strip/, /Invalid LED strip/,
+  /Invalid LED strip/, /DHT11 or a DHT22/, /unique entity IDs/]) {
+  assert.match(of(next('save'), 'save')[0], reason);
+}
 assert.equal(at, steps.length);
-console.log('Buttons and encoders are stored, announced and reported');
+console.log('Buttons, encoders, DHT sensors and LED strips are stored, announced and reported');

@@ -598,10 +598,6 @@ struct Strings {
   const char* admin_io_low;
   const char* admin_io_after_restart;
   const char* admin_io_precision;
-  const char* admin_io_decimals_zero;
-  const char* admin_io_decimal_one;
-  const char* admin_io_decimals_two;
-  const char* admin_io_decimals_three;
   const char* admin_io_remove_assignment;
   const char* admin_io_remove_confirm_fmt;
   const char* admin_io_empty;
@@ -625,6 +621,10 @@ struct Strings {
   const char* admin_io_direction_normal;
   const char* admin_io_direction_reversed;
   const char* admin_io_steps_per_click;
+  // LED strips on the I/O page.
+  const char* admin_io_led_strip;
+  const char* admin_io_power_supply;
+  const char* admin_io_leds;
 
   // Web Admin and device UI: local parental-control PIN protection.
   const char* settings_lock_enable;

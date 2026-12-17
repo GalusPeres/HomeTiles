@@ -1405,7 +1405,10 @@ static bool handle_local_switch_command(const char* entity_id, const char* actio
   return false;
 }
 
-static bool handle_local_light_command(const char* entity_id, const char* state, int brightness_pct) {
+static bool handle_local_light_command(const char* entity_id, const char* state, int brightness_pct,
+                                       bool has_color, uint32_t color) {
+  // An LED strip on the panel's own GPIO.
+  if (hardwareIo.handleLocalLightCommand(entity_id, state, brightness_pct, has_color, color)) return true;
   if (entityEquals(entity_id, kEntityDisplayBrightness)) {
     if (brightness_pct >= 0) {
       char buf[8];
@@ -2949,7 +2952,7 @@ void mqttPublishLightCommand(const char* entity_id,
                              uint32_t color,
                              int color_temp_kelvin) {
   if (!entity_id || !*entity_id) return;
-  if (handle_local_light_command(entity_id, state, brightness_pct)) return;
+  if (handle_local_light_command(entity_id, state, brightness_pct, has_color, color)) return;
 
   if (!networkManager.isMqttConnected()) {
     Serial.printf("Light command skipped (offline): %s\n", entity_id);

@@ -17,13 +17,13 @@ inline constexpr size_t kAdminCssSourceSize = 158774;
 inline constexpr size_t kAdminCssGzipSize = 27046;
 
 inline constexpr char kAdminJsPath[] =
-    "/assets/admin.ba006a037f29.js";
+    "/assets/admin.b2ffbe7c371e.js";
 inline constexpr char kAdminJsEtag[] =
-    "\"d22fdc8a559ed157642de73b2292d78229295a3ea92ae43d7e832614a9434bde\"";
+    "\"d5150459c518f451d13f8781c01d9449a1062ddab5f4b2e1c5b1e52a8ab3d298\"";
 inline constexpr char kAdminJsContentType[] =
     "application/javascript; charset=utf-8";
-inline constexpr size_t kAdminJsSourceSize = 853014;
-inline constexpr size_t kAdminJsGzipSize = 203231;
+inline constexpr size_t kAdminJsSourceSize = 856050;
+inline constexpr size_t kAdminJsGzipSize = 204066;
 
 inline constexpr char kAdminAuthJsPath[] =
     "/assets/auth.30f8c27a905b.js";

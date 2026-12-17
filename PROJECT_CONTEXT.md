@@ -21,7 +21,7 @@ Last reviewed: 2026-12-18
 
 ## Active work
 
-- I/O (`feature/io-inputs-leds`, v0.9.12): buttons/encoders (`hardware_inputs.cpp`, PCNT max 4) = HA events only; new types in an own list (`local_devices`): old firmware/Bridge refuse unknown ones. HW pending; next humidity sensor, LEDs (own RMT driver).
+- I/O (`feature/io-inputs-leds`, v0.9.12): buttons/encoders (HA events), DHT22/11 (two channels), LED strips with effects (RMT); new types in `local_devices`, which old firmware/Bridge skip. HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill. "Zuletzt gewählt" RAM.

@@ -1,5 +1,5 @@
-// The Web Admin's I/O page with switches, push buttons, rotary encoders and
-// temperature sensors: the real editor (src/web/admin/hardware/editor.js) with
+// The Web Admin's I/O page with switches, push buttons, rotary encoders,
+// sensors (DS18B20, DHT22, DHT11) and LED strips: the real editor (src/web/admin/hardware/editor.js) with
 // the real texts and styles in a browser. A pin is offered once, an encoder
 // takes two or three pins, the saved values are what src/io/hardware_io.cpp
 // reads (tools/tests/io/test-hardware-io-inputs.mjs), and no word is cut off
@@ -18,10 +18,12 @@ const scripts = readRepoFile('src', 'web', 'server', 'render', 'web_admin_script
 // The add buttons come from the server, in the same order as the editor's types.
 const buttons = [...html.slice(html.indexOf('io_types[] = {')).split('};')[0].matchAll(/\{"(\w+)", tr\.(\w+)\}/g)].map(m => [m[1], m[2]]);
 const types = [...editor.matchAll(/^ {4}(\w+): \{label: '(\w+)', id: '\w+', domain: '\w+\.', pins: \[/gm)].map(m => [m[1], m[2]]);
-assert.deepEqual(buttons.map(([type]) => type), ['relay', 'button', 'encoder', 'temperature']);
-assert.deepEqual(types.map(([type]) => type), buttons.map(([type]) => type));
-for (let i = 0; i < types.length; ++i) {
-  assert.ok(scripts.includes(`appendJsEntry("${types[i][1]}", tr.${buttons[i][1]});`), `${types[i][0]}: one name on the button and the card`);
+assert.deepEqual(buttons.map(([type]) => type), ['relay', 'button', 'encoder', 'temperature', 'led']);
+// A DHT is chosen on a sensor's card, it has no button of its own.
+assert.deepEqual(types.map(([type]) => type).filter(type => type !== 'dht'), buttons.map(([type]) => type));
+for (const [type, member] of buttons) {
+  const label = types.find(([name]) => name === type)[1];
+  assert.ok(scripts.includes(`appendJsEntry("${label}", tr.${member});`), `${type}: one name on the button and the card`);
 }
 assert.ok(html.includes('data-hardware-io-add='));
 
@@ -34,6 +36,8 @@ if (texts) {
   }
   assert.equal(texts.de.ioButton, 'Taster');
   assert.equal(texts.de.ioNone, 'Ohne', 'an encoder without a push button');
+  assert.equal(texts.de.ioPrecision, 'Nachkommastellen');
+  assert.ok(!Object.keys(texts.de).some(key => key.startsWith('ioDecimal')), 'digits instead of four long words');
   assert.notEqual(texts.en.ioButton, texts.en.ioSwitch);
 }
 
@@ -79,11 +83,11 @@ const saved = async () => { posted.length = 0; check(await saveHardwareIoNow(), 
   add('button').click(); add('encoder').click(); add('temperature').click(); add('relay').click();
   let [button, encoder, temperature, relay] = cards();
   same(cards().map(c => c.querySelector('.hardware-io-card-id').textContent),
-    ['event.test_panel_taster_1', 'event.test_panel_drehgeber_1', 'sensor.test_panel_temperatur_1', 'switch.test_panel_schalter_1'], 'entity IDs');
+    ['event.test_panel_taster_1', 'event.test_panel_drehgeber_1', 'sensor.test_panel_sensor_1', 'switch.test_panel_schalter_1'], 'entity IDs');
   same(await saved(), [
     {id: 'button_1', name: 'Taster 1', type: 'button', gpio: 1, inverted: true, boot_state: 'off', precision: 1},
     {id: 'encoder_1', name: 'Drehgeber 1', type: 'encoder', gpio: 2, inverted: false, boot_state: 'off', precision: 1, gpio_b: 3, gpio_key: 4, reversed: false, counts_per_click: 4},
-    {id: 'temperature_1', name: 'Temperatur 1', type: 'temperature', gpio: 5, inverted: false, boot_state: 'off', precision: 1},
+    {id: 'temperature_1', name: 'Sensor 1', type: 'temperature', gpio: 5, inverted: false, boot_state: 'off', precision: 1},
     {id: 'switch_1', name: 'Schalter 1', type: 'relay', gpio: 6, inverted: false, boot_state: 'off', precision: 1}], 'new channels');
   same(offered(button, 'GPIO'), [1, 7], 'the button\\'s pins');
   same(offered(encoder, 'GPIO A'), [2, 7], 'pin A');
@@ -115,7 +119,41 @@ const saved = async () => { posted.length = 0; check(await saveHardwareIoNow(), 
   check(control(cards()[1], 'Richtung').querySelector('.active').textContent === 'Umgekehrt', 'reversed is shown');
   check(control(cards()[0], 'Schaltet gegen').querySelector('.active').textContent === '3,3 V', 'the side is shown');
 
-  // 4. Limits: two pins are enough for an encoder, one is not; four encoders.
+  // 4. Sensors: a DHT is chosen on the card and takes two of the eight channels.
+  await load(pins(8));
+  add('temperature').click();
+  pick(cards()[0], 'Sensor', '22');
+  let sensor = cards()[0];
+  same([hardwareIoModel.channels[0].type, hardwareIoModel.channels[0].id, sensor.querySelector('.hardware-io-card-id').textContent],
+    ['dht', 'dht_1', 'sensor.test_panel_sensor_1_temperature \u00b7 \u2026_humidity'], 'a DHT22');
+  choose(sensor, 'Nachkommastellen', '2');
+  for (let i = 0; i < 6; ++i) add('relay').click();
+  check(add('relay').disabled && add('led').disabled && cards().length === 7, 'the DHT counts twice');
+  same((await saved())[0], {id: 'dht_1', name: 'Sensor 1', type: 'dht', gpio: 1, inverted: false, boot_state: 'off', precision: 2, model: 22}, 'saved DHT');
+  hardwareIoModel.channels.pop(); renderHardwareIo();
+  pick(cards()[0], 'Sensor', 'ds18b20');
+  same([hardwareIoModel.channels[0].type, hardwareIoModel.channels[0].id], ['temperature', 'temperature_1'], 'back to a DS18B20');
+  check(!control(cards()[0], 'Sensor').querySelector('option[value="22"]').disabled, 'a DHT fits into the eighth channel');
+  add('relay').click(); add('relay').click();
+  check(control(cards()[0], 'Sensor').querySelector('option[value="22"]').disabled, 'no DHT without a second free channel');
+
+  // 5. LED strips: two at most, with their chip, LEDs and supply.
+  await load(pins(4));
+  add('led').click();
+  let led = cards()[0];
+  same(hardwareIoModel.channels[0], {id: 'led_1', name: 'LED-Streifen 1', type: 'led', gpio: 1, inverted: false, boot_state: 'off',
+    precision: 1, model: 'ws2812b', count: 30, supply_ma: 500}, 'a new strip');
+  pick(led, 'Typ', 'sk6812');
+  control(led, 'LEDs').value = '144'; control(led, 'LEDs').dispatchEvent(new Event('input'));
+  control(led, 'LEDs').value = '0'; control(led, 'LEDs').dispatchEvent(new Event('input'));
+  pick(led, 'Netzteil', 5000);
+  choose(led, 'Nach Neustart', 'An');
+  same((await saved())[0], {id: 'led_1', name: 'LED-Streifen 1', type: 'led', gpio: 1, inverted: false, boot_state: 'on', precision: 1,
+    model: 'sk6812', count: 144, supply_ma: 5000}, 'saved strip');
+  add('led').click();
+  check(add('led').disabled && !add('button').disabled, 'two strips');
+
+  // 6. Limits: two pins are enough for an encoder, one is not; four encoders.
   await load(pins(2)); add('encoder').click();
   same([hardwareIoModel.channels[0].gpio, hardwareIoModel.channels[0].gpio_b, hardwareIoModel.channels[0].gpio_key], [1, 2, -1], 'two pins');
   check(add('button').disabled && add('encoder').disabled && add('temperature').disabled && add('relay').disabled, 'no pin left');
@@ -126,12 +164,14 @@ const saved = async () => { posted.length = 0; check(await saveHardwareIoNow(), 
   check(add('button').disabled && cards().length === 8, 'eight channels');
   await load(pins(0, [40])); check(add('button').disabled && add('encoder').disabled && !add('relay').disabled, 'a board with nothing but its relay');
 
-  // 5. No word is cut off and nothing is wider than the page, in every language.
+  // 7. No word is cut off and nothing is wider than the page, in every language.
   const frame = document.getElementById('frame');
   for (language of Object.keys(TEXTS)) {
     add('relay').textContent = '+ ' + t('ioSwitch'); add('button').textContent = '+ ' + t('ioButton');
-    add('encoder').textContent = '+ ' + t('ioEncoder'); add('temperature').textContent = '+ ' + t('ioTemperature');
-    await load(pins(8)); for (const type of ['button', 'encoder', 'temperature', 'relay']) add(type).click();
+    add('encoder').textContent = '+ ' + t('ioEncoder'); add('temperature').textContent = '+ ' + t('ioSensor');
+    add('led').textContent = '+ ' + t('ioLedStrip');
+    await load(pins(8)); for (const type of ['button', 'encoder', 'temperature', 'led', 'relay']) add(type).click();
+    pick(cards()[2], t('ioSensor'), '22');
     for (const width of [1100, 860, 620, 560, 440, 380, 277]) {
       frame.style.width = width + 'px';
       for (const e of frame.querySelectorAll('.hardware-io-field label, .hardware-io-toggle button, .hardware-io-add-button, .hardware-io-card-type')) {

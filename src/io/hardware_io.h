@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "src/devices/hardware_io_profile.h"
+#include "src/io/led_effects.h"
 
 static constexpr uint8_t kHardwareIoMaxChannels = 8;
 
@@ -12,6 +13,11 @@ enum class HardwareIoType : uint8_t {
   // Inputs (hardware_inputs.h): no state, only events for Home Assistant.
   Button = 2,
   Encoder = 3,
+  // A DHT22 or DHT11 is its temperature; the parser adds its humidity as the
+  // next channel, on the same pin.
+  Dht = 4,
+  Humidity = 5,
+  LedStrip = 6,
 };
 
 struct HardwareIoChannelConfig {
@@ -29,6 +35,11 @@ struct HardwareIoChannelConfig {
   // An encoder turned the other way round, and its counts per click.
   bool reversed = false;
   uint8_t counts_per_click = 4;
+  // A DHT's model (11 or 22), an LED strip's chip (led_effects::Model).
+  uint8_t model = 0;
+  // An LED strip's LEDs and the current its supply gives.
+  uint16_t count = 0;
+  uint16_t supply_ma = 0;
 };
 
 // Bounded hardware-I/O runtime. Relays switch directly; DS18x20 sensors use
@@ -64,6 +75,9 @@ class HardwareIoManager {
                        HardwareIoType& type) const;
   bool isLocalEntityId(const char* entity_id) const;
   bool handleLocalEntityCommand(const char* entity_id, const char* action);
+  // A light tile's command for an LED strip; false for any other entity.
+  bool handleLocalLightCommand(const char* entity_id, const char* state, int brightness_pct,
+                               bool has_color, uint32_t color);
 
   uint8_t channelCount() const { return channel_count_; }
   bool hasTemperatureChannels() const;
@@ -73,14 +87,18 @@ class HardwareIoManager {
  private:
   struct RuntimeChannel {
     bool relay_state = false;
-    bool temperature_valid = false;
+    bool value_valid = false;
     bool conversion_pending = false;
     bool scratchpad_reading = false;
     uint8_t failures = 0;
     uint8_t scratchpad_index = 0;
     uint8_t scratchpad[9] = {0};
-    int8_t input_slot = -1;
-    float temperature_c = NAN;
+    // The driver's slot of an input, a DHT or an LED strip.
+    int8_t slot = -1;
+    // The measured value: degrees, or percent for a humidity.
+    float value = NAN;
+    led_effects::Light light;
+    uint32_t light_save_ms = 0;
     uint32_t conversion_started_ms = 0;
     uint32_t next_action_ms = 0;
     uint32_t last_publish_ms = 0;
@@ -130,6 +148,13 @@ class HardwareIoManager {
   // Starts and ends what a channel needs on its pins.
   void startChannel(uint8_t index, uint32_t now_ms);
   void serviceInput(uint8_t index, uint32_t now_ms);
+  void serviceDht(uint8_t index, uint32_t now_ms);
+  void stopChannel(const HardwareIoChannelConfig& config, RuntimeChannel& runtime);
+  void setLight(uint8_t index, const led_effects::Light& light);
+  void applyLightCommand(uint8_t index, const uint8_t* payload, size_t length);
+  // The last color, brightness, effect and speed, kept in NVS by the channel ID.
+  static led_effects::Light loadLight(const HardwareIoChannelConfig& config);
+  static void saveLight(const HardwareIoChannelConfig& config, const led_effects::Light& light);
 };
 
 extern HardwareIoManager hardwareIo;

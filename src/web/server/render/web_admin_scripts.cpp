@@ -173,7 +173,11 @@ void appendAdminScripts(String& html) {
   appendJsEntry("notifySourcePanel", tr.notify_source_panel);
   appendJsEntry("notifySourceRule", tr.notify_source_rule);
   appendJsEntry("ioSwitch", tr.tile_type_switch);
-  appendJsEntry("ioTemperature", tr.admin_io_temperature);
+  appendJsEntry("ioSensor", tr.tile_type_sensor);
+  appendJsEntry("ioLedStrip", tr.admin_io_led_strip);
+  appendJsEntry("ioPowerSupply", tr.admin_io_power_supply);
+  appendJsEntry("ioLeds", tr.admin_io_leds);
+  appendJsEntry("ioType", tr.admin_type);
   appendJsEntry("ioButton", tr.admin_io_button);
   appendJsEntry("ioEncoder", tr.admin_io_encoder);
   appendJsEntry("ioConnectsTo", tr.admin_io_connects_to);
@@ -196,10 +200,6 @@ void appendAdminScripts(String& html) {
   appendJsEntry("ioOff", tr.light_off);
   appendJsEntry("ioOn", tr.light_on);
   appendJsEntry("ioPrecision", tr.admin_io_precision);
-  appendJsEntry("ioDecimalsZero", tr.admin_io_decimals_zero);
-  appendJsEntry("ioDecimalOne", tr.admin_io_decimal_one);
-  appendJsEntry("ioDecimalsTwo", tr.admin_io_decimals_two);
-  appendJsEntry("ioDecimalsThree", tr.admin_io_decimals_three);
   appendJsEntry("ioRemoveAssignment", tr.admin_io_remove_assignment);
   appendJsEntry("ioRemoveConfirm", tr.admin_io_remove_confirm_fmt);
   appendJsEntry("ioEmpty", tr.admin_io_empty);

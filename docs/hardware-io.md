@@ -1,6 +1,6 @@
 # Local Hardware I/O
 
-Connect up to eight switches, push buttons, rotary encoders, or DS18B20 temperature sensors to available GPIOs. Switches and temperatures work locally, including when Home Assistant or MQTT is offline. Push buttons and encoders send events to Home Assistant.
+Connect up to eight switches, push buttons, rotary encoders, sensors, or LED strips to available GPIOs. Switches, sensors, and LED strips work locally, including when Home Assistant or MQTT is offline. Push buttons and encoders send events to Home Assistant.
 
 Open **I/O** in the Web Admin. Assignments belong to the physical panel and are excluded from dashboard exports.
 
@@ -64,17 +64,39 @@ Home Assistant receives `turn_left` and `turn_right`, and the events of a push b
             {{ steps if trigger.to_state.attributes.event_type == 'turn_right' else -steps }}
     ```
 
-## DS18B20 Temperature Inputs { data-toc-label="DS18B20 inputs" }
+## Sensors
 
-Select **+ Temperature**, enter a name, choose a GPIO and precision, then save.
+Select **+ Sensor**, enter a name, choose a GPIO, the sensor, and its decimals, then save. Values are available to local Sensor tiles on the dashboard and screensaver.
 
-Use **one DS18B20 per GPIO**, external sensor power, and a **4.7 kΩ pull-up from data to 3.3 V**. The internal pull-up is disabled. Values are available to local Sensor tiles on the dashboard and screensaver.
+- **DS18B20:** temperature. Use **one DS18B20 per GPIO**, external sensor power, and a **4.7 kΩ pull-up from data to 3.3 V**. The internal pull-up is disabled.
+- **DHT22 or DHT11:** temperature and humidity, so it counts as two of the eight assignments; up to four. Power it from **3.3 V**. Modules with three pins have their pull-up; a bare sensor needs **10 kΩ from data to 3.3 V**.
+
+## LED Strips
+
+Select **+ LED strip**, enter a name, and choose a GPIO, the strip's chip, its number of LEDs, and its power supply. Up to two strips with up to 300 LEDs each.
+
+- **Type:** WS2812B (most 5 V strips), WS2811 (most 12 V strips), or SK6812 RGBW (with a white LED).
+- **Power supply:** the current it delivers. The display dims the strip so it never needs more. 500 mA is all a USB port or the display gives, enough for about ten LEDs in full white.
+- Connect the strip's GND to the display's GND. Its 5 V or 12 V never goes to a GPIO.
+- **After restart:** **On** turns it on with its last color, brightness, and effect.
+
+A Switch tile on the same panel switches and colors it without Home Assistant. Home Assistant gets a light with the effects Rainbow, Color cycle, Breathe, Chase, Sparkle, and Fire, and a number for the effect's speed.
+
+??? example "Rainbow at 40 %"
+    ```yaml
+    action: light.turn_on
+    target:
+      entity_id: light.m5stacks_tab5_frame
+    data:
+      effect: rainbow
+      brightness_pct: 40
+    ```
 
 ## Tiles And Home Assistant { data-toc-label="Tiles & HA" }
 
 After saving, select a local switch or temperature in a Switch or Sensor tile on the same panel.
 
-Bridge v0.6.32 or newer also adds it to the panel's Home Assistant device. Outputs become `switch` entities; temperatures become `sensor` entities. Push buttons and encoders become `event` entities and need HomeTiles and Bridge v0.9.12 or newer. Existing names changed manually in Home Assistant are preserved.
+Bridge v0.6.32 or newer also adds it to the panel's Home Assistant device. Outputs become `switch` entities, temperatures and humidity `sensor` entities, LED strips `light` entities. Push buttons and encoders become `event` entities. Humidity, LED strips, push buttons, and encoders need HomeTiles and Bridge v0.9.12 or newer. Existing names changed manually in Home Assistant are preserved.
 
 ## Available Pins
 

@@ -8,13 +8,27 @@
   let hardwareIoEditVersion = 0;
   let hardwareIoEntityRefreshTimers = [];
   // What the page knows of a type: its name, the beginning of its hidden ID,
-  // its Home Assistant domain, its pins and what a pin must be able to do.
+  // its Home Assistant domain, its pins and what a pin must be able to do: a
+  // relay's own output, or a free header pin (offered for 1-Wire sensors).
+  // A DHT is two sensors and takes two of the channels.
   const hardwareIoTypes = {
     relay: {label: 'ioSwitch', id: 'switch_', domain: 'switch.', pins: ['gpio'], use: 'relay'},
-    button: {label: 'ioButton', id: 'button_', domain: 'event.', pins: ['gpio'], use: 'input'},
-    encoder: {label: 'ioEncoder', id: 'encoder_', domain: 'event.', pins: ['gpio', 'gpio_b', 'gpio_key'], use: 'input'},
-    temperature: {label: 'ioTemperature', id: 'temperature_', domain: 'sensor.', pins: ['gpio'], use: 'temperature'}
+    button: {label: 'ioButton', id: 'button_', domain: 'event.', pins: ['gpio'], use: 'temperature'},
+    encoder: {label: 'ioEncoder', id: 'encoder_', domain: 'event.', pins: ['gpio', 'gpio_b', 'gpio_key'], use: 'temperature'},
+    temperature: {label: 'ioSensor', id: 'temperature_', domain: 'sensor.', pins: ['gpio'], use: 'temperature'},
+    dht: {label: 'ioSensor', id: 'dht_', domain: 'sensor.', pins: ['gpio'], use: 'temperature', slots: 2},
+    led: {label: 'ioLedStrip', id: 'led_', domain: 'light.', pins: ['gpio'], use: 'temperature'}
   };
+  const hardwareIoStripModels = [['ws2812b', 'WS2812B'], ['ws2811', 'WS2811'], ['sk6812', 'SK6812 RGBW']];
+  const hardwareIoSupplies = [500, 1000, 2000, 3000, 5000, 10000];
+
+  function hardwareIoUsedSlots(channels) {
+    return channels.reduce((sum, channel) => sum + (hardwareIoTypes[channel.type].slots || 1), 0);
+  }
+
+  function hardwareIoCount(type) {
+    return (hardwareIoModel?.channels || []).filter(channel => channel.type === type).length;
+  }
 
   function setHardwareIoSaveState(text, state = '') {
     const el = document.getElementById('hardwareIoSaveState');
@@ -95,12 +109,13 @@
   }
 
   function hardwareIoLocalEntityId(channel) {
-    return hardwareIoTypes[channel.type].domain + hardwareIoDeviceSlug() + '_' + hardwareIoNameSlug(channel);
+    const id = hardwareIoTypes[channel.type].domain + hardwareIoDeviceSlug() + '_' + hardwareIoNameSlug(channel);
+    return channel.type === 'dht' ? id + '_temperature \u00b7 \u2026_humidity' : id;
   }
 
   function updateHardwareIoActions() {
     const channels = hardwareIoModel?.channels || [];
-    const atLimit = channels.length >= Number(hardwareIoModel?.max_channels || 8);
+    const atLimit = hardwareIoUsedSlots(channels) >= Number(hardwareIoModel?.max_channels || 8);
     const onboardSwitchAvailable = (hardwareIoModel.pin_options || []).some(option =>
       option.onboard && option.relay &&
       !channels.some(channel => Number(channel.gpio) === Number(option.gpio)));
@@ -111,7 +126,9 @@
       // An encoder needs two pins; its push button can stay unconnected.
       encoder: hardwareIoUnusedPins('encoder').length < 2 ||
         encoders >= Number(hardwareIoModel?.max_encoders || 4),
-      temperature: hardwareIoUnusedPins('temperature').length === 0
+      temperature: hardwareIoUnusedPins('temperature').length === 0,
+      led: hardwareIoUnusedPins('led').length === 0 ||
+        hardwareIoCount('led') >= Number(hardwareIoModel?.max_strips || 2)
     };
     document.querySelectorAll('[data-hardware-io-add]').forEach(button => {
       button.disabled = atLimit || blocked[button.dataset.hardwareIoAdd];
@@ -296,18 +313,69 @@
         createHardwareIoField(t('ioGpio') + ' ' + t('ioButton'),
           makeHardwareIoPinSelect(channel, 'gpio_key', true)),
         createHardwareIoField(t('ioStepsPerClick'), steps));
-    } else {
-      const precision = makeHardwareIoSelect([
-        {value: 0, label: t('ioDecimalsZero')},
-        {value: 1, label: t('ioDecimalOne')},
-        {value: 2, label: t('ioDecimalsTwo')},
-        {value: 3, label: t('ioDecimalsThree')}
-      ], channel.precision ?? 1);
-      precision.addEventListener('change', () => {
-        channel.precision = Number(precision.value);
+    } else if (channel.type === 'led') {
+      const model = makeHardwareIoSelect(hardwareIoStripModels.map(([value, label]) => ({value, label})),
+        channel.model || 'ws2812b');
+      model.addEventListener('change', () => {
+        channel.model = model.value;
         markHardwareIoDirty();
       });
-      fields.appendChild(createHardwareIoField(t('ioPrecision'), precision, 'hardware-io-wide'));
+      const boot = makeHardwareIoChoice([
+        {value: 'off', label: t('ioOff')},
+        {value: 'on', label: t('ioOn')}
+      ], channel.boot_state || 'off', value => { channel.boot_state = value; });
+      const count = document.createElement('input');
+      count.type = 'number';
+      count.min = '1';
+      count.max = String(hardwareIoModel.max_leds || 300);
+      count.value = String(channel.count || 30);
+      count.addEventListener('input', () => {
+        const value = Number(count.value);
+        if (!Number.isInteger(value) || value < 1 || value > Number(count.max)) return;
+        channel.count = value;
+        markHardwareIoDirty();
+      });
+      const supplies = hardwareIoSupplies.includes(Number(channel.supply_ma)) || !channel.supply_ma
+        ? hardwareIoSupplies : [...hardwareIoSupplies, Number(channel.supply_ma)].sort((a, b) => a - b);
+      const supply = makeHardwareIoSelect(supplies.map(ma => ({
+        value: ma, label: ma < 1000 ? ma + ' mA' : ma / 1000 + ' A'
+      })), channel.supply_ma || 500);
+      supply.addEventListener('change', () => {
+        channel.supply_ma = Number(supply.value);
+        markHardwareIoDirty();
+      });
+      fields.append(
+        createHardwareIoField(t('ioType'), model),
+        createHardwareIoField(t('ioAfterRestart'), boot),
+        createHardwareIoField(t('ioLeds'), count),
+        createHardwareIoField(t('ioPowerSupply'), supply));
+    } else {
+      // DS18B20, DHT22 or DHT11. A DHT takes a second channel.
+      const dht = channel.type === 'dht';
+      const sensor = makeHardwareIoSelect([
+        {value: 'ds18b20', label: 'DS18B20'},
+        {value: '22', label: 'DHT22'},
+        {value: '11', label: 'DHT11'}
+      ], dht ? String(channel.model || 22) : 'ds18b20');
+      const dhtFits = dht || (
+        hardwareIoUsedSlots(hardwareIoModel.channels) < Number(hardwareIoModel.max_channels || 8) &&
+        hardwareIoCount('dht') < Number(hardwareIoModel.max_dht || 4));
+      [...sensor.options].forEach(option => { option.disabled = option.value !== 'ds18b20' && !dhtFits; });
+      sensor.addEventListener('change', () => {
+        const type = sensor.value === 'ds18b20' ? 'temperature' : 'dht';
+        if (type !== channel.type) {
+          channel.type = type;
+          channel.id = nextHardwareIoId(type);
+        }
+        channel.model = type === 'dht' ? Number(sensor.value) : 0;
+        renderHardwareIo();
+        markHardwareIoDirty();
+      });
+      const decimals = makeHardwareIoChoice([0, 1, 2, 3].map(value => ({value, label: String(value)})),
+        channel.precision ?? 1, value => { channel.precision = value; });
+      fields.appendChild(pairHardwareIoFields(
+        createHardwareIoField(t('ioSensor'), sensor),
+        createHardwareIoField(t('ioPrecision'), decimals)));
     }
 
     const remove = document.createElement('button');
@@ -348,14 +416,15 @@
   function addHardwareIoChannel(type) {
     if (!hardwareIoModel) return;
     const channels = hardwareIoModel.channels || (hardwareIoModel.channels = []);
-    if (channels.length >= Number(hardwareIoModel.max_channels || 8)) return;
+    if (hardwareIoUsedSlots(channels) >= Number(hardwareIoModel.max_channels || 8)) return;
     let pins = hardwareIoUnusedPins(type);
     if (type === 'relay' && !pins.length) pins = hardwareIoUnusedPins(type, null, '', true);
     if (pins.length < (type === 'encoder' ? 2 : 1)) {
       setHardwareIoSaveState(t('ioNoCompatibleGpio'), 'error');
       return;
     }
-    const sequence = channels.filter(channel => channel.type === type).length + 1;
+    const label = hardwareIoTypes[type].label;
+    const sequence = channels.filter(channel => hardwareIoTypes[channel.type].label === label).length + 1;
     const channel = {
       id: nextHardwareIoId(type),
       name: t(hardwareIoTypes[type].label) + ' ' + sequence,
@@ -371,6 +440,11 @@
       channel.gpio_key = Number(pins[2]?.gpio ?? -1);
       channel.reversed = false;
       channel.counts_per_click = 4;
+    }
+    if (type === 'led') {
+      channel.model = 'ws2812b';
+      channel.count = 30;
+      channel.supply_ma = 500;
     }
     channels.push(channel);
     syncHardwareIoBoardVariant();
@@ -443,6 +517,12 @@
         gpio_key: Number(channel.gpio_key ?? -1),
         reversed: !!channel.reversed,
         counts_per_click: Number(channel.counts_per_click ?? 4)
+      } : {}),
+      ...(channel.type === 'dht' ? {model: Number(channel.model || 22)} : {}),
+      ...(channel.type === 'led' ? {
+        model: String(channel.model || 'ws2812b'),
+        count: Number(channel.count || 30),
+        supply_ma: Number(channel.supply_ma || 500)
       } : {})
     }));
     setHardwareIoSaveState(t('ioSaving'), 'saving');

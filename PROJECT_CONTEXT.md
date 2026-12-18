@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-17
+Last reviewed: 2026-12-18
 
 ## Sources of truth
 
@@ -11,10 +11,10 @@ Last reviewed: 2026-12-17
 
 ## Releases and builds
 
-- FW + Bridge v0.9.10 released 2026-12-11.
+- FW + Bridge v0.9.11 released 2026-12-18 (arduino-esp32 4.0).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
-- arduino-esp32 4.0.0 (IDF 6.1.1): `feature/arduino-esp32-4`, TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates); HW pending.
-- Test builds: `v0.9.11b20` ... (`firmware_version.h`, GitHub too).
+- arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
+- Test builds: `v0.9.12b3` ... (b1/b2 local I/O; `firmware_version.h`, GitHub too).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154; docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
@@ -55,7 +55,7 @@ Last reviewed: 2026-12-17
 - JC1060 V2 rotation pair 0/2 (b478, #108).
 - P4 v3 images (301-399): WS 10.1, 4B (#174), 4.3 (#135), JC8012 V3 = V2 code (#44), JC4880 owner ok; WS 7B (#41), 5, 7, 8 (#140), CrowPanel HW pending; 4B probes ST7703/JD9365DA (#173).
 - GS-T3E v2 owner ok (#93, S3, relays GPIO45/46/44); Waveshare 5-inch (#76, HX8394, own `dsi_driver`) HW pending.
-- S3 800x480, HW pending: Waveshare 7-inch (PR #191, CI `candidate-<key>`), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on.
+- S3 800x480, HW pending: Waveshare 7-inch (PR #191, experimental since v0.9.11), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on.
 - Voice HW ok on V2, Tab5, 8-inch, 4B; per-board `kVolumeLimit` (Guition 0.6, Tab5 0.9); none on S3 and JC1060 V1.
 
 ## P4 network, issues #37/#38

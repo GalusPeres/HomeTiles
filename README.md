@@ -10,8 +10,8 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 
 <a href="https://galusperes.github.io/"><img src="docs/images/readme-nav-docs.png" alt="Documentation" height="42"></a>
 <a href="https://galusperes.github.io/installer/"><img src="docs/images/readme-nav-flasher.png" alt="Online flasher" height="42"></a>
-<a href="https://github.com/GalusPeres/HomeTiles/releases/latest"><img src="docs/images/readme-nav-firmware-v0910.png" alt="Firmware v0.9.10" height="42"></a>
-<a href="https://github.com/GalusPeres/HomeTiles-Bridge"><img src="docs/images/readme-nav-bridge-v0910.png" alt="HomeTiles Bridge v0.9.10" height="42"></a>
+<a href="https://github.com/GalusPeres/HomeTiles/releases/latest"><img src="docs/images/readme-nav-firmware-v0911.png" alt="Firmware v0.9.11" height="42"></a>
+<a href="https://github.com/GalusPeres/HomeTiles-Bridge"><img src="docs/images/readme-nav-bridge-v0911.png" alt="HomeTiles Bridge v0.9.11" height="42"></a>
 <a href="https://buymeacoffee.com/galusperes"><img src="docs/images/readme-nav-coffee.png" alt="Buy Me a Coffee" height="42"></a>
 <a href="LICENSE"><img src="docs/images/readme-nav-license.png" alt="MIT License" height="42"></a>
 
@@ -20,7 +20,7 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
   <img src="docs/images/readme-hero-v0910-panels-light.png" alt="HomeTiles on a 10.1 inch display with a running timer and a message on the Status card, and on a 4 inch display with the page overview, to scale." width="100%">
 </picture>
 
-<h3>New in v0.9.10<br>New head bar, notifications and timers.</h3>
+<h3>New since v0.9.10<br>New head bar, notifications and timers.</h3>
 
 <p>Much faster on ESP32-S3 · Timer tile · Media on/off and volume<br>
 Camera button · Screensaver from Home Assistant · Five new boards</p>
@@ -54,7 +54,7 @@ Build the dashboard in the browser; the Web Admin preview matches the display.
 
 <img src="docs/images/readme-webadmin-v090.png" alt="Web Admin with the live preview of the Home page, its page fields and the tile settings" width="100%">
 
-## New in v0.9.10
+## New since v0.9.10
 
 <p align="center">
 <img src="docs/images/v0910-home.png" alt="Home page with titles beside the icons and the media tile's volume and more buttons" width="48%">

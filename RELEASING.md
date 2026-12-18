@@ -38,7 +38,7 @@ git push --atomic origin main refs/tags/vX.Y.Z
 
 That's it. The action then:
 
-1. Builds every release profile of `tools/device-profiles.json` (33 in v0.9.11)
+1. Builds every release profile of `tools/device-profiles.json` (34 in v0.9.11)
    with the pinned toolchain (ESP32 core + libraries, see workflow
    `env`). Ten boards have a pre-v3 build (revisions 1–199) and a separate,
    experimental v3.1-or-newer build (revisions 301–399): Waveshare 4B / 86
@@ -67,16 +67,16 @@ That's it. The action then:
    in each binary. The v3 HomeTiles contract must be 301–399, identical to the
    Arduino `v3.00 or newer` ESP image header.
 4. Creates the GitHub release with auto-generated notes and uploads all
-   50 binaries (`<device>.bin` for OTA + `<device>_factory.bin` for first flash).
+   68 binaries (`<device>.bin` for OTA + `<device>_factory.bin` for first flash).
    The factory image also holds the device's icon file in its LittleFS
    partition (`release-helper/factory-icon-file.js`), so a freshly flashed
    panel shows every icon without downloading it.
 
-After all 50 assets were uploaded successfully, the release job explicitly
+After all 68 assets were uploaded successfully, the release job explicitly
 dispatches the documentation workflow for the release tag. This explicit
 `workflow_dispatch` is required because GitHub suppresses ordinary follow-up
 workflow events created with `GITHUB_TOKEN`. The documentation workflow
-validates the installer device/asset contract, downloads the same 50 published
+validates the installer device/asset contract, downloads the same 68 published
 release assets, verifies their GitHub SHA-256 digests, and places them in the
 generated documentation site under `firmware/latest/`. Normal documentation
 changes pushed to `main` still deploy through the workflow's filtered `push`
@@ -159,8 +159,8 @@ than its release, so these panels are offered the release.
 For an explicitly requested same-version S3 correction, return the existing
 release to Draft, push the tested fix, then dispatch `firmware.yml` with
 `repair_s3_release=vX.Y.Z`. The version must match `version.txt`. This uses the
-normal CI compiler and packager for the three S3 profiles, replaces only their
-six assets, verifies all P4 asset hashes remain unchanged, and publishes only
+normal CI compiler and packager for the S3 profiles, replaces only their
+assets, verifies all P4 asset hashes remain unchanged, and publishes only
 after verification. `s3-rebuild.json` records the exact source commit and hashes;
 the existing Git tag remains unchanged. Device OTA must be field-tested before
 using this maintenance path. Older installed downloaders may need one Web Admin

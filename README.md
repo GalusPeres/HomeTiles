@@ -20,12 +20,12 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
   <img src="docs/images/readme-hero-v0910-panels-light.png" align="top" alt="HomeTiles on a 10.1 inch display with a running timer and a message on the Status card, and on a 4 inch display with the page overview, to scale." width="100%">
 </picture>
 
+</div>
+
 <h2>New since v0.9.10<br>New head bar, notifications and timers.</h2>
 
 <p>Much faster on ESP32-S3 · Timer tile · Media on/off and volume<br>
 Camera button · Screensaver from Home Assistant · Five new boards</p>
-
-</div>
 
 ## Get started
 

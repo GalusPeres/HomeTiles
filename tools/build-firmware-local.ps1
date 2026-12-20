@@ -204,6 +204,13 @@ if (-not $isNativeWifi) {
     # tools/esp-idf-4.0.0-p4-camera-cache-safe/README.md.
     & (Join-Path $PSScriptRoot 'apply-p4-camera-cache-safe-local.ps1')
 }
+# exFAT and GPT microSD cards on every chip:
+# tools/esp-idf-4.0.0-fatfs-exfat/README.md. Files already in place stay untouched.
+& $node.Source (Join-Path $PSScriptRoot 'arduino-core-fatfs-exfat.mjs') `
+    --tools (Join-Path $arduinoEsp32 'tools') --version $coreVersion
+if ($LASTEXITCODE -ne 0) {
+    throw 'exFAT and GPT support could not be applied to FatFs.'
+}
 
 $commonFlags = "-DLV_CONF_INCLUDE_SIMPLE -I$repoRoot -I$libraries"
 # arduino-esp32 4.0 no longer ships TensorFlow Lite Micro, which the P4 wake
@@ -462,6 +469,12 @@ if (-not $isNativeWifi) {
     if (-not $hasWifiStartGuard) {
         throw "Wi-Fi start guard (esp_netif_action_connected wrapper) missing from $firmwareMap"
     }
+}
+# A firmware that links FatFs links its exFAT build (tools/esp-idf-4.0.0-fatfs-exfat).
+$fatfsMap = Join-Path $OutputDirectory 'HomeTiles.ino.map'
+$fatfsMapText = if (Test-Path -LiteralPath $fatfsMap) { Get-Content -LiteralPath $fatfsMap -Raw } else { '' }
+if ($fatfsMapText.Contains('libfatfs.a(ff.c.obj)') -and -not $fatfsMapText.Contains('.text.load_xdir')) {
+    throw "FatFs without exFAT linked into $firmwareBin (tools/arduino-core-fatfs-exfat.mjs)"
 }
 
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $firmwareBin).Hash

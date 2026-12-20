@@ -5,7 +5,7 @@ Last reviewed: 2026-12-18
 ## Sources of truth
 
 - Version: `version.txt`; code: `git status`, recent commits; finished work: git, `docs-dev/project-history.md`
-- Device support and validation: `docs/index.md`; ESP-Hosted patches: `tools/esp-hosted-4.0.0-fixes/README.md`
+- Device support and validation: `docs/index.md`; core patches: `tools/esp-*-4.0.0-*/README.md`
 - Release: `RELEASING.md`. Bug status: newest GitHub issue comments; recheck online before changing it.
 - Bridge publishing needs separate authorization. Docs: `docs/`, `mkdocs.yml`, `overrides/` (gh-pages).
 
@@ -13,7 +13,7 @@ Last reviewed: 2026-12-18
 
 - FW + Bridge v0.9.11 released 2026-12-18 (arduino-esp32 4.0).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
-- arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
+- arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC/exFAT+GPT in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
 - Test builds: `v0.9.12b3` ... (b1/b2 local I/O; `firmware_version.h`, GitHub too).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154; docs after release.

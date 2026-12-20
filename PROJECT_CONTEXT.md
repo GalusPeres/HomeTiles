@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-18
+Last reviewed: 2026-12-20
 
 ## Sources of truth
 
@@ -13,8 +13,8 @@ Last reviewed: 2026-12-18
 
 - FW + Bridge v0.9.11 released 2026-12-18 (arduino-esp32 4.0).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
-- arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC/exFAT+GPT in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b3` ... (b1/b2 local I/O; `firmware_version.h`, GitHub too).
+- arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
+- Test builds: `v0.9.12b4` (b4 SD/exFAT HW pending; b1/b2 I/O; `firmware_version.h`, GitHub too).
 - Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
 - Docs CI: Chrome for Testing 154; docs after release.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).

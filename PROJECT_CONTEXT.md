@@ -63,7 +63,7 @@ Last reviewed: 2026-12-18
 - ESP-Hosted 2.13.1 has the old backports; ours: RX drain wait/empty windows (#181/#168), padding (b828), RPC NULL checks, PSRAM pool, RPC sync. V2/V3 ok (3.3.7), JC4880 open.
 - #30 (v0.6.10): exact V1 keeps 1-bit/40 MHz, large RX split into 512-byte CMD53 reads.
 - Flash-write blue flash: IDF 6.1 DSI/DMA cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
-- #38: reporter SKU10153001-V2 vs ours SKU10153002-V2; exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails, failed V2 mount final until restart. Interrupt-WDT unproven.
+- #38: reporter SKU10153001-V2 vs ours SKU10153002-V2; exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails; any failed mount final until restart (`device.cpp`). Interrupt-WDT unproven.
 - #37: packets up to 65,535 bytes with bounded queues/ACKs; reporter confirmation pending.
 - lwIP TCP buffers in internal RAM (64 KB/socket): Web Admin pauses above 24 KB (`WebSendPacer`), 4 KB per write (b689 V2 ok; 512 B held the loop 1-6 s).
 

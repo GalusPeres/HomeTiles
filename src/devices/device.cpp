@@ -5,6 +5,24 @@ namespace Device {
 namespace {
 
 bool g_sd_ready_cached = false;
+// A failed mount is final until the next restart, on every board (the Guition
+// V2 did so first, issue #55). Without it a board without a card tried again
+// for every caller that asks for the card, Web Admin pages and the
+// screensaver among them: a power reset and several mount attempts that held
+// the caller about one second each time (issue #148 log), and on the P4
+// boards a failed mount's cleanup touches the SDMMC host that the Wi-Fi link
+// shares.
+bool g_sd_mount_failed = false;
+
+// Takes the result the device just reported into g_sd_ready_cached.
+bool keep_sd_result() {
+  if (!g_sd_ready_cached && !g_sd_mount_failed) {
+    g_sd_mount_failed = true;
+    Serial.printf("[Device/%s] SD card stays unavailable until restart\n",
+                  kProfile.display_name);
+  }
+  return g_sd_ready_cached;
+}
 
 }  // namespace
 
@@ -181,8 +199,9 @@ void displayUpdateCheckGuardEnd() {
 }
 
 bool initSDCard() {
+  if (g_sd_mount_failed) return false;
   g_sd_ready_cached = DeviceImpl::initSDCard();
-  return g_sd_ready_cached;
+  return keep_sd_result();
 }
 
 bool storageReady() {
@@ -208,8 +227,9 @@ void storageWriteEnd() {
 }
 
 bool sdReady() {
+  if (g_sd_mount_failed) return false;
   g_sd_ready_cached = DeviceImpl::sdReady();
-  return g_sd_ready_cached;
+  return keep_sd_result();
 }
 
 bool sdReadyCached() {
@@ -218,6 +238,8 @@ bool sdReadyCached() {
 
 bool sdWritable() {
 #if defined(DEVICE_GUITION_JC1060P470C_FAMILY)
+  // A read-only card is no failed mount, so only the final state is checked.
+  if (g_sd_mount_failed) return false;
   const bool writable = DeviceImpl::sdWritable();
   if (writable) g_sd_ready_cached = true;
   return writable;
@@ -239,8 +261,9 @@ bool suspendSDCardForNetworkTransition() {
 }
 
 bool resumeSDCardAfterNetworkTransition() {
+  // Only a mounted card is suspended, so the card has not failed before.
   g_sd_ready_cached = DeviceImpl::resumeSDCardAfterNetworkTransition();
-  return g_sd_ready_cached;
+  return keep_sd_result();
 }
 
 bool initLittleFS() {

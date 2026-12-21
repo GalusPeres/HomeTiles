@@ -2718,7 +2718,8 @@ static const LocaleProfile kLocaleDe = {
     1,  // Monday
     {"Staubsauger", "Staubsauger-Entität", "Reinigen", "Pausieren", "Dock", "Stopp", "Saugkraft", "Räume", "Finden", "Spot", "nur diese Stelle", "der Sauger piept", "%u saugen", "Popup", "Karte links", "Karte Mitte", "Karte"},
     {"Saugt", "Angedockt", "Bereit", "Pausiert", "Fährt zum Dock", "Fehler", "Nicht verfügbar", "Unbekannt"},
-    {"Leistungsfluss", "Solarleistung", "Netzleistung", "Batterieleistung", "Batterieladung", "Hausverbrauch", "Titel und Icon anzeigen", "Karte anzeigen", "Vorzeichen umkehren"},
+    {"Leistungsfluss", "Solarleistung", "Netzleistung", "Batterieleistung", "Batterieladung", "Hausverbrauch", "Titel und Icon anzeigen", "Karte anzeigen", "Vorzeichen umkehren",
+     "Zwei Sensoren", "Netzbezug", "Netzeinspeisung", "Entladeleistung", "Ladeleistung"},
     {"Entität wählen", "Suchen", "Keine Entität passt zu „{query}“",
      "Die Entitäten konnten nicht geladen werden. Die gewählte Entität bleibt erhalten.",
      "Erneut versuchen", "Leeren", "Keine Entität verfügbar",
@@ -2853,7 +2854,8 @@ static const LocaleProfile kLocaleEn = {
     0,  // Sunday
     {"Vacuum", "Vacuum entity", "Clean", "Pause", "Dock", "Stop", "Suction", "Rooms", "Locate", "Spot", "only this spot", "the vacuum beeps", "Clean %u", "Popup", "Map left", "Map centre", "Map"},
     {"Cleaning", "Docked", "Idle", "Paused", "Returning", "Error", "Unavailable", "Unknown"},
-    {"Power flow", "Solar power", "Grid power", "Battery power", "Battery charge", "Home power", "Show title and icon", "Show card", "Invert sign"},
+    {"Power flow", "Solar power", "Grid power", "Battery power", "Battery charge", "Home power", "Show title and icon", "Show card", "Invert sign",
+     "Two sensors", "Grid import", "Grid export", "Discharge power", "Charge power"},
     {"Choose an entity", "Search", "No entity matches “{query}”",
      "Could not load the entities. The chosen entity stays as it is.",
      "Try again", "Clear", "No entity available",
@@ -2993,7 +2995,8 @@ static const LocaleProfile kLocaleFr = {
     1,  // Monday
     {"Aspirateur", "Entité aspirateur", "Nettoyer", "Pause", "Base", "Arrêt", "Puissance", "Pièces", "Localiser", "Spot", "seulement cet endroit", "l'aspirateur émet un bip", "Nettoyer %u", "Popup", "Carte à gauche", "Carte au centre", "Carte"},
     {"Nettoie", "Sur la base", "Inactif", "En pause", "Retour à la base", "Erreur", "Indisponible", "Inconnu"},
-    {"Flux de puissance", "Puissance solaire", "Puissance réseau", "Puissance batterie", "Charge batterie", "Consommation maison", "Afficher le titre et l’icône", "Afficher la carte", "Inverser le signe"},
+    {"Flux de puissance", "Puissance solaire", "Puissance réseau", "Puissance batterie", "Charge batterie", "Consommation maison", "Afficher le titre et l’icône", "Afficher la carte", "Inverser le signe",
+     "Deux capteurs", "Puissance importée", "Puissance exportée", "Puissance de décharge", "Puissance de charge"},
     {"Choisir une entité", "Rechercher", "Aucune entité ne correspond à « {query} »",
      "Impossible de charger les entités. L’entité choisie reste inchangée.",
      "Réessayer", "Effacer", "Aucune entité disponible",
@@ -7293,7 +7296,8 @@ static const LocaleProfile kLocalePl = {
     1,  // Monday
     {"Odkurzacz", "Encja odkurzacza", "Sprzątaj", "Pauza", "Stacja", "Stop", "Moc ssania", "Pokoje", "Znajdź", "Punkt", "tylko to miejsce", "odkurzacz piszczy", "Sprzątaj %u", "Okno", "Mapa z lewej", "Mapa na środku", "Mapa"},
     {"Sprząta", "W stacji", "Bezczynny", "Wstrzymany", "Wraca do stacji", "Błąd", "Niedostępny", "Nieznany"},
-    {"Przepływ mocy", "Moc solarna", "Moc sieci", "Moc baterii", "Naładowanie baterii", "Zużycie domu", "Pokaż tytuł i ikonę", "Pokaż kartę", "Odwróć znak"},
+    {"Przepływ mocy", "Moc solarna", "Moc sieci", "Moc baterii", "Naładowanie baterii", "Zużycie domu", "Pokaż tytuł i ikonę", "Pokaż kartę", "Odwróć znak",
+     "Dwa czujniki", "Moc pobierana z sieci", "Moc oddawana do sieci", "Moc rozładowywania", "Moc ładowania"},
     {"Wybierz encję", "Szukaj", "Żadna encja nie pasuje do „{query}”",
      "Nie udało się wczytać encji. Wybrana encja pozostaje bez zmian.",
      "Spróbuj ponownie", "Wyczyść", "Brak dostępnych encji",
@@ -7360,7 +7364,8 @@ static const LocaleProfile kLocaleCs = {
     1,  // Monday
     {"Vysavač", "Entita vysavače", "Uklidit", "Pozastavit", "Stanice", "Stop", "Sací výkon", "Místnosti", "Najít", "Bod", "jen toto místo", "vysavač pípá", "Uklidit %u", "Okno", "Mapa vlevo", "Mapa uprostřed", "Mapa"},
     {"Uklízí", "V základně", "Nečinný", "Pozastaveno", "Vrací se", "Chyba", "Nedostupné", "Neznámé"},
-    {"Tok výkonu", "Solární výkon", "Výkon sítě", "Výkon baterie", "Nabití baterie", "Spotřeba domu", "Zobrazit název a ikonu", "Zobrazit kartu", "Obrátit znaménko"},
+    {"Tok výkonu", "Solární výkon", "Výkon sítě", "Výkon baterie", "Nabití baterie", "Spotřeba domu", "Zobrazit název a ikonu", "Zobrazit kartu", "Obrátit znaménko",
+     "Dva senzory", "Výkon ze sítě", "Výkon do sítě", "Vybíjecí výkon", "Nabíjecí výkon"},
     {"Vybrat entitu", "Hledat", "Žádná entita neodpovídá „{query}“",
      "Entity se nepodařilo načíst. Vybraná entita zůstane beze změny.",
      "Zkusit znovu", "Vymazat", "Žádné dostupné entity",
@@ -7495,7 +7500,8 @@ static const LocaleProfile kLocaleEs = {
     1,  // Monday
     {"Aspiradora", "Entidad de aspiradora", "Limpiar", "Pausar", "Base", "Parar", "Potencia", "Habitaciones", "Localizar", "Punto", "solo este punto", "la aspiradora pita", "Limpiar %u", "Popup", "Mapa a la izquierda", "Mapa en el centro", "Mapa"},
     {"Limpiando", "En la base", "Inactiva", "En pausa", "Volviendo", "Error", "No disponible", "Desconocido"},
-    {"Flujo de potencia", "Potencia solar", "Potencia de red", "Potencia de batería", "Carga de batería", "Consumo de la casa", "Mostrar título e icono", "Mostrar tarjeta", "Invertir signo"},
+    {"Flujo de potencia", "Potencia solar", "Potencia de red", "Potencia de batería", "Carga de batería", "Consumo de la casa", "Mostrar título e icono", "Mostrar tarjeta", "Invertir signo",
+     "Dos sensores", "Potencia importada", "Potencia exportada", "Potencia de descarga", "Potencia de carga"},
     {"Elige una entidad", "Buscar", "Ninguna entidad coincide con “{query}”",
      "No se pudieron cargar las entidades. La entidad elegida no cambia.",
      "Reintentar", "Borrar", "No hay entidades disponibles",
@@ -7640,7 +7646,8 @@ static const LocaleProfile kLocaleSk = {
     1,  // Monday
     {"Vysávač", "Entita vysávača", "Upratať", "Pozastaviť", "Stanica", "Stop", "Sací výkon", "Miestnosti", "Nájsť", "Bod", "len toto miesto", "vysávač pípa", "Upratať %u", "Okno", "Mapa vľavo", "Mapa v strede", "Mapa"},
     {"Upratuje", "V stanici", "Nečinný", "Pozastavené", "Vracia sa", "Chyba", "Nedostupné", "Neznáme"},
-    {"Tok výkonu", "Solárny výkon", "Výkon siete", "Výkon batérie", "Nabitie batérie", "Spotreba domu", "Zobraziť názov a ikonu", "Zobraziť kartu", "Obrátiť znamienko"},
+    {"Tok výkonu", "Solárny výkon", "Výkon siete", "Výkon batérie", "Nabitie batérie", "Spotreba domu", "Zobraziť názov a ikonu", "Zobraziť kartu", "Obrátiť znamienko",
+     "Dva senzory", "Výkon zo siete", "Výkon do siete", "Vybíjací výkon", "Nabíjací výkon"},
     {"Vyberte entitu", "Hľadať", "Žiadna entita sa nezhoduje s „{query}“",
      "Nepodarilo sa načítať entity. Zvolená entita zostáva nezmenená.",
      "Skúsiť znova", "Vymazať", "Žiadna entita nie je k dispozícii",
@@ -7775,7 +7782,8 @@ static const LocaleProfile kLocaleRu = {
     1,  // Monday
     {"Пылесос", "Сущность пылесоса", "Уборка", "Пауза", "База", "Стоп", "Мощность", "Комнаты", "Найти", "Точка", "только это место", "пылесос пищит", "Убрать %u", "Окно", "Карта слева", "Карта по центру", "Карта"},
     {"Убирает", "На базе", "Ожидает", "Пауза", "Возвращается", "Ошибка", "Недоступно", "Неизвестно"},
-    {"Поток мощности", "Солнечная мощность", "Мощность сети", "Мощность батареи", "Заряд батареи", "Потребление дома", "Показывать название и иконку", "Показывать карточку", "Инвертировать знак"},
+    {"Поток мощности", "Солнечная мощность", "Мощность сети", "Мощность батареи", "Заряд батареи", "Потребление дома", "Показывать название и иконку", "Показывать карточку", "Инвертировать знак",
+     "Два датчика", "Мощность из сети", "Мощность в сеть", "Мощность разряда", "Мощность заряда"},
     {"Выберите сущность", "Поиск", "Ни одна сущность не соответствует «{query}»",
      "Не удалось загрузить сущности. Выбранная сущность не меняется.",
      "Повторить", "Очистить", "Нет доступных сущностей",
@@ -8775,7 +8783,8 @@ static const LocaleProfile kLocaleIt = {
     1,  // Monday
     {"Robot aspirapolvere", "Entità robot", "Pulisci", "Pausa", "Base", "Ferma", "Aspirazione", "Stanze", "Trova", "Zona", "solo questo punto", "il robot emette un suono", "Pulisci %u", "Popup", "Mappa a sinistra", "Mappa centrata", "Mappa"},
     {"Pulizia", "Alla base", "Inattivo", "In pausa", "Ritorno alla base", "Errore", "Non disponibile", "Sconosciuto"},
-    {"Flusso energia", "Energia solare", "Energia dalla rete", "Energia batteria", "Carica batteria", "Consumo casa", "Mostra titolo e icona", "Mostra scheda", "Inverti segno"},
+    {"Flusso energia", "Energia solare", "Energia dalla rete", "Energia batteria", "Carica batteria", "Consumo casa", "Mostra titolo e icona", "Mostra scheda", "Inverti segno",
+     "Due sensori", "Potenza dalla rete", "Potenza verso la rete", "Potenza di scarica", "Potenza di carica"},
     {"Scegli un’entità", "Cerca", "Nessuna entità corrisponde a “{query}”",
      "Impossibile caricare le entità. La selezione corrente resta invariata.",
      "Riprova", "Libero", "Nessuna entità disponibile",

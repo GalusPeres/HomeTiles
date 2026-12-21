@@ -4,8 +4,9 @@
 #include <stdint.h>
 
 // The Power flow tile's numbers, without LVGL (host tests: test-power-flow-model.mjs).
-// Every node is one Home Assistant power sensor; the panel splits the powers
-// into the six flows between the nodes like Home Assistant's energy
+// Every node is a Home Assistant power sensor, grid and battery one signed
+// sensor or two with a direction each (#150, #186); the panel splits the
+// powers into the six flows between the nodes like Home Assistant's energy
 // distribution card: exports and battery charging come from solar first,
 // what solar leaves comes from the battery or the grid, the rest goes home.
 namespace power_flow {
@@ -17,9 +18,13 @@ enum Role : uint8_t {
   kRolePv = 0,
   kRoleGrid = 1,
   kRoleBattery = 2,
-  kRoleBatteryCharge = 3,
+  kRoleBatteryCharge = 3,  // the battery's level in %
   kRoleHome = 4,
-  kRoleCount = 5,
+  // The second sensor of a node with one per direction. With it kRoleGrid
+  // is what the grid delivers and kRoleBattery what the battery gives.
+  kRoleGridExport = 5,
+  kRoleBatteryCharging = 6,
+  kRoleCount = 7,
 };
 
 // The six lines between the nodes, in drawing order.
@@ -46,19 +51,43 @@ enum Node : uint8_t {
 // Flows below this count as idle (meter noise around zero).
 constexpr float kIdleWatts = 10.0f;
 
-// The sign options (Tile key_code bits, power_flow_options.h).
-// Home Assistant's convention: grid power positive while importing, battery
-// power positive while discharging; some inverters report the other way.
+inline float positive(float value) { return value > 0.0f ? value : 0.0f; }
+
+// A node's power in its two directions, each 0 or more. Both at once with
+// two sensors: on three phases one phase feeds in while the others draw.
+struct TwoWay {
+  float out = 0.0f;  // W the grid or the battery gives
+  float in = 0.0f;   // W it takes
+};
+
+// One sensor for both directions in Home Assistant's convention: the grid
+// positive while importing, the battery positive while discharging. Some
+// inverters report the other way (the tile's sign options, tile_config.h).
+inline TwoWay from_signed(float watts, bool invert) {
+  if (invert) watts = -watts;
+  return {positive(watts), positive(-watts)};
+}
+
+// Two sensors, each counting its own direction only.
+inline TwoWay from_two(float out, float in) { return {positive(out), positive(in)}; }
+
 struct Inputs {
   bool has_pv = false;
   bool has_grid = false;
   bool has_battery = false;
   bool has_home = false;
-  float pv = 0.0f;       // W produced; negative readings count as 0.
-  float grid = 0.0f;     // W, + import, - export.
-  float battery = 0.0f;  // W, + discharge, - charge.
-  float home = 0.0f;     // W used, only with has_home.
+  float pv = 0.0f;  // W produced; negative readings count as 0.
+  TwoWay grid;      // out: import, in: feed-in
+  TwoWay battery;   // out: discharge, in: charge
+  float home = 0.0f;  // W used, only with has_home.
 };
+
+// What a node shows: the grid's and the battery's color and icon follow the
+// stronger direction past the idle threshold, their value is its amount;
+// while both flow the other one is shown too.
+inline bool takes(const TwoWay& power) { return power.in >= kIdleWatts && power.in > power.out; }
+inline bool gives(const TwoWay& power) { return power.out >= kIdleWatts && !takes(power); }
+inline bool both_ways(const TwoWay& power) { return power.in >= kIdleWatts && power.out >= kIdleWatts; }
 
 struct Flows {
   float watts[kLineCount] = {};
@@ -73,15 +102,13 @@ struct Flows {
   uint8_t home_source = kNodeCount;
 };
 
-inline float positive(float value) { return value > 0.0f ? value : 0.0f; }
-
 inline Flows compute(const Inputs& in) {
   Flows out;
   const float solar = in.has_pv ? positive(in.pv) : 0.0f;
-  const float grid_in = in.has_grid ? positive(in.grid) : 0.0f;
-  const float grid_out = in.has_grid ? positive(-in.grid) : 0.0f;
-  const float battery_out = in.has_battery ? positive(in.battery) : 0.0f;
-  const float battery_in = in.has_battery ? positive(-in.battery) : 0.0f;
+  const float grid_in = in.has_grid ? in.grid.out : 0.0f;
+  const float grid_out = in.has_grid ? in.grid.in : 0.0f;
+  const float battery_out = in.has_battery ? in.battery.out : 0.0f;
+  const float battery_in = in.has_battery ? in.battery.in : 0.0f;
 
   // Exports come from solar first, then from the battery.
   const float pv_grid = fminf(solar, grid_out);

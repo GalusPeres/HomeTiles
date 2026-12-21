@@ -265,11 +265,12 @@ assert.match(header, /const char\* entity_kind_labels\[24\];/);
 const i18n = read('src/core/i18n/i18n.cpp');
 const profiles = [...i18n.matchAll(/static const LocaleProfile kLocale(\w+) = \{([\s\S]*?\})\};\n/g)];
 assert.equal(profiles.length, 9, 'nine languages');
+const flowLabels = Number(header.match(/const char\* power_flow_labels\[(\d+)\];/)[1]);
 for (const [, code, body] of profiles) {
   const groups = [...body.matchAll(/\{("[^{}]*")\}/g)]
     .map(m => [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(g => g[1]));
-  // Right before the Power flow labels (9): the vacuum labels and states.
-  const at = groups.findIndex((g, i) => g.length === labels.length - 1 && groups[i + 2]?.length === 9);
+  // Right before the Power flow labels: the vacuum labels and states.
+  const at = groups.findIndex((g, i) => g.length === labels.length - 1 && groups[i + 2]?.length === flowLabels);
   assert.ok(at > 0, `${code}: vacuum labels before the Power flow labels`);
   const tail = [groups[at], groups[at + 1]];
   assert.equal(tail[0].length, labels.length - 1, `${code}: vacuum labels`);

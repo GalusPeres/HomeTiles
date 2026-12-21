@@ -1,9 +1,13 @@
   // Power flow tile (types/power_flow): the node sensors, the options and
   // the previews. The record (Tile::flow_entities) holds one entity per line
-  // in Home Assistant's order; lines after the five pickers are kept.
+  // (flow_model.h Role); lines after the pickers are kept.
   const POWER_FLOW_TILE_TYPE = 28;
   const POWER_FLOW_FIELDS = Object.freeze(['flow_pv_entity', 'flow_grid_entity', 'flow_battery_entity',
-    'flow_battery_charge_entity', 'flow_home_entity']);
+    'flow_battery_charge_entity', 'flow_home_entity', 'flow_grid_export_entity', 'flow_battery_charging_entity']);
+  // The nodes that take one signed sensor or, with "Two sensors", one per
+  // direction: the field of the second. A second sensor in the record is the
+  // whole choice, the checkbox alone stores nothing.
+  const POWER_FLOW_TWO = Object.freeze({ flow_grid: 'flow_grid_export_entity', flow_battery: 'flow_battery_charging_entity' });
   // key_code bits (tile_config.h kFlow*Bit); the card checkbox is the
   // inverse of the stored "no card" bit.
   const POWER_FLOW_OPTIONS = Object.freeze([['flow_header', 1], ['flow_no_card', 2], ['flow_grid_invert', 4],
@@ -16,8 +20,10 @@
   function powerFlowRecordFromInputs(tab) {
     const container = document.getElementById(tab + '_power_flow_fields');
     const lines = powerFlowLines(container?.dataset.flowRecord || '');
+    const single = Object.entries(POWER_FLOW_TWO)
+      .filter(([node]) => !document.getElementById(tab + '_' + node + '_two')?.checked).map(([, second]) => second);
     POWER_FLOW_FIELDS.forEach((field, i) => {
-      lines[i] = String(document.getElementById(tab + '_' + field)?.value || '').trim();
+      lines[i] = single.includes(field) ? '' : String(document.getElementById(tab + '_' + field)?.value || '').trim();
     });
     while (lines.length && !lines[lines.length - 1]) lines.pop();
     return lines.join('\n');
@@ -40,6 +46,21 @@
     set('flow_battery_invert', (bits & 8) !== 0);
   }
 
+  // The grid's and the battery's fields for one or two sensors: with two the
+  // second picker shows, the first one's label names its direction and there
+  // is no sign to invert.
+  function powerFlowSyncTwo(tab) {
+    for (const node of Object.keys(POWER_FLOW_TWO)) {
+      const box = document.getElementById(tab + '_' + node + '_two');
+      if (!box) continue;
+      document.getElementById(tab + '_' + node + '_second')?.classList.toggle('hidden', !box.checked);
+      document.getElementById(tab + '_' + node + '_invert')?.closest('label')?.classList.toggle('hidden', box.checked);
+      const texts = box.closest('[data-flow-two]')?.dataset;
+      const label = document.querySelector('label[for="' + tab + '_' + node + '_entity_picker"]');
+      if (label && texts) label.textContent = box.checked ? texts.flowTwo : texts.flowOne;
+    }
+  }
+
   function loadPowerFlowFields(tab, data) {
     const record = String(data?.flow_entities || '');
     const container = document.getElementById(tab + '_power_flow_fields');
@@ -49,6 +70,11 @@
       const input = document.getElementById(tab + '_' + field);
       if (input) input.value = lines[i] || '';
     });
+    for (const [node, second] of Object.entries(POWER_FLOW_TWO)) {
+      const box = document.getElementById(tab + '_' + node + '_two');
+      if (box) box.checked = !!lines[POWER_FLOW_FIELDS.indexOf(second)];
+    }
+    powerFlowSyncTwo(tab);
     // Stored tiles carry key_code, copied form data (clipboard.js) the
     // option fields.
     powerFlowSetOptions(tab, data && Object.prototype.hasOwnProperty.call(data, 'flow_header')
@@ -68,6 +94,11 @@
       const input = document.getElementById(tab + '_' + field);
       if (input) input.value = '';
     }
+    for (const node of Object.keys(POWER_FLOW_TWO)) {
+      const box = document.getElementById(tab + '_' + node + '_two');
+      if (box) box.checked = false;
+    }
+    powerFlowSyncTwo(tab);
     powerFlowSetOptions(tab, 0);
   }
 
@@ -183,13 +214,32 @@
   // ----- Flows: flow_model.h ------------------------------------------------
   const POWER_FLOW_IDLE_WATTS = 10;
 
+  // A node's two directions (TwoWay): what it gives and what it takes, from
+  // one signed sensor or from two.
+  function powerFlowFromSigned(watts, invert) {
+    const signed = invert ? -watts : watts;
+    return { out: Math.max(0, signed), in: Math.max(0, -signed) };
+  }
+  function powerFlowFromTwo(out, taken) {
+    return { out: Math.max(0, out), in: Math.max(0, taken) };
+  }
+  function powerFlowTakes(power) {
+    return power.in >= POWER_FLOW_IDLE_WATTS && power.in > power.out;
+  }
+  function powerFlowGives(power) {
+    return power.out >= POWER_FLOW_IDLE_WATTS && !powerFlowTakes(power);
+  }
+  function powerFlowBothWays(power) {
+    return power.in >= POWER_FLOW_IDLE_WATTS && power.out >= POWER_FLOW_IDLE_WATTS;
+  }
+
   function powerFlowCompute(input) {
     const pos = v => v > 0 ? v : 0;
     const solar = input.hasPv ? pos(input.pv) : 0;
-    const gridIn = input.hasGrid ? pos(input.grid) : 0;
-    const gridOut = input.hasGrid ? pos(-input.grid) : 0;
-    const batOut = input.hasBattery ? pos(input.battery) : 0;
-    const batIn = input.hasBattery ? pos(-input.battery) : 0;
+    const gridIn = input.hasGrid ? input.grid.out : 0;
+    const gridOut = input.hasGrid ? input.grid.in : 0;
+    const batOut = input.hasBattery ? input.battery.out : 0;
+    const batIn = input.hasBattery ? input.battery.in : 0;
     const pvGrid = Math.min(solar, gridOut);
     const batGrid = Math.min(batOut, gridOut - pvGrid);
     const solarLeft = solar - pvGrid;
@@ -292,16 +342,26 @@
     if (!onCard) el.style.setProperty('--tile-border-tint', 'transparent');
 
     const lines = powerFlowLines(tile?.flow_entities);
-    const entity = { pv: lines[0] || '', grid: lines[1] || '', bat: lines[2] || '', charge: lines[3] || '', home: lines[4] || '' };
+    const entity = { pv: lines[0] || '', grid: lines[1] || '', bat: lines[2] || '', charge: lines[3] || '', home: lines[4] || '',
+      gridExport: lines[5] || '', batCharging: lines[6] || '' };
     const values = meta?.values || {}, units = meta?.units || {}, icons = meta?.icons || {};
     const watts = id => {
       if (!id) return null;
       const n = powerFlowNumber(values[id]);
       return n === null ? null : n * powerFlowUnitFactor(units[id]);
     };
-    const pv = watts(entity.pv), grid = watts(entity.grid), bat = watts(entity.bat), home = watts(entity.home);
-    const input = { hasPv: pv !== null, hasGrid: grid !== null, hasBattery: bat !== null, hasHome: home !== null,
-      pv: pv || 0, grid: ((bits & 4) ? -1 : 1) * (grid || 0), battery: ((bits & 8) ? -1 : 1) * (bat || 0), home: home || 0 };
+    // Two sensors are only known together (renderer.cpp cached_two_way).
+    const twoWay = (id, second, invert) => {
+      const first = watts(id);
+      if (!second) return first === null ? null : powerFlowFromSigned(first, invert);
+      const taken = watts(second);
+      return (id && first === null) || taken === null ? null : powerFlowFromTwo(first || 0, taken);
+    };
+    const pv = watts(entity.pv), home = watts(entity.home);
+    const grid = twoWay(entity.grid, entity.gridExport, (bits & 4) !== 0);
+    const bat = twoWay(entity.bat, entity.batCharging, (bits & 8) !== 0);
+    const input = { hasPv: pv !== null, hasGrid: !!grid, hasBattery: !!bat, hasHome: home !== null,
+      pv: pv || 0, grid: grid || powerFlowFromTwo(0, 0), battery: bat || powerFlowFromTwo(0, 0), home: home || 0 };
     const flows = powerFlowCompute(input);
 
     const l = powerFlowLayout(width, height, L, (bits & 1) ? 2 * L.ring - L.insetY : 0);
@@ -312,7 +372,8 @@
     const text = panelRoleHex('text', light ? '#1A1A1A' : '#FFFFFF');
     // The home joins with the first sensor: a tile without any shows no node
     // (user 2026-10-26).
-    const shown = { pv: !!entity.pv, grid: !!entity.grid, battery: !!(entity.bat || entity.charge),
+    const shown = { pv: !!entity.pv, grid: !!(entity.grid || entity.gridExport),
+      battery: !!(entity.bat || entity.batCharging || entity.charge),
       home: Object.values(entity).some(Boolean) };
     const lineShown = { gridHome: shown.grid, pvBattery: shown.pv && shown.battery, pvHome: shown.pv,
       pvGrid: shown.pv && shown.grid, batHome: shown.battery, batGrid: shown.battery && shown.grid };
@@ -320,10 +381,11 @@
       batGrid: flows.gridToBattery ? 'grid' : 'battery' };
     // A node's color now, like the panel (renderer.cpp node_color): the grid
     // purple while it takes the feed-in, the battery magenta only while it
-    // charges.
+    // charges; a line in the color of its source giving power (source_color).
+    const sourceColor = { pv: POWER_FLOW_COLORS.pv, grid: POWER_FLOW_COLORS.grid, battery: POWER_FLOW_COLORS.batteryOut };
     const colorOf = { pv: POWER_FLOW_COLORS.pv,
-      grid: input.hasGrid && -input.grid >= POWER_FLOW_IDLE_WATTS ? POWER_FLOW_COLORS.gridReturn : POWER_FLOW_COLORS.grid,
-      battery: input.hasBattery && -input.battery >= POWER_FLOW_IDLE_WATTS ? POWER_FLOW_COLORS.battery : POWER_FLOW_COLORS.batteryOut };
+      grid: powerFlowTakes(input.grid) ? POWER_FLOW_COLORS.gridReturn : POWER_FLOW_COLORS.grid,
+      battery: powerFlowTakes(input.battery) ? POWER_FLOW_COLORS.battery : POWER_FLOW_COLORS.batteryOut };
     const r = n => Math.round(n);
     let svg = '';
     // Straight pieces and the bend as a true circle arc, like the panel.
@@ -344,7 +406,7 @@
     for (const pass of [false, true]) {
       for (const name of Object.keys(l.lines)) {
         if (!lineShown[name] || live(name) !== pass) continue;
-        const color = pass ? colorOf[source[name]] : idle;
+        const color = pass ? sourceColor[source[name]] : idle;
         svg += '<path d="' + path(l.lines[name]) + '" fill="none" stroke="' + color + '" stroke-width="' + L.lineWidth +
           '" stroke-linecap="round" stroke-linejoin="round"/>';
       }
@@ -354,7 +416,7 @@
       if (!live(name)) continue;
       const line = l.lines[name];
       const p = powerFlowPointAt(line, line.along[line.along.length - 1] / 2);
-      svg += '<circle cx="' + r(p[0]) + '" cy="' + r(p[1]) + '" r="' + L.dotRadius + '" fill="' + colorOf[source[name]] + '"/>';
+      svg += '<circle cx="' + r(p[0]) + '" cy="' + r(p[1]) + '" r="' + L.dotRadius + '" fill="' + sourceColor[source[name]] + '"/>';
     }
     // The global frame line (display-borders.js marks the grid) on the rings
     // only without a card.
@@ -380,26 +442,38 @@
         '"></i>';
     };
     // `parts`: the amount and its unit ('' for none).
-    const label = (x, w, cy, parts, align) => {
+    const label = (x, w, cy, parts, align, color = text) => {
       html += '<div style="position:absolute;left:' + r(x) + 'px;top:' + r(cy - L.valueLine / 2) + 'px;width:' + r(w) +
         'px;height:' + L.valueLine + 'px;line-height:' + L.valueLine + 'px;font-size:' + L.valuePx + 'px;text-align:' +
-        align + ';color:' + text + ';white-space:nowrap;overflow:hidden">' + escapeHtml(parts[0]) +
+        align + ';color:' + color + ';white-space:nowrap;overflow:hidden">' + escapeHtml(parts[0]) +
         (parts[1] ? '<span class="tile-unit">' + escapeHtml(parts[1]) + '</span>' : '') + '</div>';
     };
     const power = (known, watts) => known ? powerFlowPower(watts) : ['--', ''];
+    // The grid's or the battery's value: its stronger direction; while both
+    // flow what it takes and in the next line what it gives, each in its
+    // direction's color (renderer.cpp show_two_way).
+    const twoWayLabel = (x, w, cy, up, known, amount, outColor, inColor, align) => {
+      if (!known || !powerFlowBothWays(amount)) {
+        label(x, w, cy, power(known, Math.max(amount.out, amount.in)), align);
+        return;
+      }
+      const readable = hex => light ? toneHex(toneReadableIcon(powerFlowHexRgb(hex))) : hex;
+      label(x, w, cy - up, powerFlowPower(amount.in), align, readable(inColor));
+      label(x, w, cy - up + L.valueLine, powerFlowPower(amount.out), align, readable(outColor));
+    };
     const iconOf = id => String(icons[id] || '').replace(/^mdi:/, '');
-    const homeColor = colorOf[flows.homeSource || 'grid'];
+    const homeColor = flows.homeSource ? sourceColor[flows.homeSource] : colorOf.grid;
     if (shown.pv) node(l.node.pv[0], l.node.pv[1], POWER_FLOW_COLORS.pv, 'solar-power');
     // The grid's direction past the idle threshold, as on the panel: while
     // it supplies "export" (the arrow leaves the mast towards the lines),
     // while feeding in "import" mirrored (the arrow comes from the lines).
-    const supplying = input.hasGrid && input.grid >= POWER_FLOW_IDLE_WATTS;
-    const feeding = input.hasGrid && -input.grid >= POWER_FLOW_IDLE_WATTS;
+    const supplying = powerFlowGives(input.grid);
+    const feeding = powerFlowTakes(input.grid);
     const gridIcon = supplying ? 'transmission-tower-export' : feeding ? 'transmission-tower-import' : 'transmission-tower';
     if (shown.grid) node(l.node.grid[0], l.node.grid[1], colorOf.grid, gridIcon, feeding);
     if (shown.home) node(l.node.home[0], l.node.home[1], homeColor, 'home-lightning-bolt');
     const level = entity.charge ? powerFlowNumber(values[entity.charge]) : null;
-    const charging = input.hasBattery && -input.battery >= POWER_FLOW_IDLE_WATTS;
+    const charging = powerFlowTakes(input.battery);
     if (shown.battery) node(l.node.battery[0], l.node.battery[1], colorOf.battery,
       charging ? powerFlowChargingIcon(level) : iconOf(entity.charge || entity.bat) || 'battery');
 
@@ -407,15 +481,15 @@
     const below = gap + L.valueBelow - (L.valueLine - L.valueBase) + L.valueLine / 2;
     if (shown.pv) label(r(l.node.pv[0]) + gap, width - L.edge - r(l.node.pv[0]) - gap, l.node.pv[1],
       power(input.hasPv, pv), 'left');
-    if (shown.grid) label(L.edge, 2 * (r(l.node.grid[0]) - L.edge), l.node.grid[1] + below,
-      power(input.hasGrid, grid), 'center');
+    if (shown.grid) twoWayLabel(L.edge, 2 * (r(l.node.grid[0]) - L.edge), l.node.grid[1] + below, 0,
+      input.hasGrid, input.grid, POWER_FLOW_COLORS.grid, POWER_FLOW_COLORS.gridReturn, 'center');
     const homeHalf = r(width - l.node.home[0]) - L.edge;
     const homeKnown = entity.home ? input.hasHome : flows.homeKnown;
     if (shown.home) label(r(l.node.home[0]) - homeHalf, 2 * homeHalf, l.node.home[1] + below,
       power(homeKnown, flows.home), 'center');
     if (shown.battery) {
-      label(r(l.node.battery[0]) + gap, width - L.edge - r(l.node.battery[0]) - gap, l.node.battery[1],
-        power(input.hasBattery, bat), 'left');
+      twoWayLabel(r(l.node.battery[0]) + gap, width - L.edge - r(l.node.battery[0]) - gap, l.node.battery[1], Math.floor(L.valueLine / 2),
+        input.hasBattery, input.battery, POWER_FLOW_COLORS.batteryOut, POWER_FLOW_COLORS.battery, 'left');
       const charge = powerFlowNumber(values[entity.charge]);
       label(L.edge, r(l.node.battery[0]) - gap - L.edge, l.node.battery[1],
         entity.charge && charge !== null ? [formatLocalizedNumber(charge, 0), '%'] : ['--', ''], 'right');

@@ -478,10 +478,11 @@
       });
     }
     // Power flow: the node sensors and the options (types/power_flow).
-    for (const field of ['flow_pv_entity', 'flow_grid_entity', 'flow_battery_entity', 'flow_battery_charge_entity',
-                         'flow_home_entity', 'flow_header', 'flow_card', 'flow_grid_invert', 'flow_battery_invert']) {
+    for (const field of [...POWER_FLOW_FIELDS, 'flow_header', 'flow_card', 'flow_grid_invert', 'flow_battery_invert',
+                         'flow_grid_two', 'flow_battery_two']) {
       bindLive(document.getElementById(prefix + '_' + field), 'change', field, () => {
         if (field === 'flow_header') powerFlowHeaderTitle(prefix);
+        powerFlowSyncTwo(prefix);
         updateTilePreview(tab); updateDraft(tab); scheduleAutoSave(tab);
       });
     }

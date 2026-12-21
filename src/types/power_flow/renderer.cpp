@@ -30,9 +30,10 @@
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/shared/value_unit.h"
 
-// The Power flow tile (decided design: flow_geometry.h). Each node is one
-// Home Assistant sensor and opens its normal Sensor popup when tapped; there
-// is no popup of the tile itself. Only what flows now is colored, in the
+// The Power flow tile (decided design: flow_geometry.h). Each node is a
+// Home Assistant sensor (grid and battery one or two, flow_model.h) and opens
+// its normal Sensor popup when tapped; there is no popup of the tile itself.
+// Only what flows now is colored, in the
 // color of its source, with one dot moving from the source to the target.
 //
 // Cost: the lines and dots are drawn by one object (DRAW_MAIN), the nodes
@@ -77,6 +78,12 @@ struct NodeWidgets {
   lv_obj_t* icon = nullptr;
   lv_obj_t* value = nullptr;
   lv_obj_t* unit = nullptr;  // value_unit::show
+  // The grid's feed-in or the battery's charging in the line above `value`,
+  // shown while both directions flow (show_two_way).
+  lv_obj_t* second = nullptr;
+  lv_obj_t* second_unit = nullptr;
+  bool both = false;
+  uint8_t role = kRoleCount;  // the sensor of the direction the node shows
   uint32_t color = 0xFFFFFFFFu;
   bool shown = false;
 };
@@ -173,9 +180,15 @@ int round_px(float value) { return static_cast<int>(lroundf(value)); }
 uint32_t node_color(uint8_t node, const Inputs& in) {
   switch (node) {
     case kNodePv: return kSolarColor;
-    case kNodeBattery: return in.has_battery && -in.battery >= kIdleWatts ? kBatteryColor : kBatteryOutColor;
-    default: return in.has_grid && -in.grid >= kIdleWatts ? kGridReturnColor : kGridColor;
+    case kNodeBattery: return in.has_battery && takes(in.battery) ? kBatteryColor : kBatteryOutColor;
+    default: return in.has_grid && takes(in.grid) ? kGridReturnColor : kGridColor;
   }
+}
+
+// A line's color: its source giving power, also while the grid's stronger
+// direction is the feed-in.
+uint32_t source_color(uint8_t node) {
+  return node == kNodePv ? kSolarColor : node == kNodeBattery ? kBatteryOutColor : kGridColor;
 }
 
 // A sensor's number from the entity cache (the Bridge's first snapshot
@@ -198,6 +211,21 @@ bool cached_watts(const String& entity, float& out) {
   float factor = 1.0f;
   unit_factor(haBridgeConfig.findSensorUnit(entity).c_str(), factor);
   out *= factor;
+  return true;
+}
+
+// The grid's or the battery's two directions from its one signed sensor or
+// its two. Like Home Assistant's own card, two are only known together.
+bool cached_two_way(const FlowTileState& st, uint8_t role, uint8_t second_role, bool invert, TwoWay& out) {
+  float first = 0.0f, second = 0.0f;
+  if (!st.entities[second_role].length()) {
+    if (!cached_watts(st.entities[role], first)) return false;
+    out = from_signed(first, invert);
+    return true;
+  }
+  if (st.entities[role].length() && !cached_watts(st.entities[role], first)) return false;
+  if (!cached_watts(st.entities[second_role], second)) return false;
+  out = from_two(first, second);
   return true;
 }
 
@@ -958,8 +986,8 @@ bool grid_feed_picture(FlowTileState& st) {
 void show_grid_icon(FlowTileState& st, const Inputs& in) {
   NodeWidgets& w = st.node[kNodeGrid];
   if (!w.icon) return;
-  const bool supplying = in.has_grid && in.grid >= kIdleWatts;
-  const bool feeding = in.has_grid && -in.grid >= kIdleWatts;
+  const bool supplying = in.has_grid && gives(in.grid);
+  const bool feeding = in.has_grid && takes(in.grid);
   const bool mirrored = feeding && grid_feed_picture(st);
   set_hidden(st.grid_feed, !mirrored);
   set_hidden(w.icon, mirrored);
@@ -1069,24 +1097,46 @@ void invalidate_line(const FlowTileState& st, uint8_t line) {
   for (uint8_t i = path.bend_last; i + 1 < path.count; ++i) invalidate(i, i + 1);
 }
 
+// How far the upper of two lines sits above the place of one value: beside
+// the battery half a line, so that both are level with its middle.
+int lines_lift(uint8_t node, int line) { return node == kNodeBattery ? line / 2 : 0; }
+
+// The grid's or the battery's value: the amount of its stronger direction,
+// its place under or beside the node. While both flow (two sensors) what the
+// node takes and in the next line what it gives, each in its direction's
+// color: the order of Home Assistant's energy distribution card.
+void show_two_way(FlowTileState& st, uint8_t node, uint8_t role, uint8_t second_role, bool known, const TwoWay& power) {
+  NodeWidgets& w = st.node[node];
+  const bool both = known && w.second && both_ways(power);
+  w.role = st.entities[second_role].length() && (takes(power) || !st.entities[role].length()) ? second_role : role;
+  show_power(w.value, w.unit, known, both ? power.out : LV_MAX(power.out, power.in));
+  if (both) show_power(w.second, w.second_unit, true, power.in);
+  if (!w.value || both == w.both) return;
+  w.both = both;
+  set_hidden(w.second, !both);
+  const int line = lv_font_get_line_height(lv_obj_get_style_text_font(w.value, LV_PART_MAIN));
+  const int down = line - lines_lift(node, line);
+  lv_obj_set_y(w.value, lv_obj_get_style_y(w.value, LV_PART_MAIN) + (both ? down : -down));
+  const uint32_t out_color = node == kNodeBattery ? kBatteryOutColor : kGridColor;
+  lv_obj_set_style_text_color(w.value, lv_color_hex(both ? tone_color::readable_icon(out_color) : ui_theme::text()), 0);
+}
+
 // Reads every node from the entity cache and shows it.
 void refresh(FlowTileState& st) {
   st.dirty = false;
   const ui_theme::SurfaceScope surface = tile_surface::scope(st.card);
   Inputs in;
   in.has_pv = cached_watts(st.entities[kRolePv], in.pv);
-  in.has_grid = cached_watts(st.entities[kRoleGrid], in.grid);
-  in.has_battery = cached_watts(st.entities[kRoleBattery], in.battery);
+  in.has_grid = cached_two_way(st, kRoleGrid, kRoleGridExport, st.grid_invert, in.grid);
+  in.has_battery = cached_two_way(st, kRoleBattery, kRoleBatteryCharging, st.battery_invert, in.battery);
   in.has_home = cached_watts(st.entities[kRoleHome], in.home);
-  if (st.grid_invert) in.grid = -in.grid;
-  if (st.battery_invert) in.battery = -in.battery;
   const Flows flows = compute(in);
 
   show_power(st.node[kNodePv].value, st.node[kNodePv].unit, in.has_pv, in.pv);
-  show_power(st.node[kNodeGrid].value, st.node[kNodeGrid].unit, in.has_grid, in.grid);
   // Every value its amount, the battery's too: its icon shows charging (user
   // 2026-10-26; b541-b545 kept Home Assistant's minus).
-  show_power(st.node[kNodeBattery].value, st.node[kNodeBattery].unit, in.has_battery, in.battery);
+  show_two_way(st, kNodeGrid, kRoleGrid, kRoleGridExport, in.has_grid, in.grid);
+  show_two_way(st, kNodeBattery, kRoleBattery, kRoleBatteryCharging, in.has_battery, in.battery);
   const bool home_known = st.entities[kRoleHome].length() ? in.has_home : flows.home_known;
   show_power(st.node[kNodeHome].value, st.node[kNodeHome].unit, home_known, flows.home);
   float charge = 0.0f;
@@ -1100,7 +1150,7 @@ void refresh(FlowTileState& st) {
   // The battery shows its charge in the icon Home Assistant gives it; while
   // it charges (the tile's direction, past the idle threshold) the charging
   // icon for its level.
-  const bool charging = in.has_battery && -in.battery >= kIdleWatts;
+  const bool charging = in.has_battery && takes(in.battery);
   const String& battery_icon_entity =
       st.entities[kRoleBatteryCharge].length() ? st.entities[kRoleBatteryCharge] : st.entities[kRoleBattery];
   set_icon(st.node[kNodeBattery].icon,
@@ -1111,12 +1161,12 @@ void refresh(FlowTileState& st) {
   color_node(st, st.node[kNodeGrid], node_color(kNodeGrid, in));
   color_node(st, st.node[kNodeBattery], node_color(kNodeBattery, in));
   color_node(st, st.node[kNodeHome],
-             node_color(flows.home_source == kNodeCount ? kNodeGrid : flows.home_source, in));
+             flows.home_source == kNodeCount ? node_color(kNodeGrid, in) : source_color(flows.home_source));
 
   const float strongest = strongest_flow(flows);
   for (uint8_t line = 0; line < kLineCount; ++line) {
     const bool live = st.line_shown[line] && flows.watts[line] > 0.0f;
-    const uint32_t color = live ? node_color(line_source(static_cast<Line>(line), flows), in) : st.idle_color;
+    const uint32_t color = live ? source_color(line_source(static_cast<Line>(line), flows)) : st.idle_color;
     const bool reverse = line == kLineBatteryGrid && flows.grid_to_battery;
     const bool changed = live != st.line_live[line] || color != st.line_color[line] || reverse != st.reverse[line];
     if (changed && live && (!st.line_live[line] || reverse != st.reverse[line])) st.phase[line] = 0.0f;
@@ -1139,6 +1189,16 @@ bool node_state_history(const String& entity) {
          : kind == "number" ? false
                             : sensor_popup_should_use_state_history(haBridgeConfig.findSensorInitialValue(entity),
                                                                     haBridgeConfig.findSensorUnit(entity));
+}
+
+// What a sensor of the grid or the battery counts gives its popup's icon the
+// color; every other one, also a signed one, the node's color now.
+uint32_t sensor_color(const FlowTileState& st, uint8_t role, uint8_t node) {
+  if (role == kRoleGridExport) return kGridReturnColor;
+  if (role == kRoleBatteryCharging) return kBatteryColor;
+  if (role == kRoleGrid && st.entities[kRoleGridExport].length()) return kGridColor;
+  if (role == kRoleBattery && st.entities[kRoleBatteryCharging].length()) return kBatteryOutColor;
+  return st.node[node].color & 0xFFFFFF;
 }
 
 void open_node_popup(lv_event_t* e, FlowTileState& st, uint8_t role, uint8_t node) {
@@ -1165,26 +1225,44 @@ void open_node_popup(lv_event_t* e, FlowTileState& st, uint8_t role, uint8_t nod
   init.state_history_mode = node_state_history(entity);
   // The header icon in the node's color.
   init.forced_icon = true;
-  init.forced_icon_color = st.node[node].color & 0xFFFFFF;
+  init.forced_icon_color = sensor_color(st, role, node);
   finish_press_before_popup(e);
   show_sensor_popup(init);
 }
 
-// The node a ring or the charge label belongs to, as user data:
-// role * 8 + node.
+// The node a ring or a value belongs to, as user data: role * 8 + node. The
+// grid and the battery open the sensor of the direction they show; while two
+// values show, each opens its own.
+uint8_t tapped_role(const FlowTileState& st, lv_obj_t* target, uint8_t& node) {
+  const uintptr_t tag = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(target));
+  const uint8_t role = static_cast<uint8_t>(tag / 8);
+  node = static_cast<uint8_t>(tag % 8);
+  if (role != kRoleGrid && role != kRoleBattery) return role;
+  const NodeWidgets& w = st.node[node];
+  return w.both && target == w.value ? role : w.role;
+}
+
 void node_click_cb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_SHORT_CLICKED) return;
   FlowTileState* st = static_cast<FlowTileState*>(lv_event_get_user_data(e));
   lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
   if (!st || !target) return;
-  const uintptr_t tag = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(target));
-  open_node_popup(e, *st, static_cast<uint8_t>(tag / 8), static_cast<uint8_t>(tag % 8));
+  uint8_t node = 0;
+  const uint8_t role = tapped_role(*st, target, node);
+  if (role < kRoleCount) open_node_popup(e, *st, role, node);
+}
+
+// Whether a node has a sensor of its own to open: `role`, or the second one
+// of the grid or the battery.
+bool has_sensor(const FlowTileState& st, uint8_t role) {
+  return st.entities[role].length() || (role == kRoleGrid && st.entities[kRoleGridExport].length()) ||
+         (role == kRoleBattery && st.entities[kRoleBatteryCharging].length());
 }
 
 // A tap on a value opens its sensor like a tap on the node: every value
 // (user 2026-10-26), the battery's charge its own sensor (user 2026-10-24).
 void make_value_tappable(FlowTileState& st, lv_obj_t* label, uint8_t role, uint8_t node) {
-  if (!label || !st.entities[role].length()) return;
+  if (!label || !has_sensor(st, role)) return;
   lv_obj_add_flag(label, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_ext_click_area(label, tile_layout::scale(10));
   lv_obj_set_user_data(label, reinterpret_cast<void*>(static_cast<uintptr_t>(role * 8 + node)));
@@ -1267,7 +1345,7 @@ void create_node(FlowTileState& st, uint8_t node, uint8_t role, int pad_left, in
   // Without a card the rings take the frame line when it is on (user
   // 2026-10-24); on a card only the card has it.
   if (frame_lines) ui_surface_style::apply_global_tile_border(w.ring);
-  if (st.entities[role].length()) {
+  if (has_sensor(st, role)) {
     lv_obj_add_flag(w.ring, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_user_data(w.ring, reinterpret_cast<void*>(static_cast<uintptr_t>(role * 8 + node)));
     lv_obj_add_event_cb(w.ring, node_click_cb, LV_EVENT_SHORT_CLICKED, &st);
@@ -1359,8 +1437,8 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
   const int pad_top = lv_obj_get_style_pad_top(card, LV_PART_MAIN);
 
   const bool has_pv = st->entities[kRolePv].length() > 0;
-  const bool has_grid = st->entities[kRoleGrid].length() > 0;
-  const bool has_battery = st->entities[kRoleBattery].length() || st->entities[kRoleBatteryCharge].length();
+  const bool has_grid = has_sensor(*st, kRoleGrid);
+  const bool has_battery = has_sensor(*st, kRoleBattery) || st->entities[kRoleBatteryCharge].length();
   // Lines to a node without an entity are left out (like Home Assistant).
   st->line_shown[kLineGridHome] = has_grid;
   st->line_shown[kLinePvBattery] = has_pv && has_battery;
@@ -1408,11 +1486,32 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
     create_node(*st, node, kNodeRole[node], pad_left, pad_top, frame_lines);
     st->node[node].value = create_value(*st, font);
     make_value_tappable(*st, st->node[node].value, kNodeRole[node], node);
+    const uint8_t second_role = node == kNodeGrid ? kRoleGridExport : node == kNodeBattery ? kRoleBatteryCharging : kRoleCount;
+    if (second_role == kRoleCount || !st->entities[second_role].length() || !st->entities[kNodeRole[node]].length()) continue;
+    st->node[node].second = create_value(*st, font);
+    lv_obj_add_flag(st->node[node].second, LV_OBJ_FLAG_HIDDEN);
+    const uint32_t color = node == kNodeGrid ? kGridReturnColor : kBatteryColor;
+    lv_obj_set_style_text_color(st->node[node].second, lv_color_hex(tone_color::readable_icon(color)), 0);
+    make_value_tappable(*st, st->node[node].second, second_role, node);
   }
   // Values (mockup): solar right of its node, grid and home under theirs,
   // the battery's charge left and its power right of it.
   const float line_h = lv_font_get_line_height(font);
   const float below = gap + value_below() - (line_h - font->base_line) + line_h / 2.0f;
+  // The other direction's value over the place of the one (show_two_way).
+  // The two lines touch: its tap area grows upwards only, the value under it
+  // keeps its own.
+  auto place_second = [&](uint8_t node) {
+    const NodeWidgets& n = st->node[node];
+    if (!n.second) return;
+    const int reach = tile_layout::scale(10);
+    lv_obj_set_width(n.second, lv_obj_get_style_width(n.value, LV_PART_MAIN));
+    lv_obj_set_style_text_align(n.second, lv_obj_get_style_text_align(n.value, LV_PART_MAIN), 0);
+    lv_obj_set_ext_click_area(n.second, 0);
+    lv_obj_set_style_pad_top(n.second, reach, 0);
+    lv_obj_set_pos(n.second, lv_obj_get_style_x(n.value, LV_PART_MAIN),
+                   lv_obj_get_style_y(n.value, LV_PART_MAIN) - lines_lift(node, lv_font_get_line_height(font)) - reach);
+  };
   if (NodeWidgets& n = st->node[kNodePv]; n.value) {
     const int x = round_px(l.node[kNodePv].x) + gap;
     place_value(n.value, x, round_px(width) - edge - x, l.node[kNodePv].y, LV_TEXT_ALIGN_LEFT, pad_left, pad_top);
@@ -1421,6 +1520,7 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
     const int half = round_px(l.node[kNodeGrid].x) - edge;
     place_value(n.value, round_px(l.node[kNodeGrid].x) - half, 2 * half, l.node[kNodeGrid].y + below,
                 LV_TEXT_ALIGN_CENTER, pad_left, pad_top);
+    place_second(kNodeGrid);
   }
   if (NodeWidgets& n = st->node[kNodeHome]; n.value) {
     const int half = round_px(width - l.node[kNodeHome].x) - edge;
@@ -1431,6 +1531,7 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
     const int x = round_px(l.node[kNodeBattery].x) + gap;
     place_value(n.value, x, round_px(width) - edge - x, l.node[kNodeBattery].y, LV_TEXT_ALIGN_LEFT, pad_left,
                 pad_top);
+    place_second(kNodeBattery);
     const int charge_right = round_px(l.node[kNodeBattery].x) - gap;
     st->charge = create_value(*st, font);
     place_value(st->charge, edge, charge_right - edge, l.node[kNodeBattery].y, LV_TEXT_ALIGN_RIGHT, pad_left,
@@ -1524,8 +1625,8 @@ void power_flow_touch_down(lv_obj_t* pressed) {
       lv_event_dsc_t* dsc = lv_obj_get_event_dsc(obj, i);
       if (!dsc || lv_event_dsc_get_cb(dsc) != node_click_cb) continue;
       const FlowTileState* st = static_cast<const FlowTileState*>(lv_event_dsc_get_user_data(dsc));
-      const uintptr_t tag = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(obj));
-      const uint8_t role = static_cast<uint8_t>(tag / 8);
+      uint8_t node = 0;
+      const uint8_t role = st ? tapped_role(*st, obj, node) : static_cast<uint8_t>(power_flow::kRoleCount);
       if (!st || role >= power_flow::kRoleCount || !st->entities[role].length() ||
           node_state_history(st->entities[role])) {
         return;

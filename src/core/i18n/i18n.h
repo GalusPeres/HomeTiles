@@ -572,6 +572,7 @@ struct Strings {
   const char* camera_longitude_range;
   const char* camera_no_picture_found;
   const char* camera_site_blocked;
+  const char* camera_only_https;
   const char* camera_tile_shows;
   const char* camera_tile_shows_last;
   const char* camera_radar_source;

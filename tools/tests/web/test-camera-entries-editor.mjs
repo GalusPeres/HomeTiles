@@ -27,7 +27,7 @@ assert.match(scripts, /tr\.camera_site_blocked/, 'A site that refuses is named')
 assert.match(admin, /state === 'blocked' \? 'siteBlocked' : 'noPictureFound'/);
 // Every word through the central strings, in the type's own script block.
 for (const key of ['camera_list_places', 'camera_add_entity', 'camera_add_place', 'camera_add_webcam', 'camera_own_coordinates',
-                   'camera_no_picture_found', 'camera_latitude_range', 'camera_longitude_range', 'camera_tile_shows_last']) {
+                   'camera_no_picture_found', 'camera_only_https', 'camera_latitude_range', 'camera_longitude_range', 'camera_tile_shows_last']) {
   assert.ok(scripts.includes(`tr.${key}`), key);
 }
 assert.doesNotMatch(admin, /Breitengrad|Regenradar|hinzuf/, 'No display text in the editor');
@@ -73,7 +73,7 @@ const CAMERA_TEXT = Object.freeze({entity:'Picture or camera',listPlaces:'Places
   addEntity:'Add picture',addPlace:'Add place',addWebcam:'Add webcam',newWebcam:'New webcam',placeHome:'Home',kindZone:'Zone',kindImage:'Picture',
   ownCoordinates:'Own coordinates',ownCoordinatesHint:'Enter',noCoordinates:'No coordinates yet',latitudeLabel:'Lat',longitudeLabel:'Lon',
   latitudeRange:'Latitude: from -90 to 90.',longitudeRange:'Longitude: from -180 to 180.',noPictureFound:'No picture',showsLast:'Last chosen',
-  siteBlocked:'This site blocks',remove:'Remove',title:'Title',auto:'Auto',icon:'Icon'});
+  siteBlocked:'This site blocks',onlyHttps:'Only public https',remove:'Remove',title:'Title',auto:'Auto',icon:'Icon'});
 const entityRemoteInfo = new Map();
 const sensorMetaCache = {names:{'camera.door':'Door'},icons:{}};
 let previews = 0, drafts = 0, saves = 0;
@@ -215,6 +215,27 @@ try {
   check($('t_camera_entry_title').value === 'bergfex.at', 'and its automatic title');
   check($('t_camera_entity').value.startsWith('camera.ht_cam_'), 'its entity');
   check($('t_tile_icon').value === 'webcam', 'its icon');
+  // An address the Bridge never loads is said, not dropped in silence (#186): the
+  // camera at home belongs to Home Assistant.
+  const failed = () => !$('t_camera_entry_fail').hidden && $('t_camera_entry_fail').textContent === 'Only public https';
+  check(!failed(), 'a public page is fine');
+  for (const text of ['h', 'https:', 'https://bergfex', 'https://www.bergfex.at']) {
+    type('t_camera_entry_url', text);
+    check(!failed(), 'nothing said while typing ' + text);
+  }
+  for (const text of ['http://192.168.1.20/cam1.jpg', 'http://www.bergfex.at/a.jpg', 'www.bergfex.at', 'https://192.168.1.20/cam1.jpg',
+                      'https://172.20.0.4:8443/', 'https://cam.local/a.jpg', 'https://user:word@example.com/a.jpg']) {
+    type('t_camera_entry_url', text);
+    check(failed(), 'said for ' + text);
+  }
+  type('t_camera_entry_url', 'http://192.168.1.20/cam1.jpg');
+  check(saved().camera_entries === '', 'such an entry is still not stored');
+  // It stays when the row is folded and opened again.
+  click('[data-camera-toggle="0"]');
+  click('[data-camera-toggle="0"]');
+  check($('t_camera_entry_url').value === 'http://192.168.1.20/cam1.jpg' && failed(), 'and says so when opened again');
+  type('t_camera_entry_url', 'https://www.bergfex.at/abtenau/webcams/c1679/');
+  check(!failed() && saved().camera_entries.startsWith('w\\thttps://www.bergfex.at'), 'a right address is stored');
   $('t_camera_source').value = 'h';
   cameraSourceChanged('t');
   check($('t_tile_icon_color').dataset.unset === '1', 'the default color goes with the source');

@@ -24798,6 +24798,21 @@ function maybeFillTitleFromMedia(tab) {
     return text.length > 8 && text.length <= 400 && text.startsWith('https://') && !/[\s"\\]/.test(text);
   }
 
+  // The Bridge loads a webcam over https from a public name only (webcam_source.py
+  // url_allowed). Any other address gets no picture, and one without https is not
+  // even kept (cameraValidRows), so the editor says it (#186). `typing`: not while
+  // the text can still become an address.
+  function cameraWebcamRefused(value, typing) {
+    const text = String(value || '');
+    if (!text || (typing && 'https://'.startsWith(text.toLowerCase()))) return false;
+    if (!cameraHttpsAddress(text)) return true;
+    const host = /^https:\/\/([^/?#]*)/.exec(text)[1].toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '');
+    if (host.includes('@') || /\.(local|lan|home|internal|localdomain|home\.arpa)$/.test(host) ||
+        /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]*\d$/.test(host) ||
+        /^\[(::1\]|f[cd]|fe[89ab])/.test(host)) return true;
+    return !typing && !/[.:]/.test(host);
+  }
+
   // camera_entries::entity_of: the entity id of an entry, '' when it names nothing.
   function cameraEntryEntity(kind, value) {
     const text = String(value || '');
@@ -24950,7 +24965,8 @@ function maybeFillTitleFromMedia(tab) {
     if (editor.source === 'w') {
       field = '<div>' + fieldLabel(cameraText('address'), id + '_url') + '<input type="url" id="' + id +
         '_url" data-camera-url placeholder="https://" spellcheck="false" autocomplete="off" value="' + escapeHtml(row.value) + '">' +
-        '<div class="camera-entry-fail" id="' + id + '_fail" hidden>' + escapeHtml(cameraText('noPictureFound')) + '</div></div>';
+        '<div class="camera-entry-fail" id="' + id + '_fail"' + (cameraWebcamRefused(row.value) ? '' : ' hidden') + '>' +
+        escapeHtml(cameraText('onlyHttps')) + '</div></div>';
     } else {
       const label = editor.source === 'r' ? cameraText('place') : cameraText('entity');
       const value = row.kind === 'c' ? CAMERA_OWN_COORDINATES : row.value;
@@ -25122,13 +25138,14 @@ function maybeFillTitleFromMedia(tab) {
     const ask = () => {
       const fail = document.getElementById(tab + '_camera_entry_fail');
       const row = editor.rows.w[editor.open];
-      if (!fail || !row || !row.value) return;
+      // An address the Bridge never loads has its own message already.
+      if (!fail || !row || !row.value || cameraWebcamRefused(row.value)) return;
       fetch('/api/camera_sources')
         .then(res => (res.ok ? res.json() : null))
         .then(status => {
           const id = cameraEntryEntity('w', row.value).slice(7);
           const current = document.getElementById(tab + '_camera_entry_fail');
-          if (!current || !id) return;
+          if (!current || !id || cameraWebcamRefused(row.value)) return;
           const state = status?.src?.[id];
           current.textContent = cameraText(state === 'blocked' ? 'siteBlocked' : 'noPictureFound');
           current.hidden = state !== 'none' && state !== 'blocked';
@@ -25302,7 +25319,10 @@ function maybeFillTitleFromMedia(tab) {
       row.name = host;
       row.line = host;
       const fail = document.getElementById(tab + '_camera_entry_fail');
-      if (fail) fail.hidden = true;
+      if (fail) {
+        fail.textContent = cameraText('onlyHttps');
+        fail.hidden = !cameraWebcamRefused(row.value, true);
+      }
       if (!row.title) {
         const title = document.getElementById(tab + '_camera_entry_title');
         if (title) title.value = host;

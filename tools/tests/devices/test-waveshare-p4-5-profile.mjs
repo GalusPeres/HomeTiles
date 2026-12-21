@@ -254,9 +254,10 @@ assert.equal(familyBlock('DEVICE_WAVESHARE_P4_DSI_BOARD').trim(), '#if defined(D
 for (const layout of ['DEVICE_LAYOUT_1024X600', 'DEVICE_LAYOUT_480X480']) {
   assert.ok(!familyBlock(layout).includes('LCD_5'), `the 1280 x 720 layout, not ${layout}`);
 }
-// The 5-inch is added to the upright lists one by one; no other entry changes.
+// The 5-inch is added to the upright lists one by one; no other entry changes (later
+// ones may follow: DEVICE_LINUX).
 for (const file of ['src/tiles/config/grid_layout.h', 'src/devices/device.cpp']) {
-  requireMarker(read(file), 'defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \\\n    defined(DEVICE_WAVESHARE_TOUCH_LCD_5) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)\n',
+  requireMarker(read(file), 'defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \\\n    defined(DEVICE_WAVESHARE_TOUCH_LCD_5) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)',
     `Upright list in ${file}`);
 }
 requireMarker(driver, 'g_camera_presenter.drawUpright(x, y, w, h, data, g_rotation);', 'Upright draw');

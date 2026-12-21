@@ -207,9 +207,16 @@ try {
   $('t_camera_source').value = 'w';
   cameraSourceChanged('t');
   check(rows().length === 0 && $('t_camera_add').textContent === 'Add webcam', 'webcams have their own list');
+  // Only looking at a source empties nothing (#186): the tile keeps its places until
+  // the first webcam is there.
+  const places = saved();
+  check(places.camera_source === 'r' && places.camera_entries.startsWith('r\\tzone.home') && places.camera_entity === 'camera.ht_radar_home', 'the tile keeps its places');
+  check($('t_tile_icon').value === 'weather-pouring' && $('t_tile_title').value === 'Home', 'their title and icon');
   click('[data-camera-add]');
   check(rows()[0].textContent.includes('New webcam'), 'its placeholder');
   click('[data-camera-toggle="0"]');
+  type('t_camera_entry_url', 'http://192.168.1.20/cam1.jpg');
+  check(saved().camera_entries === places.camera_entries, 'also with an address that is not kept');
   type('t_camera_entry_url', 'https://www.bergfex.at/abtenau/webcams/c1679/');
   check(rows()[0].textContent.includes('bergfex.at'), 'the host names it');
   check($('t_camera_entry_title').value === 'bergfex.at', 'and its automatic title');
@@ -246,6 +253,13 @@ try {
   $('t_camera_source').value = 'h';
   resetCameraFields('t');
   check(rows().length === 0 && $('t_camera_entity').value === '', 'reset');
+  // A tile without an entry has nothing to keep: the source is its own at once.
+  $('t_camera_source').value = 'w';
+  cameraSourceChanged('t');
+  check(saved().camera_source === 'w' && $('t_tile_icon_color').value === '#29B6F6', 'an empty tile follows the source');
+  $('t_camera_source').value = 'h';
+  cameraSourceChanged('t');
+  check(saved().camera_source === 'h' && $('t_tile_icon_color').dataset.unset === '1', 'and back');
   loadCameraFields('t', Object.assign({}, draft, {camera_display: '1', camera_fit: 'fill', camera_head: 'auto', camera_tap: '0', camera_every: '10', camera_transparency: '0'}));
   check(rows().length === 1 && $('t_camera_entity').value === 'camera.door', 'a draft loads');
 
@@ -256,6 +270,20 @@ try {
   loadCameraFields('t', {sensor_entity: 'camera.ht_radar_home', sensor_display_mode: 0, key_modifier: 8,
     camera_entries: 'r\\tzone.home\\t\\t\\tHome\\tHA\\nr\\tzone.arbeit\\t\\t\\tArbeit\\tHA'});
   check($('t_camera_shows').value === 'last', 'last chosen');
+  // A Home Assistant camera stays while Webcam is only looked at, its color too.
+  loadCameraFields('t', {sensor_entity: 'camera.door', sensor_display_mode: 1, key_modifier: 0,
+    camera_entries: 'h\\tcamera.door\\t\\t\\tDoor\\tcamera.door'});
+  setIconColorInput('t', '');
+  $('t_camera_source').value = 'w';
+  cameraSourceChanged('t');
+  check(saved().camera_entries.startsWith('h\\tcamera.door') && saved().sensor_entity === 'camera.door', 'the camera stays');
+  check($('t_tile_icon_color').dataset.unset === '1', 'in its color');
+  // Deleting the last entry of the tile's own source still empties it.
+  $('t_camera_source').value = 'h';
+  cameraSourceChanged('t');
+  click('[data-camera-toggle="0"]');
+  click('[data-camera-remove="0"]');
+  check(saved().camera_entries === '' && saved().sensor_entity === '', 'removed is removed');
   document.body.dataset.result = 'pass';
 } catch (error) {
   document.body.dataset.result = 'fail';

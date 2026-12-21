@@ -15,10 +15,10 @@ const slice = (text, start, end) => {
   return text.slice(from, to);
 };
 
-// The shared parts: the two fonts of a popup head with a value, the small
-// panels' name never larger than their time (20).
+// The shared parts: the two fonts of a popup head with a value on every
+// layout (test-head-bar-time.mjs: their sizes and the time's).
 const place = read('src/ui/shared/place_head.h');
-assert.match(place, /inline const lv_font_t\* name_font\(\) \{\s*#if defined\(DEVICE_LAYOUT_1024X600\) \|\| defined\(DEVICE_LAYOUT_480X480\)\s*return &ui_font_20;\s*#else\s*return popup_layout::headerValueFont\(\);/);
+assert.match(place, /inline const lv_font_t\* name_font\(\) \{ return popup_layout::headerValueFont\(\); \}/);
 assert.match(place, /inline const lv_font_t\* back_font\(\) \{ return popup_layout::headerCompactTitleFont\(\); \}/);
 // The pill ends on the circle's lower edge (b696 HW: sized from the fonts'
 // line boxes it hung a pixel below), the name's baseline close above it, not
@@ -53,7 +53,7 @@ const build = slice(bar, 'void build(lv_obj_t* grid, uint16_t folder_id) {', '\n
 assert.ok(build.includes('lv_obj_set_style_bg_color(press, lv_color_hex(head_card()), LV_STATE_PRESSED);') && build.includes('lv_obj_set_style_bg_opa(press, LV_OPA_COVER, LV_STATE_PRESSED);'), 'the folder head press pill is the cards color');
 assert.match(build, /\} else if \(!home_level\) \{[\s\S]*?lv_obj_move_background\(press\);\s*lv_obj_add_flag\(press, LV_OBJ_FLAG_CLICKABLE\);\s*lv_obj_add_event_cb\(press, on_back, LV_EVENT_CLICKED,/);
 assert.match(build, /lv_obj_set_size\(press, nav\.right \+ g\.close \/ 3 - left, g\.close\);/, 'Circle, name and pill are one touch area');
-assert.match(bar, /const lv_font_t\* const fonts\[\] = \{place_head::name_font\(\), head_font\(\), settings_style::small_font\(\),/);
+assert.match(bar, /const lv_font_t\* const fonts\[\] = \{place_head::name_font\(\), popup_layout::font24\(\), settings_style::small_font\(\),/);
 assert.match(bar, /g\.line = lv_font_get_line_height\(place_head::name_font\(\)\);/);
 
 // A swipe to the right leaves a folder for its parent; Home alone turns

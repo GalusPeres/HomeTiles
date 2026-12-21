@@ -1747,7 +1747,7 @@ void set_head_title(const char* text) {
   const int width = lv_obj_get_style_width(g_bar_title, LV_PART_MAIN);
   // 14 and 12 exist only on the 480x480 panels (ui_fonts.h); the others stop
   // at 16.
-  const lv_font_t* const fonts[] = {place_head::name_font(), popup_layout::headerTitleFont(),
+  const lv_font_t* const fonts[] = {place_head::name_font(), popup_layout::font24(),
                                     settings_style::small_font(),
 #if defined(DEVICE_LAYOUT_480X480)
                                     &ui_font_14, &ui_font_12,

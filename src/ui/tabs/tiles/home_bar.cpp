@@ -88,7 +88,7 @@ int text_width(const lv_font_t* font, const char* text) {
 // The largest of the head fonts that fits the name in one line (like the
 // Settings head title); 14 and 12 exist only on the 480x480 panels.
 const lv_font_t* title_font(const char* text, int width) {
-  const lv_font_t* const fonts[] = {place_head::name_font(), head_font(), settings_style::small_font(),
+  const lv_font_t* const fonts[] = {place_head::name_font(), popup_layout::font24(), settings_style::small_font(),
 #if defined(DEVICE_LAYOUT_480X480)
                                     &ui_font_14, &ui_font_12,
 #else
@@ -358,14 +358,10 @@ void format_time(char* out, size_t size) {
 
 const lv_font_t* head_font() { return popup_layout::headerTitleFont(); }
 
-// Fixed-width digits like the clock tile (tabular_digits).
-const lv_font_t* time_font() {
-#if defined(DEVICE_LAYOUT_1024X600) || defined(DEVICE_LAYOUT_480X480)
-  return tabular_digits::font(&ui_font_20);
-#else
-  return tabular_digits::font(&ui_font_32);
-#endif
-}
+// Fixed-width digits like the clock tile (tabular_digits). A size larger than
+// the name on every layout (1024x600 28 over 24, user 2026-12-18: 20 was too
+// small there); at two thirds, 480x480, both are 20.
+const lv_font_t* time_font() { return tabular_digits::font(popup_layout::font32()); }
 
 Geometry geometry() {
   // The Settings head's places: the X in the top right corner one grid gap

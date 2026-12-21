@@ -589,8 +589,8 @@ static void appendHeadBarVars(String& html) {
   // (home_bar::time_font), the way back's (home_bar::back_font) and the
   // icons'.
 #if defined(DEVICE_LAYOUT_1024X600)
-  emit_scaled("head-font", 20);
-  emit_scaled("head-time-font", 20);
+  emit_scaled("head-font", 24);
+  emit_scaled("head-time-font", 28);
   emit_scaled("head-back-font", 16);
 #elif defined(DEVICE_LAYOUT_480X480)
   emit_scaled("head-font", 20);

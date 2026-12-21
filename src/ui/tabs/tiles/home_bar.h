@@ -39,7 +39,7 @@ const lv_font_t* head_font();
 // The name of Home, a page or a folder as its head shows it (the way back
 // names its parent with it; Settings the place it goes back to).
 const char* place_name(uint16_t folder_id);
-// The time's font, a size larger than the head font (user 2026-10-08).
+// The time's font, a size larger than the name's (user 2026-10-08).
 const lv_font_t* time_font();
 // HH:MM in the panel's time format; dashes until the clock is set.
 void format_time(char* out, size_t size);

@@ -16,15 +16,7 @@ namespace place_head {
 
 // The name's font, when it fits, and the way back's: the two of a popup head
 // with a value (popup_layout::headerValueFont over headerCompactTitleFont).
-// The small panels' time is 20: their name stops there, one step above
-// their popup title.
-inline const lv_font_t* name_font() {
-#if defined(DEVICE_LAYOUT_1024X600) || defined(DEVICE_LAYOUT_480X480)
-  return &ui_font_20;
-#else
-  return popup_layout::headerValueFont();
-#endif
-}
+inline const lv_font_t* name_font() { return popup_layout::headerValueFont(); }
 inline const lv_font_t* back_font() { return popup_layout::headerCompactTitleFont(); }
 
 // The pill starts this far left of the name, so its text does not stand

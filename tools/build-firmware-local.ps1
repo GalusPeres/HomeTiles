@@ -237,10 +237,11 @@ foreach ($define in $ExtraDefine) {
 $cppFlags = "-DHOMETILES_CI_TARGET -D$($buildProfile.define) $($extraDefineFlags -join ' ') $commonFlags"
 $cFlags = $cppFlags
 $elfFlags = $buildProfile.elfFlags
-# Every build answers LVGL's refresh requests without walking the display's
-# callback list (src/core/display/lvgl_refresh_request.cpp), as the release
-# workflow does.
-$elfFlags = ("$elfFlags -Wl,--wrap=lv_display_send_event").Trim()
+# Every build links the short answers for LVGL's busiest functions
+# (src/core/display/lvgl_fast_paths.cpp), as the release workflow does.
+foreach ($lvglFunction in @('lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send')) {
+    $elfFlags = ("$elfFlags -Wl,--wrap=$lvglFunction").Trim()
+}
 # Every S3 build links LVGL's per-object draw code into internal RAM
 # (tools/s3-lvgl-iram/lvgl-iram.ld, measured b716-b735 on the Guition S3),
 # as the release workflow does.

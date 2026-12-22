@@ -1,4 +1,4 @@
-// Three LVGL functions run for every widget change and every drawn object and
+// These LVGL functions run for every widget change and every drawn object and
 // mostly find nothing: the display's refresh request walked the whole callback
 // list (30 % of opening Settings, callgrind on the Linux build, 2026-12-22),
 // style lookups of unset properties went through four functions, and events
@@ -6,7 +6,9 @@
 // cases directly. Real LVGL: every built-in property of styled, nested and
 // themed objects in every part and state reads the same value both ways, a
 // paused refresh timer resumes on a change, and every callback is called as
-// often and in the same order.
+// often and in the same order. LVGL also marks an object for drawing when a
+// style or text is set to the value it already has (opening the Weather popup
+// drew the whole popup twice): those are left out, everything else goes on.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,13 +20,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
 
 // Both build paths link every board with the wrapper.
-const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send'];
+const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send', 'lv_obj_set_local_style_prop', 'lv_label_set_text'];
 const fastPaths = read('src/core/display/lvgl_fast_paths.cpp');
 for (const name of wrapped) assert.ok(fastPaths.includes(`__wrap_${name}(`) && fastPaths.includes(`__real_${name}(`), name);
 assert.ok(read('.github/workflows/firmware.yml').includes(`\n          for lvgl_function in ${wrapped.join(' ')}; do\n` +
   '            elf_flags="${elf_flags} -Wl,--wrap=${lvgl_function}"\n          done\n          # Every ESP32-S3'),
   'release: outside every board condition');
-assert.ok(new RegExp(`\\$elfFlags = \\$buildProfile\\.elfFlags\\n(?:#[^\\n]*\\n)+foreach \\(\\$lvglFunction in @\\('${wrapped.join("', '")}'\\)\\) \\{\\n` +
+assert.ok(new RegExp(`\\$elfFlags = \\$buildProfile\\.elfFlags\\n(?:#[^\\n]*\\n)+foreach \\(\\$lvglFunction in @\\('${wrapped.join("',\\s*'")}'\\)\\) \\{\\n` +
   ' {4}\\$elfFlags = \\("\\$elfFlags -Wl,--wrap=\\$lvglFunction"\\)\\.Trim\\(\\)\\n').test(read('tools/build-firmware-local.ps1')));
 
 // Nothing in the firmware waits for the two events.
@@ -55,11 +57,15 @@ extern "C" {
 lv_result_t __wrap_lv_display_send_event(lv_display_t*, lv_event_code_t, void*);
 lv_style_value_t __wrap_lv_obj_get_style_prop_internal(const lv_obj_t*, lv_part_t, lv_style_prop_t);
 lv_result_t __wrap_lv_event_send(lv_event_list_t*, lv_event_t*, bool);
+void __wrap_lv_obj_set_local_style_prop(lv_obj_t*, lv_style_prop_t, lv_style_value_t, lv_style_selector_t);
+void __wrap_lv_label_set_text(lv_obj_t*, const char*);
 // The test's linker has no --wrap: LVGL's own functions stand in for __real_.
-static int g_real_style = 0, g_real_send = 0;
+static int g_real_style = 0, g_real_send = 0, g_real_set = 0, g_real_text = 0;
 lv_result_t __real_lv_display_send_event(lv_display_t* d, lv_event_code_t code, void* param) { return lv_display_send_event(d, code, param); }
 lv_style_value_t __real_lv_obj_get_style_prop_internal(const lv_obj_t* o, lv_part_t part, lv_style_prop_t prop) { ++g_real_style; return lv_obj_get_style_prop_internal(o, part, prop); }
 lv_result_t __real_lv_event_send(lv_event_list_t* l, lv_event_t* e, bool pre) { ++g_real_send; return lv_event_send(l, e, pre); }
+void __real_lv_obj_set_local_style_prop(lv_obj_t* o, lv_style_prop_t p, lv_style_value_t v, lv_style_selector_t s) { ++g_real_set; lv_obj_set_local_style_prop(o, p, v, s); }
+void __real_lv_label_set_text(lv_obj_t* o, const char* t) { ++g_real_text; lv_label_set_text(o, t); }
 }
 static int g_ready = 0, g_requests = 0;
 static void ready(lv_event_t*) { ++g_ready; }
@@ -164,9 +170,67 @@ int main() {
   gone.deleted = 1;
   const int deleted = __wrap_lv_event_send(list, &gone, false) == LV_RESULT_INVALID && __wrap_lv_event_send(nullptr, &gone, false) == LV_RESULT_OK;
 
-  printf("{\"paused\":%d,\"ok\":%d,\"resumed\":%d,\"kept\":%d,\"ready\":%d,\"requests\":%d,\"props\":%d,\"wrong\":%d,"
+  // Values that are there already, new ones, and what always goes to LVGL.
+  int sets[9] = {};
+  const auto set = [](lv_obj_t* o, lv_style_prop_t p, lv_style_value_t v, lv_style_selector_t s) {
+    const int before = g_real_set;
+    __wrap_lv_obj_set_local_style_prop(o, p, v, s);
+    return g_real_set - before;
+  };
+  lv_obj_t* box = lv_obj_create(screen);
+  lv_style_value_t red = {}, blue = {}, five = {}, six = {}, font = {};
+  red.color = lv_color_hex(0xFF0000);
+  blue.color = lv_color_hex(0x0000FF);
+  five.num = 5;
+  six.num = 6;
+  font.ptr = LV_FONT_DEFAULT;
+  sets[0] = set(box, LV_STYLE_BG_COLOR, red, 0);                        // new
+  sets[1] = set(box, LV_STYLE_BG_COLOR, red, 0);                        // the same
+  sets[2] = set(box, LV_STYLE_BG_COLOR, red, LV_STATE_PRESSED);         // another state
+  sets[3] = set(box, LV_STYLE_BG_COLOR, blue, 0);                       // changed
+  sets[4] = set(box, LV_STYLE_PAD_TOP, five, 0) + set(box, LV_STYLE_PAD_TOP, five, 0) + set(box, LV_STYLE_PAD_TOP, six, 0);
+  sets[5] = set(box, LV_STYLE_TEXT_FONT, font, 0) + set(box, LV_STYLE_TEXT_FONT, font, 0);  // a pointer
+  lv_obj_remove_local_style_prop(box, LV_STYLE_BG_COLOR, 0);
+  sets[6] = set(box, LV_STYLE_BG_COLOR, blue, 0);                       // was removed
+  const bool applied = lv_color_eq(lv_obj_get_style_bg_color(box, LV_PART_MAIN), blue.color) && lv_obj_get_style_pad_top(box, LV_PART_MAIN) == 6;
+  // The same value marks nothing, a new one marks the object.
+  lv_refr_now(d);
+  set(box, LV_STYLE_BG_COLOR, blue, 0);
+  sets[7] = static_cast<int>(d->inv_p);
+  set(box, LV_STYLE_BG_COLOR, red, 0);
+  sets[8] = d->inv_p > 0;
+  // A running transition covers the local value: setting it ends the transition.
+  static const lv_style_prop_t moving[] = {LV_STYLE_BG_COLOR, 0};
+  static lv_style_transition_dsc_t transition;
+  lv_style_transition_dsc_init(&transition, moving, lv_anim_path_linear, 500, 0, nullptr);
+  lv_obj_set_style_transition(box, &transition, 0);
+  lv_obj_set_style_transition(box, &transition, LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(box, lv_color_hex(0x00FF00), LV_STATE_PRESSED);
+  lv_refr_now(d);
+  lv_obj_add_state(box, LV_STATE_PRESSED);
+  const int covered = set(box, LV_STYLE_BG_COLOR, red, 0);
+
+  lv_obj_t* words = lv_label_create(screen);
+  int texts[5] = {};
+  const auto say = [](lv_obj_t* o, const char* t) { const int before = g_real_text; __wrap_lv_label_set_text(o, t); return g_real_text - before; };
+  texts[0] = say(words, "21.5");
+  texts[1] = say(words, "21.5");
+  texts[2] = say(words, "21.6");
+  lv_obj_set_size(words, 40, 20);  // one line: a text too long gets dots
+  lv_label_set_long_mode(words, LV_LABEL_LONG_MODE_DOTS);
+  texts[3] = say(words, "A text that does not fit into forty pixels");
+  lv_obj_update_layout(words);
+  // Shortened with dots the label holds "A te...": its own text and the whole
+  // one both go to LVGL.
+  texts[4] = say(words, lv_label_get_text(words));
+  lv_obj_update_layout(words);
+  texts[4] += say(words, "A text that does not fit into forty pixels");
+
+  printf("{\"sets\":[%d,%d,%d,%d,%d,%d,%d,%d,%d],\"applied\":%d,\"covered\":%d,\"texts\":[%d,%d,%d,%d,%d],"
+         "\"paused\":%d,\"ok\":%d,\"resumed\":%d,\"kept\":%d,\"ready\":%d,\"requests\":%d,\"props\":%d,\"wrong\":%d,"
          "\"short\":%d,\"sameCalls\":%d,\"calls\":%d,\"sends\":%d,\"answered\":%d,\"deleted\":%d}\n",
-         paused, ok, resumed, kept, readies, requests, props, wrong, props - g_real_style, calls[0] == calls[1] ? 1 : 0,
+         sets[0], sets[1], sets[2], sets[3], sets[4], sets[5], sets[6], sets[7], sets[8], applied ? 1 : 0, covered,
+         texts[0], texts[1], texts[2], texts[3], texts[4], paused, ok, resumed, kept, readies, requests, props, wrong, props - g_real_style, calls[0] == calls[1] ? 1 : 0,
          static_cast<int>(calls[1].size()), sends, answered, deleted);
 }
 `;
@@ -188,5 +252,8 @@ assert.deepEqual([run.paused, run.ok, run.resumed, run.kept, run.ready, run.requ
 assert.equal(run.wrong, 0, `every property reads the same ${shown}`);
 assert.ok(run.short > run.props / 2, `most lookups get the short answer ${shown}`);
 assert.equal(run.sameCalls, 1, `the same callbacks in the same order ${shown}`);
+assert.deepEqual(run.sets, [1, 0, 1, 1, 2, 2, 1, 0, 1], `only a value that is there already is left out ${shown}`);
+assert.deepEqual([run.applied, run.covered], [1, 1], shown);
+assert.deepEqual(run.texts, [1, 0, 1, 1, 2], `only the same whole text is left out ${shown}`);
 assert.ok(run.calls > 0 && run.answered > 0 && run.deleted === 1, shown);
 console.log(`PASS: LVGL's short answers equal its own ${shown}`);

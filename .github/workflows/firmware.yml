@@ -602,7 +602,7 @@ jobs:
           fi
           # Every board: short answers for LVGL's busiest functions
           # (src/core/display/lvgl_fast_paths.cpp), as the local build does.
-          for lvgl_function in lv_display_send_event lv_obj_get_style_prop_internal lv_event_send; do
+          for lvgl_function in lv_display_send_event lv_obj_get_style_prop_internal lv_event_send lv_obj_set_local_style_prop lv_label_set_text; do
             elf_flags="${elf_flags} -Wl,--wrap=${lvgl_function}"
           done
           # Every ESP32-S3: LVGL's per-object draw code runs from internal RAM

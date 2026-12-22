@@ -1,5 +1,5 @@
-// Short answers for the three LVGL functions that every widget change and
-// every drawn object goes through, counted with callgrind on the Linux build
+// Short answers for the LVGL functions that every widget change and every
+// drawn object goes through, counted with callgrind on the Linux build
 // (2026-12-22). Each one answers only the case that is certain and otherwise
 // calls LVGL's own function, so nothing LVGL does changes. Every build links
 // them with -Wl,--wrap=<name> (release workflow and
@@ -24,6 +24,14 @@
 //
 // lv_event_send: an object's callbacks are asked twice for every event, and
 // most have none for it.
+//
+// lv_obj_set_local_style_prop, lv_label_set_text: LVGL never looks whether the
+// new value is the old one. It marks the object, and what lies in it, for a new
+// drawing every time. Opening the Weather or the Media popup set the card's
+// color twice and drew the whole popup twice (650,000 of 1,570,000 px), and a
+// Home Assistant message that changes nothing redrew its tile. A color, number
+// or text that is there already now stays. Pointers (fonts, pictures, grids,
+// gradients) always go to LVGL: what they point to may have changed.
 
 #include <lvgl.h>
 #include <lvgl_private.h>
@@ -57,6 +65,63 @@ void prepare_defaults() {
 inline uint32_t prop_bit(lv_style_prop_t prop) { return static_cast<uint32_t>(1) << (prop >> 3); }
 #endif
 
+// How two values of a property are compared; kOther ones are never skipped.
+enum Compare : uint8_t { kNumber, kColor, kOther };
+
+Compare compare_of(lv_style_prop_t prop) {
+  switch (prop) {
+    case LV_STYLE_BG_COLOR:
+    case LV_STYLE_BG_GRAD_COLOR:
+    case LV_STYLE_BG_IMAGE_RECOLOR:
+    case LV_STYLE_BORDER_COLOR:
+    case LV_STYLE_OUTLINE_COLOR:
+    case LV_STYLE_SHADOW_COLOR:
+    case LV_STYLE_IMAGE_RECOLOR:
+    case LV_STYLE_LINE_COLOR:
+    case LV_STYLE_ARC_COLOR:
+    case LV_STYLE_TEXT_COLOR:
+    case LV_STYLE_TEXT_OUTLINE_STROKE_COLOR:
+    case LV_STYLE_DROP_SHADOW_COLOR:
+    case LV_STYLE_RECOLOR:
+      return kColor;
+    case LV_STYLE_BG_GRAD:
+    case LV_STYLE_BG_IMAGE_SRC:
+    case LV_STYLE_IMAGE_COLORKEY:
+    case LV_STYLE_ARC_IMAGE_SRC:
+    case LV_STYLE_TEXT_FONT:
+    case LV_STYLE_COLOR_FILTER_DSC:
+    case LV_STYLE_ANIM:
+    case LV_STYLE_TRANSITION:
+    case LV_STYLE_BITMAP_MASK_SRC:
+    case LV_STYLE_GRID_COLUMN_DSC_ARRAY:
+    case LV_STYLE_GRID_ROW_DSC_ARRAY:
+      return kOther;
+    default:
+      return prop < LV_STYLE_NUM_BUILT_IN_PROPS ? kNumber : kOther;
+  }
+}
+
+// lv_label.c LV_LABEL_DOT_BEGIN_INV, private to that file.
+constexpr uint32_t kNoDots = 0xFFFFFFFF;
+
+// The object's own style for this selector has exactly this value.
+bool has_local_value(const lv_obj_t* obj, lv_style_prop_t prop, const lv_style_value_t& value,
+                     lv_style_selector_t selector) {
+  const Compare compare = compare_of(prop);
+  if (compare == kOther) return false;
+  for (uint32_t i = 0; i < obj->style_cnt; ++i) {
+    const lv_obj_style_t& style = obj->styles[i];
+    // A running transition covers the local value; setting it ends that.
+    if (style.is_trans || style.is_disabled) return false;
+    if (!style.is_local) return false;  // local styles come before the others
+    if (style.selector != selector) continue;
+    lv_style_value_t now;
+    if (lv_style_get_prop(style.style, prop, &now) != LV_STYLE_RES_FOUND) return false;
+    return compare == kColor ? lv_color_eq(now.color, value.color) : now.num == value.num;
+  }
+  return false;
+}
+
 }  // namespace
 
 extern "C" {
@@ -68,6 +133,9 @@ lv_style_value_t __real_lv_obj_get_style_prop_internal(const lv_obj_t* obj, lv_p
     __attribute__((weak));
 lv_result_t __real_lv_event_send(lv_event_list_t* list, lv_event_t* e, bool preprocess)
     __attribute__((weak));
+void __real_lv_obj_set_local_style_prop(lv_obj_t* obj, lv_style_prop_t prop, lv_style_value_t value,
+                                        lv_style_selector_t selector) __attribute__((weak));
+void __real_lv_label_set_text(lv_obj_t* obj, const char* text) __attribute__((weak));
 
 lv_result_t __wrap_lv_display_send_event(lv_display_t* disp, lv_event_code_t code, void* param) {
   if (disp) {
@@ -115,6 +183,24 @@ lv_result_t LV_ATTRIBUTE_FAST_MEM __wrap_lv_event_send(lv_event_list_t* list, lv
     if (i == size) return LV_RESULT_OK;
   }
   return __real_lv_event_send(list, e, preprocess);
+}
+
+void __wrap_lv_obj_set_local_style_prop(lv_obj_t* obj, lv_style_prop_t prop, lv_style_value_t value,
+                                        lv_style_selector_t selector) {
+  if (obj && has_local_value(obj, prop, value, selector)) return;
+  __real_lv_obj_set_local_style_prop(obj, prop, value, selector);
+}
+
+void __wrap_lv_label_set_text(lv_obj_t* obj, const char* text) {
+  if (obj && text && lv_obj_check_type(obj, &lv_label_class)) {
+    const lv_label_t* label = reinterpret_cast<const lv_label_t*>(obj);
+    // A text shortened with dots holds the dots, not what was set.
+    if (label->text && label->text != text && !label->static_txt && label->dot_begin == kNoDots &&
+        lv_strcmp(label->text, text) == 0) {
+      return;
+    }
+  }
+  __real_lv_label_set_text(obj, text);
 }
 
 }  // extern "C"

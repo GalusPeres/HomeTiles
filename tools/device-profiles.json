@@ -630,6 +630,28 @@
       }
     },
     {
+      "buildProfile": "waveshare_s3_touch_lcd_7b",
+      "key": "waveshare_s3_touch_lcd_7b",
+      "metadataDeviceKey": "waveshare_s3_touch_lcd_7b",
+      "define": "DEVICE_WAVESHARE_S3_TOUCH_LCD_7B",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "siliconVariant": "default",
+      "minimumRevision": 0,
+      "maximumRevision": 65535,
+      "rxVariant": "native-s3",
+      "elfFlags": "",
+      "publish": true,
+      "ciOrder": 34,
+      "ciLabel": "Waveshare ESP32-S3 Touch LCD 7B",
+      "legacySlug": "waveshare-s3-touch-lcd-7b",
+      "installer": {
+        "label": "Waveshare ESP32-S3 Touch LCD 7B (experimental)",
+        "status": "validation-pending",
+        "hardwareCheck": "The rear silkscreen says Waveshare 1024x600 Pixels ESP32-S3-Touch-LCD-7B (ESP32-S3 with CH32V003 helper MCU, not the ESP32-P4 7B)."
+      }
+    },
+    {
       "buildProfile": "waveshare_s3_touch_lcd_4b",
       "key": "waveshare_s3_touch_lcd_4b",
       "metadataDeviceKey": "waveshare_s3_touch_lcd_4b",

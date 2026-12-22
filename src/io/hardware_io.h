@@ -145,6 +145,7 @@ class HardwareIoManager {
   void syncAllLocalEntityStates(bool force);
   void publishChannelState(uint8_t index, bool force);
   bool serviceTemperature(uint8_t index, uint32_t now_ms);
+  void temperatureFailed(uint8_t index);
   // Starts and ends what a channel needs on its pins.
   void startChannel(uint8_t index, uint32_t now_ms);
   void serviceInput(uint8_t index, uint32_t now_ms);

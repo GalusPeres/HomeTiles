@@ -50,7 +50,6 @@
 #include "src/core/config/config_manager.h"
 #include "src/core/display/dma2d_arbiter.h"
 #include "src/core/i18n/i18n.h"
-#include "src/io/hardware_io.h"
 #include "src/web/server/web_admin.h"
 #include "src/ui/screensaver/screensaver_config.h"
 #include "src/ui/shared/ui_surface_style.h"
@@ -5239,7 +5238,6 @@ void tile_graph_service_periodic() {
 void request_tile_graph_history(const char* entity_id) {
   if (!entity_id || !*entity_id) return;
   if (String(entity_id).startsWith("__")) return;  // Skip preload entities
-  if (hardwareIo.isLocalEntityId(entity_id)) return;
   mqttPublishHistoryRequest(entity_id);
   Serial.printf("[TileGraph] History requested for %s\n", entity_id);
 }

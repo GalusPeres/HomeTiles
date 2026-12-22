@@ -117,7 +117,7 @@ String channel_title(const HardwareIoChannelConfig& config) {
 }
 
 const char* channel_unit(HardwareIoType type) {
-  if (is_temperature(type)) return "C";
+  if (is_temperature(type)) return "°C";
   return type == HardwareIoType::Humidity ? "%" : "";
 }
 
@@ -1655,6 +1655,11 @@ void HardwareIoManager::serviceDht(uint8_t index, uint32_t now_ms) {
                                  ? &runtime_[index + 1]
                                  : nullptr;
   if (done) {
+    if (!runtime.value_valid) {
+      Serial.printf("[HardwareIO] DHT%u '%s' GPIO %d: %.1f C, %.1f %%\n",
+                    static_cast<unsigned>(channels_[index].model), channels_[index].id.c_str(),
+                    static_cast<int>(channels_[index].gpio), values.temperature, values.humidity);
+    }
     runtime.failures = 0;
     runtime.value_valid = true;
     runtime.value = values.temperature;
@@ -1665,6 +1670,11 @@ void HardwareIoManager::serviceDht(uint8_t index, uint32_t now_ms) {
   } else {
     if (runtime.failures < 255) ++runtime.failures;
     if (runtime.failures < kDhtFailuresShown) return;
+    if (runtime.failures == kDhtFailuresShown) {
+      Serial.printf("[HardwareIO] DHT%u '%s' GPIO %d: no valid answer, values unavailable\n",
+                    static_cast<unsigned>(channels_[index].model), channels_[index].id.c_str(),
+                    static_cast<int>(channels_[index].gpio));
+    }
     runtime.value_valid = false;
     if (humidity) humidity->value_valid = false;
   }
@@ -1792,16 +1802,18 @@ bool HardwareIoManager::serviceTemperature(uint8_t index, uint32_t now_ms) {
         (static_cast<uint16_t>(runtime.scratchpad[1]) << 8) |
         runtime.scratchpad[0]);
     const float value = static_cast<float>(raw) / 16.0f;
-    runtime.value_valid =
-        crc_ok && any_nonzero && value >= -55.0f && value <= 125.0f;
-    if (runtime.value_valid) runtime.value = value;
-    if (!runtime.value_valid) {
-      if (runtime.failures < 255) ++runtime.failures;
-      publishChannelState(index, runtime.failures == 1);
-    } else {
-      runtime.failures = 0;
-      publishChannelState(index, false);
+    if (!crc_ok || !any_nonzero || value < -55.0f || value > 125.0f) {
+      temperatureFailed(index);
+      return true;
     }
+    if (!runtime.value_valid) {
+      Serial.printf("[HardwareIO] DS18x20 '%s' GPIO %d: %.1f C\n", channels_[index].id.c_str(),
+                    static_cast<int>(channels_[index].gpio), value);
+    }
+    runtime.value_valid = true;
+    runtime.value = value;
+    runtime.failures = 0;
+    publishChannelState(index, false);
     return true;
   }
 
@@ -1811,10 +1823,8 @@ bool HardwareIoManager::serviceTemperature(uint8_t index, uint32_t now_ms) {
   }
   if (!runtime.conversion_pending) {
     if (!one_wire_reset(pin)) {
-      runtime.value_valid = false;
       runtime.next_action_ms = now_ms + kTemperatureRetryMs;
-      if (runtime.failures < 255) ++runtime.failures;
-      publishChannelState(index, runtime.failures == 1);
+      temperatureFailed(index);
       return true;
     }
     // Each configured channel intentionally represents one bus/sensor.
@@ -1832,10 +1842,8 @@ bool HardwareIoManager::serviceTemperature(uint8_t index, uint32_t now_ms) {
 
   runtime.conversion_pending = false;
   if (!one_wire_reset(pin)) {
-    runtime.value_valid = false;
     runtime.next_action_ms = now_ms + kTemperatureRetryMs;
-    if (runtime.failures < 255) ++runtime.failures;
-    publishChannelState(index, runtime.failures == 1);
+    temperatureFailed(index);
   } else {
     one_wire_write_byte(pin, 0xCC);
     one_wire_write_byte(pin, 0xBE);
@@ -1875,6 +1883,18 @@ void HardwareIoManager::service() {
       return;  // Perform at most one 1-Wire transaction per UI loop pass.
     }
   }
+}
+
+// The first failed reading takes a DS18x20's value away.
+void HardwareIoManager::temperatureFailed(uint8_t index) {
+  RuntimeChannel& runtime = runtime_[index];
+  runtime.value_valid = false;
+  if (runtime.failures < 255) ++runtime.failures;
+  if (runtime.failures == 1) {
+    Serial.printf("[HardwareIO] DS18x20 '%s' GPIO %d: no valid answer, value unavailable\n",
+                  channels_[index].id.c_str(), static_cast<int>(channels_[index].gpio));
+  }
+  publishChannelState(index, runtime.failures == 1);
 }
 
 bool HardwareIoManager::hasTemperatureChannels() const {

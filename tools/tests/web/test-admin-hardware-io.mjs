@@ -98,7 +98,7 @@ const saved = async () => { posted.length = 0; check(await saveHardwareIoNow(), 
   // 2. Every setting arrives in the saved values.
   choose(button, 'Schaltet gegen', '3,3 V');
   choose(encoder, 'Richtung', 'Umgekehrt');
-  choose(encoder, 'Schritte je Raste', '2');
+  choose(encoder, 'Impulse je Raste', '2');
   pick(encoder, 'GPIO Taster', -1);
   [button, encoder] = cards();
   same(offered(button, 'GPIO'), [1, 4, 7], 'a pin given back is offered again');

@@ -26,7 +26,6 @@
 #include "src/core/memory/psram_allocator.h"
 #include "src/core/i18n/i18n.h"
 #include "src/fonts/ui_fonts.h"
-#include "src/io/hardware_io.h"
 #include "src/network/mqtt/mqtt_handlers.h"
 #include "src/tiles/icons/mdi_icons.h"
 #include "src/tiles/runtime/tile_rule_icon.h"
@@ -3476,8 +3475,7 @@ static void apply_history_payload(SensorPopupContext* ctx, const char* payload) 
 }
 
 static bool should_request_history(const String& entity_id) {
-  return entity_id.length() && !entity_id.startsWith("__") &&
-         !hardwareIo.isLocalEntityId(entity_id.c_str());
+  return entity_id.length() && !entity_id.startsWith("__");
 }
 
 static uint32_t editable_history_fingerprint(const String& entity_id) {

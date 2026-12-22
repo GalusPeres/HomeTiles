@@ -3043,10 +3043,9 @@ void mqttPublishHistoryRequest(const char* entity_id,
                                uint16_t hours,
                                uint16_t period_minutes,
                                uint16_t points) {
+  // The sensors on the panel's own pins too: Home Assistant records them, and
+  // the Bridge finds them by the IDs the panel announced.
   if (!entity_id || !*entity_id) return;
-  // Local live values are available without the Bridge, but history is not.
-  // Do not start unnecessary HA history requests for panel I/O.
-  if (hardwareIo.isLocalEntityId(entity_id)) return;
 
   normalize_history_range(hours, period_minutes, points);
 
@@ -3099,7 +3098,7 @@ void mqttPrefetchHistoryRequest(const char* entity_id,
                                 uint16_t hours,
                                 uint16_t period_minutes,
                                 uint16_t points) {
-  if (!entity_id || !*entity_id || hardwareIo.isLocalEntityId(entity_id)) return;
+  if (!entity_id || !*entity_id) return;
   normalize_history_range(hours, period_minutes, points);
   const char* history_topic = networkManager.getHistoryRequestTopic();
   if (!networkManager.isMqttConnected() || !history_topic || !*history_topic) return;

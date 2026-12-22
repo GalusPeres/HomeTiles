@@ -17582,7 +17582,7 @@ async function saveGestureEdge(select) {
         {value: 'normal', label: t('ioDirectionNormal')},
         {value: 'reversed', label: t('ioDirectionReversed')}
       ], channel.reversed ? 'reversed' : 'normal', value => { channel.reversed = value === 'reversed'; });
-      const steps = makeHardwareIoChoice(
+      const pulses = makeHardwareIoChoice(
         [1, 2, 4].map(value => ({value, label: String(value)})),
         channel.counts_per_click ?? 4, value => { channel.counts_per_click = value; });
       fields.append(
@@ -17590,7 +17590,7 @@ async function saveGestureEdge(select) {
         createHardwareIoField(t('ioDirection'), direction),
         createHardwareIoField(t('ioGpio') + ' ' + t('ioButton'),
           makeHardwareIoPinSelect(channel, 'gpio_key', true)),
-        createHardwareIoField(t('ioStepsPerClick'), steps));
+        createHardwareIoField(t('ioPulsesPerClick'), pulses));
     } else if (channel.type === 'led') {
       const model = makeHardwareIoSelect(hardwareIoStripModels.map(([value, label]) => ({value, label})),
         channel.model || 'ws2812b');

@@ -620,7 +620,7 @@ struct Strings {
   const char* admin_io_direction;
   const char* admin_io_direction_normal;
   const char* admin_io_direction_reversed;
-  const char* admin_io_steps_per_click;
+  const char* admin_io_pulses_per_click;
   // LED strips on the I/O page.
   const char* admin_io_led_strip;
   const char* admin_io_power_supply;

@@ -40,7 +40,7 @@ Select **+ Encoder**, enter a name, and choose the GPIOs. An encoder uses two, a
 | GND or C | GND |
 
 - **Direction:** select **Reversed** if a turn to the right arrives as a turn to the left.
-- **Steps per click:** 4 fits most encoders. Select 2 if only every second click arrives, 1 if only every fourth does.
+- **Pulses per click:** 4 fits most encoders. Select 2 if only every second click arrives, 1 if only every fourth does.
 
 Home Assistant receives `turn_left` and `turn_right`, and the events of a push button. A fast turn arrives as one event with several `steps`.
 

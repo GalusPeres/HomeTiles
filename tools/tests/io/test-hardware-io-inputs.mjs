@@ -82,7 +82,17 @@ inline uint32_t millis() { return g_now; }
 inline void delayMicroseconds(unsigned) {}
 inline void noInterrupts() {}
 inline void interrupts() {}
-struct SerialHost { void println(const char*) {} void printf(const char*, ...) {} };
+struct SerialHost {
+  void println(const char*) {}
+  void printf(const char* format, ...) {
+    char text[256];
+    va_list values;
+    va_start(values, format);
+    std::vsnprintf(text, sizeof(text), format, values);
+    va_end(values);
+    std::printf("log\t%s", text);
+  }
+};
 extern SerialHost Serial;
 `,
   ...(process.platform === 'win32' ? {'strings.h': '#pragma once\n#include <string.h>\n#define strcasecmp _stricmp\n'} : {}),
@@ -152,7 +162,7 @@ inline fs::FS& storageFS() { static fs::FS storage; return storage; }
 #pragma once
 #include <Arduino.h>
 struct BridgeConfigHost {
-  void updateEntityMeta(const String&, const String&, const char*, const char*) {}
+  void updateEntityMeta(const String& entity, const String&, const char* unit, const char*) { std::printf("unit\t%s\t%s\n", entity.c_str(), unit); }
   void updateSensorValue(const String& entity, const char* value) { std::printf("value\t%s\t%s\n", entity.c_str(), value); }
 };
 extern BridgeConfigHost haBridgeConfig;
@@ -387,6 +397,7 @@ const steps = [
   save([relay, bath2, strip]),
   'file', 'page', 'announce', 'connect',
   'time\t2000', 'dht\tbusy', 'dht\t21.5 45.3', 'time\t4000', 'time\t1100', 'dht\tfail', 'time\t5100', 'dht\tfail', 'time\t5100', 'dht\tfail',
+  'time\t5100', 'dht\tfail', 'time\t5100', 'dht\t20 50', 'time\t5100', 'dht\t20.5 50',
   `mqtt\tht/cmnd/io/led_1\t{"state":"on","brightness":200,"rgb_color":[255,0,0],"effect":"rainbow","speed":70}`,
   `mqtt\tht/cmnd/io/led_1\t{"rgb_color":[0,0,255]}`,
   `mqtt\tht/cmnd/io/led_1\t{"effect":"breathe"}`,
@@ -400,6 +411,8 @@ const steps = [
   save([0, 1, 2].map(i => ({...strip, id: `led_${i}`, name: `Strip ${i}`, gpio: 1 + i}))),
   save([{...strip, count: 0}]), save([{...strip, count: 301}]), save([{...strip, model: 'apa102'}]), save([{...bath2, model: 21}]),
   save([{...bath2, name: 'Bath'}, {...bath, id: 'temperature_2', name: 'Bath Humidity', gpio: 6}]),
+  // A DS18x20 that does not answer.
+  save([bath]), 'time\t5100', 'time\t5100',
 ];
 const output = compileAndRun({label: 'Hardware I/O inputs', files, harness, includes: [arduinoJson], input: steps.join('\n') + '\n'});
 if (output === null) process.exit(0);
@@ -469,6 +482,8 @@ assert.match(of(next('save'), 'save')[0], /Unknown channel type/);
 
 const mixed = next('save');
 assert.deepEqual([of(mixed, 'save'), of(mixed, 'open')], [['ok'], ['dht22 5', 'led 6 0 60 2000']]);
+assert.deepEqual([...new Set(of(mixed, 'unit'))].filter(line => line.startsWith('sensor.test_panel_bath_')),
+  ['sensor.test_panel_bath_temperature °C', 'sensor.test_panel_bath_humidity %'], 'tiles and popups show the units of Home Assistant');
 assert.deepEqual(of(mixed, 'strip'), ['0 on 128 255,180,107 off 50'], 'a new strip starts warm white at half, as set for a restart');
 const stored = json(next('file'), 'file');
 assert.deepEqual(stored.channels.map(c => c.type), ['relay'], 'older firmware keeps its relay');
@@ -487,14 +502,24 @@ assert.deepEqual(told.local_devices, [
 assert.ok(of(next('connect'), 'publish').some(line => line.startsWith('ht/stat/io/led_1 {"state":"on","brightness":128')));
 assert.deepEqual(of(next('time'), 'publish'), [], 'asked');
 assert.deepEqual(of(next('dht'), 'publish'), [], 'still busy');
-assert.deepEqual(of(next('dht'), 'publish'), ['ht/stat/io/dht_1 21.5 1', 'ht/stat/io/dht_1_humidity 45.3 1']);
+const read = next('dht');
+assert.deepEqual(of(read, 'publish'), ['ht/stat/io/dht_1 21.5 1', 'ht/stat/io/dht_1_humidity 45.3 1']);
+assert.deepEqual(of(read, 'log'), ["[HardwareIO] DHT22 'dht_1' GPIO 5: 21.5 C, 45.3 %"], 'the first reading is in the log');
 assert.deepEqual(next('time').length, 0, 'the next reading only after 5 s');
 next('time');
 assert.deepEqual(of(next('dht'), 'publish'), [], 'one failed answer changes nothing');
 next('time');
 assert.deepEqual(of(next('dht'), 'publish'), [], 'neither does a second');
 next('time');
-assert.deepEqual(of(next('dht'), 'publish'), ['ht/stat/io/dht_1 unavailable 1', 'ht/stat/io/dht_1_humidity unavailable 1'], 'the third does');
+const lost = next('dht');
+assert.deepEqual(of(lost, 'publish'), ['ht/stat/io/dht_1 unavailable 1', 'ht/stat/io/dht_1_humidity unavailable 1'], 'the third does');
+assert.deepEqual(of(lost, 'log'), ["[HardwareIO] DHT22 'dht_1' GPIO 5: no valid answer, values unavailable"]);
+next('time');
+assert.deepEqual(of(next('dht'), 'log'), [], 'said once');
+next('time');
+assert.deepEqual(of(next('dht'), 'log'), ["[HardwareIO] DHT22 'dht_1' GPIO 5: 20.0 C, 50.0 %"], 'and once when it is back');
+next('time');
+assert.deepEqual(of(next('dht'), 'log'), [], 'not every reading');
 
 const lit = next('mqtt');
 assert.deepEqual(of(lit, 'strip'), ['0 on 200 255,0,0 rainbow 70']);
@@ -516,5 +541,10 @@ for (const reason of [/Too many channels/, /Too many channels|Too many DHT/, /To
   /Invalid LED strip/, /DHT11 or a DHT22/, /unique entity IDs/]) {
   assert.match(of(next('save'), 'save')[0], reason);
 }
+assert.deepEqual(of(next('save'), 'save'), ['ok']);
+const silent = next('time');
+assert.deepEqual(of(silent, 'log'), ["[HardwareIO] DS18x20 'temperature_1' GPIO 5: no valid answer, value unavailable"]);
+assert.deepEqual(of(silent, 'publish'), ['ht/stat/io/temperature_1 unavailable 1']);
+assert.deepEqual(of(next('time'), 'log'), [], 'said once too');
 assert.equal(at, steps.length);
 console.log('Buttons, encoders, DHT sensors and LED strips are stored, announced and reported');

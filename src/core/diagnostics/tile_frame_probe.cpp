@@ -511,6 +511,21 @@ void log_frame(uint32_t frame_us) {
                      static_cast<unsigned>(tile.height), tile.sum_us / 1000.0f);
   }
   Serial.println(line);
+  // A frame drawn from the list (frame_list.h): the bands' tasks do not pass
+  // the draw dispatch, so the task lines below hold only LVGL's own layers.
+  static uint32_t last_list_frame = 0;
+  const frame_list::Stats& list = frame_list::stats();
+  if (list.frames != last_list_frame) {
+    last_list_frame = list.frames;
+    Serial.printf("[FrameProbe] list: tasks=%lu drawn=%lu bands=%lu left out=%lu | bands drawn %.1f ms, flush %.1f ms, "
+                  "walk and rest %.1f ms\n",
+                  static_cast<unsigned long>(list.tasks), static_cast<unsigned long>(list.drawn),
+                  static_cast<unsigned long>(list.bands), static_cast<unsigned long>(list.kept_out),
+                  list.draw_us / 1000.0f, list.flush_us / 1000.0f,
+                  (frame_us > list.draw_us + list.flush_us ? frame_us - list.draw_us - list.flush_us : 0) / 1000.0f);
+  } else {
+    Serial.println("[FrameProbe] list: not used");
+  }
   // The parts, each kind as its time and how many elements were drawn
   // (per band: an element over three bands counts three times).
   used = snprintf(line, sizeof(line), "[FrameProbe] parts");

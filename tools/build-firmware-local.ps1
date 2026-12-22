@@ -22,10 +22,23 @@ param(
     # Reuse the last arduino-cli build in $BuildPath (tools/fast-build.mjs):
     # recompile changed sketch sources in parallel and relink, skipping the
     # serial library detection. Falls back to the full build when needed.
-    [switch]$Fast
+    [switch]$Fast,
+
+    # Like -Fast, but never turns into a full build: that one empties the
+    # warm cache first and takes over half an hour. Stops with an error and
+    # leaves $BuildPath as it is when the cache cannot take the fast path.
+    [switch]$FastOnly,
+
+    # Compilers at once for the fast build (0 = one per CPU thread).
+    [int]$Jobs = 0
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($FastOnly) {
+    if ($Clean) { throw '-FastOnly and -Clean exclude each other.' }
+    $Fast = $true
+}
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $sketchProfiles = Join-Path $repoRoot 'sketch.yaml'
@@ -306,6 +319,14 @@ try {
         $buildArgs += @('--build-property', 'build.flash_size=16MB')
     }
     $fastDone = $false
+    if ($FastOnly) {
+        $cacheState = & $node.Source (Join-Path $PSScriptRoot 'fast-build-check.mjs') --build-path $BuildPath --repo $repoRoot
+        if ($LASTEXITCODE -ne 0) {
+            throw "No fast build possible, nothing was changed in ${BuildPath}: $cacheState"
+        }
+    }
+    [string[]]$jobArgs = @()
+    if ($Jobs -gt 0) { $jobArgs = @('--jobs', "$Jobs") }
     if ($Fast -and -not $Clean) {
         # The expanded platform recipes only change with these arguments.
         $propsFile = Join-Path $BuildPath 'hometiles-fast-props.txt'
@@ -323,9 +344,11 @@ try {
         }
         & $node.Source (Join-Path $PSScriptRoot 'fast-build.mjs') `
             --build-path $BuildPath --repo $repoRoot --props $propsFile `
-            --output-dir $OutputDirectory --expect-flags "$cppFlags $noExceptionsFlag" --fqbn $fqbn
+            --output-dir $OutputDirectory --expect-flags "$cppFlags $noExceptionsFlag" --fqbn $fqbn @jobArgs
         if ($LASTEXITCODE -eq 0) {
             $fastDone = $true
+        } elseif ($FastOnly) {
+            throw "Fast build stopped for profile '$Profile' (exit $LASTEXITCODE); no full build was started."
         } elseif ($LASTEXITCODE -eq 3) {
             Write-Host 'Falling back to the full arduino-cli build.'
         } else {

@@ -31,6 +31,7 @@ fs.mkdirSync(out, {recursive: true});
 const source = path.join(out, 'test.cpp');
 const binary = path.join(out, process.platform === 'win32' ? 'test.exe' : 'test');
 fs.writeFileSync(source, String.raw`
+#include "src/core/json_scan.h"
 #include "src/ui/shared/title_label.h"
 #include <cassert>
 #include <iostream>

@@ -537,10 +537,7 @@ static bool extract_json_number_field(const String& src, const char* key, float&
   return hometiles_json::number(src.c_str(), src.length(), key, &out);
 }
 
-static bool extract_json_number_or_string_field(const String& src, const char* key, float& out) {
-  if (extract_json_number_field(src, key, out)) return true;
-  String text;
-  if (!extract_json_string_field(src, key, text)) return false;
+static bool parse_number_text(String& text, float& out) {
   text.trim();
   if (!text.length()) return false;
   text.replace(",", ".");
@@ -550,6 +547,54 @@ static bool extract_json_number_or_string_field(const String& src, const char* k
   out = val;
   return true;
 }
+
+static bool extract_json_number_or_string_field(const String& src, const char* key, float& out) {
+  if (extract_json_number_field(src, key, out)) return true;
+  String text;
+  return extract_json_string_field(src, key, text) && parse_number_text(text, out);
+}
+
+// One day or hour of the forecast lists, read in place in the payload: a
+// single walk finds every field (json_scan.h valueOffsets), the long names and
+// the short ones the bridge sends.
+enum ForecastField : uint8_t {
+  kFieldIcon, kFieldIconShort, kFieldCondition, kFieldConditionShort, kFieldState,
+  kFieldDatetime, kFieldDate, kFieldDateShort, kFieldHour, kFieldHourShort,
+  kFieldTemperature, kFieldTemperatureShort, kFieldPrecipitation, kFieldPrecipitationShort,
+  kFieldProbability, kFieldProbabilityShort,
+  kFieldTemplow, kFieldTemperatureLow, kFieldTempLow, kFieldLow,
+  kForecastFields
+};
+
+struct ForecastEntry {
+  const char* json = nullptr;
+  int length = 0;
+  int at[kForecastFields];
+
+  void read(const char* text, int text_length) {
+    static constexpr hometiles_json::Key kKeys[kForecastFields] = {
+        "icon", "i", "condition", "c", "state",
+        "datetime", "date_local", "d", "hour_local", "h",
+        "temperature", "t", "precipitation", "p",
+        "precipitation_probability", "pp",
+        "templow", "temperature_low", "temp_low", "low"};
+    json = text;
+    length = text_length;
+    hometiles_json::valueOffsets(json, length, kKeys, at);
+  }
+  bool string(ForecastField field, String& out) const {
+    int begin = 0;
+    int end = 0;
+    if (!hometiles_json::stringSpanAt(json, length, at[field], &begin, &end)) return false;
+    out = String(json + begin, static_cast<unsigned int>(end - begin));
+    return true;
+  }
+  bool number(ForecastField field, float& out) const {
+    if (hometiles_json::numberAt(json, at[field], &out)) return true;
+    String text;
+    return string(field, text) && parse_number_text(text, out);
+  }
+};
 
 static String format_weather_temp(float temp, const String& unit) {
   String text = i18n::format_number(
@@ -1115,24 +1160,25 @@ static bool extract_weather_icon_field(const String& json, String& icon_out) {
   return extract_json_string_field(json, "i", icon_out);
 }
 
-static void resolve_weather_visual_fields(const String& json,
+static void resolve_weather_visual_fields(const ForecastEntry& entry,
                                           String& condition_out,
                                           String& icon_out) {
   String state_value;
   condition_out = "";
-  extract_weather_icon_field(json, icon_out);
-  if (!extract_json_string_field(json, "condition", condition_out)) {
-    if (!extract_json_string_field(json, "c", condition_out)) {
-      extract_json_string_field(json, "state", condition_out);
+  icon_out = "";
+  if (!entry.string(kFieldIcon, icon_out)) entry.string(kFieldIconShort, icon_out);
+  if (!entry.string(kFieldCondition, condition_out)) {
+    if (!entry.string(kFieldConditionShort, condition_out)) {
+      entry.string(kFieldState, condition_out);
     }
   }
   if (!icon_out.length() && condition_out.length()) {
     icon_out = weather_icon_from_condition(condition_out);
   }
   if (!condition_out.length()) {
-    extract_json_string_field(json, "state", condition_out);
+    entry.string(kFieldState, condition_out);
   }
-  if (!icon_out.length() && extract_json_string_field(json, "state", state_value)) {
+  if (!icon_out.length() && entry.string(kFieldState, state_value)) {
     icon_out = weather_icon_from_condition(state_value);
   }
 }
@@ -1343,14 +1389,14 @@ static void update_week_range_label(WeatherPopupContext* ctx) {
   }
 }
 
-static bool next_json_object_in_array(const String& array, int& cursor, String& out) {
+static bool next_json_object_in_array(const String& array, int& cursor, ForecastEntry& out) {
   int begin = 0;
   int end = 0;
   if (!hometiles_json::nextObjectInArray(
           array.c_str(), array.length(), &cursor, &begin, &end)) {
     return false;
   }
-  out = array.substring(begin, end);
+  out.read(array.c_str() + begin, end - begin);
   return true;
 }
 
@@ -2727,7 +2773,7 @@ static void parse_weather_base_data(WeatherPopupContext* ctx,
     }
     int fallback_slot = 0;
     int daily_objects_processed = 0;
-    String obj;
+    ForecastEntry obj;
     while (daily_objects_processed < kCols &&
            next_json_object_in_array(json, cursor, obj)) {
       ++daily_objects_processed;
@@ -2740,20 +2786,20 @@ static void parse_weather_base_data(WeatherPopupContext* ctx,
       float f_low = 0.0f;
       float f_precipitation = 0.0f;
       float f_probability = 0.0f;
-      bool f_has_high = extract_json_number_or_string_field(obj, "temperature", f_high);
+      bool f_has_high = obj.number(kFieldTemperature, f_high);
       bool f_has_low = false;
       bool f_has_precipitation =
-          extract_json_number_or_string_field(obj, "precipitation", f_precipitation);
+          obj.number(kFieldPrecipitation, f_precipitation);
       bool f_has_probability =
-          extract_json_number_or_string_field(obj, "precipitation_probability", f_probability);
-      if (extract_json_number_or_string_field(obj, "templow", f_low)) f_has_low = true;
-      if (!f_has_low && extract_json_number_or_string_field(obj, "temperature_low", f_low)) f_has_low = true;
-      if (!f_has_low && extract_json_number_or_string_field(obj, "temp_low", f_low)) f_has_low = true;
-      if (!f_has_low && extract_json_number_or_string_field(obj, "low", f_low)) f_has_low = true;
+          obj.number(kFieldProbability, f_probability);
+      if (obj.number(kFieldTemplow, f_low)) f_has_low = true;
+      if (!f_has_low && obj.number(kFieldTemperatureLow, f_low)) f_has_low = true;
+      if (!f_has_low && obj.number(kFieldTempLow, f_low)) f_has_low = true;
+      if (!f_has_low && obj.number(kFieldLow, f_low)) f_has_low = true;
 
       resolve_weather_visual_fields(obj, f_condition, f_icon);
-      extract_json_string_field(obj, "datetime", f_datetime);
-      extract_json_string_field(obj, "date_local", f_date_local);
+      obj.string(kFieldDatetime, f_datetime);
+      obj.string(kFieldDate, f_date_local);
 
       if (!f_date_local.length() && f_datetime.length()) {
         f_date_local = iso_date_part(f_datetime);
@@ -2819,7 +2865,7 @@ static void parse_weather_base_data(WeatherPopupContext* ctx,
 }
 
 static bool parse_hourly_weather_object(WeatherPopupContext* ctx,
-                                        const String& obj,
+                                        const ForecastEntry& obj,
                                         int& hourly_count) {
   if (!ctx || hourly_count < 0 || hourly_count >= kHourlyForecastMax) {
     return false;
@@ -2835,13 +2881,13 @@ static bool parse_hourly_weather_object(WeatherPopupContext* ctx,
   float h_probability = 0.0f;
 
   resolve_weather_visual_fields(obj, h_condition, h_icon);
-  extract_json_string_field(obj, "datetime", h_datetime);
-  extract_json_string_field(obj, "date_local", h_date_local);
+  obj.string(kFieldDatetime, h_datetime);
+  obj.string(kFieldDate, h_date_local);
   if (!h_date_local.length()) {
-    extract_json_string_field(obj, "d", h_date_local);
+    obj.string(kFieldDateShort, h_date_local);
   }
-  if (!extract_json_number_or_string_field(obj, "hour_local", h_hour_local)) {
-    extract_json_number_or_string_field(obj, "h", h_hour_local);
+  if (!obj.number(kFieldHour, h_hour_local)) {
+    obj.number(kFieldHourShort, h_hour_local);
   }
 
   if (!h_date_local.length() && h_datetime.length()) {
@@ -2861,17 +2907,16 @@ static bool parse_hourly_weather_object(WeatherPopupContext* ctx,
     hour.icon = weather_icons::at_night(hour.icon);
   }
   hour.has_temp =
-      extract_json_number_or_string_field(obj, "temperature", h_temp) ||
-      extract_json_number_or_string_field(obj, "t", h_temp);
+      obj.number(kFieldTemperature, h_temp) ||
+      obj.number(kFieldTemperatureShort, h_temp);
   hour.temp = h_temp;
   hour.has_precipitation =
-      extract_json_number_or_string_field(obj, "precipitation", h_precipitation) ||
-      extract_json_number_or_string_field(obj, "p", h_precipitation);
+      obj.number(kFieldPrecipitation, h_precipitation) ||
+      obj.number(kFieldPrecipitationShort, h_precipitation);
   hour.precipitation = h_precipitation;
   hour.has_precipitation_probability =
-      extract_json_number_or_string_field(
-          obj, "precipitation_probability", h_probability) ||
-      extract_json_number_or_string_field(obj, "pp", h_probability);
+      obj.number(kFieldProbability, h_probability) ||
+      obj.number(kFieldProbabilityShort, h_probability);
   hour.precipitation_probability = h_probability;
   ++hourly_count;
   return true;
@@ -2882,7 +2927,7 @@ static bool parse_weather_hourly_batch(WeatherPopupContext* ctx) {
   if (!ctx || !g_pending_weather.parse_hourly_pending) return true;
 
   int objects_processed = 0;
-  String obj;
+  ForecastEntry obj;
   while ((kHourlyParseBatchSize == 0 ||
           objects_processed < kHourlyParseBatchSize) &&
          (kHourlyInputObjectLimit == 0 ||

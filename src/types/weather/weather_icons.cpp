@@ -24,10 +24,38 @@ extern "C" { LV_FONT_DECLARE(weather_icons_48) }
 namespace weather_icons {
 namespace {
 
+// normalizeMdiIconName() without its Strings, for the names compared here: a
+// forecast asks once per hour. Longer than every name of the table: "".
+struct PlainName {
+  char text[40] = "";
+  explicit PlainName(const String& icon_name) {
+    const char* begin = icon_name.c_str();
+    const char* end = begin + icon_name.length();
+    trim(begin, end);
+    if (end - begin >= 4 && (begin[0] | 0x20) == 'm' && (begin[1] | 0x20) == 'd' && (begin[2] | 0x20) == 'i' &&
+        (begin[3] == ':' || begin[3] == '-')) {
+      begin += 4;
+      trim(begin, end);
+    }
+    const size_t length = static_cast<size_t>(end - begin);
+    if (length >= sizeof(text)) return;
+    for (size_t i = 0; i < length; ++i) text[i] = static_cast<char>(tolower(static_cast<unsigned char>(begin[i])));
+    text[length] = '\0';
+  }
+  bool is(const char* name) const { return strcmp(text, name) == 0; }
+
+ private:
+  static void trim(const char*& begin, const char*& end) {
+    while (begin < end && isspace(static_cast<unsigned char>(*begin))) ++begin;
+    while (end > begin && isspace(static_cast<unsigned char>(end[-1]))) --end;
+  }
+};
+
 const weather_icon_table::Entry* find(const String& icon_name) {
-  const String name = normalizeMdiIconName(icon_name);
+  const PlainName name(icon_name);
+  if (!name.text[0]) return nullptr;
   for (const auto& entry : weather_icon_table::kEntries) {
-    if (name == entry.name) return &entry;
+    if (name.is(entry.name)) return &entry;
   }
   return nullptr;
 }
@@ -36,7 +64,7 @@ const weather_icon_table::Entry* find(const String& icon_name) {
 const char* value_of(const char* p, const char* end, const char* key) {
   const size_t length = strlen(key);
   for (; p + length + 2 < end; ++p) {
-    if (p[0] != '"' || strncmp(p + 1, key, length) != 0 || p[length + 1] != '"') continue;
+    if (p[0] != '"' || p[1] != key[0] || strncmp(p + 1, key, length) != 0 || p[length + 1] != '"') continue;
     const char* value = p + length + 2;
     while (value < end && *value == ' ') ++value;
     if (value >= end || *value != ':') continue;
@@ -79,9 +107,9 @@ uint32_t tint(const String& icon_name) {
 }
 
 String at_night(const String& icon_name) {
-  const String name = normalizeMdiIconName(icon_name);
-  if (name == "weather-partly-cloudy") return String("weather-night-partly-cloudy");
-  if (name == "weather-sunny") return String("weather-night");
+  const PlainName name(icon_name);
+  if (name.is("weather-partly-cloudy")) return String("weather-night-partly-cloudy");
+  if (name.is("weather-sunny")) return String("weather-night");
   return icon_name;
 }
 

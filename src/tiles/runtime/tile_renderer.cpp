@@ -852,9 +852,7 @@ static uint32_t hs_to_rgb(float h, float s) {
 // values. Do not merge them into the shared header without checking every
 // caller.
 static bool extract_json_string_field(const String& src, const char* key, String& out) {
-  if (!key || !*key) return false;
-  String pattern = String("\"") + key + "\"";
-  int idx = src.indexOf(pattern);
+  const int idx = hometiles_json::keyOffset(src.c_str(), static_cast<int>(src.length()), key);
   if (idx < 0) return false;
   int colon = src.indexOf(':', idx);
   if (colon < 0) return false;
@@ -868,11 +866,7 @@ static bool extract_json_string_field(const String& src, const char* key, String
 }
 
 static bool extract_json_string_field_cstr(const char* src, const char* key, String& out) {
-  if (!src || !key || !*key) return false;
-  String pattern = String("\"") + key + "\"";
-  const char* idx = strstr(src, pattern.c_str());
-  if (!idx) return false;
-  const char* colon = strchr(idx + pattern.length(), ':');
+  const char* colon = hometiles_json::colonBehindKey(src, key);
   if (!colon) return false;
   const char* q1 = strchr(colon, '"');
   if (!q1) return false;
@@ -896,9 +890,7 @@ static bool extract_json_string_field_cstr(const char* src, const char* key, Str
 }
 
 static bool extract_json_array_field(const String& src, const char* key, String& out) {
-  if (!key || !*key) return false;
-  String pattern = String("\"") + key + "\"";
-  int idx = src.indexOf(pattern);
+  const int idx = hometiles_json::keyOffset(src.c_str(), static_cast<int>(src.length()), key);
   if (idx < 0) return false;
   int start = src.indexOf('[', idx);
   int end = src.indexOf(']', start);
@@ -913,11 +905,7 @@ static bool extract_json_number_field(const String& src, const char* key, float&
 }
 
 static bool extract_json_number_field_cstr(const char* src, const char* key, float& out) {
-  if (!src || !key || !*key) return false;
-  String pattern = String("\"") + key + "\"";
-  const char* idx = strstr(src, pattern.c_str());
-  if (!idx) return false;
-  const char* colon = strchr(idx + pattern.length(), ':');
+  const char* colon = hometiles_json::colonBehindKey(src, key);
   if (!colon) return false;
   const char* start = colon + 1;
   while (*start == ' ' || *start == '\t' || *start == '\r' || *start == '\n') {
@@ -934,11 +922,7 @@ static bool extract_json_number_field_cstr(const char* src, const char* key, flo
 }
 
 static bool extract_json_bool_field_cstr(const char* src, const char* key, bool& out) {
-  if (!src || !key || !*key) return false;
-  String pattern = String("\"") + key + "\"";
-  const char* idx = strstr(src, pattern.c_str());
-  if (!idx) return false;
-  const char* colon = strchr(idx + pattern.length(), ':');
+  const char* colon = hometiles_json::colonBehindKey(src, key);
   if (!colon) return false;
   const char* start = colon + 1;
   while (*start == ' ' || *start == '\t' || *start == '\r' || *start == '\n') {
@@ -974,7 +958,12 @@ static bool extract_json_object_field(const String& src, const char* key, String
 }
 
 static bool extract_json_number_or_string_field(const String& src, const char* key, float& out) {
-  if (extract_json_number_field(src, key, out)) return true;
+  // Most payloads carry only some of the fields: an absent key ends here.
+  const int found = hometiles_json::keyOffset(src.c_str(), static_cast<int>(src.length()), key);
+  if (found < 0) return false;
+  if (hometiles_json::numberAt(src.c_str(), hometiles_json::valueBehindKey(src.c_str(), src.length(), found), &out)) {
+    return true;
+  }
   String text;
   if (!extract_json_string_field(src, key, text)) return false;
   text.trim();
@@ -1390,17 +1379,14 @@ static SwitchState parse_switch_payload(const char* payload) {
 
   auto try_extract_color_temp = [&set_color_temp_kelvin](const String& source) {
     float color_temp_kelvin = 0.0f;
-    if (extract_json_number_field(source, "color_temp_kelvin", color_temp_kelvin) ||
-        extract_json_number_or_string_field(source, "color_temp_kelvin", color_temp_kelvin) ||
-        extract_json_number_field(source, "kelvin", color_temp_kelvin) ||
+    if (extract_json_number_or_string_field(source, "color_temp_kelvin", color_temp_kelvin) ||
         extract_json_number_or_string_field(source, "kelvin", color_temp_kelvin)) {
       set_color_temp_kelvin(color_temp_kelvin);
       return true;
     }
 
     float color_temp_mired = 0.0f;
-    if (extract_json_number_field(source, "color_temp", color_temp_mired) ||
-        extract_json_number_or_string_field(source, "color_temp", color_temp_mired)) {
+    if (extract_json_number_or_string_field(source, "color_temp", color_temp_mired)) {
       if (color_temp_mired > 0.0f) {
         set_color_temp_kelvin(floorf(1000000.0f / color_temp_mired));
         return true;
@@ -1414,19 +1400,15 @@ static SwitchState parse_switch_payload(const char* payload) {
     float min_kelvin = 2000.0f;
     float max_kelvin = 6535.0f;
     bool has_min_kelvin =
-        extract_json_number_field(source, "min_color_temp_kelvin", min_kelvin) ||
         extract_json_number_or_string_field(source, "min_color_temp_kelvin", min_kelvin);
     bool has_max_kelvin =
-        extract_json_number_field(source, "max_color_temp_kelvin", max_kelvin) ||
         extract_json_number_or_string_field(source, "max_color_temp_kelvin", max_kelvin);
 
     float min_mired = 0.0f;
     float max_mired = 0.0f;
     const bool has_min_mired =
-        extract_json_number_field(source, "min_mireds", min_mired) ||
         extract_json_number_or_string_field(source, "min_mireds", min_mired);
     const bool has_max_mired =
-        extract_json_number_field(source, "max_mireds", max_mired) ||
         extract_json_number_or_string_field(source, "max_mireds", max_mired);
     if (!has_min_kelvin && has_max_mired && max_mired > 0.0f) {
       min_kelvin = floorf(1000000.0f / max_mired);

@@ -20,7 +20,10 @@ const source = String.raw`
 #include "src/core/json_scan.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
+
+#include <string>
 
 using namespace hometiles_json;
 
@@ -33,7 +36,92 @@ static bool spanEquals(const char* json, int begin, int end,
          memcmp(json + begin, expected, (size_t)expected_length) == 0;
 }
 
+// The former search, one walk per key: what valueOffset() and valueOffsets()
+// must still answer for every text.
+static int formerOffset(const char* json, int length, const char* key) {
+  const std::string text(json, (size_t)length);
+  const size_t found = text.find(std::string("\"") + key + "\"");
+  if (found == std::string::npos) return -1;
+  size_t pos = text.find(':', found);
+  if (pos == std::string::npos) return -1;
+  ++pos;
+  while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t')) ++pos;
+  return pos < text.size() ? (int)pos : -1;
+}
+
+static uint32_t g_random = 1;
+static uint32_t next_random(uint32_t below) {
+  g_random = g_random * 1664525u + 1013904223u;
+  return (g_random >> 8) % below;
+}
+
+static void compareSearches() {
+  static constexpr Key kKeys[] = {"icon", "i", "d", "h", "t", "temperature", "p", "pp", "low"};
+  static const char* const kPieces[] = {"\"", "\"", "\"", "\\", ":", ": ", ",", "{", "}", "[", "]", "icon", "i", "d", "h",
+                                        "t", "temperature", "p", "pp", "low", "21.5", "-3", " ", "\"i\":", "\"t\":\"i\"",
+                                        "\"pp\":40", "\"p\" : 0.2"};
+  for (int round = 0; round < 200000; ++round) {
+    std::string text;
+    const int pieces = (int)next_random(14);
+    for (int i = 0; i < pieces; ++i) text += kPieces[next_random(sizeof(kPieces) / sizeof(kPieces[0]))];
+    const int length = (int)text.size();
+    int at[sizeof(kKeys) / sizeof(kKeys[0])];
+    valueOffsets(text.c_str(), length, kKeys, at);
+    for (size_t k = 0; k < sizeof(kKeys) / sizeof(kKeys[0]); ++k) {
+      const int expected = formerOffset(text.c_str(), length, kKeys[k].text);
+      if (at[k] != expected || valueOffset(text.c_str(), length, kKeys[k].text) != expected) {
+        printf("key %s in <%s>: %d, one walk %d, expected %d\n", kKeys[k].text, text.c_str(),
+               valueOffset(text.c_str(), length, kKeys[k].text), at[k], expected);
+        exit(1);
+      }
+    }
+  }
+}
+
+static void compareNumber(const char* text) {
+  float plain = 0.0f;
+  if (!shortNumber(text, &plain)) return;
+  char* end = nullptr;
+  const float expected = strtof(text, &end);
+  if (end == text || memcmp(&plain, &expected, sizeof(plain)) != 0) {
+    printf("number <%s>: %.9g, strtof %.9g\n", text, plain, expected);
+    exit(1);
+  }
+}
+
+static void compareNumbers() {
+  char text[32];
+  float value = 0.0f;
+  // Every number of up to four digits with every place of the point.
+  for (int digits = 0; digits < 10000; ++digits) {
+    for (int decimals = 0; decimals <= 4; ++decimals) {
+      const int scale = decimals == 0 ? 1 : decimals == 1 ? 10 : decimals == 2 ? 100 : decimals == 3 ? 1000 : 10000;
+      if (decimals) snprintf(text, sizeof(text), "%s%d.%0*d,", digits & 1 ? "-" : "", digits / scale, decimals, digits % scale);
+      else snprintf(text, sizeof(text), "%s%d}", digits & 1 ? "-" : "", digits);
+      assert(shortNumber(text, &value));
+      compareNumber(text);
+    }
+  }
+  static const char kLetters[] = "0123456789012345678901234567890123456789.....-+eEx ,]";
+  for (int round = 0; round < 1000000; ++round) {
+    const int length = 1 + (int)next_random(10);
+    for (int i = 0; i < length; ++i) text[i] = kLetters[next_random(sizeof(kLetters) - 1)];
+    text[length] = "},]"[next_random(3)];
+    text[length + 1] = '\0';
+    compareNumber(text);
+  }
+  // The general path still takes these.
+  assert(!shortNumber("1e3,", &value) && !shortNumber("12345678,", &value) && !shortNumber(".5,", &value));
+  assert(!shortNumber("-,", &value) && !shortNumber("null,", &value) && !shortNumber("1.2.3,", &value));
+  assert(number("{\"a\":1e3}", 9, "a", &value) && value == 1000.0f);
+  assert(number("{\"a\":-0.25}", 11, "a", &value) && value == -0.25f);
+  assert(!number("{\"a\":\"5\"}", 9, "a", &value));
+}
+
 int main() {
+  compareSearches();
+  compareNumbers();
+
   const char* state =
       "{\"state\":\"on\",\"brightness\": 128,\"friendly_name\":\"Lamp\","
       "\"attributes\":{\"hs_color\":[30,50],\"nested\":{\"a\":1}},"

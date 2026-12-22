@@ -139,22 +139,100 @@ void draw(lv_draw_task_t* task) {
   }
 }
 
+bool opaque_fill(const lv_draw_task_t* task) {
+  if (task->type != LV_DRAW_TASK_TYPE_FILL) return false;
+  const auto* fill = static_cast<const lv_draw_fill_dsc_t*>(task->draw_dsc);
+  return fill->opa >= LV_OPA_MAX && fill->grad.dir == LV_GRAD_DIR_NONE;
+}
+
+int32_t covered_radius(const lv_draw_task_t* task) {
+  const auto* fill = static_cast<const lv_draw_fill_dsc_t*>(task->draw_dsc);
+  if (fill->radius <= 0) return 0;
+  const int32_t half = LV_MIN(lv_area_get_width(&task->area), lv_area_get_height(&task->area)) / 2;
+  return LV_MIN(static_cast<int32_t>(fill->radius), half);
+}
+
 // The rows of `area` an opaque fill covers over their full width: nothing
 // drawn before it is seen there.
 bool covered_rows(const Entry& entry, const lv_area_t& area, int32_t* first, int32_t* last) {
   const lv_draw_task_t* task = entry.task;
-  if (task->type != LV_DRAW_TASK_TYPE_FILL) return false;
-  const auto* fill = static_cast<const lv_draw_fill_dsc_t*>(task->draw_dsc);
-  if (fill->opa < LV_OPA_MAX || fill->grad.dir != LV_GRAD_DIR_NONE) return false;
+  if (!opaque_fill(task)) return false;
   if (entry.x1 > area.x1 || entry.x2 < area.x2 || task->area.x1 > area.x1 || task->area.x2 < area.x2) return false;
-  int32_t radius = 0;
-  if (fill->radius > 0) {
-    const int32_t half = LV_MIN(lv_area_get_width(&task->area), lv_area_get_height(&task->area)) / 2;
-    radius = LV_MIN(static_cast<int32_t>(fill->radius), half);
-  }
+  const int32_t radius = covered_radius(task);
   *first = LV_MAX(static_cast<int32_t>(entry.y1), task->area.y1 + radius);
   *last = LV_MIN(static_cast<int32_t>(entry.y2), task->area.y2 - radius);
   return *first <= *last;
+}
+
+// The ground of a band (the fill that covers all of it) without the parts
+// later opaque boxes of the same band paint over anyway: on a page that is
+// most of it. On the P4 a fill costs its memory traffic, not its code (V2
+// b13: 9 ms for 582,528 px).
+constexpr int kMaxHoles = 24;
+constexpr int32_t kMinHoleWidth = 48;  // below, the extra blends cost more than the pixels
+constexpr int32_t kMinHoleRows = 4;
+
+int add_hole(lv_area_t* holes, int count, const lv_area_t& box, const lv_area_t& clip) {
+  lv_area_t hole;
+  if (count >= kMaxHoles || box.x1 > box.x2 || box.y1 > box.y2 || !lv_area_intersect(&hole, &box, &clip) ||
+      lv_area_get_width(&hole) < kMinHoleWidth || lv_area_get_height(&hole) < kMinHoleRows) {
+    return count;
+  }
+  holes[count] = hole;
+  return count + 1;
+}
+
+void draw_ground(lv_draw_task_t* ground, const lv_area_t& band, const uint16_t* order, uint32_t count) {
+  lv_area_t holes[kMaxHoles];
+  int hole_count = 0;
+  for (uint32_t n = 0; n < count && hole_count < kMaxHoles; ++n) {
+    const Entry& entry = g_entries[order[n]];
+    if (!opaque_fill(entry.task)) continue;
+    const lv_area_t own = {entry.x1, entry.y1, entry.x2, entry.y2};
+    lv_area_t clip;
+    if (!lv_area_intersect(&clip, &own, &band)) continue;
+    // A rounded box is full in the cross between its corners.
+    const lv_area_t& a = entry.task->area;
+    const int32_t r = covered_radius(entry.task);
+    hole_count = add_hole(holes, hole_count, {a.x1, a.y1 + r, a.x2, a.y2 - r}, clip);
+    if (r) hole_count = add_hole(holes, hole_count, {a.x1 + r, a.y1, a.x2 - r, a.y2}, clip);
+  }
+  const auto* fill = static_cast<const lv_draw_fill_dsc_t*>(ground->draw_dsc);
+  lv_draw_sw_blend_dsc_t blend;
+  lv_memzero(&blend, sizeof(blend));
+  blend.color = fill->color;
+  blend.opa = LV_OPA_COVER;
+  lv_area_t part;
+  blend.blend_area = &part;
+  // Rows between two edges of holes share the same holes.
+  int32_t y = band.y1;
+  while (y <= band.y2) {
+    int32_t end = band.y2;
+    for (int i = 0; i < hole_count; ++i) {
+      if (holes[i].y1 > y) end = LV_MIN(end, holes[i].y1 - 1);
+      if (holes[i].y2 >= y) end = LV_MIN(end, holes[i].y2);
+    }
+    int32_t x = band.x1;
+    while (x <= band.x2) {
+      // The hole at x ends the run of ground; the next one to its right starts the next.
+      int32_t next = band.x2 + 1;
+      int32_t past = x;
+      for (int i = 0; i < hole_count; ++i) {
+        if (holes[i].y1 > y || holes[i].y2 < y || holes[i].x2 < x) continue;
+        if (holes[i].x1 <= x) past = LV_MAX(past, holes[i].x2 + 1);
+        else next = LV_MIN(next, holes[i].x1);
+      }
+      if (past > x) {
+        x = past;
+        continue;
+      }
+      part = {x, y, next - 1, end};
+      lv_draw_sw_blend(ground, &blend);
+      g_stats.ground_px += static_cast<uint32_t>((next - x) * (end - y + 1));
+      x = next;
+    }
+    y = end + 1;
+  }
 }
 
 void flush_band(const lv_area_t& band, uint8_t* pixels, bool last) {
@@ -186,9 +264,11 @@ void draw_area(lv_layer_t* layer) {
 
   // Where each band starts in the list: at the last opaque fill covering it.
   uint16_t start[kMaxBands];
+  bool grounded[kMaxBands];
   uint16_t amount[kMaxBands + 1];
   const int32_t listed = LV_MIN(bands, kMaxBands);
   memset(start, 0, sizeof(start));
+  memset(grounded, 0, sizeof(grounded));
   memset(amount, 0, sizeof(amount));
   const auto band_of = [&](int32_t y) { return LV_CLAMP(0, (y - area.y1) / rows, listed - 1); };
   for (uint32_t i = 0; i < g_count; ++i) {
@@ -198,7 +278,9 @@ void draw_area(lv_layer_t* layer) {
     for (int32_t b = band_of(LV_MAX(first, area.y1)); b <= band_of(LV_MIN(last, area.y2)); ++b) {
       const int32_t y1 = area.y1 + b * rows;
       const int32_t y2 = LV_MIN(y1 + rows - 1, area.y2);
-      if (first <= y1 && last >= y2) start[b] = static_cast<uint16_t>(i);
+      if (first > y1 || last < y2) continue;
+      start[b] = static_cast<uint16_t>(i);
+      grounded[b] = true;
     }
   }
   uint32_t total = 0;
@@ -263,7 +345,11 @@ void draw_area(lv_layer_t* layer) {
       const Entry& entry = g_entries[ordered ? g_order[n] : n];
       const lv_area_t clip = {entry.x1, entry.y1, entry.x2, entry.y2};
       if (!lv_area_intersect(&entry.task->clip_area, &clip, &band)) continue;
-      draw(entry.task);
+      if (ordered && n == from && grounded[b]) {
+        draw_ground(entry.task, band, g_order + from + 1, to - from - 1);
+      } else {
+        draw(entry.task);
+      }
       ++g_stats.drawn;
     }
     g_stats.draw_us += display_flush_gate::clock_us() - started;

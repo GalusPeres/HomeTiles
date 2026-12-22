@@ -20,7 +20,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
 
 // Both build paths link every board with the wrapper.
-const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send', 'lv_obj_set_local_style_prop', 'lv_label_set_text'];
+const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send', 'lv_obj_send_event', 'lv_obj_set_local_style_prop', 'lv_label_set_text'];
 const fastPaths = read('src/core/display/lvgl_fast_paths.cpp');
 for (const name of wrapped) assert.ok(fastPaths.includes(`__wrap_${name}(`) && fastPaths.includes(`__real_${name}(`), name);
 assert.ok(read('.github/workflows/firmware.yml').includes(`\n          for lvgl_function in ${wrapped.join(' ')}; do\n` +
@@ -59,12 +59,14 @@ lv_style_value_t __wrap_lv_obj_get_style_prop_internal(const lv_obj_t*, lv_part_
 lv_result_t __wrap_lv_event_send(lv_event_list_t*, lv_event_t*, bool);
 void __wrap_lv_obj_set_local_style_prop(lv_obj_t*, lv_style_prop_t, lv_style_value_t, lv_style_selector_t);
 void __wrap_lv_label_set_text(lv_obj_t*, const char*);
+lv_result_t __wrap_lv_obj_send_event(lv_obj_t*, lv_event_code_t, void*);
 // The test's linker has no --wrap: LVGL's own functions stand in for __real_.
-static int g_real_style = 0, g_real_send = 0, g_real_set = 0, g_real_text = 0;
+static int g_real_style = 0, g_real_send = 0, g_real_set = 0, g_real_text = 0, g_real_obj = 0;
 lv_result_t __real_lv_display_send_event(lv_display_t* d, lv_event_code_t code, void* param) { return lv_display_send_event(d, code, param); }
 lv_style_value_t __real_lv_obj_get_style_prop_internal(const lv_obj_t* o, lv_part_t part, lv_style_prop_t prop) { ++g_real_style; return lv_obj_get_style_prop_internal(o, part, prop); }
 lv_result_t __real_lv_event_send(lv_event_list_t* l, lv_event_t* e, bool pre) { ++g_real_send; return lv_event_send(l, e, pre); }
 void __real_lv_obj_set_local_style_prop(lv_obj_t* o, lv_style_prop_t p, lv_style_value_t v, lv_style_selector_t s) { ++g_real_set; lv_obj_set_local_style_prop(o, p, v, s); }
+lv_result_t __real_lv_obj_send_event(lv_obj_t* o, lv_event_code_t c, void* p) { ++g_real_obj; return LV_RESULT_OK; }
 void __real_lv_label_set_text(lv_obj_t* o, const char* t) { ++g_real_text; lv_label_set_text(o, t); }
 }
 static int g_ready = 0, g_requests = 0;
@@ -226,10 +228,35 @@ int main() {
   lv_obj_update_layout(words);
   texts[4] += say(words, "A text that does not fit into forty pixels");
 
-  printf("{\"sets\":[%d,%d,%d,%d,%d,%d,%d,%d,%d],\"applied\":%d,\"covered\":%d,\"texts\":[%d,%d,%d,%d,%d],"
+  // The begin and end of a drawing: only where somebody receives them.
+  const auto edges = [](lv_obj_t* o) {
+    const int before = g_real_obj;
+    for (lv_event_code_t code : {LV_EVENT_DRAW_MAIN_BEGIN, LV_EVENT_DRAW_MAIN, LV_EVENT_DRAW_MAIN_END,
+                                 LV_EVENT_DRAW_POST_BEGIN, LV_EVENT_DRAW_POST, LV_EVENT_DRAW_POST_END}) {
+      __wrap_lv_obj_send_event(o, code, nullptr);
+    }
+    return g_real_obj - before;
+  };
+  lv_obj_t* plain = lv_obj_create(screen);
+  lv_obj_remove_style_all(plain);
+  int edge[6] = {};
+  edge[0] = edges(plain) + edges(lv_label_create(screen));  // main and post alone, twice
+  lv_obj_add_event_cb(plain, note, LV_EVENT_DRAW_MAIN_END, nullptr);
+  edge[1] = edges(plain);
+  lv_obj_add_event_cb(plain, note, LV_EVENT_CLICKED, nullptr);
+  edge[2] = edges(plain);
+  lv_obj_add_event_cb(plain, note, LV_EVENT_ALL, nullptr);
+  edge[3] = edges(plain);
+  lv_obj_t* blurred = lv_obj_create(screen);
+  lv_obj_remove_style_all(blurred);
+  lv_obj_set_style_blur_radius(blurred, 8, 0);
+  edge[4] = edges(blurred);
+  edge[5] = edges(lv_qrcode_create(screen));
+
+  printf("{\"edge\":[%d,%d,%d,%d,%d,%d],\"sets\":[%d,%d,%d,%d,%d,%d,%d,%d,%d],\"applied\":%d,\"covered\":%d,\"texts\":[%d,%d,%d,%d,%d],"
          "\"paused\":%d,\"ok\":%d,\"resumed\":%d,\"kept\":%d,\"ready\":%d,\"requests\":%d,\"props\":%d,\"wrong\":%d,"
          "\"short\":%d,\"sameCalls\":%d,\"calls\":%d,\"sends\":%d,\"answered\":%d,\"deleted\":%d}\n",
-         sets[0], sets[1], sets[2], sets[3], sets[4], sets[5], sets[6], sets[7], sets[8], applied ? 1 : 0, covered,
+         edge[0], edge[1], edge[2], edge[3], edge[4], edge[5], sets[0], sets[1], sets[2], sets[3], sets[4], sets[5], sets[6], sets[7], sets[8], applied ? 1 : 0, covered,
          texts[0], texts[1], texts[2], texts[3], texts[4], paused, ok, resumed, kept, readies, requests, props, wrong, props - g_real_style, calls[0] == calls[1] ? 1 : 0,
          static_cast<int>(calls[1].size()), sends, answered, deleted);
 }
@@ -252,6 +279,7 @@ assert.deepEqual([run.paused, run.ok, run.resumed, run.kept, run.ready, run.requ
 assert.equal(run.wrong, 0, `every property reads the same ${shown}`);
 assert.ok(run.short > run.props / 2, `most lookups get the short answer ${shown}`);
 assert.equal(run.sameCalls, 1, `the same callbacks in the same order ${shown}`);
+assert.deepEqual(run.edge, [4, 3, 3, 6, 6, 6], `begin and end go only to a receiver ${shown}`);
 assert.deepEqual(run.sets, [1, 0, 1, 1, 2, 2, 1, 0, 1], `only a value that is there already is left out ${shown}`);
 assert.deepEqual([run.applied, run.covered], [1, 1], shown);
 assert.deepEqual(run.texts, [1, 0, 1, 1, 2], `only the same whole text is left out ${shown}`);

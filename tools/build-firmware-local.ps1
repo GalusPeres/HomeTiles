@@ -240,7 +240,7 @@ $elfFlags = $buildProfile.elfFlags
 # Every build links the short answers for LVGL's busiest functions
 # (src/core/display/lvgl_fast_paths.cpp), as the release workflow does.
 foreach ($lvglFunction in @('lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send',
-        'lv_obj_set_local_style_prop', 'lv_label_set_text')) {
+        'lv_obj_send_event', 'lv_obj_set_local_style_prop', 'lv_label_set_text')) {
     $elfFlags = ("$elfFlags -Wl,--wrap=$lvglFunction").Trim()
 }
 # Every S3 build links LVGL's per-object draw code into internal RAM

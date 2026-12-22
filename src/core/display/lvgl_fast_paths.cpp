@@ -25,6 +25,12 @@
 // lv_event_send: an object's callbacks are asked twice for every event, and
 // most have none for it.
 //
+// lv_obj_send_event: every drawn object gets six events, and four of them (the
+// begin and the end of its main and post drawing) have a receiver only where
+// somebody added one: LVGL's own classes ignore them, but for the QR code, the
+// bar code and the LED, and for the blur LVGL 9.6 looks up at the end of every
+// object's main drawing, which nothing here uses.
+//
 // lv_obj_set_local_style_prop, lv_label_set_text: LVGL never looks whether the
 // new value is the old one. It marks the object, and what lies in it, for a new
 // drawing every time. Opening the Weather or the Media popup set the card's
@@ -104,6 +110,36 @@ Compare compare_of(lv_style_prop_t prop) {
 // lv_label.c LV_LABEL_DOT_BEGIN_INV, private to that file.
 constexpr uint32_t kNoDots = 0xFFFFFFFF;
 
+// Somebody added a callback for this event to the object.
+bool has_receiver(const lv_obj_t* obj, lv_event_code_t event_code) {
+  if (!obj->spec_attr) return false;
+  const lv_array_t& list = obj->spec_attr->event_list.array;
+  lv_event_dsc_t* const* at = reinterpret_cast<lv_event_dsc_t* const*>(list.data);
+  for (uint32_t i = 0; i < list.size; ++i) {
+    const uint32_t code = at[i]->filter & ~static_cast<uint32_t>(LV_EVENT_PREPROCESS);
+    if (code == LV_EVENT_ALL || code == static_cast<uint32_t>(event_code)) return true;
+  }
+  return false;
+}
+
+// LVGL's own class does something at the begin or end of a drawing.
+bool class_draws_at_edges(const lv_obj_t* obj) {
+#if LV_USE_QRCODE
+  if (obj->class_p == &lv_qrcode_class) return true;
+#endif
+#if LV_USE_BARCODE
+  if (obj->class_p == &lv_barcode_class) return true;
+#endif
+#if LV_USE_LED
+  if (obj->class_p == &lv_led_class) return true;
+#endif
+#if LV_OBJ_STYLE_CACHE && !LV_USE_OBJ_PROPERTY
+  return (obj->style_main_prop_is_set & prop_bit(LV_STYLE_BLUR_RADIUS)) != 0;
+#else
+  return true;
+#endif
+}
+
 // The object's own style for this selector has exactly this value.
 bool has_local_value(const lv_obj_t* obj, lv_style_prop_t prop, const lv_style_value_t& value,
                      lv_style_selector_t selector) {
@@ -132,6 +168,8 @@ lv_result_t __real_lv_display_send_event(lv_display_t* disp, lv_event_code_t cod
 lv_style_value_t __real_lv_obj_get_style_prop_internal(const lv_obj_t* obj, lv_part_t part, lv_style_prop_t prop)
     __attribute__((weak));
 lv_result_t __real_lv_event_send(lv_event_list_t* list, lv_event_t* e, bool preprocess)
+    __attribute__((weak));
+lv_result_t __real_lv_obj_send_event(lv_obj_t* obj, lv_event_code_t event_code, void* param)
     __attribute__((weak));
 void __real_lv_obj_set_local_style_prop(lv_obj_t* obj, lv_style_prop_t prop, lv_style_value_t value,
                                         lv_style_selector_t selector) __attribute__((weak));
@@ -183,6 +221,20 @@ lv_result_t LV_ATTRIBUTE_FAST_MEM __wrap_lv_event_send(lv_event_list_t* list, lv
     if (i == size) return LV_RESULT_OK;
   }
   return __real_lv_event_send(list, e, preprocess);
+}
+
+lv_result_t LV_ATTRIBUTE_FAST_MEM __wrap_lv_obj_send_event(lv_obj_t* obj, lv_event_code_t event_code, void* param) {
+  switch (event_code) {
+    case LV_EVENT_DRAW_MAIN_BEGIN:
+    case LV_EVENT_DRAW_MAIN_END:
+    case LV_EVENT_DRAW_POST_BEGIN:
+    case LV_EVENT_DRAW_POST_END:
+      if (obj && !has_receiver(obj, event_code) && !class_draws_at_edges(obj)) return LV_RESULT_OK;
+      break;
+    default:
+      break;
+  }
+  return __real_lv_obj_send_event(obj, event_code, param);
 }
 
 void __wrap_lv_obj_set_local_style_prop(lv_obj_t* obj, lv_style_prop_t prop, lv_style_value_t value,

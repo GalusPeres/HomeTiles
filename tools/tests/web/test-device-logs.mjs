@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { SerialLogBuffer, LOG_LIMITS } from "../../../docs/assets/javascripts/serial-log-buffer.mjs";
 import { SerialLogSession, SERIAL_LOG_OPTIONS } from "../../../docs/assets/javascripts/serial-log-session.mjs";
 import { SerialLogStore, SERIAL_LOG_STORAGE_KEY } from "../../../docs/assets/javascripts/serial-log-store.mjs";
-import { runDomHarness } from "../../lib/headless-dom.mjs";
+import { startDocsBrowser } from "../../lib/docs-browser.mjs";
+import { findBrowser, runDomHarness } from "../../lib/headless-dom.mjs";
 
 const read = (path) => fs.readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -201,7 +205,7 @@ const markup = page.slice(page.indexOf('<div class="ht-installer'), page.indexOf
 // Run the actual page controls and modules in Chrome, replacing only Web Serial
 // and the clipboard. Firmware text must remain text, and Copy must use new data
 // even if the batched render has not happened yet.
-runDomHarness({
+const browserFound = runDomHarness({
   label: "Device log viewer DOM and serial lifecycle",
   tmpPrefix: "hometiles-device-logs-",
   extraArgs: ["--virtual-time-budget=10000"],
@@ -302,15 +306,18 @@ runDomHarness({
 
 // Follow a real link away and back, then reload twice. Dispatching pageshow on
 // the same module alone cannot reproduce the original loss of its RAM buffer.
-runDomHarness({
-  label: "Device log persistence across navigation and reload",
-  tmpPrefix: "hometiles-device-logs-navigation-",
-  extraArgs: ["--virtual-time-budget=10000"],
-  html: `<!doctype html><html><body>${markup}
+// Over HTTP like the real site: on a slow machine Chrome can drop the whole
+// session storage of the first file:// page (CI, 2026-12-18).
+const navigation = `<!doctype html><html><body>${markup}
   <a id="navigation" href="?phase=away">Another documentation page</a>
   <pre id="result">running</pre><script type="module">
   const check = (value, message) => { if (!value) throw new Error(message); };
-  const wait = () => new Promise(resolve => setTimeout(resolve, 120));
+  const until = async (ready, message) => {
+    for (let tries = 0; !ready(); tries++) {
+      if (tries === 400) throw new Error(message);
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  };
   const key = ${JSON.stringify(SERIAL_LOG_STORAGE_KEY)};
   const phase = new URL(location.href).searchParams.get('phase');
   const el = name => document.querySelector('[data-log-' + name + ']');
@@ -329,18 +336,20 @@ runDomHarness({
     if (!phase) sessionStorage.removeItem(key);
     if (phase !== 'away') await import(${JSON.stringify(dataModule(browserModule))});
     if (document.readyState !== 'complete') await new Promise(resolve => addEventListener('load', resolve, {once:true}));
-    await wait();
+    // Time for a restored page to do something it must not do.
+    await new Promise(resolve => setTimeout(resolve, 120));
     if (!phase) {
-      el('connect').click(); await wait();
+      el('connect').click();
+      await until(() => !el('disconnect').disabled, 'The log viewer did not connect');
       controller.enqueue(new TextEncoder().encode(
         Array.from({length:2050}, (_, i) => 'Captured row ' + i).join('\\n') + '\\nLast partial line: Küche ☀️'
       ));
-      await wait();
+      await until(() => el('output').textContent.endsWith('Last partial line: Küche ☀️'), 'The captured rows did not appear');
       sessionStorage.setItem('test.expectedLog', el('output').textContent);
       check(!el('limit').hidden, 'Fixture did not reach the bounded tail');
       document.getElementById('navigation').click();
     } else if (phase === 'away') {
-      check(JSON.parse(sessionStorage.getItem(key)).text === sessionStorage.getItem('test.expectedLog'),
+      check(JSON.parse(sessionStorage.getItem(key))?.text === sessionStorage.getItem('test.expectedLog'),
         'Navigating away did not save the received log');
       const link = document.getElementById('navigation');
       link.href = '?phase=returned';
@@ -356,7 +365,8 @@ runDomHarness({
       check(el('output').textContent === expected, 'Fresh page lost received or partial output');
       check(!el('copy').disabled && !el('limit').hidden, 'Restored controls or truncation notice lost');
       check(requests === 0 && el('disconnect').disabled, 'Restore must not open a USB session');
-      el('copy').click(); await wait();
+      el('copy').click();
+      await until(() => copied, 'The restored log could not be copied');
       check(copied.endsWith(expected) && copied.startsWith('[Log viewer:'), 'Restored log copy changed');
       if (sessionStorage.getItem('test.reloadStage') === 'restored') {
         el('clear').click();
@@ -369,6 +379,27 @@ runDomHarness({
     document.body.dataset.result = 'fail';
     document.getElementById('result').textContent = error.stack;
   }
-  </script></body></html>`,
-});
+  </script></body></html>`;
+if (browserFound) {
+  const server = http.createServer((request, response) => {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(navigation);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "hometiles-device-logs-navigation-"));
+  let browser;
+  try {
+    browser = await startDocsBrowser(findBrowser(), profile);
+    await browser.send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
+    await browser.until("document.body?.dataset.result", "Device log persistence across navigation and reload", 60000);
+    assert.equal(await browser.evaluate("document.getElementById('result').textContent"), "pass");
+  } finally {
+    await browser?.close();
+    server.close();
+    // Chrome's helper processes hold the profile a moment longer on Windows;
+    // rmSync does not wait between its tries (Node 24).
+    await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+  console.log("Device log persistence across navigation and reload passed.");
+}
 console.log("Device log buffer, USB cancellation, reconnect and browser controls passed.");

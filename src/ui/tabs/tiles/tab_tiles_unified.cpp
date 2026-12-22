@@ -1304,6 +1304,15 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
   }
   lv_obj_add_flag(entry.grid, LV_OBJ_FLAG_HIDDEN);
 
+  // Nothing of a hidden grid can be marked for drawing, but LVGL asks up the
+  // tree for each of the 7,500 style changes of a page (callgrind on the Linux
+  // build, 2026-12-23). What the shown page still has to lay out goes first:
+  // the tiles below may lay out the screen, and a shown object that moves then
+  // must be marked.
+  lv_display_t* display = lv_obj_get_display(entry.grid);
+  lv_obj_update_layout(g_tiles_roots[idx]);
+  if (display) lv_display_enable_invalidation(display, false);
+
   // The hidden folder's widgets sit in the TAB0 arrays now, so its state
   // updates must resolve their tiles from this grid. Before, a preloaded
   // folder took the icon colors of the visible folder's tile at the same
@@ -1314,6 +1323,7 @@ static void build_folder_cache_entry(FolderCacheEntry& entry, GridType grid_type
   render_tile_grid(entry.grid, config, grid_type, g_tiles_scene_cbs[idx], entry.tile_objs);
   const uint32_t t_tiles = micros();
   home_bar::build(entry.grid, entry.folder_id);
+  if (display) lv_display_enable_invalidation(display, true);
   const uint32_t t_bar = micros();
 
   // Warm hidden folder caches with lightweight states only. Media payloads can

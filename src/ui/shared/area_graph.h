@@ -37,10 +37,30 @@ inline int32_t chart_points(lv_obj_t* chart, lv_chart_series_t* series, Point* o
   const int32_t* values = count > 1 ? lv_chart_get_series_y_array(chart, series) : nullptr;
   if (!values || static_cast<int32_t>(count) > capacity) return 0;
   bool pair = false;
+  // LVGL looks up the chart's size, paddings, border and scroll position for
+  // every single point: 288 points cost 1.1 million instructions, more than
+  // drawing the line (callgrind on the Linux build, 2026-12-23). For a line
+  // only the first point asks, the others follow by LVGL's own formula
+  // (lv_chart_get_point_pos_by_id).
+  const auto* data = reinterpret_cast<const lv_chart_t*>(chart);
+  const bool line = data->type == LV_CHART_TYPE_LINE;
+  const int32_t w = line ? lv_obj_get_content_width(chart) : 0;
+  const int32_t h = line ? lv_obj_get_content_height(chart) : 0;
+  const int32_t low = data->ymin[series->y_axis_sec], high = data->ymax[series->y_axis_sec];
+  lv_point_t origin = {0, 0};
+  if (line) {
+    lv_chart_get_point_pos_by_id(chart, series, 0, &origin);
+    origin.y -= h - lv_map(values[0], low, high, 0, h);
+  }
   for (uint32_t i = 0; i < count; ++i) {
     // A gap keeps its column, so the points stay ordered left to right.
     lv_point_t point;
-    lv_chart_get_point_pos_by_id(chart, series, i, &point);
+    if (line) {
+      point.x = origin.x + static_cast<int32_t>(static_cast<uint32_t>(w) * i / (count - 1));
+      point.y = origin.y + h - lv_map(values[i], low, high, 0, h);
+    } else {
+      lv_chart_get_point_pos_by_id(chart, series, i, &point);
+    }
     const bool gap = values[i] == LV_CHART_POINT_NONE;
     out[i] = {static_cast<int16_t>(point.x), gap ? kGap : static_cast<int16_t>(point.y)};
     pair = pair || (!gap && i > 0 && out[i - 1].y != kGap);

@@ -43,7 +43,8 @@ const cpp = String.raw`
 #include <cstring>
 #include <vector>
 
-// Every point position asked from lv_chart.
+// Every point position asked from lv_chart (the first one per picture, the
+// others are computed: test-chart-points-lvgl.mjs).
 static int g_lookups = 0;
 static inline void counted_point_pos(lv_obj_t* chart, lv_chart_series_t* series, uint32_t id, lv_point_t* out) {
   ++g_lookups;
@@ -150,35 +151,35 @@ int main() {
   // Empty: its points are asked for once, whatever the number of draws.
   draw_frames(display, screen);
   CHECK(draws > kFrames, "a frame draws the graph in several strips: %d draws in %d frames", draws, kFrames);
-  CHECK(g_lookups == kPoints, "an empty graph asks for its %d points once, not on every draw: %d lookups in %d frames",
-        kPoints, g_lookups, kFrames);
+  CHECK(g_lookups == 1, "an empty graph asks once, not for every point or on every draw: %d lookups in %d frames",
+        g_lookups, kFrames);
   CHECK(drawn_pixels(screen) == 0, "an empty graph draws nothing");
-  CHECK(g_lookups == kPoints, "an empty graph drawn again (snapshot) asks for nothing: %d lookups", g_lookups);
+  CHECK(g_lookups == 1, "an empty graph drawn again (snapshot) asks for nothing: %d lookups", g_lookups);
 
   // Its day comes: asked once more, the pictures drawn.
   int32_t* values = lv_chart_get_series_y_array(chart, series);
   for (int i = 0; i < kPoints; ++i) values[i] = 20 + (i * 7) % 60;
   lv_chart_refresh(chart);
   draw_frames(display, screen);
-  CHECK(g_lookups == 2 * kPoints, "a graph with its day asks for its points once more: %d lookups", g_lookups);
+  CHECK(g_lookups == 2, "a graph with its day asks for its points once more: %d lookups", g_lookups);
   const int with_day = drawn_pixels(screen);
   CHECK(with_day > 2000, "a graph with its day draws its area and line: %d pixels", with_day);
-  CHECK(g_lookups == 2 * kPoints, "an unchanged graph asks for nothing: %d lookups", g_lookups);
+  CHECK(g_lookups == 2, "an unchanged graph asks for nothing: %d lookups", g_lookups);
 
   // The day is gone again (an answer without values): empty once more, and
   // remembered again.
   lv_chart_set_all_value(chart, series, LV_CHART_POINT_NONE);
   lv_chart_refresh(chart);
   draw_frames(display, screen);
-  CHECK(g_lookups == 3 * kPoints, "a graph emptied again asks for its points once: %d lookups", g_lookups);
+  CHECK(g_lookups == 3, "a graph emptied again asks for its points once: %d lookups", g_lookups);
   CHECK(drawn_pixels(screen) == 0, "a graph emptied again draws nothing");
-  CHECK(g_lookups == 3 * kPoints, "the emptied graph asks for nothing when drawn again: %d lookups", g_lookups);
+  CHECK(g_lookups == 3, "the emptied graph asks for nothing when drawn again: %d lookups", g_lookups);
 
   // And a new day after it is drawn.
   for (int i = 0; i < kPoints; ++i) values[i] = 10 + (i * 3) % 80;
   lv_chart_refresh(chart);
   draw_frames(display, screen);
-  CHECK(g_lookups == 4 * kPoints && drawn_pixels(screen) > 2000, "a new day after an empty graph is drawn (%d lookups)", g_lookups);
+  CHECK(g_lookups == 4 && drawn_pixels(screen) > 2000, "a new day after an empty graph is drawn (%d lookups)", g_lookups);
 
   std::printf("ok %d\n", draws);
   return 0;

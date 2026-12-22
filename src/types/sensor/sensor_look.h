@@ -253,12 +253,21 @@ inline float round_rect_distance(float x, float y, float x0, float y0, float x1,
   return std::min(std::max(qx, qy), 0.0f) + std::sqrt(ox * ox + oy * oy) - r;
 }
 
-inline float segment_distance(float x, float y, float ax, float ay, float bx, float by) {
+inline float segment_distance_squared(float x, float y, float ax, float ay, float bx, float by) {
   const float dx = bx - ax, dy = by - ay;
   const float length = dx * dx + dy * dy;
   const float t = length > 0 ? clamp01(((x - ax) * dx + (y - ay) * dy) / length) : 0.0f;
   const float ex = x - ax - t * dx, ey = y - ay - t * dy;
-  return std::sqrt(ex * ex + ey * ey);
+  return ex * ex + ey * ey;
+}
+
+// The coverage of a shape that reaches `reach` around a line, from the squared
+// distance to it. Most pixels of an element's box lie outside and need no
+// square root: the panels' chips take one far slower than a multiplication.
+inline float coverage_around(float distance_squared, float reach) {
+  const float outside = reach + 0.51f;  // a little beyond the last covered pixel
+  if (outside <= 0 || distance_squared > outside * outside) return 0;
+  return clamp01(reach + 0.5f - std::sqrt(distance_squared));
 }
 
 // The angle of a point around a centre, clockwise from the top, 0..2pi.
@@ -287,16 +296,16 @@ inline float coverage(const Element& e, const Box& box, float x, float y) {
       return clamp01(0.5f - d);
     }
     case Shape::Polyline: {
-      float d = 1e9f;
+      float d = 1e18f;  // squared
       for (int i = 0; i < e.points; ++i) {
         const int j = i + 1 == e.points ? 0 : i + 1;
-        d = std::min(d, segment_distance(x, y, e.px[i], e.py[i], e.px[j], e.py[j]));
+        d = std::min(d, segment_distance_squared(x, y, e.px[i], e.py[i], e.px[j], e.py[j]));
       }
-      return clamp01(e.grow + 0.5f - d);
+      return coverage_around(d, e.grow);
     }
     case Shape::Capsule:
     case Shape::Disc:
-      return clamp01(e.p[4] + 0.5f - segment_distance(x, y, e.p[0], e.p[1], e.p[2], e.p[3]));
+      return coverage_around(segment_distance_squared(x, y, e.p[0], e.p[1], e.p[2], e.p[3]), e.p[4]);
     case Shape::Ring: {
       const float dx = x - e.p[0], dy = y - e.p[1];
       return clamp01(0.5f - (std::fabs(std::sqrt(dx * dx + dy * dy) - e.p[2]) - e.p[3]));
@@ -304,18 +313,21 @@ inline float coverage(const Element& e, const Box& box, float x, float y) {
     case Shape::ArcRound:
     case Shape::ArcSlice: {
       const float dx = x - e.p[0], dy = y - e.p[1];
-      const float d = std::sqrt(dx * dx + dy * dy);
-      // Far off the band neither the band nor its round ends reach.
+      const float square = dx * dx + dy * dy;
+      // Far off the band neither the band nor its round ends reach. Its box is
+      // the whole circle's, so most pixels end here.
+      const float outer = e.p[2] + e.p[3] + 1.01f, inner = e.p[2] - e.p[3] - 1.01f;
+      if (square > outer * outer || (inner > 0 && square < inner * inner)) return 0;
+      const float d = std::sqrt(square);
       if (std::fabs(d - e.p[2]) > e.p[3] + 1) return 0;
       const float a = angle_of(dx, dy);
       if (angle_in(a, e.p[4], e.p[5])) return clamp01(0.5f - (std::fabs(d - e.p[2]) - e.p[3]));
       if (e.shape == Shape::ArcSlice) return 0;
-      float best = 1e9f;
-      for (const float end : {e.p[4], e.p[5]}) {
-        const float ex = e.p[0] + e.p[2] * std::sin(end), ey = e.p[1] - e.p[2] * std::cos(end);
-        best = std::min(best, std::sqrt((x - ex) * (x - ex) + (y - ey) * (y - ey)));
+      float best = 1e18f;  // squared
+      for (int i = 0; i < 2; ++i) {  // the round ends' centres (arc_element)
+        best = std::min(best, (x - e.px[i]) * (x - e.px[i]) + (y - e.py[i]) * (y - e.py[i]));
       }
-      return clamp01(0.5f - (best - e.p[3]));
+      return clamp01(0.5f - (std::sqrt(best) - e.p[3]));
     }
   }
   return 0;
@@ -511,8 +523,17 @@ inline Element arc_element(Shape shape, const Arc& arc, float a0, float a1, uint
   e.place = place;
   const float p[8] = {arc.cx, arc.cy, arc.r, arc.sw * 0.5f, a0, a1, 0, 0};
   std::copy(p, p + 8, e.p);
-  if (shape == Shape::ArcSlice) slice_bounds(e, box);
-  else arc_bounds(e, box);
+  if (shape == Shape::ArcSlice) {
+    slice_bounds(e, box);
+  } else {
+    // Kept with the element: the sine and cosine of both ends were taken again
+    // for every pixel beside the arc.
+    e.px[0] = arc.cx + arc.r * std::sin(a0);
+    e.py[0] = arc.cy - arc.r * std::cos(a0);
+    e.px[1] = arc.cx + arc.r * std::sin(a1);
+    e.py[1] = arc.cy - arc.r * std::cos(a1);
+    arc_bounds(e, box);
+  }
   return e;
 }
 

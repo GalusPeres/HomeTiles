@@ -102,6 +102,7 @@ static uint32_t tab5_brightness_cap_wait_since = 0;
 static constexpr uint32_t kBootSplashMinVisibleMs = 2500;
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
     defined(DEVICE_M5STACKS_TAB5) || \
     defined(DEVICE_GUITION_JC8012P4A1_FAMILY) || \
     defined(DEVICE_ESP32_S3_RGB_480)
@@ -168,6 +169,7 @@ static void log_memory_status(const char* tag) {
 
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
     defined(DEVICE_M5STACKS_TAB5) || \
     defined(DEVICE_GUITION_JC8012P4A1_FAMILY) || \
     defined(DEVICE_ESP32_S3_RGB_480)
@@ -885,6 +887,7 @@ void setup() {
   Serial.flush();
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
     defined(DEVICE_M5STACKS_TAB5) || \
     defined(DEVICE_GUITION_JC8012P4A1_FAMILY) || \
     defined(DEVICE_ESP32_S3_RGB_480)
@@ -955,6 +958,7 @@ void setup() {
   // can appear as a stepped flash. Render the splash with the panel dark first.
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
     defined(DEVICE_M5STACKS_TAB5) || \
     defined(DEVICE_GUITION_JC8012P4A1_FAMILY) || \
     defined(DEVICE_ESP32_S3_RGB_480)
@@ -969,6 +973,7 @@ void setup() {
   lv_obj_update_layout(lv_screen_active());
 #if !defined(DEVICE_WAVESHARE_TOUCH_LCD_X) && \
     !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
+    !defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) && \
     !defined(DEVICE_M5STACKS_TAB5) && \
     !defined(DEVICE_GUITION_JC8012P4A1_FAMILY) && \
     !defined(DEVICE_ESP32_S3_RGB_480)
@@ -993,6 +998,7 @@ void setup() {
 #endif
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
+    defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
     defined(DEVICE_M5STACKS_TAB5) || \
     defined(DEVICE_GUITION_JC8012P4A1_FAMILY) || \
     defined(DEVICE_ESP32_S3_RGB_480)

@@ -501,6 +501,9 @@ Used for:
 - build profile `elecrow_crowpanel_10_1`
 - build profile `elecrow_crowpanel_10_1_rev3` for ESP32-P4 v3.1 or newer
   (301–399), `Chip Variant` `v3.00 or newer`; experimental, not hardware-tested
+- `src/devices/elecrow_crowpanel_10_1_v10` and build profile
+  `elecrow_crowpanel_10_1_v10` for board version V1.0 (printed on the circuit
+  board); experimental, not hardware-tested
 
 Important:
 - Community profile for the Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI
@@ -515,7 +518,9 @@ Important:
 - microSD is 1-bit SDMMC: CLK 43, CMD 44, D0 39.
 - ESP32-C6 over ESP-Hosted SDIO (board V1.1 and newer): CLK 18, CMD 19, D0-D3
   17/16/15/14, reset GPIO32 (the tested panel's factory log; Elecrow lists
-  GPIO54 for V1.2). The board sets these pins in its own init.
+  GPIO54 for V1.2). The board sets these pins in its own init. Board V1.0
+  ([issue #197](https://github.com/GalusPeres/HomeTiles/issues/197)): D0-D3
+  14/15/16/17 and one data line at 40 MHz, as in Elecrow's V1.0 projects.
 - Speaker: codec-less I2S amplifier on LRCLK 21, BCLK 22, DATA 23, enable
   GPIO30 active low; volume in software. Microphone: PDM on CLK 24, DATA 26
   (Elecrow BSP of IDF lesson 11).

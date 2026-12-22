@@ -48,6 +48,9 @@
 #elif defined(DEVICE_ELECROW_CROWPANEL_10_1)
 #define HOMETILES_SPEAKER_BOARD "src/devices/elecrow_crowpanel_10_1/speaker_board.h"
 #define HOMETILES_SPEAKER_PDM_MIC 1
+#elif defined(DEVICE_ELECROW_CROWPANEL_10_1_V10)
+#define HOMETILES_SPEAKER_BOARD "src/devices/elecrow_crowpanel_10_1_v10/speaker_board.h"
+#define HOMETILES_SPEAKER_PDM_MIC 1
 #elif defined(DEVICE_M5STACKS_TAB5)
 #define HOMETILES_SPEAKER_BOARD "src/devices/m5stacks_tab5/speaker_board.h"
 #define HOMETILES_CODEC_BUS_BY_BOARD 1

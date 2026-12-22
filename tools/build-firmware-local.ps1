@@ -461,7 +461,10 @@ if (-not $isNativeWifi) {
     if ($Profile -eq 'guition_jc4880p443_portrait_rev3' -and -not $hasJc8012SdioWrapper) {
         throw "JC4880P443 rev3 SDIO configuration wrapper missing from $firmwareMap"
     }
-    if ($Profile -ne 'guition_jc8012p4a1' -and $Profile -ne 'waveshare_7b_rev3' -and $Profile -ne 'guition_jc4880p443_portrait_rev3' -and $hasJc8012SdioWrapper) {
+    if ($Profile -eq 'elecrow_crowpanel_10_1_v10' -and -not $hasJc8012SdioWrapper) {
+        throw "CrowPanel 10.1 V1.0 SDIO configuration wrapper missing from $firmwareMap"
+    }
+    if ($Profile -ne 'guition_jc8012p4a1' -and $Profile -ne 'waveshare_7b_rev3' -and $Profile -ne 'elecrow_crowpanel_10_1_v10' -and $Profile -ne 'guition_jc4880p443_portrait_rev3' -and $hasJc8012SdioWrapper) {
         throw "Unexpected SDIO configuration wrapper found in $firmwareMap"
     }
     $hasWifiStartGuard = (Test-Path -LiteralPath $firmwareMap) -and

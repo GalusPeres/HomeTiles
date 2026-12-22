@@ -30,6 +30,7 @@ const kinds = {
   waveshare_s3_touch_lcd_4b: 'lvgl',
   // ESP32-P4 panels: the shared PPA presenter, given the panel's rotation.
   elecrow_crowpanel_10_1: 'presenter',
+  elecrow_crowpanel_10_1_v10: 'presenter',
   guition_jc1060p470c: 'presenter',
   guition_jc1060p470c_v2: 'presenter',
   guition_jc1060p470c_v3: 'presenter',

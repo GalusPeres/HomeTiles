@@ -51,7 +51,7 @@ const addedAfterT3e = new Set(['waveshare_touch_lcd_4_3_rev3', 'waveshare_touch_
   'guition_jc4880p443_portrait_rev3', 'golden_security_gs_t3e_v24', 'elecrow_crowpanel_10_1', 'btt_panda_touch',
   'panlee_zx3d95ce01s', 'guition_jc1060p470c_v3', 'guition_jc1060f570c', 'waveshare_touch_lcd_7_rev3',
   'waveshare_s3_touch_lcd_7',
-  'elecrow_crowpanel_10_1_rev3']);
+  'elecrow_crowpanel_10_1_rev3', 'elecrow_crowpanel_10_1_v10']);
 assert.ok(releaseProfiles.every(profile => profile === t3e || addedAfterT3e.has(profile.key) ||
   profile.ciOrder < t3e.ciOrder),
   'The T3E builds after every release profile that existed before it');

@@ -171,12 +171,12 @@ assert.ok(!/M5\.Display\.setRotation\([^)]*g_upright/.test(tab5), 'M5GFX keeps i
 const upright = /constexpr bool upright_ready\(\) \{\n#if ([\s\S]*?)\n  return true;/.exec(read('src/tiles/config/grid_layout.h'))[1];
 for (const name of ['JC8012P4A1)', 'JC8012P4A1_V2)', 'LCD_4_3)', 'LCD_7)', 'LCD_8)', 'LCD_10_1)', 'TAB5)',
   'JC1060P470C)', 'JC1060P470C_V2)', 'JC1060P470C_V3)', 'LCD_7B)', 'JC4880P443_PORTRAIT)', 'CROWPANEL_10_1)',
-  'DEVICE_LINUX)']) {
+  'CROWPANEL_10_1_V10)', 'DEVICE_LINUX)']) {
   assert.ok(upright.includes(name), name);
 }
 const reversed = /constexpr bool turn_reversed\(\) \{\n#if ([\s\S]*?)\n  return true;/.exec(read('src/tiles/config/grid_layout.h'))[1];
 // The Elecrow CrowPanel 10.1 runs a copy of the 7B driver (PR #143).
-for (const name of ['JC1060P470C)', 'JC1060P470C_V2)', 'JC1060P470C_V3)', 'LCD_7B)', 'JC4880P443_PORTRAIT)', 'CROWPANEL_10_1)']) assert.ok(reversed.includes(name), name);
+for (const name of ['JC1060P470C)', 'JC1060P470C_V2)', 'JC1060P470C_V3)', 'LCD_7B)', 'JC4880P443_PORTRAIT)', 'CROWPANEL_10_1)', 'CROWPANEL_10_1_V10)']) assert.ok(reversed.includes(name), name);
 assert.ok(!reversed.includes('JC8012') && !reversed.includes('TAB5'), 'the panels upright by themselves turn as before');
 const displaySetUpright = /void displaySetUpright\(bool upright\) \{([\s\S]*?)\n\}/
   .exec(read('src/devices/device.cpp'))[1];
@@ -195,6 +195,7 @@ for (const [file, ns, own] of [
   ['guition_jc1060p470c_v3/device_guition_jc1060p470c_v3.cpp', 'DeviceGuitionJC1060P470CV3', 'draw_landscape_area'],
   ['waveshare_touch_lcd_7b/device_waveshare_touch_lcd_7b.cpp', 'DeviceWaveshareTouchLCD7B', 'draw_landscape_area'],
   ['elecrow_crowpanel_10_1/device_elecrow_crowpanel_10_1.cpp', 'DeviceElecrowCrowPanel10', 'draw_landscape_area'],
+  ['elecrow_crowpanel_10_1_v10/device_elecrow_crowpanel_10_1_v10.cpp', 'DeviceElecrowCrowPanel10V10', 'draw_landscape_area'],
   ['guition_jc4880p443_portrait/device_guition_jc4880p443_portrait.cpp', 'DeviceGuitionJC4880P443Portrait', 'draw_portrait_area']]) {
   const source = read('src/devices/' + file);
   assert.equal(turnedDraw(source), turnedRef, `${file}: the same turned draw`);

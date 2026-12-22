@@ -103,6 +103,7 @@ assert.match(fn(tab5, 'band_begin'), /if \(!ppa_rotate_begin\(x, y, w, h, w, dat
 assert.match(fn(tab5, 'ppa_copy_hidden_frame'), /^[^{]*\{\s*ppa_rotate_finish\(\);/, 'Tab5: the hidden frame copy never overlaps a band');
 assert.deepEqual(sources.filter(f => read(path.join('src/devices', f)).includes('p4_dsi_ui_ppa::registerBandCopy({')).sort(), [
   'elecrow_crowpanel_10_1/device_elecrow_crowpanel_10_1.cpp',
+  'elecrow_crowpanel_10_1_v10/device_elecrow_crowpanel_10_1_v10.cpp',
   'guition_jc1060p470c/device_guition_jc1060p470c.cpp',
   'guition_jc1060p470c_v2/device_guition_jc1060p470c_v2.cpp',
   'guition_jc1060p470c_v3/device_guition_jc1060p470c_v3.cpp',

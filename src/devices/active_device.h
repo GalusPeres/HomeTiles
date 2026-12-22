@@ -38,6 +38,9 @@ namespace DeviceImpl = DeviceGoldenSecurityGST3EV24;
 #elif defined(DEVICE_ELECROW_CROWPANEL_10_1)
 #include "src/devices/elecrow_crowpanel_10_1/device_elecrow_crowpanel_10_1.h"
 namespace DeviceImpl = DeviceElecrowCrowPanel10;
+#elif defined(DEVICE_ELECROW_CROWPANEL_10_1_V10)
+#include "src/devices/elecrow_crowpanel_10_1_v10/device_elecrow_crowpanel_10_1_v10.h"
+namespace DeviceImpl = DeviceElecrowCrowPanel10V10;
 #elif defined(DEVICE_PANLEE_ZX3D95CE01S)
 #include "src/devices/panlee_zx3d95ce01s/device_panlee_zx3d95ce01s.h"
 namespace DeviceImpl = DevicePanleeZX3D95CE01S;

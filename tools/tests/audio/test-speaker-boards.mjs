@@ -44,6 +44,10 @@ const BOARDS = {
   DEVICE_ELECROW_CROWPANEL_10_1: {dir: 'elecrow_crowpanel_10_1', mclk: 'NC', bclk: 22, lrck: 21,
     dout: 23, din: 'NC', out: 'I2sAmp', codec: 0x00, inp: 'Pdm', mic: 0x00, amp: 30,
     ampLow: true, pdmClk: 24, pdmDin: 26, limit: 1.0},
+  // Its board version V1.0 (issue #197): the same audio pins on Elecrow's V1.0 schematic.
+  DEVICE_ELECROW_CROWPANEL_10_1_V10: {dir: 'elecrow_crowpanel_10_1_v10', mclk: 'NC', bclk: 22, lrck: 21,
+    dout: 23, din: 'NC', out: 'I2sAmp', codec: 0x00, inp: 'Pdm', mic: 0x00, amp: 30,
+    ampLow: true, pdmClk: 24, pdmDin: 26, limit: 1.0},
 };
 // No voice: the ESP32-S3 panels (user decision), the host layout tests, the
 // original-panel JC1060 profile (audio wiring not verified) and the ESP32-S31

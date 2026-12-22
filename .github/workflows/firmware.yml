@@ -600,6 +600,10 @@ jobs:
             # Issue #168: SDIO at 20 MHz (device code).
             elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config"
           fi
+          # Every board: LVGL's refresh requests are answered without walking
+          # the display's callback list
+          # (src/core/display/lvgl_refresh_request.cpp), as the local build does.
+          elf_flags="${elf_flags} -Wl,--wrap=lv_display_send_event"
           # Every ESP32-S3: LVGL's per-object draw code runs from internal RAM
           # (tools/s3-lvgl-iram, measured b716-b735), as the local build does.
           if [ "${{ matrix.rx_variant }}" = "native-s3" ]; then

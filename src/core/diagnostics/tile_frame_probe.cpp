@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "src/core/display/display_flush_gate.h"
+#include "src/core/display/frame_list.h"
 #include "src/fonts/glyph_cache.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/types/types_registry.h"
@@ -901,6 +902,8 @@ void display_cb(lv_event_t* e) {
     return;
   }
   if (!g_measuring) return;
+  // LVGL's own flush of an area whose bands were counted already.
+  if ((code == LV_EVENT_FLUSH_START || code == LV_EVENT_FLUSH_FINISH) && frame_list::whole_area_event()) return;
   if (code == LV_EVENT_FLUSH_START) {
     band_mark(kBandWait);
     g_flush_start_us = micros();

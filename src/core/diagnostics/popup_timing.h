@@ -14,6 +14,7 @@
 #include <lvgl.h>
 #include <lvgl_private.h>
 #include <stdlib.h>
+#include "src/core/display/frame_list.h"
 #include "src/fonts/glyph_cache.h"
 #include "src/ui/popups/popup_shell.h"
 #include "src/ui/shared/card_cover.h"
@@ -397,6 +398,7 @@ inline uint32_t render_started_us = 0;
 
 inline void display_event(lv_event_t* event) {
   const auto code = lv_event_get_code(event);
+  if ((code == LV_EVENT_FLUSH_START || code == LV_EVENT_FLUSH_FINISH) && frame_list::whole_area_event()) return;
   const uint32_t now = micros();
   scroll_display_event(code, event, now);
   swipe_display_event(code, event, now);

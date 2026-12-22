@@ -32,6 +32,10 @@ void attach(lv_obj_t* obj);
 // radius = half its height masked every row, 0.8-1.9 ms each).
 void attach_tree(lv_obj_t* root);
 
+// Draws a task whose corners or shadow are kept into its layer's buffer; false
+// for every other task (core/display/frame_list.h).
+bool draw_kept(lv_draw_task_t* task);
+
 struct Stats {
   uint32_t fills;     // fill tasks drawn from kept corners
   uint32_t borders;   // border tasks drawn from kept corners

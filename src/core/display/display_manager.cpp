@@ -2,6 +2,7 @@
 #include "src/devices/hidden_ui_frame.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/display/display_flush_gate.h"
+#include "src/core/display/frame_list.h"
 #include "src/core/display/scroll_loop_pacing.h"
 #include "src/core/power/power_manager.h"
 #include "src/core/hardware/board_hal.h"
@@ -59,6 +60,8 @@ static bool g_reverse_flush_once = false;
 static volatile uint32_t g_fullscreen_flush_seq = 0;
 static size_t g_requested_buffer_lines = 0;
 static bool g_fast_internal_draw_buffer = false;
+// The second band of frame_list.h, as large as the draw buffer.
+static lv_color_t* g_list_band = nullptr;
 static bool g_single_psram_draw_buffer = false;
 static lv_color_t* g_preserved_buf1 = nullptr;
 static lv_color_t* g_preserved_buf2 = nullptr;
@@ -194,6 +197,10 @@ static constexpr size_t kInternalDrawReserveBytes = 150 * 1024;  // keep free fo
 // 2026-10-28); with 72 KB that tile's pieces stay at most 58 rows.
 static constexpr size_t kInternalDrawMaxBytes     = 72 * 1024;   // cap one SRAM band
 static constexpr size_t kInternalDrawMinLines     = 16;          // below this SRAM isn't worth it
+// Boards with a background copy draw in two bands (frame_list.h): 20 rows of
+// 1280 px each, as large as the V2 ran them in b13 (lowest free internal RAM
+// 124 KB, no PPA fault).
+static constexpr size_t kInternalDrawPairBytes    = 52 * 1024;
 // Restore after OTA preparation: Wi-Fi, MQTT and the server already own
 // their runtime RAM. Reusing the large boot reserve would count it twice
 // and reject the SRAM band. The Tab5 log from 2026-07-06 showed slow PSRAM
@@ -336,7 +343,8 @@ bool DisplayManager::allocDrawBuffers(size_t requested_lines, lv_display_render_
       heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
   const size_t budget =
       (free_internal > internal_reserve_bytes) ? (free_internal - internal_reserve_bytes) : 0;
-  size_t cap_bytes = budget < kInternalDrawMaxBytes ? budget : kInternalDrawMaxBytes;
+  const size_t max_bytes = display_flush_gate::armed() ? kInternalDrawPairBytes : kInternalDrawMaxBytes;
+  size_t cap_bytes = budget < max_bytes ? budget : max_bytes;
   // Account for fragmentation: after longer uptime the largest contiguous
   // DMA block can be much smaller than total free memory (Tab5: 171 KB free,
   // largest block 69 KB). Prefer fewer SRAM rows to a full PSRAM fallback.
@@ -392,6 +400,19 @@ bool DisplayManager::allocDrawBuffers(size_t requested_lines, lv_display_render_
 
   const size_t buf_bytes = draw_buffer_bytes(use_lines);
   lv_display_set_buffers(disp, nb1, nb2, buf_bytes, mode);
+  lv_color_t* old_list_band = g_list_band;
+  g_list_band = nullptr;
+  if (single && display_flush_gate::armed()) {
+    // This board copies a band to the panel in the background: the frame list
+    // (frame_list.h) draws the next one meanwhile. Without the second band it
+    // waits for the copy.
+    const size_t free_now = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    if (free_now > internal_reserve_bytes + buf_bytes) {
+      g_list_band = (lv_color_t*)heap_caps_aligned_alloc(64, buf_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    }
+  }
+  frame_list::set_bands(single ? nb1 : nullptr, g_list_band, buf_bytes);
+  if (old_list_band) heap_caps_free(old_list_band);
 
   if (buf1) heap_caps_free(buf1);
   if (buf2) heap_caps_free(buf2);
@@ -404,7 +425,7 @@ bool DisplayManager::allocDrawBuffers(size_t requested_lines, lv_display_render_
   g_single_psram_draw_buffer = false;
 
   Serial.printf("[Display] Draw buffer: %s %s, %u lines, %u bytes/buffer | int free=%u KB | dma free=%u KB | dma largest=%u KB\n",
-                single ? "1x" : "2x",
+                single && !g_list_band ? "1x" : "2x",
                 single ? "SRAM(fast)" : (psram ? "PSRAM" : "SRAM"),
                 (unsigned)use_lines, (unsigned)buf_bytes,
                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
@@ -486,6 +507,8 @@ bool DisplayManager::setSinglePsramBufferLines(size_t lines) {
 
   lv_display_set_buffers(disp, next, nullptr, bytes,
                          LV_DISPLAY_RENDER_MODE_PARTIAL);
+  // One buffer for the whole area: LVGL walks once by itself.
+  frame_list::set_bands(nullptr, nullptr, 0);
 
   buf1 = next;
   buf2 = nullptr;
@@ -520,6 +543,8 @@ bool DisplayManager::restoreDrawBufferAfterSinglePsram() {
   const size_t restored_bytes = draw_buffer_bytes(g_preserved_buffer_lines);
   lv_display_set_buffers(disp, g_preserved_buf1, g_preserved_buf2,
                          restored_bytes, g_preserved_render_mode);
+  frame_list::set_bands(g_preserved_fast_internal_draw_buffer ? g_preserved_buf1 : nullptr, g_list_band,
+                        restored_bytes);
 
   buf1 = g_preserved_buf1;
   buf2 = g_preserved_buf2;
@@ -654,6 +679,11 @@ uint8_t DisplayManager::getRotation() const {
 // IRAM_ATTR keeps this frequently called per-frame callback in internal
 // RAM, avoiding instruction-cache misses during display updates.
 void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *area, uint8_t *px_map) {
+  // An area drawn from the frame's list came through here band by band.
+  if (frame_list::flushed(px_map)) {
+    lv_display_flush_ready(lv_disp);
+    return;
+  }
 #if HOMETILES_GUITION_S3_DIAGNOSTICS_ACTIVE
   const uint32_t s3_flush_started_us = micros();
 #endif
@@ -967,6 +997,8 @@ bool DisplayManager::init() {
   // A board that copies bands in the background (display_flush_gate.h) gets
   // its gate in front of LVGL's draw unit; others keep synchronous flushes.
   display_flush_gate::install_dispatch();
+  // One walk over the objects per frame instead of one per band.
+  frame_list::attach(disp);
 
 #if defined(DEVICE_M5STACKS_TAB5)
   lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565_SWAPPED);

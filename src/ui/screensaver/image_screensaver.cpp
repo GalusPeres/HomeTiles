@@ -23,6 +23,7 @@
 #include <misc/cache/instance/lv_image_cache.h>
 
 #include "src/core/display/dma2d_arbiter.h"
+#include "src/core/display/frame_list.h"
 #include "src/core/display/jpeg_padded_output.h"
 #include "src/ui/screensaver/wallpaper_cover.h"
 #include "src/ui/screensaver/composite_over_image.h"
@@ -2418,6 +2419,8 @@ void show_image_screensaver() {
   // overlay is deleted asynchronously; creating a second state during its
   // teardown is unnecessary and obscures widget/cache lifetimes.
   if (g_state || powerManager.isInSleep()) return;
+  // Its frosted cards and clock paint straight into the band under them.
+  frame_list::set_blocked(is_image_screensaver_visible);
   uiManager.lockProtectedAccess();
   const uint32_t started_ms = millis();
   Serial.printf("[Screensaver] Setup starting | idle=%u ms | dim=%u%%\n",

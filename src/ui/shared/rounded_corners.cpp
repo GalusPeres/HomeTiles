@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "src/core/display/display_flush_gate.h"
+#include "src/core/display/frame_list.h"
 #include "src/ui/shared/kept_shadow.h"
 
 namespace rounded_corners {
@@ -232,6 +233,9 @@ int32_t (*g_next_dispatch)(lv_draw_unit_t*, lv_layer_t*) = nullptr;
 // marked task and a box shadow with kept corners (kept_shadow.h) are drawn
 // here the same way, every other one by LVGL.
 int32_t corner_dispatch(lv_draw_unit_t* unit, lv_layer_t* layer) {
+  // A frame drawn from the list: its bands draw the kept tasks (draw_kept).
+  int32_t listed = 0;
+  if (frame_list::take(layer, &listed)) return listed;
   // The last band's copy to the panel may still read the draw buffer
   // (display_flush_gate.h); this draws marked tasks itself, so it waits too.
   if (!display_flush_gate::ready()) {
@@ -321,6 +325,24 @@ void draw_task_cb(lv_event_t* e) {
 }
 
 }  // namespace
+
+bool draw_kept(lv_draw_task_t* task) {
+  if (!g_next_dispatch) return false;
+  if (const CornerSet* set = marked(task)) {
+    if (task->type == LV_DRAW_TASK_TYPE_FILL) {
+      draw_fill(task, *set);
+    } else {
+      draw_border(task, *set);
+    }
+    ++g_stats.drawn;
+    return true;
+  }
+  if (const kept_shadow::Set* shadow = kept_shadow::find(task)) {
+    kept_shadow::draw(task, *shadow);
+    return true;
+  }
+  return false;
+}
 
 void attach(lv_obj_t* obj) {
   if (!obj) return;

@@ -58,7 +58,6 @@ struct Stats {
   uint32_t draw_us;      // ... drawing the bands
   uint32_t flush_us;     // ... in the flush callback
   uint32_t kept_out;     // draws left out below an opaque fill
-  uint32_t ground_px;    // ground painted between the opaque boxes
 };
 const Stats& stats();
 

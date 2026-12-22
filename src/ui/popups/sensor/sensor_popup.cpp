@@ -3299,8 +3299,10 @@ static void apply_history_payload(SensorPopupContext* ctx, const char* payload) 
   }
 
   if (!ctx->editable && doc.containsKey("current")) {
-    String current = String(doc["current"].as<const char*>());
-    update_value_label(ctx, current, ctx->unit);
+    // A stored answer (replay_history_response) can be older than the value
+    // the panel has.
+    const String live = haBridgeConfig.findSensorInitialValue(ctx->entity_id);
+    update_value_label(ctx, live.length() ? live : String(doc["current"].as<const char*>()), ctx->unit);
   }
 
   JsonArray values = doc["values"].as<JsonArray>();
@@ -4203,8 +4205,18 @@ void hide_sensor_popup() {
   set_sensor_popup_visible(g_sensor_popup_ctx, false);
 }
 
+// The entity the open popup shows, or opens with.
+static const String& shown_entity() {
+  return g_sensor_open_pending ? g_pending_sensor_init.entity_id : g_sensor_popup_ctx->entity_id;
+}
+
 void queue_sensor_popup_value(const char* entity_id, const char* value, const char* unit, uint8_t decimals) {
   if (!entity_id || !*entity_id || !value) return;
+  // Only one value waits here, so another entity's must not take its place: a
+  // DHT's temperature and humidity come in the same pass, and the popup of
+  // the first never got its value (2026-12-22).
+  if (!g_sensor_popup_ctx || !is_popup_visible(g_sensor_popup_ctx) ||
+      !shown_entity().equalsIgnoreCase(entity_id)) return;
   g_pending_value.entity_id = entity_id;
   g_pending_value.value = value;
   g_pending_value.unit = unit ? unit : "";
@@ -4243,8 +4255,7 @@ void queue_sensor_popup_history(const char* entity_id, const char* payload, size
   }
 
   // Ignore history updates for other entities while this popup is open.
-  const String& shown_entity = g_sensor_open_pending ? g_pending_sensor_init.entity_id : g_sensor_popup_ctx->entity_id;
-  if (incoming_entity.length() && !shown_entity.equalsIgnoreCase(incoming_entity)) {
+  if (incoming_entity.length() && !shown_entity().equalsIgnoreCase(incoming_entity)) {
     return;
   }
 

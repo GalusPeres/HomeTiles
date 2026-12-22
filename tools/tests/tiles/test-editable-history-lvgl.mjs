@@ -127,7 +127,7 @@ struct Pending{bool valid=false;String entity_id;std::string payload;}g_pending_
 // clear_chart() and clear_binary_history() drop a kept readout.
 static void clear_sensor_readout(SensorPopupContext*);static void refresh_sensor_readout(SensorPopupContext*);
 struct EditableValue{String kind,state="32",unit="%";bool available=true,valid=true,has_state=true;};
-struct Bridge{String payload="number";String findEditableValue(const String&){return payload;}}haBridgeConfig;
+struct Bridge{String payload="number";String findEditableValue(const String&){return payload;}String findSensorInitialValue(const String&){return "";}}haBridgeConfig;
 EditableValue parse_editable_value(const String&p){EditableValue v;v.kind=String(p.substr(0,p.find('|')));return v;}
 uint32_t editable_value_generation(){return 1;}
 String editable_display_value(const EditableValue& value){return value.state+" "+value.unit;}

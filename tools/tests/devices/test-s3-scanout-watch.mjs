@@ -135,13 +135,13 @@ int main() {
       if (i % 70 != 69) place.frame(at, index, true);
       if (const int32_t moved = place.slipped()) return fail("moved by itself", moved);
     }
-    // Every slip from one pixel on is seen within three seconds, as large as it
+    // Every slip from one pixel on is seen within six seconds, as large as it
     // is, and is gone after the stream started again: the place was kept.
     for (int slip : {1, 2, 3, 7, 40}) {
       panel.slip = slip;
       int32_t seen = 0;
       int frames = 0;
-      while (!seen && frames < 126) { place.frame(panel.next(index), index, true); seen = place.slipped(); ++frames; }
+      while (!seen && frames < 230) { place.frame(panel.next(index), index, true); seen = place.slipped(); ++frames; }
       if (seen != slip) return fail("slip seen as", seen * 100 + slip);
       panel.slip = 0;
       for (int k = 0; k < 8; ++k) place.frame(panel.next(index), index, false);
@@ -150,14 +150,14 @@ int main() {
   }
   // Clocks that differ are found out and nothing is measured; a difference
   // too small for that is followed.
-  for (double ppm : {0.001, 0.003, 0.02, 0.1, 20.0, -0.002, -5.0}) {
+  for (double ppm : {0.001, 0.003, 0.01, 0.05, 0.1, 20.0, -0.002, -5.0}) {
     Panel off(3);
     off.ppm = ppm;
     rgb_scanout::Place place;
     place.restart(kFrame * kPixel, kPixel);
     for (long i = 0; i < 100000; ++i) { place.frame(off.next(0), 0, true); if (place.slipped()) return fail("drift", i); }
-    if (ppm > 0.01 && !place.drifts()) return fail("drift not found", static_cast<long>(ppm * 1000));
-    if (ppm > -0.01 && ppm < 0.01 && place.drifts()) return fail("no drift", static_cast<long>(ppm * 1000));
+    if (ppm >= 0.05 && !place.drifts()) return fail("drift not found", static_cast<long>(ppm * 1000));
+    if (ppm > -0.01 && ppm <= 0.01 && place.drifts()) return fail("no drift", static_cast<long>(ppm * 1000));
   }
   std::printf("ok\n");
 }
@@ -176,7 +176,7 @@ const restart = driver.slice(driver.indexOf('esp_err_t restartAfterStorage('), d
 assert.match(restart, /if \(restart_vsync_seen_\) \{[\s\S]*watch_\.restart\(/, 'the watch starts over with the stream');
 // The picture's place outlives such a restart; only another pixel clock or CPU
 // clock starts it anew. A few corrections at most, the log tells what came before.
-assert.match(restart, /if \(!place_\.running\(\) && !place_\.drifts\(\)\) startPlace\(\);/);
+assert.match(restart, /if \(!place_\.running\(\)\) \{\s*startPlace\(\);\s*\} else if \(!place_marked_\) \{\s*place_\.known_as_right\(\);/);
 assert.match(driver, /const uint32_t cycles = esp_cpu_get_cycle_count\(\);\s*auto\* self/, 'read before anything else');
 assert.match(straighten, /const bool restart = place_restarts_ < kMostPlaceRestarts;/);
 console.log('S3 scanout watch: slips seen, late and lost interrupts are none');

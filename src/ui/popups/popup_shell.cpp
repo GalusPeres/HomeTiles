@@ -1,6 +1,4 @@
 #include "src/ui/popups/popup_shell.h"
-
-#include "src/ui/navigation/card_effect.h"
 #include "src/tiles/runtime/tile_icon_source.h"
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/popups/popup_open.h"
@@ -208,14 +206,6 @@ void cut_at_popup(lv_event_t* event) {
   for (uint32_t k = 0; k < in; ++k) display->inv_areas[display->inv_p++] = inside[k].area;
   for (uint32_t k = 0; k < out; ++k) display->inv_areas[display->inv_p++] = outside[k];
   for (uint32_t k = 0; k < display->inv_p; ++k) display->inv_area_joined[k] = 0;
-}
-
-// A popup is being shown in another one's place.
-bool g_replacing = false;
-
-// On the panel's own pages, over nothing that covers them.
-bool moves() {
-  return !g_screensaver_open && lv_obj_get_style_bg_opa(shell.overlay, LV_PART_MAIN) == LV_OPA_TRANSP;
 }
 
 void invalidate_shell() {
@@ -768,14 +758,9 @@ void show_popup_shell(lv_obj_t* owner, lv_obj_t* body, lv_obj_t* title,
   // the default without one); a re-show keeps them unless a tile passed new ones.
   if (shell.active != binding || g_next_disc.from_tile) shell.disc = g_next_disc;
   g_next_disc = {};
-  // One popup after another stands there at once: only the first one opens and
-  // only the last one closes with a movement.
-  const bool was_open = shell.active != nullptr;
   if (shell.active && shell.active != binding) {
     auto dismiss_previous = shell.active->dismiss;
-    g_replacing = true;
     if (dismiss_previous) dismiss_previous();
-    g_replacing = false;
   }
   invalidate_shell();
   {
@@ -830,7 +815,6 @@ void show_popup_shell(lv_obj_t* owner, lv_obj_t* body, lv_obj_t* title,
     sync_popup_shell();
   }
   invalidate_shell();
-  if (!was_open && moves()) card_effect::opening(shell.frame, card_grow::From::Middle);
 }
 
 bool popup_shell_active() { return shell.active != nullptr; }
@@ -956,7 +940,6 @@ void hide_popup_shell(lv_obj_t* body) {
   if (!shell.active || shell.active->body != body) return;
   g_hold_close_fill = false;
   invalidate_shell();
-  if (!g_replacing && moves()) card_effect::closing(shell.frame, card_grow::From::Middle);
   SceneChange change;
   detach();
   lv_obj_add_flag(shell.overlay, LV_OBJ_FLAG_HIDDEN);

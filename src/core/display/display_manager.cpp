@@ -10,7 +10,6 @@
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include "src/core/diagnostics/popup_timing.h"
 #include "src/tiles/config/grid_layout.h"
-#include "src/ui/navigation/card_effect.h"
 #include "src/ui/navigation/page_slide.h"
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
@@ -37,6 +36,7 @@ uint8_t DisplayManager::rotation = 0;
 static bool g_ignore_touch_until_release = false;
 // Last touch read reported a pressed point (loop task only).
 static bool g_touch_held = false;
+static bool g_draw_at_release = false;
 static bool g_input_enabled = true;
 static volatile uint16_t g_flush_log_budget = 0;
 static size_t g_buffer_lines = 0;
@@ -235,7 +235,6 @@ static inline void commit_display_if_last(lv_display_t* lv_disp) {
 #else
   (void)lv_disp;
 #endif
-  if (lv_display_flush_is_last(lv_disp)) card_effect::drawn();
 }
 
 static inline void flush_cache_for_dma(const void* ptr, size_t size) {
@@ -708,7 +707,6 @@ void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *
   // The previous band's background copy (display_flush_gate.h) completes
   // before anything else reaches the panel.
   display_flush_gate::settle();
-  card_effect::before_write(*area);
   static constexpr uint32_t kMinPixelsForDma = 2048;  // avoid DMA overhead on tiny dirty areas
   static constexpr uint32_t kReverseMinPixels = (SCREEN_WIDTH * SCREEN_HEIGHT) / 8;  // trigger only on large image updates
 #if defined(DEVICE_M5STACKS_TAB5)
@@ -950,6 +948,7 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
 
     page_slide::touch(true, mapped_x, mapped_y);
     data->state = page_slide::holds_touch() ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
+    g_draw_at_release = true;
     data->point.x = mapped_x;
     data->point.y = mapped_y;
     g_touch_held = true;
@@ -960,6 +959,13 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
   } else {
     page_slide::touch(false, 0, 0);
     data->state = LV_INDEV_STATE_RELEASED;
+    // What a tap opens or closes is drawn at once: LVGL's next turn comes up
+    // to 10 ms later (user 2026-12-23: opening has to be really quick).
+    if (g_draw_at_release) {
+      g_draw_at_release = false;
+      lv_display_t* display = lv_display_get_default();
+      if (lv_timer_t* refresh = display ? lv_display_get_refr_timer(display) : nullptr) lv_timer_ready(refresh);
+    }
   }
 }
 

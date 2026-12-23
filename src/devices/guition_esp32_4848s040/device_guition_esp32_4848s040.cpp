@@ -332,6 +332,8 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     atomic_pending_ = false;
     canonical_fb0_valid_ = true;
     _framebuffer = framebuffers_[0];
+    // From the stream's first pictures on: the start puts it in its place.
+    startPlace();
 
     // Arduino-ESP32 3.3.7 enables CONFIG_LCD_RGB_RESTART_IN_VSYNC. On S3,
     // IDF 5.5.2's restart link is permanently wired to framebuffer 0, so the
@@ -665,7 +667,15 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
                      kRgbHorizontalTotal * (kRgbVerticalTotal - 480U),
                      pclk_hz_ / 1000000U);
       // The panel's own timing went on: the picture's place is still known.
-      if (!place_.running() && !place_.drifts()) startPlace();
+      // What it moves by is no slip after the first one, which follows the
+      // start's many flash accesses.
+      if (!place_.running()) {
+        startPlace();
+      } else if (!place_marked_) {
+        place_.known_as_right();
+      }
+      if (!place_marked_) place_mark_ = place_.raw_count();
+      place_marked_ = true;
       note("a restart of the stream");
     }
     wait_ms = millis() - started_ms;
@@ -726,7 +736,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     if (atomic_pending_ || storage_transition_ || sliding_) return;
     const uint32_t now = millis();
     // The CPU's clock changed (sleep).
-    if (!place_.running() && !place_.drifts() && place_ticks_) startPlace();
+    if (!place_.running() && place_ticks_) startPlace();
     // By a pixel or two, too little for watch_: the FIFO ran dry for a moment.
     // A few times only, in case the measurement and not the picture moved.
     const int32_t pixels = place_.slipped();
@@ -766,9 +776,35 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       watch_logged_ms_ = now;
       Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks, %ld.%ld px from its place%s\n",
                     static_cast<long>(watch_.take_spread()), static_cast<long>(place_.tenths() / 10),
-                    static_cast<long>(abs(place_.tenths() % 10)), place_.running() ? "" : place_.drifts() ? " (the clocks differ)" : " (not measured)");
+                    static_cast<long>(abs(place_.tenths() % 10)), place_.drifts() ? " (the clocks differ)" : "");
+      logPlaces();
+    }
+    if (!places_told_ && place_marked_ && place_.raw_count() >= place_mark_ + 6U) {
+      places_told_ = true;
+      logPlaces();
     }
 #endif
+  }
+
+  // Where the last pictures stood, one number for 32 of them: CPU cycles later
+  // than the first ones after the start, 20 are a pixel to the right. The bar
+  // is the stream's restart at the end of the setup.
+  void logPlaces() {
+    const uint32_t count = place_.raw_count();
+    if (!count) return;
+    if (!place_zero_known_) {
+      place_zero_known_ = true;
+      place_zero_ = place_.raw(count > rgb_scanout::Place::kRaw ? count - rgb_scanout::Place::kRaw : 0).place;
+    }
+    char text[260];
+    int at = 0;
+    for (uint32_t i = count > rgb_scanout::Place::kRaw ? count - rgb_scanout::Place::kRaw : 0; i < count && at < 240; ++i) {
+      const rgb_scanout::Place::Raw raw = place_.raw(i);
+      at += snprintf(text + at, sizeof(text) - at, "%s%ld%s", i == place_mark_ && i ? " |" : " ",
+                     static_cast<long>(raw.place - place_zero_), raw.index ? "b" : "");
+    }
+    Serial.printf("[Display/S3] Places from number %lu on:%s\n",
+                  static_cast<unsigned long>(count > rgb_scanout::Place::kRaw ? count - rgb_scanout::Place::kRaw : 0), text);
   }
 
   static bool IRAM_ATTR onVsync(
@@ -835,6 +871,11 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
   volatile uint32_t place_ticks_ = 0;  // the CPU's, per microsecond
   uint8_t place_restarts_ = 0;
   uint32_t place_told_ms_ = 0;
+  bool place_marked_ = false;
+  bool places_told_ = false;
+  bool place_zero_known_ = false;
+  int32_t place_zero_ = 0;
+  uint32_t place_mark_ = 0;
   static constexpr uint8_t kMostPlaceRestarts = 5;
   const char* event_ = "the start";
   uint32_t event_ms_ = 0;

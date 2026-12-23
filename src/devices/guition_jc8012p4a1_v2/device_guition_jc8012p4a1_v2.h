@@ -88,7 +88,7 @@ bool displaySlideSettled();
 void displaySlideEnd(bool forward);
 bool displaySlideActive();
 void displaySlideReport(uint32_t& pictures, uint32_t& longest_us, uint32_t& late);
-// A card that opens or closes (card_effect.h); it runs and ends as a slide.
+// A card that opens or closes (card_grow.h); it runs and ends as a slide.
 bool displayCardReady();
 bool displayCardBegin(const card_grow::Card& card, card_grow::Rect& redraw);
 void displayCardWait();

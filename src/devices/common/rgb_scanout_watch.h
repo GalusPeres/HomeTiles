@@ -113,7 +113,8 @@ class Watch {
 // the panel's own timing never stops. The framebuffers may differ a little in
 // how the memory hands over their last pixels, so each has its own place.
 // Clocks that do not match after all would look like a slip that goes on and
-// on: the first windows find that out, and then nothing is measured.
+// on: the first windows find that out, and then nothing is corrected. The raw
+// places are kept in any case, for the log.
 class Place {
  public:
   // The panel's timing changed: everything anew.
@@ -124,12 +125,22 @@ class Place {
     seen_ = false;
     place_ = 0;
     moved_ = 0;
-    windows_ = 0;
+    raw_count_ = 0;
+    known_as_right();
+    seen_ = false;
+    running_ = frame_cycles > 0 && cycles_per_pixel > 0;
+  }
+
+  // The stream just started in step: from here on it is where it belongs.
+  void known_as_right() {
+    const bool ran = running_;
+    running_ = false;
+    moved_ = 0;
     drifts_ = false;
     for (Base& base : bases_) base = Base();
     begin_window();
     skip_ = kSkip;
-    running_ = frame_cycles > 0 && cycles_per_pixel > 0;
+    running_ = ran;
   }
 
   void stop() { running_ = false; }
@@ -163,39 +174,53 @@ class Place {
     if (++count_ < kFrames) return;
     const int32_t place = earliest_;
     begin_window();
+    raw_[raw_count_ % kRaw] = {place, static_cast<uint8_t>(index_ & 1U)};
+    raw_count_ = raw_count_ + 1U;
+    if (drifts_) return;
     Base& base = bases_[index_ & 1U];
     if (base.windows < kFirst) {
       int32_t& early = base.windows < kFirst / 2 ? base.at : base.later;
       if (place < early) early = place;
       if (++base.windows < kFirst) return;
-      if (base.later - base.at >= pixel_ / 5) {
+      if (base.later - base.at >= pixel_) {
         drifts_ = true;
-        running_ = false;
+        return;
       }
-      if (base.later < base.at) base.at = base.later;
+      // The later ones: a difference too small to be found is followed.
+      base.at = base.later;
       return;
     }
     const int32_t off = place - base.at;
     // Never earlier than in step: every interrupt of the first ones was late.
-    // Less than half a pixel: follows a clock that is not exact.
+    // Less than a slip (slipped()): follows a clock that is not exact.
     if (off <= -pixel_ / 2) base.at = place;
-    else if (off < pixel_ / 2) base.at += off / 4;
+    else if (off * 10 < pixel_ * 7) base.at += off / 2;
     moved_ = off;
     windows_ = windows_ + 1U;
   }
 
-  // So many pixels too far right, seen twice in a row; 0: in its place.
+  // So many pixels too far right, seen three times in a row; 0: in its place.
   // Called again and again, from the loop.
   int32_t slipped() {
     const uint32_t windows = windows_;
     if (windows == asked_) return 0;
     asked_ = windows;
     // From seven tenths of a pixel on.
-    const int32_t pixels = pixel_ && moved_ > 0 ? (moved_ + pixel_ * 3 / 10) / pixel_ : 0;
-    const bool again = pixels > 0 && pixels == before_;
+    const int32_t moved = moved_, rounded = pixel_ ? (moved + pixel_ / 2) / pixel_ : 0;
+    const int32_t pixels = moved * 10 < pixel_ * 7 ? 0 : rounded;
+    again_ = pixels > 0 && pixels == before_ ? again_ + 1 : 0;
     before_ = pixels;
-    return again ? pixels : 0;
+    return again_ >= 2 ? pixels : 0;
   }
+  // The raw places, in cycles from the first frame on: how many there were
+  // since restart(), and one of the last kRaw.
+  struct Raw {
+    int32_t place = 0;
+    uint8_t index = 0;
+  };
+  static constexpr uint32_t kRaw = 24;
+  uint32_t raw_count() const { return raw_count_; }
+  Raw raw(uint32_t number) const { return raw_[number % kRaw]; }
   // Tenths of a pixel, for the log.
   int32_t tenths() const { return pixel_ ? moved_ * 10 / pixel_ : 0; }
 
@@ -226,10 +251,13 @@ class Place {
   int32_t earliest_ = INT32_MAX;
   uint32_t count_ = 0;
   Base bases_[2];
+  Raw raw_[kRaw];
+  volatile uint32_t raw_count_ = 0;
   volatile int32_t moved_ = 0;
   volatile uint32_t windows_ = 0;
   uint32_t asked_ = 0;
   int32_t before_ = 0;
+  uint32_t again_ = 0;
 };
 
 }  // namespace rgb_scanout

@@ -2194,8 +2194,11 @@ static void move_readout_cursor(SensorPopupContext* ctx, uint8_t kind, int32_t x
   invalidate_readout_cursor(ctx);
 }
 
-// Numeric chart: snap to the nearest real history point. Missing buckets are
-// never interpolated, averaged or reduced to a minimum or maximum.
+// Numeric chart: the time and value of the nearest real history point. The
+// line goes with the finger and its dot along the drawn curve between two real
+// points (user 2026-12-23: it moved in stairs, from point to point, 6 pixels
+// each for an hour on the S3); in a gap both stay at the nearest one. Missing
+// buckets are never interpolated, averaged or reduced to a minimum or maximum.
 static void apply_chart_readout(SensorPopupContext* ctx, const lv_point_t& point) {
   lv_obj_t* chart = ctx->chart;
   const uint32_t count = chart && ctx->series ? lv_chart_get_point_count(chart) : 0;
@@ -2230,16 +2233,34 @@ static void apply_chart_readout(SensorPopupContext* ctx, const lv_point_t& point
     clear_sensor_readout(ctx);
     return;
   }
-  if (ctx->readout_kind == kReadoutChart && ctx->readout_point == found) return;
+  const bool same_point = ctx->readout_kind == kReadoutChart && ctx->readout_point == found;
 
-  lv_point_t position;
-  lv_chart_get_point_pos_by_id(chart, ctx->series, static_cast<uint32_t>(found), &position);
   lv_area_t chart_area, wrap_area;
   lv_obj_get_coords(chart, &chart_area);
   lv_obj_get_coords(ctx->chart_wrap, &wrap_area);
-  move_readout_cursor(ctx, kReadoutChart, chart_area.x1 + position.x - wrap_area.x1,
-                      chart_area.y1 + position.y - wrap_area.y1,
-                      content.y1 - wrap_area.y1, content.y2 - wrap_area.y1);
+  lv_point_t position;
+  lv_chart_get_point_pos_by_id(chart, ctx->series, static_cast<uint32_t>(found), &position);
+  // The point on the finger's side of it, where the curve is drawn to it.
+  const int32_t finger_x = content.x1 + x - chart_area.x1;
+  const int32_t beside = found + (finger_x > position.x ? 1 : -1);
+  if (finger_x != position.x && beside >= 0 && beside < static_cast<int32_t>(count) &&
+      values[beside] != LV_CHART_POINT_NONE) {
+    lv_point_t other;
+    lv_chart_get_point_pos_by_id(chart, ctx->series, static_cast<uint32_t>(beside), &other);
+    const int32_t way = other.x - position.x;
+    if (way != 0) {
+      position.y += (other.y - position.y) * (finger_x - position.x) / way;
+      position.x = finger_x;
+    }
+  }
+  const int32_t cursor_x = chart_area.x1 + position.x - wrap_area.x1;
+  const int32_t cursor_y = chart_area.y1 + position.y - wrap_area.y1;
+  if (!same_point || cursor_x != ctx->readout_x || cursor_y != ctx->readout_y) {
+    move_readout_cursor(ctx, kReadoutChart, cursor_x, cursor_y, content.y1 - wrap_area.y1,
+                        content.y2 - wrap_area.y1);
+  }
+  // Between two points only the cursor moves.
+  if (same_point) return;
   ctx->readout_point = found;
 
   // Point times follow the same linear axis as the drawn chart.

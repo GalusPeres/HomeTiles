@@ -302,6 +302,24 @@ int main(int argc,char**argv){
   assert(white_at(pixels,cursor_x,dot_y)&&"The dot is white");
   assert(near_color(pixels[(dot_y+kReadoutDotSize/2-kReadoutDotRing+1)*SCREEN_WIDTH+cursor_x],0x2A2A2A)&&"The dot's ring uses the card color");
   assert(!white_at(pixels,cursor_x+kReadoutLineWidth+2,content.y2-2)&&"The cursor line stays thin");
+  // Between two points the line goes with the finger, pixel by pixel, and the
+  // dot along the curve; it moved in stairs before (user 2026-12-23). The time
+  // and value are a real point's all the while.
+  {lv_point_t next;lv_chart_get_point_pos_by_id(ctx.chart,ctx.series,3,&next);
+   const int from=chart_area.x1+point.x,to=chart_area.x1+next.x;assert(to-from>10);int changes=0,last_point=2,last_y=ctx.readout_y;
+   for(int x=from;x<=to;++x){touch_at(x,content.y1+5);lv_refr_now(display);
+    assert(wrap.x1+ctx.readout_x==x&&"The cursor line stays under the finger");
+    const double on_curve=point.y+(next.y-point.y)*double(x-from)/(to-from);
+    assert(std::abs(chart_area.y1+on_curve-(wrap.y1+ctx.readout_y))<=1.01&&"The dot stays on the curve");
+    assert(std::abs(ctx.readout_y-last_y)<=std::abs(next.y-point.y)/(to-from)+2);last_y=ctx.readout_y;
+    assert((ctx.readout_point==2||ctx.readout_point==3)&&"The value is a real history point's");
+    if(ctx.readout_point!=last_point){++changes;last_point=ctx.readout_point;assert(std::abs(x-(from+to)/2)<=1);}
+    assert(white_at(pixels,x,content.y2-2));}
+   assert(changes==1&&ctx.readout_point==3);
+   // Over a gap it stays at the nearest real point.
+   int32_t*values=lv_chart_get_series_y_array(ctx.chart,ctx.series);const int32_t kept=values[3];values[3]=LV_CHART_POINT_NONE;
+   touch_at(from+(to-from)/3,content.y1+5);lv_refr_now(display);assert(ctx.readout_point==2&&wrap.x1+ctx.readout_x==from&&"No curve, no place between");
+   values[3]=kept;touch_at(from,content.y1+5);lv_refr_now(display);assert(ctx.readout_point==2);}
   // Several moves within one frame apply only the latest position.
   touch_at(content.x1+width/4,content.y1+5);touch_at(content.x2,content.y1+5);
   assert(ctx.readout_point==2&&"Moves between refreshes must not update the readout");

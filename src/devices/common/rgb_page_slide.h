@@ -1,5 +1,7 @@
 #pragma once
 
+#include <sdkconfig.h>
+
 #include "src/devices/page_slide_select.h"
 
 #if defined(DEVICE_PAGE_SLIDE) && defined(CONFIG_IDF_TARGET_ESP32S3)

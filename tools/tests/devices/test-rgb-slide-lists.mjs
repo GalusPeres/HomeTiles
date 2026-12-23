@@ -179,6 +179,8 @@ const body = (source, signature) => {
   return source.slice(start, source.indexOf('\n}\n', start));
 };
 const slide = read('src/devices/common/rgb_page_slide.cpp');
+// Without sdkconfig.h the chip has no name yet and the whole file is empty.
+assert.match(read('src/devices/common/rgb_page_slide.h'), /#include <sdkconfig\.h>[\s\S]*CONFIG_IDF_TARGET_ESP32S3/);
 // The lists lie in internal memory, and nothing changes while the DMA already
 // reads where a list leads.
 assert.match(body(slide, 'bool init(const Config& config, uint8_t shown) {'), /heap_caps_malloc\(places \* sizeof\(rgb_slide::Item\), MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\)/);

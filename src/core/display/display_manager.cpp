@@ -189,8 +189,9 @@ static void tab5_note_flush(uint32_t pixels, uint32_t flush_us, uint32_t push_us
 // cover search 0.2 ms, layers 0.1, setup and waiting 0.2 per band), so 112 KB
 // gave 50 rows and 10 bands; the free internal heap dropped by 16 KB.
 // Since 2026-12-23 the list holds single functions, 20 KB. The reserve takes
-// 18 KB back, so the band keeps its 50 rows and the heap gets them.
-static constexpr size_t kInternalDrawReserveBytes = 130 * 1024;
+// 33 KB back (18 from there, 15 from lvgl_unused_formats.cpp), so the band
+// keeps its 50 rows and the heap gets them.
+static constexpr size_t kInternalDrawReserveBytes = 145 * 1024;
 #else
 static constexpr size_t kInternalDrawReserveBytes = 150 * 1024;  // keep free for WiFi/SDIO/lwIP
 #endif

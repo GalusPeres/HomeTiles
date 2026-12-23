@@ -25,7 +25,9 @@ const fastPaths = read('src/core/display/lvgl_fast_paths.cpp');
 for (const name of wrapped) assert.ok(fastPaths.includes(`__wrap_${name}(`) && fastPaths.includes(`__real_${name}(`), name);
 // The layout walk's names follow them in the same list (test-layout-paths-lvgl.mjs).
 const linked = [...wrapped, 'lv_obj_mark_layout_as_dirty', 'lv_obj_refresh_self_size', 'lv_obj_set_layout', 'lv_obj_refr_size',
-  'lv_obj_set_parent', 'lv_obj_align_to', 'lv_obj_update_layout'];
+  'lv_obj_set_parent', 'lv_obj_align_to', 'lv_obj_update_layout',
+  // The unused drawing formats (test-lvgl-unused-formats.mjs).
+  ...['color', 'image'].flatMap(kind => ['i1', 'rgb888', 'rgb565_swapped'].map(format => `lv_draw_sw_blend_${kind}_to_${format}`))];
 assert.ok(read('.github/workflows/firmware.yml').includes(`\n          for lvgl_function in ${linked.join(' ')}; do\n` +
   '            elf_flags="${elf_flags} -Wl,--wrap=${lvgl_function}"\n          done\n          # Every ESP32-S3'),
   'release: outside every board condition');

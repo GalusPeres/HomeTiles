@@ -255,7 +255,10 @@ $elfFlags = $buildProfile.elfFlags
 foreach ($lvglFunction in @('lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send',
         'lv_obj_send_event', 'lv_obj_set_local_style_prop', 'lv_label_set_text',
         'lv_obj_mark_layout_as_dirty', 'lv_obj_refresh_self_size', 'lv_obj_set_layout', 'lv_obj_refr_size',
-        'lv_obj_set_parent', 'lv_obj_align_to', 'lv_obj_update_layout')) {
+        'lv_obj_set_parent', 'lv_obj_align_to', 'lv_obj_update_layout',
+        'lv_draw_sw_blend_color_to_i1', 'lv_draw_sw_blend_color_to_rgb888',
+        'lv_draw_sw_blend_color_to_rgb565_swapped', 'lv_draw_sw_blend_image_to_i1',
+        'lv_draw_sw_blend_image_to_rgb888', 'lv_draw_sw_blend_image_to_rgb565_swapped')) {
     $elfFlags = ("$elfFlags -Wl,--wrap=$lvglFunction").Trim()
 }
 # Every S3 build links LVGL's per-object draw code into internal RAM

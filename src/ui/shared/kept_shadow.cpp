@@ -281,6 +281,14 @@ Geometry geometry(const lv_draw_task_t* task) {
 // The largest corner kept (its four images take 4 x 96 x 96 bytes).
 constexpr int32_t kMaxCorner = 96;
 
+// Whether the card's edge runs straight along the shadow's sides, so what
+// they show lies above, below or beside the card.
+bool straight_sides(const Geometry& g) {
+  const lv_area_t& a = g.shadow;
+  return g.bg.x1 + g.r_bg <= a.x1 + g.size && g.bg.x2 - g.r_bg >= a.x2 - g.size &&
+         g.bg.y1 + g.r_bg <= a.y1 + g.size && g.bg.y2 - g.r_bg >= a.y2 - g.size;
+}
+
 // What a corner computed here depends on. The box counts only as far as a
 // corner can see it, so all tiles above that size share one set. False when a
 // translucent card's edge is round where the shadow's sides run (a corner
@@ -292,10 +300,7 @@ bool own_shape(const lv_draw_box_shadow_dsc_t& dsc, const Geometry& g, Shape& sh
   shape.cut = !dsc.bg_cover;
   shape.width = dsc.width;
   if (shape.cut) {
-    if (g.bg.x1 + g.r_bg > a.x1 + g.size || g.bg.x2 - g.r_bg < a.x2 - g.size || g.bg.y1 + g.r_bg > a.y1 + g.size ||
-        g.bg.y2 - g.r_bg < a.y2 - g.size) {
-      return false;
-    }
+    if (!straight_sides(g)) return false;
     shape.spread = dsc.spread;
     shape.ofs_x = dsc.ofs_x;
     shape.ofs_y = dsc.ofs_y;
@@ -421,12 +426,15 @@ void draw(lv_draw_task_t* task, const Set& set) {
   if (!lv_area_intersect(&shown, &g.shadow, &task->clip_area)) return;
   const lv_area_t& a = g.shadow;
   const int32_t s = set.size;
-  const bool cut = set.shape.cut;
-  // A corner of a cut set in two steps: the rows the card's edge is round or
-  // absent in, then only what lies beside the card (nothing shows under it).
+  // Nothing of the shadow shows under the card: a translucent one has it cut
+  // out, an opaque one is painted over it next. Three quarters of a popup
+  // card's shadow lay there (V2: 6-8 % of an open popup's frame).
+  const bool trim = set.shape.cut || (dsc->bg_cover && straight_sides(g));
+  // A corner in two steps: the rows the card's edge is round or absent in,
+  // then only what lies beside the card.
   const auto corner = [&](const lv_area_t& part, const uint8_t* image, int32_t x, int32_t y, bool top, bool right) {
     if (!shows(task, g, part, shown)) return;
-    if (!cut) {
+    if (!trim) {
       blend_masked(task, dsc, shown, image, x, y, s, s);
       return;
     }
@@ -449,21 +457,21 @@ void draw(lv_draw_task_t* task, const Set& set) {
   corner({LV_MAX(a.x2 - s + 1, g.w_half), LV_MAX(a.y2 - s + 1, g.h_half + 1), a.x2, a.y2}, set.bottom_right,
          a.x2 - s + 1, a.y2 - s + 1, false, true);
   if (shows(task, g, {a.x1 + s, a.y1, a.x2 - s, LV_MIN(a.y1 + s - 1, g.h_half)}, shown)) {
-    if (cut) shown.y2 = LV_MIN(shown.y2, g.bg.y1 - 1);
+    if (trim) shown.y2 = LV_MIN(shown.y2, g.bg.y1 - 1);
     blend_side(task, dsc, shown, set.side, a.y1, true);
   }
   if (shows(task, g, {a.x1 + s, LV_MAX(a.y2 - s + 1, g.h_half + 1), a.x2 - s, a.y2}, shown)) {
-    if (cut) shown.y1 = LV_MAX(shown.y1, g.bg.y2 + 1);
+    if (trim) shown.y1 = LV_MAX(shown.y1, g.bg.y2 + 1);
     blend_side(task, dsc, shown, set.side, a.y2, false);
   }
   if (shows(task, g, {LV_MAX(a.x2 - s + 1, g.w_half), LV_MIN(a.y1 + s, g.h_half + 1), a.x2, LV_MAX(a.y2 - s, g.h_half)},
             shown)) {
-    if (cut) shown.x1 = LV_MAX(shown.x1, g.bg.x2 + 1);
+    if (trim) shown.x1 = LV_MAX(shown.x1, g.bg.x2 + 1);
     if (shown.x1 <= shown.x2) blend_strip(task, dsc, shown, set.right, a.x2 - s + 1, s);
   }
   if (shows(task, g, {a.x1, LV_MIN(a.y1 + s, g.h_half + 1), LV_MIN(a.x1 + s - 1, g.w_half - 1), LV_MAX(a.y2 - s, g.h_half)},
             shown)) {
-    if (cut) shown.x2 = LV_MIN(shown.x2, g.bg.x1 - 1);
+    if (trim) shown.x2 = LV_MIN(shown.x2, g.bg.x1 - 1);
     if (shown.x1 <= shown.x2) blend_strip(task, dsc, shown, set.left, a.x1, s);
   }
   corner({a.x1, a.y1, LV_MIN(a.x1 + s - 1, g.w_half - 1), LV_MIN(a.y1 + s - 1, g.h_half)}, set.top_left, a.x1, a.y1,

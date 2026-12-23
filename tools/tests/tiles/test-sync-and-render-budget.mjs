@@ -135,7 +135,7 @@ assert.match(fn(folders, 'release_folder_cache_under_pressure'), /kFolderCachePr
 {
   const preload = preloadAfter();
   const check = preload.indexOf('!folder_cache_post_build_reserve_ok(folder_cache_memory_snapshot())');
-  const build = preload.indexOf('build_folder_cache_entry(*target');
+  const build = preload.indexOf('advance_page_build(*target');
   assert.ok(check > 0 && check < build, 'the reserve is checked before the build');
   const before = preload.slice(0, check);
   assert.equal((before.match(/#if /g) || []).length, (before.match(/#endif/g) || []).length,

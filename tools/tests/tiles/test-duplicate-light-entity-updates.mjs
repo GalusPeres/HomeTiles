@@ -124,12 +124,13 @@ assert.match(tiles.slice(folderStart, folderEnd), /viewNavigationClosePopups\(\)
 assert.match(read('src/ui/navigation/view_navigation.cpp'), /hide_light_popup\(\);/,
              'Shared popup teardown must include Light');
 
-const cacheBuildStart = tiles.indexOf('static void build_folder_cache_entry(');
+const cacheBuildStart = tiles.indexOf('static bool advance_page_build(');
 assert.ok(cacheBuildStart >= 0,
           'Folder cache build transaction was not found');
 const cacheBuildEnd = tiles.indexOf('\n}', cacheBuildStart) + 2;
 const cacheBuild = tiles.slice(cacheBuildStart, cacheBuildEnd);
-const preSwapDrain = cacheBuild.indexOf('process_switch_update_queue();');
+const preSwapDrain = cacheBuild.indexOf('process_waiting_tile_updates();');
+assert.match(tiles, /static void process_waiting_tile_updates\(\) \{[^}]*process_switch_update_queue\(\);/);
 const activeSnapshot = cacheBuild.indexOf(
   'tile_renderer_snapshot_tab0(g_cache_build_saved_widgets);');
 assert.ok(preSwapDrain >= 0 && activeSnapshot > preSwapDrain,

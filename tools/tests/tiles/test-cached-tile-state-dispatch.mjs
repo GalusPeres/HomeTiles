@@ -9,7 +9,9 @@ const tiles = fs.readFileSync(path.join(repoRoot, 'src/ui/tabs/tiles/tab_tiles_u
   .replace(/\r\n?/g, '\n');
 
 function extractFunction(signature) {
-  const start = tiles.indexOf(signature);
+  // Its definition; a declaration of it may stand before.
+  let start = tiles.indexOf(signature);
+  while (start >= 0 && tiles.indexOf(';', start) < tiles.indexOf('{', start)) start = tiles.indexOf(signature, start + 1);
   assert.ok(start >= 0, `Missing production function: ${signature}`);
   const brace = tiles.indexOf('{', start);
   let depth = 1;

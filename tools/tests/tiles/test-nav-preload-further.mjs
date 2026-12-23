@@ -48,6 +48,6 @@ console.log('nav preload further targets: ok');
 const warm = tiles.indexOf('static uint32_t warm_icon_glyphs(lv_obj_t* obj) {');
 assert.ok(warm > 0, 'the icons of a prepared grid are warmed');
 assert.match(tiles.slice(warm, warm + 700), /mdi_icon_cache::warm_text\(lv_obj_get_style_text_font\(obj, LV_PART_MAIN\), lv_label_get_text\(obj\)\)/);
-const built = process.indexOf('build_folder_cache_entry(*target, GridType::TAB0);');
+const built = process.indexOf('advance_page_build(*target, GridType::TAB0, kPageBuildStepUs)');
 const warmed = process.indexOf('warm_icon_glyphs(target->grid)');
 assert.ok(built > 0 && warmed > built && warmed < process.indexOf('nav-preload built folder'), 'right after the build');

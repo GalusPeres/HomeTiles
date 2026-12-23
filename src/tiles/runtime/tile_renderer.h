@@ -46,8 +46,12 @@ static_assert(std::is_trivially_copyable<TileWidgetCache>::value,
 // is never freed.
 bool tile_renderer_init_cold_storage();
 
-// Renders a complete tile grid.
-void render_tile_grid(lv_obj_t* parent, const TileGridConfig& config, GridType grid_type,
+// A tile grid in steps (tab_tiles_unified.cpp advance_page_build): the empty
+// cells and clean widget tables, then each tile. render_grid_tile returns false
+// for a slot that shows no tile.
+void render_tile_grid_begin(lv_obj_t* parent, const TileGridConfig& config, GridType grid_type,
+                            lv_obj_t** out_tile_objs = nullptr);
+bool render_grid_tile(lv_obj_t* parent, const TileGridConfig& config, uint8_t index, GridType grid_type,
                       scene_publish_cb_t scene_cb = nullptr, lv_obj_t** out_tile_objs = nullptr);
 
 // Renders one tile according to its type and returns the created object.

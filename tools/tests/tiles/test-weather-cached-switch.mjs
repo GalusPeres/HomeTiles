@@ -34,10 +34,11 @@ assert.equal((update.match(/weather_icons::parse_sun\(/g) || []).length, 1, 'the
 
 // The hidden build applies its weather while its own grid is the build grid.
 const tiles = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');
-const build = fn(tiles, 'build_folder_cache_entry');
+const build = fn(tiles, 'advance_page_build');
 const setAt = build.indexOf('tile_renderer_set_build_grid(&config);');
-assert.ok(setAt >= 0 && setAt < build.indexOf('process_weather_update_queue();') &&
-  build.indexOf('process_weather_update_queue();') < build.indexOf('tile_renderer_set_build_grid(nullptr);'));
+const applyAt = build.indexOf('process_waiting_tile_updates();', setAt);
+assert.ok(setAt >= 0 && setAt < applyAt && applyAt < build.indexOf('tile_renderer_set_build_grid(nullptr);'));
+assert.match(tiles, /static void process_waiting_tile_updates\(\) \{[^}]*process_weather_update_queue\(\);/);
 assert.ok(fn(runtime, 'tile_renderer_get_tile_config').includes('if (g_build_grid) return &g_build_grid->tiles[index];'));
 
 // No turn drops the weather hashes any more.

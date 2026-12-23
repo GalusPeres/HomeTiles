@@ -5266,8 +5266,8 @@ static void mark_occupied(bool occupied[GRID_SPACE_ROWS][GRID_SPACE_COLS], float
   }
 }
 
-void render_tile_grid(lv_obj_t* parent, const TileGridConfig& config, GridType grid_type,
-                      scene_publish_cb_t scene_cb, lv_obj_t** out_tile_objs) {
+void render_tile_grid_begin(lv_obj_t* parent, const TileGridConfig& config, GridType grid_type,
+                            lv_obj_t** out_tile_objs) {
   // Memory monitoring before reset.
   uint32_t heap_before = ESP.getFreeHeap();
   uint32_t psram_before = ESP.getFreePsram();
@@ -5293,15 +5293,6 @@ void render_tile_grid(lv_obj_t* parent, const TileGridConfig& config, GridType g
   }
 
   bool occupied[GRID_SPACE_ROWS][GRID_SPACE_COLS] = {};
-  struct TileLayout {
-    float col = 0;
-    float row = 0;
-    float span_w = 1;
-    float span_h = 1;
-    bool valid = false;
-  };
-  TileLayout layouts[TILES_PER_GRID]{};
-
   for (int i = 0; i < TILES_PER_GRID; ++i) {
     const Tile& tile = config.tiles[i];
     if (tile.type == TILE_EMPTY) continue;
@@ -5310,7 +5301,6 @@ void render_tile_grid(lv_obj_t* parent, const TileGridConfig& config, GridType g
     float span_w = 1;
     float span_h = 1;
     if (!get_tile_layout(tile, col, row, span_w, span_h)) continue;
-    layouts[i] = {col, row, span_w, span_h, true};
     mark_occupied(occupied, col, row, span_w, span_h);
   }
 
@@ -5323,40 +5313,23 @@ void render_tile_grid(lv_obj_t* parent, const TileGridConfig& config, GridType g
     }
     yield();
   }
+}
 
-  size_t render_count = 0;
-  for (int i = 0; i < TILES_PER_GRID; ++i) {
-    if (!layouts[i].valid) continue;
-    Serial.printf("[TileRenderer] Creating tile %d/%d...\n", i + 1, TILES_PER_GRID);
-
-    Tile layout_tile = config.tiles[i];
-    layout_tile.col = layouts[i].col;
-    layout_tile.row = layouts[i].row;
-    layout_tile.span_w = layouts[i].span_w;
-    layout_tile.span_h = layouts[i].span_h;
-    lv_obj_t* tile_obj = render_tile(parent, layouts[i].col, layouts[i].row, layout_tile, i, grid_type, scene_cb);
-    if (out_tile_objs) {
-      out_tile_objs[i] = tile_obj;
-    }
-
-    if ((++render_count % GRID_COLS) == 0) {
-      yield();
-      delay(1);
-      yield();
-    }
-
-    Serial.printf("[TileRenderer] Tile %d/%d complete\n", i + 1, TILES_PER_GRID);
-  }
-  // Memory monitoring after reset.
-  uint32_t heap_after = ESP.getFreeHeap();
-  uint32_t psram_after = ESP.getFreePsram();
-  int32_t heap_used = heap_before - heap_after;
-  int32_t psram_used = psram_before - psram_after;
-
-  Serial.printf("[TileRenderer] All tiles loaded | Heap: %u KB (-%d KB) | PSRAM: %u KB (-%d KB)\n",
-                heap_after / 1024, heap_used / 1024,
-                psram_after / 1024, psram_used / 1024);
-  Serial.printf("[TileRenderer] Minimum free heap since boot: %u KB\n", ESP.getMinFreeHeap() / 1024);
+bool render_grid_tile(lv_obj_t* parent, const TileGridConfig& config, uint8_t index, GridType grid_type,
+                      scene_publish_cb_t scene_cb, lv_obj_t** out_tile_objs) {
+  if (!parent || index >= TILES_PER_GRID || config.tiles[index].type == TILE_EMPTY) return false;
+  Tile layout_tile = config.tiles[index];
+  float col = 0, row = 0, span_w = 1, span_h = 1;
+  if (!get_tile_layout(layout_tile, col, row, span_w, span_h)) return false;
+  Serial.printf("[TileRenderer] Creating tile %d/%d...\n", index + 1, TILES_PER_GRID);
+  layout_tile.col = col;
+  layout_tile.row = row;
+  layout_tile.span_w = span_w;
+  layout_tile.span_h = span_h;
+  lv_obj_t* tile_obj = render_tile(parent, col, row, layout_tile, index, grid_type, scene_cb);
+  if (out_tile_objs) out_tile_objs[index] = tile_obj;
+  Serial.printf("[TileRenderer] Tile %d/%d complete\n", index + 1, TILES_PER_GRID);
+  return true;
 }
 
 // A tile in its own color (not Global, not "From icon").

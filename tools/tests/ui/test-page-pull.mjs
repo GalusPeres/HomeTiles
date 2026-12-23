@@ -104,7 +104,7 @@ const body = (text, name) => { const at = text.indexOf(name); assert.ok(at >= 0,
 // Everywhere a page swipe can start, in the head too.
 assert.match(body(manager, 'void UIManager::processHeadPullMotion('), /if \(access_page_swipe && \(pulledSideways\(released\) \|\|/);
 assert.match(body(manager, 'void UIManager::processPageSwipeMotion('), /if \(same_tab && \(pulled \|\|/);
-assert.match(body(manager, 'bool UIManager::slideHome('), /if \(released \|\| touch_pull\.way\(\) != pull\) \{/);
+assert.match(body(manager, 'bool UIManager::slideFromEdge('), /if \(released \|\| touch_pull\.way\(\) != pull\) \{/);
 // Only the chip's new points count, and only of a touch that is watched.
 assert.match(body(manager, 'void UIManager::noteTouchPull('), /if \(!touch_pulls \|\| !touch_sample::recent\(sample, micros\(\), 60000\) \|\| sample\.us == touch_pull_us\) return;/);
 assert.match(read('src/ui/shared/touch_rules.h'), /constexpr int kPullTapSlop = kTapSlop;\s*constexpr int kPullSlop = popup_layout::scale\(12\);\s*#if defined\(DEVICE_GUITION_ESP32_4848S040\)[\s\S]*?constexpr int kHeldPullTapSlop = 6;\s*constexpr int kHeldPullSlop = 5;\s*#else/);
@@ -125,11 +125,22 @@ const decided = body(manager, 'void UIManager::settingsSlideDecided(');
 assert.match(decided, /if \(!left\) \{[\s\S]*?lv_obj_add_flag\(tab_panels\[0\], LV_OBJ_FLAG_HIDDEN\);[\s\S]*?lv_obj_clear_flag\(tab_panels\[kSettingsTab\], LV_OBJ_FLAG_HIDDEN\);\s*return;\s*\}\s*settings_did_hide\(\);[\s\S]*?active_tab_index = 0;\s*camera_indicator::refreshNow\(\);/);
 assert.doesNotMatch(decided, /lv_refr_now/, 'the page is drawn already');
 assert.match(body(manager, 'bool UIManager::slidePage('), /if \(active_tab_index == kSettingsTab\) \{\s*return step < 0 && startSlide\(input, PageWay::FromLeft, tileConfig\.getActiveFolderId\(\), released\);/);
-assert.match(body(manager, 'bool UIManager::slideHome('), /if \(active_tab_index != kSettingsTab && tileConfig\.getActiveFolderId\(\) == root\) return false;/);
+assert.match(body(manager, 'bool UIManager::slideFromEdge('), /if \(active_tab_index != kSettingsTab && \(active == target \|\| active == tileConfig\.rootFolderId\(\)\)\) return false;/);
 assert.match(body(slide, 'void finish('), /if \(forward\) \{\s*tell\(true\);\s*return;\s*\}[\s\S]*tiles_switch_to_folder\(g_slide\.from_folder\);\s*tell\(false\);\s*redraw_all\(\);/);
 // Never from a flush, where the finger may be read too: in the loop's own pass.
 assert.doesNotMatch(body(slide, 'void release('), /tell\(/);
 assert.match(body(slide, 'void service('), /if \(!DeviceImpl::displaySlideActive\(\)\) \{\s*g_slide\.active = false;\s*tell\(true\);[\s\S]*if \(g_slide\.settling && g_slide\.forward\) tell\(true\);/);
 assert.match(slide, /bool holds_touch\(\) \{ return g_slide\.active && \(g_slide\.decided \|\| !\(g_slide\.settling && g_slide\.forward\)\); \}/);
-assert.match(slide, /const int32_t head = grid_layout::head_bar\(\) && !decided \? GRID_PAD_TOP : 0;/, 'Settings has a head of its own');
+assert.match(slide, /const int32_t head = grid_layout::head_bar\(\) && !head_goes \? GRID_PAD_TOP : 0;/, 'Settings has a head of its own');
+// A folder is a place like Settings (user 2026-12-23: its swipe back did not
+// move with the finger): to the right back to its parent, its head with it,
+// also out of a folder in a folder. Its parent is prepared as soon as it is
+// open; one with a PIN is not asked again on the way back, only on the way in.
+const page = body(manager, 'bool UIManager::slidePage(');
+assert.match(page, /if \(page < 0\) \{\s*return step < 0 && folder != tileConfig\.rootFolderId\(\) &&\s*startSlide\(input, PageWay::FromLeft, tileConfig\.getFolderParent\(folder\), released\);/);
+assert.match(start, /const bool head_goes = from_settings \|\| tile_layouts::page_number\(active\) < 0 \|\| tile_layouts::page_number\(target\) < 0;/);
+assert.match(start, /const bool back = target == active \|\| target == tileConfig\.getFolderParent\(active\);\s*if \(!back && tileConfig\.isFolderPinEnabled\(target\)\) return false;/);
+// An edge set to Back moves the same page from its own edge.
+assert.match(manager, /if \(access_gesture_action == swipe_gestures::kBack &&\s*slideFromEdge\(input, active_tab_index == kSettingsTab \? tileConfig\.getActiveFolderId\(\)\s*: tileConfig\.getFolderParent\(tileConfig\.getActiveFolderId\(\)\), released\)\) \{\s*return;/);
+assert.match(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), /bool goes_back = grid_layout::head_bar\(\) && page < 0 && source_folder_id != TileConfig::rootFolderId\(\);[\s\S]{0,260}?if \(goes_back\) navigation_preload_add_target\(source_folder_id, tileConfig\.getFolderParent\(source_folder_id\), true\);/);
 console.log('a finger pulls the page along from the start, Settings too');

@@ -159,10 +159,10 @@ private:
   void runSwipeAction(uint8_t action);
   void turnPage(int step);
   // Move the page with the finger (page_slide.h): the next or the one before,
-  // or Home from the edge its swipe starts at; Settings goes away the same
-  // ways. False: no slide here.
+  // or the place an edge's swipe goes to (Home, one back) from that edge; a
+  // folder and Settings go away the same ways. False: no slide here.
   bool slidePage(lv_indev_t *input, int step, bool released);
-  bool slideHome(lv_indev_t *input, bool released);
+  bool slideFromEdge(lv_indev_t *input, uint16_t target, bool released);
   bool startSlide(lv_indev_t *input, PageWay way, uint16_t target, bool released);
   void settingsSlideDecided(bool left);
   void openPage(int number);

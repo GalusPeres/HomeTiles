@@ -39,6 +39,7 @@ const cpp = String.raw`
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <random>
 #include <vector>
 #include "src/core/display/panel_clock.h"
@@ -47,7 +48,10 @@ const cpp = String.raw`
 #include "src/ui/shared/slider_follow.h"
 
 uint32_t g_now_us = 5000000;
-constexpr uint32_t kPeriod = 23655;
+uint32_t kPeriod = 23655;
+// A chip that looks for the finger 60 times a second and is noted with the time
+// of the reading (Guition V2), and what else a frame draws there.
+bool own_clock = false; uint32_t else_us = 0; double next_else = 0; uint32_t readings = 0;
 constexpr uint32_t kUsual = 17;
 struct Finger { bool down = false; double x = 0, speed = 0; int32_t seen_x = 0; } finger;
 bool notes = true, direct = true;
@@ -65,7 +69,7 @@ double next_end = 0, next_point = 0, next_tick = 0;
 lv_display_t* display;
 
 // The panel reads the slider's rows (100 to 119) this long after a picture's end.
-constexpr double kRows = (38 + 110) * double(kPeriod) / 518;
+double kRows = (38 + 110) * double(kPeriod) / 518;
 double next_look = 0;
 void look() { while (next_look <= g_now_us) { pictures.push_back(drawn); next_look += kPeriod; } }
 
@@ -82,8 +86,8 @@ void pass() {
     // The chip reports the place of a moment ago, trembling.
     const double ago = (g_now_us - next_point) / 1e6;
     finger.seen_x = static_cast<int32_t>(std::lround(finger.x - finger.speed * ago + 1.6 * unit() - 0.8)) + stray;
-    if (notes) touch_sample::note(finger.seen_x, 110, static_cast<uint32_t>(next_point), direct);
-    next_point = g_now_us + 9400 - (g_now_us - next_point);
+    if (notes && !own_clock) touch_sample::note(finger.seen_x, 110, static_cast<uint32_t>(next_point), direct);
+    next_point += own_clock ? 16700 : 9400;
   }
   while (next_tick <= g_now_us) { lv_tick_inc(1); next_tick += 1000; }
   lv_timer_handler();
@@ -114,6 +118,7 @@ int main() {
     look();
     drawn = lv_slider_get_value(slider);
     frames.push_back({g_now_us, lv_slider_get_value(slider), finger.x});
+    if (else_us && next_else <= g_now_us) { g_now_us += else_us; next_else = g_now_us + 40000; }
     lv_display_flush_ready(d);
   });
   lv_timer_set_period(lv_display_get_refr_timer(display), kUsual);
@@ -126,6 +131,8 @@ int main() {
   lv_indev_set_read_cb(pointer, [](lv_indev_t*, lv_indev_data_t* data) {  // DisplayManager::touch_cb
     if (!finger.down) { drag_frames::released(); data->state = LV_INDEV_STATE_RELEASED; return; }
     int32_t x = finger.seen_x, y = 110;
+    ++readings;
+    if (notes && own_clock) { g_now_us += 700; touch_sample::note(x, y, g_now_us - 350, false); }
     if (paced) drag_frames::touched(x, y);
     given.push_back(x);
     data->point = {x, y}; data->state = LV_INDEV_STATE_PRESSED;
@@ -185,6 +192,30 @@ int main() {
     lift();
     assert(std::abs(lv_slider_get_value(slider) - before) <= 1 && "A last point that jumps does not count");
   }
+  // The Guition V2: its chip has a new place every 17 ms, its panel a picture
+  // every 14.6, and each reading comes at another time in between (video of
+  // b39: the knob 26 ms behind the finger, then 34 ms ahead of it).
+  own_clock = true; kPeriod = 14564; kRows = 0.4 * kPeriod;
+  rgb_readout::setPanel({1280, 20}, kPeriod);
+  passes(100); next_look = next_end + kRows;
+  for (const uint32_t other : {0u, 3000u}) for (const double speed : {250.0, 700.0}) {
+    else_us = other;
+    lv_slider_set_value(slider, 20, LV_ANIM_OFF); passes(60);
+    press(70); finger.speed = speed; passes(180); pictures.clear(); readings = 0; passes(650);
+    const double step = speed * kPeriod / 1e6, off = uneven(step);
+    std::printf("own clock, %3.0f px/s%s: a step of %4.1f px is off by %.1f on average, %lu readings a second\n", speed, other ? ", more to draw" : "", step, off, (unsigned long)(readings * 1000 / 650));
+    std::fflush(stdout);
+    if (!std::getenv("LOOK")) assert(off <= 0.9 + step * 0.27 && readings >= 80 && "It moves evenly");
+    finger.speed = 0; passes(200);
+    assert(std::abs(lv_slider_get_value(slider) - (finger.x - 50)) <= 2);
+    const int32_t rests = lv_slider_get_value(slider);
+    // Its last place before a lift jumps: dropped however often it is read.
+    stray = 14; next_point = g_now_us; pass(); passes(8);
+    lift(); stray = 0;
+    assert(std::abs(lv_slider_get_value(slider) - rests) <= 1 && "A last place that jumps does not count");
+    assert(lv_indev_get_read_timer(pointer)->period == 8 && period_ms() == static_cast<int32_t>(kUsual) && "The usual reading is back");
+  }
+  own_clock = false; else_us = 0;
   // What is not dragged keeps LVGL's points and period.
   direct = true;
   finger = {true, 80, 0, 80}; next_point = g_now_us + 1000000;

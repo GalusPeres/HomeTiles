@@ -26,9 +26,10 @@ uint32_t micros();
 // press loss and an input reset end the drag at once: the last position is
 // applied and the owner decides whether its readout stays (keep = true).
 // cancel() always ends with keep = false. Nothing is allocated while dragging.
-// The readout goes with the finger's own points (touch_sample.h) where the
-// driver notes them, put in line as for a sliding page (page_slide_motion.h),
-// and its frames keep step with the panel (drag_frames.h).
+// Its frames keep step with the panel and LVGL has the finger's place for the
+// next one (drag_frames.h). Where the driver notes the finger's own points with
+// the chip's time (touch_sample.h, Guition S3) it goes with those, put in line
+// as for a sliding page (page_slide_motion.h).
 class PopupGraphScrub {
  public:
   using Apply = void (*)(void* owner, lv_obj_t* target, const lv_point_t& point);
@@ -163,9 +164,9 @@ class PopupGraphScrub {
     const uint32_t now_us = static_cast<uint32_t>(micros());
     const bool noted = touch_sample::recent(sample, now_us, kSampleUs);
     if (pressed) {
-      own_ = noted && LV_ABS(sample.x - point.x) <= kSamePlace && LV_ABS(sample.y - point.y) <= kSamePlace;
+      own_ = noted && sample.direct && LV_ABS(sample.x - point.x) <= kSamePlace && LV_ABS(sample.y - point.y) <= kSamePlace;
       if (!own_) return false;
-      finger_.begin(sample.direct ? page_slide::kAtTheFinger : page_slide::Follow{});
+      finger_.begin(page_slide::kAtTheFinger);
       point_ = {sample.x, sample.y};
     } else if (!own_) {
       return false;

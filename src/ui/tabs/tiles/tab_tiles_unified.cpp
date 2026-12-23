@@ -370,13 +370,15 @@ static void schedule_navigation_preload(
   }
 
   // Back is always the most useful warm target and is admitted before normal
-  // folder buttons even if it appears later in the grid layout.
-  for (uint8_t i = 0; i < TILES_PER_GRID; ++i) {
+  // folder buttons even if it appears later in the grid layout. In a folder
+  // with a head the way back is in the head and the swipe to the right, which
+  // moves only a prepared page (page_slide.h).
+  bool goes_back = grid_layout::head_bar() && page < 0 && source_folder_id != TileConfig::rootFolderId();
+  for (uint8_t i = 0; i < TILES_PER_GRID && !goes_back; ++i) {
     if (config.tiles[i].type != TILE_BACK) continue;
-    navigation_preload_add_target(
-        source_folder_id, tileConfig.getFolderParent(source_folder_id), true);
-    break;
+    goes_back = true;
   }
+  if (goes_back) navigation_preload_add_target(source_folder_id, tileConfig.getFolderParent(source_folder_id), true);
 
   struct NavigationCandidate {
     uint16_t folder_id = kInvalidFolderId;

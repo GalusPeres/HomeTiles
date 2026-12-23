@@ -27,15 +27,18 @@ namespace page_slide {
 bool possible(PageWay way, uint16_t to_folder);
 // `down`: where the finger came down, `down_ms` ago; `now`: where it is;
 // `pull`: how it got there. The caller switches the page right after.
-// `decided`: what goes away is no page but a screen of its own (Settings), so
-// its head goes along. The caller only puts it out of sight; as soon as the
-// finger let go this tells whether the new page stays (true) or the screen is
-// back (false; the whole screen is drawn anew right after).
+// `head_goes`: one of the two is no page but a place with a head of its own (a
+// folder, Settings), so the head goes along.
+// `decided`: what goes away is a screen of its own (Settings). The caller only
+// puts it out of sight; as soon as the finger let go this tells whether the
+// new page stays (true) or the screen is back (false; the whole screen is
+// drawn anew right after).
 struct Point {
   int32_t x;
   int32_t y;
 };
-bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, void (*decided)(bool) = nullptr);
+bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, bool head_goes,
+           void (*decided)(bool) = nullptr);
 bool active();
 // The panel shows a page going back while LVGL still holds the other one: a
 // touch now would press what nobody sees.

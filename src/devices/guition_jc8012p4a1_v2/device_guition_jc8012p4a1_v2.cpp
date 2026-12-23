@@ -59,6 +59,7 @@ constexpr size_t kSingleWritebackMaxBytes = 64 * 1024;
 constexpr uint32_t kPpaPreviewTimeoutMs = 200;
 constexpr uint32_t kPpaPreviewGraceMs = 800;
 constexpr uint8_t kTouchReleaseDebounceReads = 0;
+constexpr uint32_t kTouchGoneMs = 6;
 constexpr uint8_t kTouchSamplePointCount = 2;
 constexpr uint8_t kInvalidTouchTrackId = 0xFF;
 
@@ -1007,7 +1008,11 @@ bool DeviceGuitionJC8012P4A1V2::getTouch(int16_t& x, int16_t& y) {
   const bool touched = esp_lcd_touch_get_coordinates(
       g_touch, px, py, strength, track_ids, &count, kTouchSamplePointCount);
   if (!touched || count == 0) {
-    if (g_touch_active && g_touch_release_reads < kTouchReleaseDebounceReads) {
+    // While a control is dragged the chip is read every 2 ms instead of 8
+    // (drag_frames.h). One reading it answers wrongly is no lift: the finger
+    // has to be gone for as long as between two readings before.
+    const bool just_seen = millis() - g_touch_last_ms < kTouchGoneMs;
+    if (g_touch_active && (just_seen || g_touch_release_reads < kTouchReleaseDebounceReads)) {
       ++g_touch_release_reads;
       x = static_cast<int16_t>(g_touch_stable_x);
       y = static_cast<int16_t>(g_touch_stable_y);
@@ -1108,8 +1113,9 @@ bool DeviceGuitionJC8012P4A1V2::getTouch(int16_t& x, int16_t& y) {
   x = static_cast<int16_t>(shown_x);
   y = static_cast<int16_t>(shown_y);
 
-  static uint32_t touch_log_counter = 0;
-  if (++touch_log_counter % 20 == 1) {
+  static uint32_t touch_log_ms = 0;
+  if (now - touch_log_ms >= 180) {
+    touch_log_ms = now;
     Serial.printf("[Touch] raw px=%u py=%u mapped x=%d y=%d rot=%u\n",
                   static_cast<unsigned>(px[selected]),
                   static_cast<unsigned>(py[selected]),

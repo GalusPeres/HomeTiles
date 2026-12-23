@@ -135,15 +135,16 @@ bool active() { return g_slide.active; }
 
 bool holds_touch() { return g_slide.active && (g_slide.decided || !(g_slide.settling && g_slide.forward)); }
 
-bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, void (*decided)(bool)) {
+bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, bool head_goes,
+           void (*decided)(bool)) {
   // A quick second swipe: the page before arrives at once.
   if (g_slide.active) {
     if (!g_slide.settling || !g_slide.forward) return false;
     finish();
   }
   const lv_color_t background = lv_obj_get_style_bg_color(lv_screen_active(), LV_PART_MAIN);
-  // The pages share their head, a screen of its own has another one.
-  const int32_t head = grid_layout::head_bar() && !decided ? GRID_PAD_TOP : 0;
+  // The pages share their head, a folder and Settings have another one.
+  const int32_t head = grid_layout::head_bar() && !head_goes ? GRID_PAD_TOP : 0;
   // The rim of a page that is pushed off Home: on black nothing else shows it.
   const lv_color_t edge = ui_surface_style::frame_line_for(ui_theme::card());
   if (!DeviceImpl::displaySlideBegin(way, head, kStrip, lv_color_to_u16(background), lv_color_to_u16(edge))) return false;

@@ -989,11 +989,11 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
   }
 
 #if defined(DEVICE_PAGE_SLIDE)
-  if (access_gesture_action == swipe_gestures::kHome && slideHome(input, released)) return;
-  // Back from the left edge is the swipe to the right from anywhere in Settings.
-  if (access_gesture_action == swipe_gestures::kBack && active_tab_index == kSettingsTab &&
-      access_gesture_edge == static_cast<uint8_t>(SettingsRevealEdge::Left) && !released &&
-      touch_pull.way() == page_slide::Pull::Way::Right && slidePage(input, -1, released)) {
+  if (access_gesture_action == swipe_gestures::kHome && slideFromEdge(input, tileConfig.rootFolderId(), released)) return;
+  // One back (runSwipeAction): from Settings to the page under it.
+  if (access_gesture_action == swipe_gestures::kBack &&
+      slideFromEdge(input, active_tab_index == kSettingsTab ? tileConfig.getActiveFolderId()
+                                                            : tileConfig.getFolderParent(tileConfig.getActiveFolderId()), released)) {
     return;
   }
 #endif
@@ -1153,15 +1153,18 @@ void UIManager::noteTouchPull() {
 
 // The page goes with the finger (page_slide.h) as soon as a touch is no tap
 // any more, not only at a swipe's distance. False: no slide here (the
-// screensaver before Home, a folder's way back, a page that is not prepared,
-// the overview); the swipe turns the page as before.
+// screensaver before Home, a page that is not prepared, the overview); the
+// swipe turns the page as before.
 static uint32_t slide_refused_ms = 0;
 
 bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
   const bool from_settings = active_tab_index == kSettingsTab && !settings_screen::overlay_open();
   if ((active_tab_index != 0 && !from_settings) || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
-  // A folder that asks for its PIN shows nothing of itself before.
-  if (tileConfig.isFolderPinEnabled(target)) return false;
+  const uint16_t active = tileConfig.getActiveFolderId();
+  // A folder that asks for its PIN shows nothing of itself before. The way
+  // back to it does not ask (runSwipeAction, turnPage).
+  const bool back = target == active || target == tileConfig.getFolderParent(active);
+  if (!back && tileConfig.isFolderPinEnabled(target)) return false;
   if (!tiles_folder_ready(target) || (!page_slide::possible(way, target) && !page_slide::active())) {
     // Once per touch, for the log of a page that did not follow the finger.
     if (slide_refused_ms != touch_pull_ms) {
@@ -1185,8 +1188,11 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);
   const auto settings_decided = [](bool left) { uiManager.settingsSlideDecided(left); };
-  const bool slides = page_slide::begin(way, down, lv_tick_elaps(touch_pull_ms), {now.x, now.y}, touch_pull,
-                                        tileConfig.getActiveFolderId(), from_settings ? +settings_decided : nullptr);
+  // A folder is a place like Settings: its head, the name and the way back,
+  // goes with it (user 2026-12-23).
+  const bool head_goes = from_settings || tile_layouts::page_number(active) < 0 || tile_layouts::page_number(target) < 0;
+  const bool slides = page_slide::begin(way, down, lv_tick_elaps(touch_pull_ms), {now.x, now.y}, touch_pull, active, head_goes,
+                                        from_settings ? +settings_decided : nullptr);
   Serial.printf("[Slide] %s %u -> %u, way %u, moving %u\n", from_settings ? "Settings over folder" : "Folder",
                 static_cast<unsigned>(tileConfig.getActiveFolderId()), static_cast<unsigned>(target), static_cast<unsigned>(way),
                 slides ? 1U : 0U);
@@ -1244,22 +1250,28 @@ bool UIManager::slidePage(lv_indev_t* input, int step, bool released) {
   if (active_tab_index == kSettingsTab) {
     return step < 0 && startSlide(input, PageWay::FromLeft, tileConfig.getActiveFolderId(), released);
   }
+  const uint16_t folder = tileConfig.getActiveFolderId();
+  const int page = tile_layouts::page_number(folder);
+  // A folder too: to the right back to its parent, a folder or a page.
+  if (page < 0) {
+    return step < 0 && folder != tileConfig.rootFolderId() &&
+           startSlide(input, PageWay::FromLeft, tileConfig.getFolderParent(folder), released);
+  }
   uint16_t pages[tile_layouts::kMaxPages];
   const int count = static_cast<int>(tile_layouts::pages(pages));
-  const int page = tile_layouts::page_number(tileConfig.getActiveFolderId());
   const int number = page + step;
-  if (page < 0 || number < 0 || number > count) return false;
+  if (number < 0 || number > count) return false;
   return startSlide(input, step > 0 ? PageWay::FromRight : PageWay::FromLeft,
                     number == 0 ? TileConfig::rootFolderId() : pages[number - 1], released);
 }
 
-// Home comes from the edge its swipe starts at (user 2026-12-23: also the
-// swipe up from below needs its animation).
-bool UIManager::slideHome(lv_indev_t* input, bool released) {
-  const uint16_t root = tileConfig.rootFolderId();
+// Home, or one back, comes from the edge its swipe starts at (user 2026-12-23:
+// also the swipe up from below needs its animation).
+bool UIManager::slideFromEdge(lv_indev_t* input, uint16_t target, bool released) {
   // Settings goes the same way (user 2026-12-23), also over Home itself. An
   // open popup does not: the whole screen moving under it felt wrong (b29).
-  if (active_tab_index != kSettingsTab && tileConfig.getActiveFolderId() == root) return false;
+  const uint16_t active = tileConfig.getActiveFolderId();
+  if (active_tab_index != kSettingsTab && (active == target || active == tileConfig.rootFolderId())) return false;
   lv_point_t now{};
   lv_indev_get_point(input, &now);
   const int32_t dx = now.x - access_gesture_start.x;
@@ -1281,7 +1293,7 @@ bool UIManager::slideHome(lv_indev_t* input, bool released) {
     if (gone <= (way_is_upright(way) ? abs_dx : abs_dy)) return false;
     if (gone < kSettingsGestureThreshold && (!touch_moved || released)) return false;
   }
-  return startSlide(input, way, root, released);
+  return startSlide(input, way, target, released);
 }
 #endif
 

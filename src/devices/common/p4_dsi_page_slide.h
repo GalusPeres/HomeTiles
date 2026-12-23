@@ -25,10 +25,12 @@
 // - whole rows (p4_dsi_slide_frame.h): three pieces a picture. Everything
 //   moves, the head too, and only sideways.
 // - row by row (p4_dsi_slide_rows.h): two or three pieces for every row. The
-//   head stays, and a page can come from below. The DMA has to fetch
-//   thousands of small pieces in time; a firmware's first start lets it do
-//   that while the panel is dark, with the memory busy, and measures whether
-//   it keeps up.
+//   head stays, and a page can come from below. Its list is a short ring in
+//   internal memory that is filled behind the DMA: that one marks every piece
+//   it has done, and PSRAM refuses such a write (b14: "MSPI PSRAM error").
+//   The DMA has to fetch thousands of small pieces in time; a firmware's
+//   first start lets it do that while the panel is dark, with the memory
+//   busy, and measures whether it keeps up.
 namespace p4_dsi_page_slide {
 
 struct Config {
@@ -64,8 +66,8 @@ bool settled();
 void end();
 bool active();
 
-// Since begin(): pictures shown, the longest time between two, and how many
-// had to do without a list of their own.
+// Since begin(): pictures shown, the longest time between two, and how often
+// the DMA came to a piece of the ring that was not filled yet.
 struct Report {
   uint32_t pictures;
   uint32_t longest_us;

@@ -26,32 +26,39 @@ assert.doesNotMatch(init, /field<volatile/, 'init only reads the driver');
 const begin = body(slide, 'bool start(const Start& start, bool row_by_row, int32_t strip) {');
 before(begin, 'g_active = true;', 'hook(true);', 'the interrupt finds everything set');
 before(begin, 'g_used = 1;', 'hook(true);', 'also with the cache off');
-before(begin, 'if (row_by_row) prepare_row_list();', 'hook(true);', 'the first picture has its list');
+before(begin, 'if (row_by_row) hook_ring(true);', 'hook(true);', 'the ring is filled from its first picture on');
+before(begin, 'if (!wait_for_driver()) return false;', 'g_from = ', 'the slide before is out of the DMA first');
 before(begin, '!= g_driver_done) return false;', 'hook(true);', 'nobody else has the callback');
 assert.match(body(slide, 'void hook(bool on) {'), /field<volatile AllDone>\(g_channel, kChannelAllDone\) = on \? picture_done : g_driver_done;/);
 
-// The row lists: measured in the dark before anybody sees one, and the list
-// the DMA reads is never the one that is written.
+// Row by row the DMA marks each piece it has sent. PSRAM refuses that write
+// (V2 b14, "MSPI PSRAM error"): its list lies in internal memory.
+const ring = body(slide, 'bool make_ring(const Item& driver_item) {');
+assert.match(ring, /heap_caps_aligned_calloc\(64, kRing, sizeof\(Item\),\s*MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA/);
+assert.doesNotMatch(slide, /sizeof\(Item\)[^;]*MALLOC_CAP_SPIRAM/);
+assert.match(slide, /item\.block_ts_lo\.val = bytes \/ 8 - 1;\s*__sync_synchronize\(\);\s*item\.ctrl_hi\.val = /, 'the mark goes in last');
+// After end() the ring is filled until its picture is out.
+assert.match(body(slide, 'void end() {'), /if \(g_row_by_row\) \{\s*g_ending = true;\s*\} else \{\s*hook\(false\);/);
+// Measured in the dark before anybody sees one.
 assert.match(body(slide, 'Measured test_rows('), /result\.ok = ran && !result\.dry && result\.late <= 2 && result\.longest_us <= period_us \+ period_us \/ 20;/);
 // Once for a firmware, and one that never ended counts as failed.
 const once = body(slide, 'void test_once(');
-assert.match(once, /if \(!tested\.finished\) tested\.sideways\.ok = tested\.upright\.ok = 0;/);
-assert.match(once, /putBytes\([^;]*;\s*tested\.sideways = test_rows\([\s\S]*tested\.finished = 1;\s*if \(open\) store\.putBytes\(/);
-assert.match(body(slide, 'void prepare_row_list() {'),
-  /if \(g_row_prepared >= 0\) return;[\s\S]*const int index = 1 - g_row_in_use;\s*write_row_list\(g_row_items\[index\], frame\);\s*__sync_synchronize\(\);\s*g_row_prepared = index;/);
+assert.match(once, /if \(tested\.stage != 3\) tested\.sideways\.ok = tested\.upright\.ok = 0;/);
+assert.match(once, /putBytes\([^;]*;\s*tested\.sideways = test_rows\([\s\S]*tested\.stage = 3;\s*if \(open\) store\.putBytes\(/);
 assert.match(slide, /bool ready\(PageWay way\) \{ return g_ready && \(!way_is_upright\(way\) \|\| g_rows_upright\); \}/);
 
 // The interrupt: PSRAM only with the cache on, the marks for every picture,
 // and the board's own refresh callback still runs.
 const done = body(slide, 'bool IRAM_ATTR picture_done(');
-before(done, 'else if (spi_flash_cache_enabled()) {', 'set_short_list(', 'no PSRAM without the cache');
-assert.doesNotMatch(done, /g_row_items\[[^\]]*\](?:\[|->|\.)/, 'the interrupt never reads the row lists in PSRAM');
+before(done, 'if (spi_flash_cache_enabled()) {', 'set_short_list(', 'no PSRAM without the cache');
 before(done, 'dw_gdma_lli_set_block_markers(', 'dw_gdma_channel_enable_ctrl(channel, true);', 'marks before the start');
 assert.match(done, /marks\.is_last = i \+ 1 == g_used;/);
-assert.match(done, /const bool wants = g_refresh_done \? g_refresh_done\([\s\S]*return wants \|\| /);
+assert.match(done, /return g_refresh_done \? g_refresh_done\([\s\S]*/);
+assert.match(done, /if \(g_ending\) \{[\s\S]*return g_driver_done\(channel, event, user\);/);
 assert.doesNotMatch(done, /Serial|heap_caps|esp_cache_msync/);
 // A panel that stops asking gets its driver back.
-assert.match(body(slide, 'bool settled() {'), /> 200000U\) \{[\s\S]*hook\(false\);[\s\S]*dw_gdma_channel_abort\(g_channel\);[\s\S]*dw_gdma_channel_enable_ctrl\(g_channel, true\);/);
+assert.match(body(slide, 'bool settled() {'), /> 200000U\) \{\s*give_back\(\);/);
+assert.match(body(slide, 'void give_back() {'), /hook\(false\);\s*hook_ring\(false\);[\s\S]*dw_gdma_channel_abort\(g_channel\);[\s\S]*dw_gdma_channel_enable_ctrl\(g_channel, true\);/);
 
 const presenter = read('src/devices/common/p4_dsi_camera_presenter.cpp');
 const end = body(presenter, 'void Presenter::endSlide(bool forward) {');
@@ -80,6 +87,6 @@ before(start, 'tiles_folder_ready(target)', 'page_slide::begin(', 'only a prepar
 
 // Every other board keeps its page turn.
 const select = read('src/devices/page_slide_select.h');
-assert.match(select, /#if defined\(DEVICE_GUITION_JC8012P4A1_V2\) \|\| defined\(HOMETILES_LAB_PAGE_SLIDE\)\s*#define DEVICE_PAGE_SLIDE/);
+assert.match(select, /#if defined\(DEVICE_GUITION_JC8012P4A1_V2\) \|\| defined\(DEVICE_GUITION_ESP32_4848S040\) \|\| \\\s*defined\(HOMETILES_LAB_PAGE_SLIDE\)\s*#define DEVICE_PAGE_SLIDE/);
 assert.doesNotMatch(read('src/devices/device_select.h'), /DEVICE_PAGE_SLIDE/, 'LVGL is not rebuilt for it');
 console.log('p4 page slide: ok');

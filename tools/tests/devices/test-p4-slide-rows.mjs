@@ -10,6 +10,7 @@ const out = compileAndRun({
   harness: String.raw`
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 #include "src/devices/common/p4_dsi_slide_rows.h"
@@ -20,8 +21,41 @@ int panel_at(bool flipped, int x, int y) {
   // display: (x, y) lies in row x at H-1-y, flipped in row W-1-x at y.
   return flipped ? (W - 1 - x) * H + y : x * H + (H - 1 - y);
 }
+// The DMA on its ring: takes a piece at a time with its mark, tells at the end
+// of a half, waits at a piece without one. The firmware hears of it later,
+// sometimes of two halves at once.
+constexpr uint32_t kPlaces = 32;
+struct Piece { uintptr_t from; uint32_t bytes; bool tell, last, marked; };
+long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
+  static Piece ring[kPlaces];
+  static RingFeed<kPlaces> feed;
+  for (Piece& piece : ring) { if (piece.marked) { std::puts("a mark is left over"); right = false; } }
+  const auto put = [&](uint32_t place, uintptr_t from, uint32_t bytes, bool tell, bool last) {
+    if (ring[place].marked) { std::puts("written while it is sent"); right = false; }
+    ring[place] = {from, bytes, tell, last, true};
+  };
+  const auto marked = [&](uint32_t place) { return ring[place].marked; };
+  feed.frame = frame; feed.rows = W; feed.row_bytes = H * 2;
+  feed.start(put);
+  uint8_t* to = reinterpret_cast<uint8_t*>(out);
+  uint32_t at = 0; int told = -1; long waits = 0;
+  for (int steps = 0; steps < 100000; ++steps) {
+    if (told >= 0 && told-- == 0) feed.refill(marked, put);
+    Piece& piece = ring[at];
+    if (!piece.marked) { ++waits; if (told < 0) told = 0; feed.refill(marked, put); if (!ring[at].marked) { std::puts("stuck"); right = false; return 0; } continue; }
+    if (to + piece.bytes > reinterpret_cast<uint8_t*>(out) + W * H * 2) { std::puts("too much"); right = false; return 0; }
+    std::memcpy(to, reinterpret_cast<const void*>(piece.from), piece.bytes); to += piece.bytes;
+    piece.marked = false;
+    if (piece.tell && told < 0) told = lateness ? std::rand() % lateness : 0;
+    if (piece.last) break;
+    at = (at + 1) % kPlaces;
+  }
+  if (to != reinterpret_cast<uint8_t*>(out) + W * H * 2) { std::puts("not a whole picture"); right = false; }
+  return waits;
+}
 int main() {
-  long pictures = 0;
+  long pictures = 0, waits = 0;
+  std::vector<uint16_t> sent(W * H);
   std::vector<uint16_t> from(W * H), to(W * H), out(W * H);
   for (int head : {0, 16}) for (bool flipped : {false, true})
     for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
@@ -63,13 +97,17 @@ int main() {
           const uint16_t got = out[panel_at(flipped, x, y)];
           if (got != want) { std::printf("head=%d flipped=%d way=%d moved=%d at %d,%d: %04x not %04x\n", head, flipped, int(way), moved, x, y, got, want); return 1; }
         }
+        bool right = true;
+        waits += send(frame, moved % 3 == 0 ? 0 : moved % 3 == 1 ? 12 : 40, sent.data(), right);
+        if (!right || sent != out) { std::printf("ring way=%d moved=%d\n", int(way), moved); return 1; }
         ++pictures;
       }
     }
-  std::printf("%ld\n", pictures);
+  std::printf("%ld %ld\n", pictures, waits);
 }
 `,
 });
 if (out === null) process.exit(0);
-assert.ok(Number(out) > 3000, out);
-console.log(`P4 slide rows: ${out.trim()} pictures equal the screen they stand for`);
+const [pictures, waits] = out.trim().split(' ').map(Number);
+assert.ok(pictures > 3000 && waits > 100, out);
+console.log(`P4 slide rows: ${pictures} pictures equal the screen they stand for, also through the ring (the DMA had to wait ${waits} times)`);

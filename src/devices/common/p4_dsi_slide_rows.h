@@ -43,7 +43,8 @@ constexpr int32_t way_length(const Panel& panel, PageWay way) {
 
 // `moved` of way_length() pixels: the new page `to` has come in so far over
 // the old one `from`; `head` holds the head that is shown.
-inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, const void* from, const void* to,
+// Inlined, also into the interrupt at a picture's end.
+__attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, const void* from, const void* to,
                              const void* head) {
   const int32_t length = way_length(panel, way);
   int32_t d = moved < 0 ? 0 : moved > length ? length : moved;
@@ -57,7 +58,7 @@ inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, con
 
   RowFrame frame;
   frame.split = panel.rows;
-  const auto add = [&](uintptr_t base, uintptr_t after_split, int32_t pixels) {
+  const auto add = [&](uintptr_t base, uintptr_t after_split, int32_t pixels) __attribute__((always_inline)) {
     if (pixels <= 0) return;
     Column& column = frame.columns[frame.count++];
     column.base[0] = base;
@@ -81,7 +82,7 @@ inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, con
     d = d / kStep * kStep;
     // The screen's top is the row's end, flipped its start.
     const bool first = (way == PageWay::FromBelow) != panel.flipped;
-    const auto at = [&](uintptr_t page, int32_t pixel) {
+    const auto at = [&](uintptr_t page, int32_t pixel) __attribute__((always_inline)) {
       return page + static_cast<uintptr_t>(body_x + pixel) * kPixelBytes;
     };
     if (first) {
@@ -95,5 +96,58 @@ inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, con
   if (panel.head > 0 && !panel.flipped) add(head_at, head_at, panel.head);
   return frame;
 }
+
+// The pieces of a picture on their way into a ring of `kPlaces` that the DMA
+// goes round. It takes a piece's mark away when it has sent it, tells at the
+// end of each half and stops after the picture's last piece.
+template <uint32_t kPlaces>
+struct RingFeed {
+  static constexpr uint32_t kHalf = kPlaces / 2;
+  RowFrame frame;
+  int32_t rows = 0;
+  uint32_t row_bytes = 0;
+  int32_t row = 0;       // the next piece
+  uint32_t column = 0;
+  uint32_t offset = 0;
+  uint32_t half = 0;     // the half that is filled next
+
+  // put(place, address, bytes, tell, last): the mark goes in last.
+  template <typename Put>
+  __attribute__((always_inline)) inline void fill(uint32_t place, uint32_t end, Put put) {
+    while (place < end && row < rows) {
+      const Column& piece = frame.columns[column];
+      const uintptr_t from = piece.base[row >= frame.split] + offset;
+      if (++column == frame.count) {
+        column = 0;
+        ++row;
+        offset += row_bytes;
+      }
+      put(place, from, piece.bytes, (place + 1) % kHalf == 0, row == rows);
+      ++place;
+    }
+  }
+
+  // The DMA rests; the picture starts at the ring's first place.
+  template <typename Put>
+  __attribute__((always_inline)) inline void start(Put put) {
+    row = 0;
+    column = 0;
+    offset = 0;
+    half = 0;
+    fill(0, kPlaces, put);
+  }
+
+  // A half whose last piece has no mark any more is free. That holds also
+  // when two of the DMA's messages became one.
+  template <typename Marked, typename Put>
+  __attribute__((always_inline)) inline void refill(Marked marked, Put put) {
+    for (int i = 0; i < 2 && row < rows; ++i) {
+      const uint32_t first = half * kHalf;
+      if (marked(first + kHalf - 1)) return;
+      fill(first, first + kHalf, put);
+      half ^= 1U;
+    }
+  }
+};
 
 }  // namespace p4_dsi_slide

@@ -33,8 +33,8 @@ uint16_t wanted(const Panel& p, PageWay way, int moved, int x, int y, int from, 
   if (y < p.head) page = head_page;
   else if (way == PageWay::FromRight) { sx = x + d; if (sx >= W) { sx -= W; page = to; } }
   else if (way == PageWay::FromLeft) { sx = x - d; if (sx < 0) { sx += W; page = to; } }
-  else if (way == PageWay::FromBelow) { sy = y + d; if (sy >= H) { sy -= H - p.head; page = to; } }
-  else { sy = y - d; if (sy < p.head) { sy += H - p.head; page = to; } }
+  else if (way == PageWay::FromBelow) { sy = y + d; if (sy >= H) { sy = y; page = to; } }
+  else { sy = y - d; if (sy < p.head) { sy = y; page = to; } }
   return uint16_t(page << 13 | (sy * W + sx));
 }
 int fail(const char* what, long a = 0, long b = 0) { std::printf("%s %ld %ld\n", what, a, b); return 1; }
@@ -59,6 +59,31 @@ int still() {
         if (!ok || total != kBytes || count > most_items(H)) return fail("pieces", total, count);
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x)
           if (out[at(flipped, x, y)] != wanted(p, way, moved, x, y, 1, 2, new_head ? 2 : 1)) return fail("pixel", moved, y * W + x);
+        ++pictures;
+      }
+    // Cards: the whole screen, and one in each upper corner of it.
+    using namespace card_grow;
+    for (const auto& [card, grow] : {std::pair<Rect, From>{{0, 0, W, H}, From::Middle}, {{4, 3, 60, 40}, From::TopLeft}, {{32, 3, 60, 40}, From::TopRight}})
+      for (int open = 0; open <= kOpen; open += 8) {
+        Picture picture; picture.is_card = true; picture.card = card;
+        picture.from = reinterpret_cast<uint8_t*>(a.data()); picture.to = reinterpret_cast<uint8_t*>(b.data());
+        picture.shape = card_grow::shape(card, grow, open, 2, 1, true);
+        uint8_t* to = reinterpret_cast<uint8_t*>(out.data()); uint32_t total = 0, count = 0; bool ok = true;
+        pieces(p, picture, [&](const uint8_t* from, uint32_t bytes) {
+          const bool in = (from >= picture.from && from + bytes <= picture.from + kBytes) || (from >= picture.to && from + bytes <= picture.to + kBytes);
+          if (!in || bytes > kLongestPiece || bytes % 4 || reinterpret_cast<uintptr_t>(from) % 4 || total + bytes > kBytes) { ok = false; return; }
+          std::memcpy(to + total, from, bytes); total += bytes; ++count;
+        });
+        if (!ok || total != kBytes || count > most_items(H)) return fail("card pieces", total, count);
+        const Span &sx = picture.shape.x, &sy = picture.shape.y;
+        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+          const int line = y - sy.at;
+          // Beside a card that is whole the row comes from its picture too.
+          const bool row = line >= 0 && line < sy.size();
+          const bool in = row && (sx.size() == card.w || (grow == From::TopLeft ? x < sx.at + sx.size() : x >= sx.at));
+          const int source = !in ? y : card.y + (line < sy.first ? line : card.h - sy.size() + line);
+          if (out[at(flipped, x, y)] != uint16_t((in ? 2 : 1) << 13 | (source * W + x))) return fail("card pixel", open, y * W + x);
+        }
         ++pictures;
       }
   }
@@ -195,7 +220,7 @@ assert.ok(end.indexOf('esp_lcd_panel_draw_bitmap(') < end.indexOf('rgb_page_slid
 // A flash write, the update check and the screensaver end a slide before they
 // touch the stream.
 assert.match(device, /bool canonicalizeForStorage\(\) \{\s*if \(!panel_handle_\) return false;\s*endSlide\(true\);/);
-assert.match(device, /if \(atomic_pending_\) return true;\s*endSlide\(true\);/);
+assert.match(device, /if \(atomic_pending_\) return true;\s*\/\/[^\n]*\n\s*if \(sliding_ && card_\.is_card && !card_drawn_\) return true;\s*endSlide\(true\);/);
 assert.match(device, /if \(atomic_pending_ \|\| storage_transition_ \|\| sliding_\) return;/);
 assert.match(device, /slide_off_ = true;/);
 console.log('RGB page slide: ok');

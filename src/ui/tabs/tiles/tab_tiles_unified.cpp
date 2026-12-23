@@ -1,5 +1,6 @@
 #include "src/types/value/value_control.h"
 #include "src/ui/navigation/view_navigation.h"
+#include "src/ui/navigation/card_effect.h"
 #include "src/ui/navigation/page_slide.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/core/display/display_manager.h"
@@ -2943,6 +2944,7 @@ size_t tiles_page_schematic(uint16_t folder_id, PageTileRect* out, size_t max) {
 
 void tiles_process_pending_folder_switch() {
   page_slide::service();
+  card_effect::service();
   if (!g_folder_switch_pending) {
     // The switch ran in the loop's own reload pass: a tab that waited for it.
     uiManager.showTilesAfterFolderSwitch();

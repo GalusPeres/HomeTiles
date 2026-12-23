@@ -10,6 +10,7 @@
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include "src/core/diagnostics/popup_timing.h"
 #include "src/tiles/config/grid_layout.h"
+#include "src/ui/navigation/card_effect.h"
 #include "src/ui/navigation/page_slide.h"
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
@@ -234,6 +235,7 @@ static inline void commit_display_if_last(lv_display_t* lv_disp) {
 #else
   (void)lv_disp;
 #endif
+  if (lv_display_flush_is_last(lv_disp)) card_effect::drawn();
 }
 
 static inline void flush_cache_for_dma(const void* ptr, size_t size) {

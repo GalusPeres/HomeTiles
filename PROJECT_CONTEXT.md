@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23
 
 ## Active work
 
-- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `rgb_scanout_watch.h`, `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page follows finger, S3 b15, V2 b18 ok; b19 up/down by 1 px pending. Next: b20. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page follows finger, S3/V2 ok; b20 pending: V2 1 px by copies, Home as a sheet, cards grow (`card_effect`). Next: b21. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -35,12 +35,11 @@ Last reviewed: 2026-12-23
 ## Do not retry (rejected with evidence)
 
 - Guition S3 XIP/`-O2` (`5279456`): no gain; XIP needs 5.4 of 8 MB PSRAM.
-- LVGL 2 draw threads: shared font RLE state, glyph artifacts.
+- LVGL 2 draw threads: glyph artifacts.
 - LVGL drawing into PSRAM (b576): frame 385 vs 170 ms.
-- Page pictures by CPU copy (b579); S3 wipe (b13): slow.
+- Page pictures by CPU copy (b579), S3 wipe (b13), page turn in tile columns (b587): slow.
 - V2 band 100 KB (b588/b589): PPA hung on a 614x71 piece.
-- S3 bands by GDMA (b9, b11): the picture slips. P4 saver in bands. P4 DMA lists in PSRAM (b14 abort).
-- Page turn in tile columns (b587).
+- S3 bands by GDMA (b9, b11): the picture slips. P4 saver in bands. P4 DMA lists in PSRAM (b14), 16-bit reads (b19).
 - S3 GT911 steps slow drags, ignores config writes.
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
 - Issue #30: a8204 markers, 20 MHz, 1-bit alone, 2.9.3 rollback. Never flash `JC-C6-slave_v2.3.2.bin` alone (packet mode).

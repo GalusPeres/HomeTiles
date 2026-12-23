@@ -1,6 +1,7 @@
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_page_slide.h"
+#include "src/devices/common/p4_frame_copier.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 
@@ -279,7 +280,7 @@ bool Presenter::slideReady(PageWay way) const {
          own_transform_ == Transform::Portrait90Or270 && p4_dsi_page_slide::ready(way);
 }
 
-bool Presenter::beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t strip, uint16_t background) {
+bool Presenter::beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
   const int32_t panel_w = config_.panel_width;
   const int32_t panel_h = config_.panel_height;
   if (!slideReady(way) || strip < 0 || strip > panel_h || head < 0 || strip + head > panel_w || !beginHiddenUi()) return false;
@@ -294,13 +295,13 @@ bool Presenter::beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t 
       h = strip;
       y = (way == PageWay::FromRight) != flipped ? 0 : panel_h - strip;
       break;
-    case PageWay::FromBelow:  // its top comes first, right under the head
-      w = strip;
-      x = flipped ? head : panel_w - head - strip;
-      break;
-    case PageWay::FromAbove:
+    case PageWay::FromBelow:  // it lies still: its lower rim shows first
       w = strip;
       x = flipped ? panel_w - strip : 0;
+      break;
+    case PageWay::FromAbove:  // right under the head
+      w = strip;
+      x = flipped ? head : panel_w - head - strip;
       break;
   }
   bool prepared = true;
@@ -310,6 +311,17 @@ bool Presenter::beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t 
       for (int32_t i = 0; i < w; ++i) pixel[i] = background;
     }
     prepared = syncFramebufferSpan(incoming, x, y, w, h, false);
+  }
+  if (prepared && way_is_upright(way)) {
+    // The rim of the page that goes: its last rows, or its first ones.
+    constexpr int32_t kLine = 2;
+    uint16_t* const old_page = inactiveFramebuffer();
+    const int32_t rim = way == PageWay::FromBelow ? (flipped ? panel_w - kLine : 0) : flipped ? head : panel_w - head - kLine;
+    for (int32_t row = 0; row < panel_h; ++row) {
+      uint16_t* pixel = old_page + static_cast<size_t>(row) * panel_w + rim;
+      for (int32_t i = 0; i < kLine; ++i) pixel[i] = edge;
+    }
+    prepared = syncFramebufferSpan(old_page, rim, 0, kLine, panel_h, false);
   }
   p4_dsi_page_slide::Start start;
   start.from = inactiveFramebuffer();
@@ -327,9 +339,90 @@ bool Presenter::beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t 
   return true;
 }
 
+bool Presenter::cardReady() const {
+  return ready_ && !double_buffer_active_ && !full_frames_ && !hidden_ui_ && !sliding_ && !upright_ &&
+         own_transform_ == Transform::Portrait90Or270 && p4_dsi_page_slide::cards_ready() && !p4_dsi_page_slide::active();
+}
+
+bool Presenter::beginCard(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from, bool opening,
+                          uint8_t rotation, card_grow::Rect& redraw) {
+  const int32_t ui_w = config_.panel_height;
+  const int32_t ui_h = config_.panel_width;
+  if (card.x < 0 || card.y < 0 || card.w <= 0 || card.h <= 0 || card.x + card.w > ui_w || card.y + card.h > ui_h ||
+      !cardReady() || !beginHiddenUi()) {
+    return false;
+  }
+  uint16_t* const hidden = activeFramebuffer();
+  const uint16_t* const shown = inactiveFramebuffer();
+  const bool flipped = (rotation & 0x02U) != 0;
+  // The panel's rows are the screen's columns: those of the card are drawn
+  // from top to bottom, the ones beside it lie in memory in one stretch each.
+  const int32_t left = card_grow::clamp(outer.x, 0, card.x);
+  const int32_t right = card_grow::clamp(outer.x + outer.w, card.x + card.w, ui_w);
+  const int32_t first = flipped ? ui_w - right : left;
+  const int32_t end = flipped ? ui_w - left : right;
+  p4_frame_copier::Job jobs[2];
+  uint32_t count = 0;
+  const auto copy_rows = [&](int32_t from_row, int32_t to_row) {
+    if (to_row <= from_row) return;
+    const size_t at = static_cast<size_t>(from_row) * ui_h;
+    jobs[count].to = reinterpret_cast<uint8_t*>(hidden + at);
+    jobs[count].from = reinterpret_cast<const uint8_t*>(shown + at);
+    jobs[count].bytes = static_cast<uint32_t>(to_row - from_row) * static_cast<uint32_t>(ui_h) * sizeof(uint16_t);
+    ++count;
+  };
+  copy_rows(0, first);
+  copy_rows(end, ui_w);
+  p4_frame_copier::cancel();
+  const bool copying = count > 0 && p4_frame_copier::start(jobs, count);
+  redraw = copying ? card_grow::Rect{left, 0, right - left, ui_h} : card_grow::Rect{0, 0, ui_w, ui_h};
+
+  card_ = Card();
+  card_.active = true;
+  card_.opening = opening;
+  card_.flipped = flipped;
+  card_.from = from;
+  // Its upper and lower edge on the DMA's whole words.
+  card_.rect = card;
+  card_.rect.y = card.y / 4 * 4;
+  card_.rect.h = (card.y + card.h + 3) / 4 * 4 - card_.rect.y;
+  sliding_ = true;
+  return true;
+}
+
+void Presenter::waitCard() {
+  if (sliding_ && card_.active && !p4_dsi_page_slide::active()) p4_frame_copier::wait(60);
+}
+
+bool Presenter::runCard(uint32_t lasts_us) {
+  if (!sliding_ || !card_.active) return false;
+  waitCard();
+  card_.drawn = true;
+  p4_dsi_page_slide::Start start;
+  start.is_card = true;
+  start.opening = card_.opening;
+  start.flipped = card_.flipped;
+  start.card = card_.rect;
+  start.grow = card_.from;
+  start.lasts_us = lasts_us;
+  // `from` is the screen without the card.
+  start.from = card_.opening ? inactiveFramebuffer() : activeFramebuffer();
+  start.to = card_.opening ? activeFramebuffer() : inactiveFramebuffer();
+  return p4_dsi_page_slide::begin_card(start);
+}
+
 void Presenter::endSlide(bool forward) {
   if (!sliding_) return;
+  waitCard();
+  const bool never_drawn = card_.active && !card_.drawn;
+  card_.active = false;
   sliding_ = false;
+  if (never_drawn) {
+    // What LVGL still has to draw goes into the framebuffer on show.
+    active_index_ ^= 1U;
+    hidden_ui_ = false;
+    return;
+  }
   // The driver learns the new framebuffer before it reads on by itself, or it
   // would show the old one for a picture.
   if (forward) showHiddenUi();

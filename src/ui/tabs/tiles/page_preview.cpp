@@ -1,5 +1,7 @@
 #include "src/ui/tabs/tiles/page_preview.h"
 
+#include "src/ui/navigation/card_effect.h"
+
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 
@@ -277,6 +279,7 @@ void close() {
   if (g_state.idle) lv_timer_delete(g_state.idle);
   g_state.idle = nullptr;
   if (g_state.catcher) {
+    card_effect::closing(g_state.card, card_grow::From::TopLeft);
     // The card's area is redrawn; the catcher goes without marking the rest.
     card_cover::gone(g_state.card);
     if (g_state.card) lv_obj_invalidate(g_state.card);
@@ -412,6 +415,7 @@ void open(lv_obj_t* dots) {
   if (display) lv_display_enable_invalidation(display, true);
   // Marked in pieces, the tiles under it left out (card_cover.h).
   card_cover::shown(card);
+  card_effect::opening(card, card_grow::From::TopLeft);
 
   g_state.card = card;
   g_state.count = count;

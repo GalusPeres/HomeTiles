@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
 // Two pages on a DSI panel, moved without drawing or copying them: while a
@@ -24,8 +25,9 @@
 // Two ways to put a picture together:
 // - whole rows (p4_dsi_slide_frame.h): three pieces a picture. Everything
 //   moves, the head too, and only sideways.
-// - row by row (p4_dsi_slide_rows.h): two or three pieces for every row. The
-//   head stays, and a page can come from below. Its list is a short ring in
+// - row by row (p4_dsi_slide_rows.h): two to four pieces for every row. The
+//   head stays, Home can lie under the page that is pushed away, and a card
+//   opens and closes. Its list is a short ring in
 //   internal memory that is filled behind the DMA: that one marks every piece
 //   it has done, and PSRAM refuses such a write (b14: "MSPI PSRAM error").
 //   The DMA has to fetch thousands of small pieces in time; a firmware's
@@ -54,6 +56,14 @@ struct Start {
   bool flipped = false;            // the screen turned by 180 degrees
   int32_t head = 0;                // the head's height; whole pixels of four
   int32_t strip = 0;               // how far it may come in before open()
+  // A card instead of a page: `from` holds the screen without it, `to` the
+  // one with the whole card. Its upper and lower edge stand on whole pixels of
+  // four.
+  bool is_card = false;
+  card_grow::Rect card;
+  card_grow::From grow = card_grow::From::Middle;
+  bool opening = true;
+  uint32_t lasts_us = 0;
 };
 // From the next picture on.
 bool begin(const Start& start);
@@ -65,6 +75,13 @@ bool settled();
 // The driver goes on with the framebuffer it knows.
 void end();
 bool active();
+// Cards need the copier beside the UI too (p4_frame_copier.h).
+bool cards_ready();
+// Opens or closes a card in Start::lasts_us; settled() tells the end.
+bool begin_card(const Start& start);
+// Once per loop pass: copies of a page that are complete, and those that are
+// over.
+void service();
 
 // Since begin(): pictures shown, the longest time between two, and how often
 // the DMA came to a piece of the ring that was not filled yet.

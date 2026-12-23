@@ -864,6 +864,7 @@ bool DeviceGuitionJC8012P4A1V2::init() {
 }
 
 void DeviceGuitionJC8012P4A1V2::update() {
+  p4_dsi_page_slide::service();
 }
 
 bool DeviceGuitionJC8012P4A1V2::ppaCooldownActive() {
@@ -1161,9 +1162,17 @@ bool DeviceGuitionJC8012P4A1V2::displaySlideReady(PageWay way) {
   return g_panel_fb_ready && g_camera_presenter.slideReady(way);
 }
 
-bool DeviceGuitionJC8012P4A1V2::displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background) {
-  return g_panel_fb_ready && g_camera_presenter.beginSlide(way, g_rotation, head, strip, background);
+bool DeviceGuitionJC8012P4A1V2::displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+  return g_panel_fb_ready && g_camera_presenter.beginSlide(way, g_rotation, head, strip, background, edge);
 }
+
+bool DeviceGuitionJC8012P4A1V2::displayCardReady() { return g_panel_fb_ready && g_camera_presenter.cardReady(); }
+bool DeviceGuitionJC8012P4A1V2::displayCardBegin(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from,
+                                                 bool opening, card_grow::Rect& redraw) {
+  return g_panel_fb_ready && g_camera_presenter.beginCard(card, outer, from, opening, g_rotation, redraw);
+}
+void DeviceGuitionJC8012P4A1V2::displayCardWait() { g_camera_presenter.waitCard(); }
+bool DeviceGuitionJC8012P4A1V2::displayCardRun(uint32_t lasts_us) { return g_camera_presenter.runCard(lasts_us); }
 
 void DeviceGuitionJC8012P4A1V2::displaySlideFollow(int32_t distance) { p4_dsi_page_slide::follow(distance); }
 void DeviceGuitionJC8012P4A1V2::displaySlideOpen() { p4_dsi_page_slide::open(); }

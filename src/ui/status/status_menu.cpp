@@ -1,5 +1,7 @@
 #include "src/ui/status/status_menu.h"
 
+#include "src/ui/navigation/card_effect.h"
+
 #include <Arduino.h>
 #include <Preferences.h>
 #include <stdio.h>
@@ -1145,6 +1147,7 @@ void close() {
   const bool listed = g_state.tab == Tab::Status;
   if (g_state.tick) lv_timer_delete(g_state.tick);
   g_state.tick = nullptr;
+  card_effect::closing(g_state.card, card_grow::From::TopRight);
   // The Status tab stays, hidden; the Timer tab goes.
   if (listed) set_kept_shown(false);
   else teardown();
@@ -1166,6 +1169,7 @@ void open(Tab tab) {
   if (!g_state.tick) g_state.tick = lv_timer_create(on_tick, kTickMs, nullptr);
   if (!g_state.keeper) g_state.keeper = lv_timer_create(on_keep, kKeepEveryMs, nullptr);
   if (!was_open) {
+    card_effect::opening(g_state.card, card_grow::From::TopRight);
     Serial.printf("[Status] Card opened on tab %u (%s)\n", static_cast<unsigned>(g_state.tab),
                   kept ? "kept" : "built");
   }

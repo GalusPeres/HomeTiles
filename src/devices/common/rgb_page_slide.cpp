@@ -38,6 +38,8 @@ rgb_slide::Picture g_picture;
 page_slide::Motion g_motion;
 bool g_opened = false;
 bool g_forward = false;
+card_grow::From g_card_from = card_grow::From::Middle;
+card_grow::Rect g_card;
 portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 SemaphoreHandle_t g_list_lock = nullptr;
 
@@ -59,11 +61,26 @@ rgb_slide::Item* current() { return reinterpret_cast<rgb_slide::Item*>(GDMA.chan
 
 const uint8_t* frame(uint8_t index) { return reinterpret_cast<const uint8_t*>(g_config.framebuffers[index & 1U]); }
 
+// `open` of card_grow::kOpen: at its end the whole screen with the card, its
+// shadow too, at 0 the one without it.
+void set_card(int32_t open) {
+  const bool part = open > 0 && open < card_grow::kOpen;
+  g_picture.card = part ? g_card : card_grow::Rect{0, 0, g_panel.width, open > 0 ? g_panel.rows : 0};
+  g_picture.shape = card_grow::shape(g_picture.card, part ? g_card_from : card_grow::From::Middle, part ? open : card_grow::kOpen,
+                                     rgb_slide::kStep, 1, true);
+}
+
 // With g_list_lock held.
 void prepare() {
   portENTER_CRITICAL(&g_lock);
   const int32_t place = g_motion.next(now_us());
   portEXIT_CRITICAL(&g_lock);
+  if (g_picture.is_card) {
+    set_card(place);
+    g_lists.prepare(current(), g_panel, g_picture);
+    g_fresh = true;
+    return;
+  }
   g_picture.moved = place;
   // The head turns to the new page's when that one will stay, or is mostly in.
   const bool new_head = g_opened && (g_forward || place * 2 > rgb_slide::way_length(g_panel, g_picture.way));
@@ -155,13 +172,21 @@ bool begin(const Start& start) {
   g_panel.flipped = start.flipped;
   g_picture.way = start.way;
   g_picture.moved = 0;
-  g_picture.from = frame(start.from);
-  g_picture.to = frame(start.from ^ 1U);
+  g_picture.from = frame(start.is_card && !start.opening ? start.from ^ 1U : start.from);
+  g_picture.to = frame(start.is_card && !start.opening ? start.from : start.from ^ 1U);
   g_picture.head = g_picture.from;
+  g_picture.is_card = start.is_card;
+  g_card = start.card;
+  g_card_from = start.grow;
+  if (start.is_card) set_card(start.opening ? 0 : card_grow::kOpen);
   g_opened = false;
   g_forward = false;
   portENTER_CRITICAL(&g_lock);
-  g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
+  if (start.is_card) {
+    g_motion.run(start.opening ? 0 : card_grow::kOpen, start.opening ? card_grow::kOpen : 0, start.lasts_us, now_us());
+  } else {
+    g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
+  }
   portEXIT_CRITICAL(&g_lock);
   g_pictures = 0;
   g_longest_us = 0;

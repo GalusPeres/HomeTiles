@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
 // One picture of a page slide in which the head stays where it is (user
@@ -9,7 +10,8 @@
 // stands upright inside under a landscape UI, so each of its rows is one
 // column of the screen: the head's few pixels at one end, the page's at the
 // other. Every row is put together from the pieces it needs, each read from
-// the framebuffer that holds it; nothing is copied.
+// the framebuffer that holds it; nothing is copied. A card that opens or
+// closes (card_grow.h) is put together the same way.
 namespace p4_dsi_slide {
 
 struct Panel {
@@ -17,40 +19,63 @@ struct Panel {
   int32_t rows = 0;        // the screen's width
   int32_t head = 0;        // the head's height, 0: no head, everything moves
   bool flipped = false;    // the screen turned by 180 degrees
-  int32_t step = 4;        // pieces end on so many pixels (upright ways move by it)
-  bool fine = false;       // pieces may start on any pixel: upright ways move by one
+  int32_t step = 4;        // pieces start and end on so many pixels
 };
 
-// The same piece of every row. Rows from `split` on read from `base[1]`; row j
-// starts at base + j rows.
-struct Column {
-  uintptr_t base[2] = {0, 0};
+// A piece of every row of its band; row j's starts at base + j rows.
+struct RowPiece {
+  uintptr_t base = 0;
   uint32_t bytes = 0;
 };
-
-struct RowFrame {
-  Column columns[3];
+// Rows that are put together alike, up to `end`.
+struct Band {
+  int32_t end = 0;
   uint32_t count = 0;
-  int32_t split = 0;
+  RowPiece pieces[4];
+};
+struct RowFrame {
+  Band bands[4];
+  uint32_t count = 0;
 };
 
 constexpr int32_t kPixelBytes = 2;
-// The DMA reads 64 bit at a time: pieces start and end on four pixels. The
-// panel takes 64 bit at a time, so their length stays that; reading 16 bit at
-// a time a piece may start anywhere (user 2026-12-23: up and down went in
-// steps).
+// The DMA reads 64 bit at a time: pieces start and end on four pixels. Read
+// 16 bit at a time they could start anywhere, but the panel ran dry (V2 b19).
 constexpr int32_t kStep = 4;
 
+// The page that moves up or down, for a move of any number of pixels: at[k]
+// holds it k pixels further on, so what starts between two words starts on one
+// there. 0: not copied yet, the page then moves in the steps there are.
+struct Moving {
+  uintptr_t at[kStep] = {0, 0, 0, 0};
+};
+
 // How far a page goes until it is there.
-constexpr int32_t way_length(const Panel& panel, PageWay way) {
+__attribute__((always_inline)) constexpr int32_t way_length(const Panel& panel, PageWay way) {
   return way_is_upright(way) ? panel.width - panel.head : panel.rows;
 }
 
+// All of this is inlined, also into the interrupt at a picture's end.
+__attribute__((always_inline)) inline void add_piece(Band& band, uintptr_t base, int32_t pixels) {
+  if (pixels <= 0) return;
+  RowPiece& piece = band.pieces[band.count++];
+  piece.base = base;
+  piece.bytes = static_cast<uint32_t>(pixels) * kPixelBytes;
+}
+__attribute__((always_inline)) inline Band& add_band(RowFrame& frame, int32_t end) {
+  Band& band = frame.bands[frame.count++];
+  band.end = end;
+  band.count = 0;
+  return band;
+}
+__attribute__((always_inline)) constexpr int32_t floor_to(int32_t value, int32_t step) { return (value >= 0 ? value : value - step + 1) / step * step; }
+
 // `moved` of way_length() pixels: the new page `to` has come in so far over
-// the old one `from`; `head` holds the head that is shown.
-// Inlined, also into the interrupt at a picture's end.
+// the old one `from`; `head` holds the head that is shown. From the side the
+// pages lie beside each other. From below or above the new one lies still and
+// the old one is pushed off it.
 __attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, const void* from, const void* to,
-                             const void* head) {
+                             const void* head, const Moving& moving) {
   const int32_t length = way_length(panel, way);
   int32_t d = moved < 0 ? 0 : moved > length ? length : moved;
   const intptr_t row = static_cast<intptr_t>(panel.width) * kPixelBytes;
@@ -58,56 +83,99 @@ __attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, 
   const uintptr_t new_page = reinterpret_cast<uintptr_t>(to);
   // The page's pixels in a row, behind the head's when the screen is flipped.
   const int32_t body = panel.width - panel.head;
-  const int32_t body_x = panel.flipped ? panel.head : 0;
+  const int32_t page = panel.flipped ? panel.head : 0;
   const uintptr_t head_at = reinterpret_cast<uintptr_t>(head) + static_cast<uintptr_t>(panel.flipped ? 0 : body) * kPixelBytes;
 
   RowFrame frame;
-  frame.split = panel.rows;
-  const auto add = [&](uintptr_t base, uintptr_t after_split, int32_t pixels) __attribute__((always_inline)) {
-    if (pixels <= 0) return;
-    Column& column = frame.columns[frame.count++];
-    column.base[0] = base;
-    column.base[1] = after_split;
-    column.bytes = static_cast<uint32_t>(pixels) * kPixelBytes;
-  };
-  if (panel.head > 0 && panel.flipped) add(head_at, head_at, panel.head);
-
   if (!way_is_upright(way)) {
-    const uintptr_t x = static_cast<uintptr_t>(body_x) * kPixelBytes;
-    // The screen's left edge is the first row, flipped the last one.
+    const uintptr_t x = static_cast<uintptr_t>(page) * kPixelBytes;
+    // Flipped, the panel's first row is the screen's right edge.
     const bool after = (way == PageWay::FromRight) != panel.flipped;
-    if (after) {
-      frame.split = panel.rows - d;
-      add(old_page + x + d * row, new_page + x + (d - panel.rows) * row, body);
-    } else {
-      frame.split = d;
-      add(new_page + x + (panel.rows - d) * row, old_page + x - d * row, body);
+    const int32_t split = after ? panel.rows - d : d;
+    for (int part = 0; part < 2; ++part) {
+      if (part == 0 ? split <= 0 : split >= panel.rows) continue;
+      const bool old_part = after == (part == 0);
+      // Unsigned: a base before the framebuffer comes back with its rows.
+      const uintptr_t shift = static_cast<uintptr_t>(after ? (part == 0 ? d : d - panel.rows) : (part == 0 ? panel.rows - d : -d)) *
+                              static_cast<uintptr_t>(row);
+      Band& band = add_band(frame, part == 0 ? split : panel.rows);
+      if (panel.head > 0 && panel.flipped) add_piece(band, head_at, panel.head);
+      add_piece(band, (old_part ? old_page : new_page) + x + shift, body);
+      if (panel.head > 0 && !panel.flipped) add_piece(band, head_at, panel.head);
     }
-  } else {
-    // Every pixel: the border between the pages stays on whole steps, and the
-    // page on the head's side goes on for up to three pixels, which are the
-    // empty ones between the head and the tiles.
-    const bool fine = panel.fine && panel.head >= panel.step;
-    if (!fine) d = d / panel.step * panel.step;
-    const auto border = [&](int32_t pixel) __attribute__((always_inline)) {
-      return (panel.flipped ? pixel : pixel + panel.step - 1) / panel.step * panel.step;
-    };
-    // The screen's top is the row's end, flipped its start.
-    const bool first = (way == PageWay::FromBelow) != panel.flipped;
-    const auto at = [&](uintptr_t page, int32_t pixel) __attribute__((always_inline)) {
-      return page + static_cast<uintptr_t>(body_x + pixel) * kPixelBytes;
-    };
-    if (first) {
-      const int32_t b = border(d);
-      add(at(new_page, body - d), at(new_page, body - d), b);
-      add(at(old_page, b - d), at(old_page, b - d), body - b);
-    } else {
-      const int32_t b = border(body - d);
-      add(at(old_page, d), at(old_page, d), b);
-      add(at(new_page, b + d - body), at(new_page, b + d - body), body - b);
+    return frame;
+  }
+
+  // Upright: pixel p of a row shows the old page's p + shift. Its first and
+  // last pixel are rounded outwards; what that takes in are up to three empty
+  // rows beyond the page's edge.
+  int32_t a = 0, b = 0, shift = 0;
+  uintptr_t old_at = 0;
+  if (panel.step > kStep) d = d / panel.step * panel.step;
+  for (;; --d) {
+    const bool up = (way == PageWay::FromBelow) == panel.flipped;  // towards the row's start
+    shift = up ? d : -d;
+    a = floor_to(page + (up ? 0 : d), panel.step);
+    b = -floor_to(-(page + body - (up ? d : 0)), panel.step);
+    const int32_t source = a + shift;
+    const int32_t k = source - floor_to(source, kStep);
+    const uintptr_t base = k == 0 ? old_page : moving.at[k];
+    if (!base) continue;  // at the latest four pixels before
+    old_at = base + static_cast<uintptr_t>(source - k) * kPixelBytes;
+    break;
+  }
+  const auto fresh = [&](int32_t pixel) __attribute__((always_inline)) {
+    return new_page + static_cast<uintptr_t>(pixel) * kPixelBytes;
+  };
+  Band& band = add_band(frame, panel.rows);
+  if (panel.head > 0 && panel.flipped) add_piece(band, head_at, panel.head);
+  add_piece(band, fresh(page), a - page);
+  if (d < length) add_piece(band, old_at, b - a);
+  else add_piece(band, fresh(a), b - a);
+  add_piece(band, fresh(b), page + body - b);
+  if (panel.head > 0 && !panel.flipped) add_piece(band, head_at, panel.head);
+  return frame;
+}
+
+// A card on the screen as card_grow.h has it: `with` holds the screen with the
+// whole card, `without` the one under it. The card's rows stand on whole steps
+// (Panel::step).
+__attribute__((always_inline)) inline RowFrame compose_card(const Panel& panel, const card_grow::Rect& card, const card_grow::Shape& shape,
+                             const void* with, const void* without) {
+  const intptr_t row = static_cast<intptr_t>(panel.width) * kPixelBytes;
+  const uintptr_t shown = reinterpret_cast<uintptr_t>(with);
+  const uintptr_t under = reinterpret_cast<uintptr_t>(without);
+  RowFrame frame;
+  // The screen's columns from left to right, flipped from right to left.
+  const int32_t x[5] = {0, shape.x.at, shape.x.at + shape.x.first, shape.x.at + shape.x.size(), panel.rows};
+  const int32_t y[5] = {0, shape.y.at, shape.y.at + shape.y.first, shape.y.at + shape.y.size(), panel.width};
+  // What a part of the card is moved by, from where the whole one has it.
+  const int32_t move_x[2] = {shape.x.at - card.x, shape.x.at + shape.x.size() - card.x - card.w};
+  const int32_t move_y[2] = {shape.y.at - card.y, shape.y.at + shape.y.size() - card.y - card.h};
+  for (int i = 0; i < 4; ++i) {
+    const int part = panel.flipped ? 3 - i : i;
+    if (x[part + 1] <= x[part]) continue;
+    Band& band = add_band(frame, panel.flipped ? panel.rows - x[part] : x[part + 1]);
+    if (part == 0 || part == 3) {
+      add_piece(band, under, panel.width);
+      continue;
+    }
+    // The panel's row that holds this column of the whole card.
+    const intptr_t from_row = panel.flipped ? move_x[part - 1] : -move_x[part - 1];
+    for (int j = 0; j < 4; ++j) {
+      // Along a row the screen goes from its bottom to its top, flipped from
+      // top to bottom.
+      const int piece = panel.flipped ? j : 3 - j;
+      const int32_t size = y[piece + 1] - y[piece];
+      const int32_t first = panel.flipped ? y[piece] : panel.width - y[piece + 1];
+      if (piece == 0 || piece == 3) {
+        add_piece(band, under + static_cast<uintptr_t>(first) * kPixelBytes, size);
+      } else {
+        const int32_t move = panel.flipped ? -move_y[piece - 1] : move_y[piece - 1];
+        add_piece(band, shown + static_cast<uintptr_t>(from_row * row) + static_cast<uintptr_t>(first + move) * kPixelBytes, size);
+      }
     }
   }
-  if (panel.head > 0 && !panel.flipped) add(head_at, head_at, panel.head);
   return frame;
 }
 
@@ -121,6 +189,7 @@ struct RingFeed {
   int32_t rows = 0;
   uint32_t row_bytes = 0;
   int32_t row = 0;       // the next piece
+  uint32_t band = 0;
   uint32_t column = 0;
   uint32_t offset = 0;
   uint32_t half = 0;     // the half that is filled next
@@ -129,12 +198,14 @@ struct RingFeed {
   template <typename Put>
   __attribute__((always_inline)) inline void fill(uint32_t place, uint32_t end, Put put) {
     while (place < end && row < rows) {
-      const Column& piece = frame.columns[column];
-      const uintptr_t from = piece.base[row >= frame.split] + offset;
-      if (++column == frame.count) {
+      const Band& now = frame.bands[band];
+      const RowPiece& piece = now.pieces[column];
+      const uintptr_t from = piece.base + offset;
+      if (++column == now.count) {
         column = 0;
         ++row;
         offset += row_bytes;
+        if (row >= now.end) ++band;
       }
       put(place, from, piece.bytes, (place + 1) % kHalf == 0, row == rows);
       ++place;
@@ -145,6 +216,7 @@ struct RingFeed {
   template <typename Put>
   __attribute__((always_inline)) inline void start(Put put) {
     row = 0;
+    band = 0;
     column = 0;
     offset = 0;
     half = 0;

@@ -1,4 +1,5 @@
 #include "src/ui/navigation/view_navigation.h"
+#include "src/ui/navigation/card_effect.h"
 #include "src/ui/navigation/page_slide.h"
 #include "src/ui/ui_manager.h"
 
@@ -434,6 +435,8 @@ lv_obj_t* UIManager::createTabPanel(lv_obj_t *parent) {
   return panel;
 }
 
+static lv_area_t whole_screen() { return {0, 0, grid_layout::screen_w() - 1, grid_layout::screen_h() - 1}; }
+
 void UIManager::switchToTab(uint8_t index) {
   // Another tab closes the pages' overview; a page turn on the tiles' tab
   // keeps it (tiles_switch_to_folder: page_preview::follow).
@@ -443,6 +446,7 @@ void UIManager::switchToTab(uint8_t index) {
   tiles_tab_after_switch = false;
   if (index >= TAB_COUNT) return;
   if (active_tab_index == index) return;
+  const bool from_settings = active_tab_index == 3;
 
   lv_display_t* disp = displayManager.getDisplay();
   // The settings page is already built at boot. Suppress the two full-panel
@@ -512,6 +516,8 @@ void UIManager::switchToTab(uint8_t index) {
     // (black gaps, square corners after a fill, user 2026-10-10).
     lv_obj_invalidate(tab_panels[index]);
     const uint32_t cleared_ms = switch_started_ms;
+    // Settings opens like a popup (user 2026-12-23).
+    card_effect::opening(whole_screen(), 0, card_grow::From::Middle);
     const uint32_t child_count = lv_obj_get_child_count(tab_panels[index]);
     lv_refr_now(disp);
 
@@ -529,6 +535,7 @@ void UIManager::switchToTab(uint8_t index) {
   // The camera pill comes back together with the tile grid, not a poll later.
   camera_indicator::refreshNow();
   lv_obj_invalidate(lv_scr_act());
+  if (from_settings) card_effect::closing(whole_screen(), 0, card_grow::From::Middle);
   if (disp) {
     lv_refr_now(disp);
   }
@@ -1122,6 +1129,7 @@ void UIManager::turnPage(int step) {
 static uint32_t slide_refused_ms = 0;
 
 bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
+  card_effect::finish();
   if (active_tab_index != 0 || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
   // A folder that asks for its PIN shows nothing of itself before.
   if (tileConfig.isFolderPinEnabled(target)) return false;

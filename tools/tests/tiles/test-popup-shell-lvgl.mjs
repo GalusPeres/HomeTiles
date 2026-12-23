@@ -57,6 +57,9 @@ ${withoutIncludes(read('src/tiles/icons/mdi_bar_icons.h'))}
 ${withoutIncludes(read('src/ui/shared/icon_lock_mark.h'))}
 // No head card over the popup here (card_cover.h).
 namespace card_cover { inline bool take_card_area(lv_area_t*) { return false; } }
+// Its short movement is the panel's own (card_effect.h).
+#include "src/ui/navigation/card_grow.h"
+namespace card_effect { inline void opening(lv_obj_t*, card_grow::From) {} inline void closing(lv_obj_t*, card_grow::From) {} }
 ${withoutIncludes(read('src/ui/popups/popup_shell.cpp'))}
 struct Popup{lv_obj_t*owner,*body,*title,*icon,*close,*content;bool allow_close=true,back=false;int closed=0;};
 Popup make(){

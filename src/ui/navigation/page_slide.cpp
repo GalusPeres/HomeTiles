@@ -11,6 +11,8 @@
 #include "src/tiles/config/tile_config.h"
 #include "src/ui/navigation/page_slide_motion.h"
 #include "src/ui/shared/touch_rules.h"
+#include "src/ui/shared/ui_surface_style.h"
+#include "src/ui/shared/ui_theme.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 
 namespace page_slide {
@@ -121,7 +123,9 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, uint16_t from_f
   }
   const lv_color_t background = lv_obj_get_style_bg_color(lv_screen_active(), LV_PART_MAIN);
   const int32_t head = grid_layout::head_bar() ? GRID_PAD_TOP : 0;
-  if (!DeviceImpl::displaySlideBegin(way, head, kStrip, lv_color_to_u16(background))) return false;
+  // The rim of a page that is pushed off Home: on black nothing else shows it.
+  const lv_color_t edge = ui_surface_style::frame_line_for(ui_theme::card());
+  if (!DeviceImpl::displaySlideBegin(way, head, kStrip, lv_color_to_u16(background), lv_color_to_u16(edge))) return false;
   g_slide = Slide{};
   g_slide.active = true;
   g_slide.way = way;

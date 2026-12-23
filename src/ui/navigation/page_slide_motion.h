@@ -50,6 +50,16 @@ class Motion {
     settling_ = true;
   }
 
+  // Without a finger, in a given time: a card that opens or closes.
+  void run(int32_t from, int32_t to, uint32_t lasts_us, uint32_t now_us) {
+    from_ = place_ = from;
+    to_ = to;
+    lasts_us_ = lasts_us;
+    since_us_ = now_us;
+    settled_ = false;
+    settling_ = true;
+  }
+
   // To the end of the way at once (another touch, a popup).
   void jump() {
     if (!settling_) return;

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
 // A page slide on an RGB panel without a copied pixel. The S3's GDMA sends the
@@ -51,7 +52,44 @@ struct Picture {
   const uint8_t* from = nullptr;    // the page that leaves
   const uint8_t* to = nullptr;      // the page that comes in
   const uint8_t* head = nullptr;    // the framebuffer whose head is shown
+  // A card that opens or closes instead of a page: `from` holds the screen
+  // without it, `to` the one with the whole card.
+  bool is_card = false;
+  card_grow::Rect card;
+  card_grow::Shape shape;
 };
+
+// A row of a card's picture: the part of the card reaches to the side it is
+// fixed at, so two pieces are enough.
+template <typename Add>
+void card_row(const Panel& panel, const Picture& picture, int32_t row, uint32_t row_bytes, Add add) {
+  const card_grow::Span& down = picture.shape.y;
+  const card_grow::Span& along = picture.shape.x;
+  const int32_t y = panel.flipped ? panel.rows - 1 - row : row;
+  const uint8_t* const under = picture.from + static_cast<uint32_t>(row) * row_bytes;
+  const int32_t line = y - down.at;
+  if (line < 0 || line >= down.size()) {
+    add(under, row_bytes);
+    return;
+  }
+  const int32_t source = picture.card.y + (line < down.first ? line : picture.card.h - down.size() + line);
+  const uint8_t* const over = picture.to + static_cast<uint32_t>(panel.flipped ? panel.rows - 1 - source : source) * row_bytes;
+  // The screen's columns of the card; flipped they lie the other way round.
+  int32_t x1 = 0, x2 = panel.width;
+  if (along.size() < picture.card.w) {
+    if (along.at == picture.card.x) x2 = along.at + along.size();
+    else x1 = along.at;
+  }
+  if (panel.flipped) {
+    const int32_t left = panel.width - x2;
+    x2 = panel.width - x1;
+    x1 = left;
+  }
+  const uint32_t first = static_cast<uint32_t>(x1 * kPixelBytes), end = static_cast<uint32_t>(x2 * kPixelBytes);
+  add(under, first);
+  add(over + first, end - first);
+  add(under + end, row_bytes - end);
+}
 
 // The picture's pieces in the order the panel wants them; neighbours in memory
 // become one piece.
@@ -70,6 +108,11 @@ void pieces(const Panel& panel, const Picture& picture, Emit emit) {
     run = at;
     run_bytes = bytes;
   };
+  if (picture.is_card) {
+    for (int32_t row = 0; row < panel.rows; ++row) card_row(panel, picture, row, row_bytes, add);
+    if (run) emit(run, run_bytes);
+    return;
+  }
   const int32_t length = way_length(panel, picture.way);
   int32_t d = picture.moved < 0 ? 0 : picture.moved > length ? length : picture.moved;
   if (!way_is_upright(picture.way)) d = d / kStep * kStep;  // whole rows go by one
@@ -85,9 +128,10 @@ void pieces(const Panel& panel, const Picture& picture, Emit emit) {
     if (line < 0 || line >= body) {
       add(picture.head + offset, row_bytes);
     } else if (way_is_upright(picture.way)) {
+      // The new page lies still under the old one, which is pushed off it.
       int32_t source = new_after ? line + d : line - d;
       const bool fresh = source < 0 || source >= body;
-      if (fresh) source += new_after ? -body : body;
+      if (fresh) source = line;
       add((fresh ? picture.to : picture.from) + static_cast<uint32_t>(source + body_first) * row_bytes, row_bytes);
     } else if (new_after) {
       add(picture.from + offset + moved_bytes, row_bytes - moved_bytes);
@@ -106,7 +150,7 @@ struct Loop {
   Item* tail = nullptr;
 };
 
-// Follows the stream from `at` to the driver's list that sends `frame` over
+// Follows the stream from there to the driver's list that sends `frame` over
 // and over. False: no such list, the driver works differently.
 template <typename Valid>
 bool find_loop(Item* at, const uint8_t* frame, uint32_t frame_bytes, Valid valid, Loop& loop) {
@@ -149,7 +193,7 @@ class Lists {
     return -1;
   }
 
-  // From the next picture on. `at`: where the DMA is.
+  // From the next picture on, given where the DMA is.
   void begin(const Loop& from, const Item* at, const Panel& panel, const Picture& picture) {
     loop_ = from;
     const int running = index_of(at);
@@ -161,7 +205,7 @@ class Lists {
     loop_.tail->next = items_[next_];
   }
 
-  // The next picture, while the one at `at` is not near its end.
+  // The next picture, while the one that is being sent is not near its end.
   void prepare(const Item* at, const Panel& panel, const Picture& picture) {
     const int running = index_of(at);
     if (running >= 0) next_ = 1 - running;

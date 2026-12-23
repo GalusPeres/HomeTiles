@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 
+#include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
 // Two pages on an RGB panel of the ESP32-S3, moved without copying them: the
@@ -38,6 +39,13 @@ struct Start {
   bool flipped = false;    // the screen turned by 180 degrees
   int32_t head = 0;        // the head's height, it stays
   int32_t strip = 0;       // how far the page may come in before open()
+  // A card instead of a page: opening, the other framebuffer holds the screen
+  // with it, closing the one without it. settled() tells the end.
+  bool is_card = false;
+  bool opening = true;
+  card_grow::Rect card;
+  card_grow::From grow = card_grow::From::Middle;
+  uint32_t lasts_us = 0;
 };
 // From the next picture on.
 bool begin(const Start& start);

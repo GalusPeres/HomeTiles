@@ -4,6 +4,7 @@
 
 #include "src/devices/device_types.h"
 #include "src/devices/guition_esp32_4848s040/hardware_io_profile.h"
+#include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
 namespace DeviceGuitionESP324848S040 {
@@ -47,7 +48,7 @@ bool displayTryFullFramePreview(int32_t x, int32_t y, int32_t w, int32_t h,
 bool displayBeginAtomicFrame(const char* reason);
 // A page that comes in from a side (page_slide.h, rgb_page_slide.h).
 bool displaySlideReady(PageWay way);
-bool displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background);
+bool displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge);
 void displaySlideFollow(int32_t distance);
 void displaySlideOpen();
 void displaySlideSettle(bool forward, int32_t speed);
@@ -55,6 +56,12 @@ bool displaySlideSettled();
 void displaySlideEnd(bool forward);
 bool displaySlideActive();
 void displaySlideReport(uint32_t& pictures, uint32_t& longest_us, uint32_t& late);
+// A card that opens or closes (card_effect.h); it runs and ends as a slide.
+bool displayCardReady();
+bool displayCardBegin(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from, bool opening,
+                      card_grow::Rect& redraw);
+void displayCardWait();
+bool displayCardRun(uint32_t lasts_us);
 // Temporarily reduce RGB scanout bandwidth around the HTTPS version check.
 void displayUpdateCheckGuardBegin();
 void displayUpdateCheckGuardEnd();

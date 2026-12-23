@@ -12,6 +12,7 @@
 #include <freertos/semphr.h>
 
 #include "src/devices/common/p4_dsi_readout.h"
+#include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
 namespace p4_dsi_camera_presenter {
@@ -95,16 +96,29 @@ class Presenter {
   bool showHiddenUi();
   bool hiddenUi() const { return hidden_ui_; }
 
-  // A page that comes in from a side (p4_dsi_page_slide.h): the UI draws it
-  // into the hidden framebuffer while the panel moves both. The first `strip`
-  // pixels that come in are cleared to `background`, they show before the page
-  // is drawn. endSlide(true): the new page stays; false: the panel shows the
+  // A page that comes in (p4_dsi_page_slide.h): the UI draws it into the
+  // hidden framebuffer while the panel moves both. The first `strip` pixels
+  // that show of it are cleared to `background`, they are seen before the page
+  // is drawn. A page that is pushed off Home gets a line of `edge` at its rim.
+  // endSlide(true): the new page stays; false: the panel shows the
   // old framebuffer again and the UI, still hidden, is drawn anew by the
   // caller. `head`: the height of the head that stays.
   bool slideReady(PageWay way) const;
-  bool beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t strip, uint16_t background);
+  bool beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t strip, uint16_t background, uint16_t edge);
   void endSlide(bool forward);
   bool sliding() const { return sliding_; }
+
+  // A card that opens or closes (card_grow.h), in the UI's coordinates. From
+  // beginCard() on the UI draws out of sight: `redraw` anew, the rest is
+  // copied beside it. A drawing outside `redraw` waits with waitCard() before.
+  // runCard(), once it is drawn, lets the panel move the card; it ends with
+  // endSlide(true). Ended before it was drawn, the UI goes on in the shown
+  // framebuffer. `outer`: the card with its shadow.
+  bool cardReady() const;
+  bool beginCard(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from, bool opening,
+                 uint8_t rotation, card_grow::Rect& redraw);
+  void waitCard();
+  bool runCard(uint32_t lasts_us);
 
   // Call after a normal UI write into activeFramebuffer(). PPA writers must
   // set ppa_writer so cached CPU lines cannot later overwrite the DMA result.
@@ -189,6 +203,14 @@ class Presenter {
   bool full_frames_ = false;
   // activeFramebuffer() is the one out of sight until showHiddenUi().
   bool hidden_ui_ = false;
+  struct Card {
+    bool active = false;
+    bool drawn = false;
+    bool opening = false;
+    bool flipped = false;
+    card_grow::Rect rect;
+    card_grow::From from = card_grow::From::Middle;
+  } card_;
   // showHiddenUi() waits for endSlide().
   bool sliding_ = false;
   uint16_t* ui_copy_ = nullptr;

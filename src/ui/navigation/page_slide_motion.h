@@ -324,6 +324,7 @@ struct Release {
   uint32_t held_ms = 0;   // the whole touch
   bool rested = false;    // it lay still for a moment before the lift
   bool held = false;      // or longer: the page was looked at, not swiped
+  bool direct = false;    // the places are the finger's own, without a jump at the lift
 };
 
 // The speed that counts: a flick is over after a few points, on the Guition
@@ -350,7 +351,9 @@ constexpr bool turns(const Release& r, int32_t distance) {
   if (!r.held && r.moved >= distance && r.speed > -kRollsBack) return true;
   const int32_t speed = release_speed(r);
   if (speed < -kQuick) return false;
-  if (speed > kQuick && r.moved * 3 >= distance * 2) return true;
+  // Where a chip moves its last point before the lift, a quick one needs more
+  // of the way. S3 b35: 14 pixels in 60 ms went back, and the user swiped again.
+  if (speed > kQuick && r.moved * 3 >= (r.direct ? distance : distance * 2)) return true;
   return r.place * 2 >= r.length;
 }
 

@@ -37,9 +37,15 @@ class DirectTouch {
     bool used = false;
   };
 
-  // A new report of the chip: a finger at `chip_x`, `chip_y`, `first` of a
-  // touch, `points` fingers. `read(reg, to, bytes)` reads the chip. False: the
-  // chip's place it is.
+  // Whether report() needs the chip's own place this time. Reading both took
+  // the panel 5 ms longer to draw a page (b35: 34 instead of 29 ms of copying,
+  // the finger is read meanwhile); with a finger that is followed directly the
+  // chip's place only watches over it.
+  bool needs_chip(bool first, uint32_t points) const { return first || !used_ || apart_ || points > 1 || same_ >= 4 || touch_.reports % 8 == 7; }
+
+  // A new report of the chip: a finger at `chip_x`, `chip_y` (the last known
+  // place where it was not needed), `first` of a touch, `points` fingers.
+  // `read(reg, to, bytes)` reads the chip. False: the chip's place it is.
   template <typename Read>
   bool report(Read&& read, bool first, uint32_t points, int32_t chip_x, int32_t chip_y, Place& place) {
     if (first) {
@@ -58,7 +64,7 @@ class DirectTouch {
     // Without an answer at the start it tries again with the next report.
     if (!first && !used_ && !trusted()) return false;
     int32_t weight = 0, x16 = 0, y16 = 0;
-    const bool known = measure(read, weight, x16, y16);
+    const bool known = measure(read, first || !used_, weight, x16, y16);
     if (first || !used_) return start(first, known, weight, x16, y16, chip_x, chip_y, place);
     ++touch_.reports;
     // A finger's weight is never twice the same for long: one that stands still
@@ -140,11 +146,16 @@ class DirectTouch {
     return at;
   }
 
-  // Twice the same, so no half of it is from the next picture.
+  // Where the finger is expected, one reading is enough. Anywhere else half of
+  // it may be from the chip's next picture: twice the same then.
   template <typename Read>
-  bool measure(Read& read, int32_t& weight, int32_t& x16, int32_t& y16) {
+  bool measure(Read& read, bool alone, int32_t& weight, int32_t& x16, int32_t& y16) {
     uint8_t last[kBytes] = {}, now[kBytes] = {};
     if (!read(kRegister, last, kBytes)) return false;
+    if (!alone && place_of(last, weight, x16, y16)) {
+      const int32_t off = most(away(x16 - seen_x16_ - step_x16_), away(y16 - seen_y16_ - step_y16_));
+      if (off <= 2 * 16 + most(away(step_x16_), away(step_y16_)) / 4) return see(alone, x16, y16);
+    }
     for (int tries = 0; tries < 3; ++tries) {
       if (!read(kRegister, now, kBytes)) return false;
       bool same = true;
@@ -153,14 +164,24 @@ class DirectTouch {
         last[i] = now[i];
       }
       if (!same) continue;
-      weight = word(now);
-      const int32_t columns = word(now + 4), rows = word(now + 8);
-      if (weight < 40 || weight > 20000 || columns < 0 || rows < 0 || columns > weight * (kColumns - 1) || rows > weight * (kRows - 1)) return false;
-      x16 = along(columns, weight, kColumns);
-      y16 = along(rows, weight, kRows);
-      return true;
+      return place_of(now, weight, x16, y16) && see(alone, x16, y16);
     }
     return false;
+  }
+  static bool place_of(const uint8_t* from, int32_t& weight, int32_t& x16, int32_t& y16) {
+    weight = word(from);
+    const int32_t columns = word(from + 4), rows = word(from + 8);
+    if (weight < 40 || weight > 20000 || columns < 0 || rows < 0 || columns > weight * (kColumns - 1) || rows > weight * (kRows - 1)) return false;
+    x16 = along(columns, weight, kColumns);
+    y16 = along(rows, weight, kRows);
+    return true;
+  }
+  bool see(bool alone, int32_t x16, int32_t y16) {
+    step_x16_ = alone ? 0 : x16 - seen_x16_;
+    step_y16_ = alone ? 0 : y16 - seen_y16_;
+    seen_x16_ = x16;
+    seen_y16_ = y16;
+    return true;
   }
   static int32_t word(const uint8_t* p) {
     return static_cast<int32_t>(static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 | static_cast<uint32_t>(p[2]) << 16 | static_cast<uint32_t>(p[3]) << 24);
@@ -176,10 +197,12 @@ class DirectTouch {
     constexpr int32_t kRim = 60;
     const bool inside = chip_x >= kRim && chip_y >= kRim && chip_x < kSize - kRim && chip_y < kSize - kRim;
     const int32_t apart = known ? most(away(x16 - chip_x * 16), away(y16 - chip_y * 16)) : kSize * 16;
-    if (first && inside && known) {
+    if (first && known) {
+      // Also at the rim (b35: the swipes up there went by the chip's place
+      // until the first touch further in).
       if (apart <= kSame16) {
         if (trust_ < kMostTrust) ++trust_;
-      } else if (apart > kFlick16 && trust_ > 0) {
+      } else if (inside && apart > kFlick16 && trust_ > 0) {
         --trust_;
       }
     }
@@ -225,6 +248,7 @@ class DirectTouch {
   int32_t start_x16_ = 0, start_y16_ = 0, off_x16_ = 0, off_y16_ = 0, way16_ = 0;
   int32_t x16_ = 0, y16_ = 0, shown_x_ = 0, shown_y_ = 0;
   int32_t apart_x_ = 0, apart_y_ = 0;
+  int32_t seen_x16_ = 0, seen_y16_ = 0, step_x16_ = 0, step_y16_ = 0;
   int32_t most_weight_ = 0, jumps_ = 0;
   int32_t same_ = 0, same_weight_ = 0, same_x16_ = 0, same_y16_ = 0, same_chip_x_ = 0, same_chip_y_ = 0;
 };

@@ -201,6 +201,12 @@ int main() {
   CHECK(!let_go(300, 0, 900, true) && !let_go(600, 0, 900, true) && let_go(660, 0, 900, true));
   CHECK(let_go(300, 200, 900, false) && let_go(300, 900, 900, false));
   CHECK(let_go(60, 900, 120, false) && !let_go(25, 900, 120, false));
+  // A short flick (S3 b35: 14 pixels in 60 ms, 304 a second) turns the page
+  // where the places are the finger's own; elsewhere the last one before a lift
+  // may be a jump of the chip.
+  { Release r; r.moved = r.place = 14; r.length = 480; r.speed = 304; r.held_ms = 60;
+    CHECK(!turns(r, 32)); r.direct = true; CHECK(turns(r, 32));
+    r.moved = r.place = 9; CHECK(!turns(r, 32)); r.moved = r.place = 14; r.speed = 100; r.held_ms = 200; CHECK(!turns(r, 32)); }
   // A flick whose last points were the same: by its whole way.
   CHECK(let_go(60, 0, 130, false) && !let_go(60, 0, 400, true) && let_go(60, 0, 400, false));
   // The whole way of a swipe in a short touch turns the page, however fast (S3

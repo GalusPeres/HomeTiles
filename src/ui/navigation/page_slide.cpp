@@ -40,6 +40,7 @@ struct Slide {
   int32_t last_at = 0;
   // The page follows the chip's own points where the driver notes them.
   bool raw = false;
+  bool direct = false;  // and they are the finger's own (touch_sample.h)
   int32_t speed = 0;
   bool held = false;
   int32_t length = 0;
@@ -82,6 +83,7 @@ void release() {
   release.held_ms = g_slide.released_ms - g_slide.down_ms;
   release.rested = g_speed.rested(g_slide.released_ms);
   release.held = g_speed.held(g_slide.released_ms);
+  release.direct = g_slide.direct;
   g_slide.speed = release_speed(release);
   g_slide.held = release.held;
   g_slide.forward = turns(release, touch_rules::kSwipeDistance);
@@ -156,6 +158,7 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   // points of the chip.
   touch_sample::Sample sample;
   g_slide.raw = touch_sample::recent(sample, micros(), kRecentUs);
+  g_slide.direct = g_slide.raw && sample.direct;
   if (g_slide.raw && pull.places()) {
     for (uint32_t i = 0; i < pull.places(); ++i) {
       const Pull::Place place = pull.place(i);

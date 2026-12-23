@@ -822,6 +822,8 @@ uint32_t g_storage_guard_started_ms = 0;
 bool g_touch_active = false;
 // Ahead of the chip's own filter.
 DirectTouch g_touch_direct;
+uint16_t g_touch_raw_x = 0;
+uint16_t g_touch_raw_y = 0;
 int16_t g_touch_last_x = 0;
 int16_t g_touch_last_y = 0;
 uint8_t g_touch_status_error_streak = 0;
@@ -1348,7 +1350,8 @@ bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
   }
 
   uint8_t point[8] = {};
-  const bool read_ok =
+  const bool chip_place = g_touch_direct.needs_chip(!g_touch_active, points);
+  const bool read_ok = !chip_place ||
       readTouchRegisters(kTouchPointRegister, point, sizeof(point));
   if (!writeTouchRegister(kTouchStatusRegister, 0)) {
     GuitionS3Diagnostics::noteTouchPollIssue(
@@ -1360,10 +1363,10 @@ bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
     return return_held_or_fail_safe(g_touch_point_error_streak);
   }
 
-  const uint16_t raw_x =
-      static_cast<uint16_t>(point[1] | (point[2] << 8));
-  const uint16_t raw_y =
-      static_cast<uint16_t>(point[3] | (point[4] << 8));
+  const uint16_t raw_x = chip_place ?
+      static_cast<uint16_t>(point[1] | (point[2] << 8)) : g_touch_raw_x;
+  const uint16_t raw_y = chip_place ?
+      static_cast<uint16_t>(point[3] | (point[4] << 8)) : g_touch_raw_y;
   if (raw_x >= 480 || raw_y >= 480) {
     GuitionS3Diagnostics::noteTouchPollIssue(
         GuitionS3Diagnostics::TouchPollIssue::InvalidCoordinates);
@@ -1371,6 +1374,8 @@ bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
   }
 
   g_touch_point_error_streak = 0;
+  g_touch_raw_x = raw_x;
+  g_touch_raw_y = raw_y;
   mapTouch(raw_x, raw_y, x, y);
   int16_t now_x = x, now_y = y;
   DirectTouch::Place place;

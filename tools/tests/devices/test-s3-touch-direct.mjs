@@ -55,8 +55,8 @@ int main() {
   for (const Real& r : starts) {
     DirectTouch touch; DirectTouch::Place place;
     const auto read = [&](uint16_t, uint8_t* to, uint32_t) { const int32_t w[3] = {r.weight, r.columns, r.rows}; std::memcpy(to, w, 12); return true; };
-    // So near the rim it does not count; elsewhere it is used at once.
-    CHECK(touch.report(read, true, 1, r.chip_x, r.chip_y, place) == (r.chip_x <= 420));
+    // Used at once, near the rim too, there from the chip's place on.
+    CHECK(touch.report(read, true, 1, r.chip_x, r.chip_y, place));
     CHECK(std::abs(touch.touch().own_x - r.own_x) <= 1 && std::abs(touch.touch().own_y - r.own_y) <= 1);
     CHECK(std::abs(touch.touch().own_x - r.chip_x) <= 5 && std::abs(touch.touch().own_y - r.chip_y) <= 5);
     if (r.chip_x <= 420) CHECK(std::abs(place.x - r.own_x) <= 1 && std::abs(place.y - r.own_y) <= 1);
@@ -90,11 +90,18 @@ int main() {
   chip.x = 215; chip.scan(false); CHECK(touch.report(chip, false, 1, 203, 240, place) && std::abs(place.x - 203) <= 1);
   for (int i = 0; i < 70; ++i) go(215 + i, 240);
   CHECK(std::abs(place.x - 284) <= 3);
+  // The two of b35 that went by the chip's place: the first after a start, up at
+  // the rim.
+  { const int rim[][4] = {{252, 48, 257, 47}, {355, 57, 354, 56}};
+    for (const auto& r : rim) { DirectTouch fresh; Chip up; up.x = r[2]; up.y = r[3]; up.scan(true); CHECK(fresh.report(up, true, 1, r[0], r[1], place) && fresh.used()); } }
   // A slow drag, 65 pixels a second, there and back: with the finger, evenly.
   CHECK(down(150, 240));
+  chip.reads = 0;
+  int asked = 0;
   double worst = 0, chip_worst = 0; int still = 0, last = 150, flips = 0;
   for (int i = 1; i <= 400; ++i) {
     const double x = i <= 200 ? 150 + i * 0.65 : 280 - (i - 200) * 0.65;
+    asked += touch.needs_chip(false, 1);
     CHECK(go(x, 240));
     if (i > 12) { worst = std::fmax(worst, std::fabs(place.x - x)); chip_worst = std::fmax(chip_worst, std::fabs(chip.sx - x)); }
     CHECK(std::abs(place.x - last) <= 3);
@@ -103,6 +110,10 @@ int main() {
   }
   std::fprintf(stderr, "slow drag: own %.1f px off, chip %.1f, %d of 400 reports without a step\n", worst, chip_worst, still);
   CHECK(worst < 4 && chip_worst > 27 && still < 240);
+  // No more on the bus than the chip's place alone took: one reading for most
+  // reports, and that place for one in eight.
+  std::fprintf(stderr, "400 reports: %d readings, the chip's place %d times\n", chip.reads, asked);
+  CHECK(chip.reads < 520 && asked <= 50);
   // At rest: no trembling.
   for (int i = 0; i < 20; ++i) go(150, 240);
   last = place.x;
@@ -158,6 +169,7 @@ assert.equal(out.trim(), 'ok', out);
 const read = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const driver = read('src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp');
 assert.match(driver, /g_touch_direct\.report\(readTouchRegisters, !g_touch_active, points, raw_x, raw_y, place\);\s*if \(direct\) \{\s*mapTouch\(/);
+assert.match(driver, /const bool chip_place = g_touch_direct\.needs_chip\(!g_touch_active, points\);\s*const bool read_ok = !chip_place \|\|/);
 assert.match(driver, /touch_sample::note\(now_x, now_y, micros\(\), direct\);/, 'a page goes by the place as measured');
 const manager = read('src/ui/ui_manager.cpp');
 assert.match(manager, /const bool direct = known && sample\.direct;\s*touch_pull\.begin\(down\.x, down\.y, touch_pull_us, direct \? touch_rules::kPullTapSlop : touch_rules::kHeldPullTapSlop,/);

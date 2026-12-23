@@ -66,7 +66,7 @@ assert.doesNotMatch(cancel, /was_active/, 'cancel() also ends a kept readout');
 
 // ---- Sensor, Number, Select, Binary Sensor ---------------------------------
 const sensor = read('src/ui/popups/sensor/sensor_popup.cpp');
-const hot = ['apply_chart_readout', 'apply_timeline_readout', 'on_readout_cursor_draw',
+const hot = ['apply_chart_readout', 'place_readout_dot', 'apply_timeline_readout', 'on_readout_cursor_draw',
   'move_readout_cursor', 'invalidate_readout_cursor'];
 for (const name of hot) {
   const body = code(fn(sensor, name));

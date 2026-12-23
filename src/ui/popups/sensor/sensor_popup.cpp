@@ -20,6 +20,7 @@
 #include "src/ui/popups/popup_layout.h"
 #include "src/ui/popups/popup_first_frame.h"
 #include "src/ui/popups/popup_graph_readout.h"
+#include "src/ui/popups/readout_dot.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/config/week_start.h"
 #include "src/core/display/display_manager.h"
@@ -147,6 +148,10 @@ constexpr int kContentLiftY = 0;
 constexpr int kReadoutLineWidth = std::max(1, popup_layout::scale(2));
 constexpr int kReadoutDotSize = popup_layout::scale(16);
 constexpr int kReadoutDotRing = std::max(2, popup_layout::scale(3));
+// The curve's part on each side of the finger whose mean the moving dot
+// follows (readout_dot.h), and the time it takes onto the curve after release.
+constexpr int kReadoutDotReach = popup_layout::scale(24);
+constexpr uint32_t kReadoutDotSettleMs = 120;
 constexpr int kTimelineTouchSlop = popup_layout::scale(24);
 constexpr uint8_t kReadoutNone = 0;
 constexpr uint8_t kReadoutChart = 1;
@@ -286,6 +291,13 @@ struct SensorPopupContext {
   int32_t readout_y = 0;
   int32_t readout_top = 0;
   int32_t readout_bottom = 0;
+  // The dot glides over the curve's steps while a finger moves it
+  // (place_readout_dot); readout_curve_y is the curve itself.
+  ReadoutDot readout_dot;
+  int32_t readout_curve_y = 0;
+  bool readout_dot_moving = false;
+  uint32_t readout_dot_ms = 0;
+  uint32_t readout_dot_key = 0;
   // Sensors keep the readout after release, at the finger's last position
   // (x in the graph). It follows the newest point while it shows that point:
   // on opening, after a range change and while new data arrives.
@@ -2165,10 +2177,23 @@ static void show_readout_band(SensorPopupContext* ctx) {
                                         ctx->readout_value_label, true);
 }
 
+static void move_readout_cursor(SensorPopupContext* ctx, uint8_t kind, int32_t x,
+                                int32_t y, int32_t top, int32_t bottom);
+
+// After the release: the rest of the dot's way onto the curve.
+static void settle_readout_dot(void* owner, int32_t beside) {
+  auto* ctx = static_cast<SensorPopupContext*>(owner);
+  if (ctx->readout_kind != kReadoutChart || ctx->readout_y == ctx->readout_curve_y + beside) return;
+  move_readout_cursor(ctx, kReadoutChart, ctx->readout_x, ctx->readout_curve_y + beside, ctx->readout_top,
+                      ctx->readout_bottom);
+}
+
 // Hiding, opening, a range change, teardown and an editor's release restore
 // the normal drawing.
 static void clear_sensor_readout(SensorPopupContext* ctx) {
   if (!ctx) return;
+  ctx->readout_dot_moving = false;
+  lv_anim_delete(ctx, settle_readout_dot);
   invalidate_readout_cursor(ctx);
   ctx->readout_kind = kReadoutNone;
   ctx->readout_point = -1;
@@ -2192,6 +2217,27 @@ static void move_readout_cursor(SensorPopupContext* ctx, uint8_t kind, int32_t x
   ctx->readout_top = top;
   ctx->readout_bottom = bottom;
   invalidate_readout_cursor(ctx);
+}
+
+// The dot's row for the curve's row `curve_y` at column `x` of the chart's
+// box: on the curve for a new touch or new data, gliding over its steps while
+// the finger moves on (readout_dot.h).
+static int32_t place_readout_dot(SensorPopupContext* ctx, int32_t x, int32_t curve_y) {
+  lv_anim_delete(ctx, settle_readout_dot);
+  // The rows of the picture drawn last (graph_picture).
+  const int32_t width = ctx->area_key ? static_cast<int32_t>(ctx->area_image.header.w) : 0;
+  const float mean = ReadoutDot::mean(ctx->area_tops, width, x, kReadoutDotReach, curve_y);
+  const uint32_t now = lv_tick_get();
+  if (ctx->readout_dot_moving && ctx->readout_kind == kReadoutChart && ctx->readout_dot_key == ctx->area_key) {
+    ctx->readout_dot.move(curve_y, mean, now - ctx->readout_dot_ms);
+  } else {
+    ctx->readout_dot.place(curve_y, mean);
+  }
+  ctx->readout_dot_ms = now;
+  ctx->readout_dot_key = ctx->area_key;
+  // Not there yet: once more with the next frame, also under a resting finger.
+  if (ctx->readout_dot.beside() != 0) ctx->readout.request_apply();
+  return curve_y + ctx->readout_dot.beside();
 }
 
 // Numeric chart: the time and value of the nearest real history point. The
@@ -2254,10 +2300,12 @@ static void apply_chart_readout(SensorPopupContext* ctx, const lv_point_t& point
     }
   }
   const int32_t cursor_x = chart_area.x1 + position.x - wrap_area.x1;
-  const int32_t cursor_y = chart_area.y1 + position.y - wrap_area.y1;
+  const int32_t top = content.y1 - wrap_area.y1, bottom = content.y2 - wrap_area.y1;
+  const int32_t to_wrap = chart_area.y1 - wrap_area.y1;
+  ctx->readout_curve_y = to_wrap + position.y;
+  const int32_t cursor_y = std::max(top, std::min(bottom + 1, to_wrap + place_readout_dot(ctx, position.x, position.y)));
   if (!same_point || cursor_x != ctx->readout_x || cursor_y != ctx->readout_y) {
-    move_readout_cursor(ctx, kReadoutChart, cursor_x, cursor_y, content.y1 - wrap_area.y1,
-                        content.y2 - wrap_area.y1);
+    move_readout_cursor(ctx, kReadoutChart, cursor_x, cursor_y, top, bottom);
   }
   // Between two points only the cursor moves.
   if (same_point) return;
@@ -2435,6 +2483,8 @@ static void on_sensor_readout_apply(void* owner, lv_obj_t* target,
     invalidate_readout_cursor(ctx);
   }
   apply_sensor_readout(ctx, target, point);
+  // From the touch's second place on the dot glides.
+  ctx->readout_dot_moving = true;
 }
 
 // The graph whose readout stays after release: the numeric chart or the state
@@ -2462,10 +2512,26 @@ static bool sensor_readout_is_latest(const SensorPopupContext* ctx) {
   return false;
 }
 
+// The finger is gone: a dot still on its way goes on to the curve by itself
+// (a readout that does not stay ends this in clear_sensor_readout).
+static void release_readout_dot(SensorPopupContext* ctx) {
+  ctx->readout_dot_moving = false;
+  if (ctx->readout_kind != kReadoutChart || ctx->readout_y == ctx->readout_curve_y) return;
+  lv_anim_t settle;
+  lv_anim_init(&settle);
+  lv_anim_set_var(&settle, ctx);
+  lv_anim_set_exec_cb(&settle, settle_readout_dot);
+  lv_anim_set_values(&settle, ctx->readout_y - ctx->readout_curve_y, 0);
+  lv_anim_set_duration(&settle, kReadoutDotSettleMs);
+  lv_anim_set_path_cb(&settle, lv_anim_path_ease_out);
+  lv_anim_start(&settle);
+}
+
 static void on_sensor_readout_end(void* owner, bool keep) {
   auto* ctx = static_cast<SensorPopupContext*>(owner);
   if (!ctx) return;
   lv_obj_t* graph = sensor_readout_graph(ctx);
+  release_readout_dot(ctx);
   if (keep && graph && readout_target(ctx) == graph) {
     ctx->readout_pin_x = ctx->readout_x;
     ctx->readout_latest = sensor_readout_is_latest(ctx);

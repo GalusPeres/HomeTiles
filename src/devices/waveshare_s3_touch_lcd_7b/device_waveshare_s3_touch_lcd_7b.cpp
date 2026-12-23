@@ -11,6 +11,10 @@
 #include <LittleFS.h>
 #include "waveshare_lcd_port.h"
 
+#include <SD_MMC.h>
+#include <SD.h>
+#include <SPI.h>
+
 #include <WiFi.h>
 #include <Wire.h>
 #include <esp_err.h>
@@ -611,6 +615,14 @@ namespace DeviceWaveshareS3TouchLCD7B {
     // Backlight-Dimming über das CH32V003 PWM-Register 
     static bool g_wire_ready = false;
     static bool g_ch32_ready = false;
+    static bool g_sd_ready = false;
+
+    static uint8_t currentCh32Outputs()
+    {
+        return g_sd_ready
+            ? static_cast<uint8_t>(kCh32OutputsIdle & ~kCh32PinSdCs)
+            : kCh32OutputsIdle;
+    }
 
     static void ensureCh32Ready()
     {
@@ -620,7 +632,7 @@ namespace DeviceWaveshareS3TouchLCD7B {
         }
         if (!g_ch32_ready) {
             if (writeCh32Reg(kCh32RegDirection, 0xFF) &&
-                writeCh32Reg(kCh32RegOutput, kCh32OutputsIdle)) {
+                writeCh32Reg(kCh32RegOutput, currentCh32Outputs())) {
                 g_ch32_ready = true;
             }
         }
@@ -1015,10 +1027,10 @@ namespace DeviceWaveshareS3TouchLCD7B {
 
         const bool reset_low = writeCh32Reg(
             kCh32RegOutput,
-            static_cast<uint8_t>(kCh32OutputsIdle & ~kCh32PinTouchReset));
+            static_cast<uint8_t>(currentCh32Outputs() & ~kCh32PinTouchReset));
         delay(100);
         const bool reset_high = writeCh32Reg(
-            kCh32RegOutput, kCh32OutputsIdle);
+            kCh32RegOutput, currentCh32Outputs());
         delay(200);
 
         pinMode(kTouchIntPin, INPUT);
@@ -1341,7 +1353,41 @@ namespace DeviceWaveshareS3TouchLCD7B {
 
     bool initSDCard()
     {
-        return false;
+        static SPIClass g_sd_spi(FSPI);
+        if (g_sd_ready && SD.cardType() != CARD_NONE) {
+            return true;
+        }
+
+        ensureCh32Ready();
+
+        // 1. >= 74 Taktimpulse mit EXIO4 (SD_CS) = HIGH senden
+        writeCh32Reg(kCh32RegOutput, kCh32OutputsIdle);
+        g_sd_spi.begin(12 /* SCK */, 13 /* MISO */, 11 /* MOSI */, -1);
+        g_sd_spi.beginTransaction(SPISettings(400000U, MSBFIRST, SPI_MODE0));
+        for (int i = 0; i < 10; ++i) {
+            g_sd_spi.transfer(0xFF);
+        }
+        g_sd_spi.endTransaction();
+
+        // 2. EXIO4 (SD_CS) auf LOW ziehen und einen freien Dummy-GPIO (z. B. 15)
+        // als CS-Parameter an SD.begin() übergeben (da SD.begin(-1) in IDF 6 abweist)
+        writeCh32Reg(kCh32RegOutput,
+                    static_cast<uint8_t>(kCh32OutputsIdle & ~kCh32PinSdCs));
+        delay(5);
+
+        if (!SD.begin(15 /* Dummy-CS */, g_sd_spi, 4000000U)) {
+            writeCh32Reg(kCh32RegOutput, kCh32OutputsIdle);
+            g_sd_ready = false;
+            Serial.println(
+                "[Device/Waveshare ESP32-S3-Touch-LCD-7B] SD card mount failed");
+            return false;
+        }
+
+        g_sd_ready = true;
+        Serial.printf(
+            "[Device/Waveshare ESP32-S3-Touch-LCD-7B] SD card mounted (%llu MB)\n",
+            SD.cardSize() / (1024ULL * 1024ULL));
+        return true;
     }
 
 
@@ -1349,7 +1395,6 @@ namespace DeviceWaveshareS3TouchLCD7B {
     {
         return g_littlefs_ready;
     }
-
 
     fs::FS& storageFS()
     {
@@ -1420,13 +1465,13 @@ namespace DeviceWaveshareS3TouchLCD7B {
 
     bool sdReady()
     {
-        return false;
+        return g_sd_ready;
     }
 
 
     fs::FS& sdFS()
     {
-        return LittleFS;
+        return SD;
     }
 
 

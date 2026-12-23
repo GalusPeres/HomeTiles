@@ -46,7 +46,7 @@ for (const marker of [
   '"Waveshare ESP32-S3-Touch-LCD-7B"',
   '    1024,\n    600,',
   'Device::RotationStepMode::QuarterTurns,\n    0,\n    2,',
-  'Device::Capabilities{false, false, false, false, false, false}',
+  'Device::Capabilities{true, false, false, false, false, false}',
 ]) {
   requireMarker(header, marker, 'Waveshare S3 LCD-7B device profile');
 }

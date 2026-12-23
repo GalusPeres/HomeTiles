@@ -35,4 +35,4 @@ Device profile for the **Waveshare ESP32-S3-Touch-LCD-7B** (7.0-inch 1024×600 R
 * [x] Display boot, 1024×600 (`4x4` grid, `243x137` cells) image alignment, and stable scanout at `21 MHz` PCLK across NVS/LittleFS flash writes
 * [x] CH32V003 (`0x24`) backlight enable (`EXIO2`) and active-low PWM dimming (`8..247`) across setup wizard steps
 * [x] GT911 touch controller detection (`0x5D`, `id=911`) and 1024×600 touch input
-* [ ] Optional secondary checks: upright rotation, microSD (`EXIO4`), and Web Admin OTA update
+* [x] Optional secondary checks: upright rotation, microSD (`EXIO4`), and Web Admin OTA update

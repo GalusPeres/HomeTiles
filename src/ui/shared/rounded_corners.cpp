@@ -24,12 +24,24 @@ constexpr int32_t kSplitLimit = 50;
 
 enum Kind : uint8_t { kFill, kBorder };
 
+// One row of a corner: nothing before `from` and from `to` on, the whole
+// color from `full_from` to `full_to`, partly covered pixels between. Nearly
+// all of a corner's square is one or the other; asking LVGL's blend for every
+// pixel of it was 22 % of a page's drawing (callgrind, V2 size).
+struct Span {
+  uint8_t from;
+  uint8_t full_from;
+  uint8_t full_to;
+  uint8_t to;
+};
+
 struct CornerSet {
   uint8_t kind;
   uint8_t level;  // fill: the opacity in its coverage; border: its width
   int16_t radius;
   uint32_t used_frame;
   uint8_t* coverage;  // four radius x radius A8 squares: top left, top right, bottom left, bottom right
+  Span* spans;        // their rows, behind the squares; null for a radius over 255
   lv_image_dsc_t corner[4];
 };
 
@@ -43,13 +55,39 @@ bool g_frame_hook = false;
 
 void frame_cb(lv_event_t*) { ++g_frame; }
 
+uint32_t set_bytes(int32_t radius) {
+  const uint32_t r = static_cast<uint32_t>(radius);
+  return r * r * 4U + (radius <= UINT8_MAX ? r * 4U * sizeof(Span) : 0U);
+}
+
+Span span_of(const uint8_t* row, int32_t r) {
+  int32_t from = 0;
+  while (from < r && !row[from]) ++from;
+  int32_t to = r;
+  while (to > from && !row[to - 1]) --to;
+  int32_t best = to;
+  int32_t best_end = to;
+  for (int32_t x = from; x < to;) {
+    int32_t end = x;
+    while (end < to && row[end] >= LV_OPA_MAX) ++end;
+    if (end - x > best_end - best) {
+      best = x;
+      best_end = end;
+    }
+    x = end + 1;
+  }
+  return {static_cast<uint8_t>(from), static_cast<uint8_t>(best), static_cast<uint8_t>(best_end),
+          static_cast<uint8_t>(to)};
+}
+
 // The four corners of a box of side 2r + 4 (the corners never touch), each row
 // started and masked exactly like lv_draw_sw_fill / lv_draw_sw_border do it.
 bool build(CornerSet& set) {
   const int32_t r = set.radius;
   const uint32_t square = static_cast<uint32_t>(r) * static_cast<uint32_t>(r);
-  uint8_t* coverage = static_cast<uint8_t*>(lv_malloc(square * 4));
+  uint8_t* coverage = static_cast<uint8_t*>(lv_malloc(set_bytes(r)));
   if (!coverage) return false;
+  Span* spans = r <= UINT8_MAX ? reinterpret_cast<Span*>(coverage + square * 4) : nullptr;
   const int32_t side = 2 * r + 4;
   const lv_area_t outer = {0, 0, side - 1, side - 1};
   lv_draw_sw_mask_radius_param_t outer_mask;
@@ -79,6 +117,7 @@ bool build(CornerSet& set) {
       if (lv_draw_sw_mask_apply(masks, line, corner_x[c], corner_y[c] + row, r) == LV_DRAW_SW_MASK_RES_TRANSP) {
         memset(line, 0, r);
       }
+      if (spans) spans[c * r + row] = span_of(line, r);
     }
     lv_image_dsc_t& image = set.corner[c];
     memset(&image, 0, sizeof(image));
@@ -93,7 +132,8 @@ bool build(CornerSet& set) {
   if (set.kind == kBorder) lv_draw_sw_mask_free_param(&inner_mask);
   lv_draw_sw_mask_free_param(&outer_mask);
   set.coverage = coverage;
-  g_stats.bytes += square * 4;
+  set.spans = spans;
+  g_stats.bytes += set_bytes(r);
   ++g_stats.built;
   return true;
 }
@@ -106,9 +146,10 @@ void release(CornerSet& set) {
     lv_image_cache_drop(&image);
     lv_image_header_cache_drop(&image);
   }
-  g_stats.bytes -= static_cast<uint32_t>(set.radius) * static_cast<uint32_t>(set.radius) * 4;
+  g_stats.bytes -= set_bytes(set.radius);
   lv_free(set.coverage);
   set.coverage = nullptr;
+  set.spans = nullptr;
 }
 
 // A kept set, or a new one. When all sets are kept, the one used longest ago
@@ -186,6 +227,135 @@ void blend_corners(lv_draw_task_t* task, const CornerSet& set, lv_color_t color,
   blend_corner(task, color, set.corner[3], {a.x2 - r + 1, a.y2 - r + 1, a.x2, a.y2});
 }
 
+typedef uint32_t __attribute__((__may_alias__)) Word;
+
+// The visible part of a task in its layer's 16-bit buffer.
+struct Canvas {
+  lv_area_t clip;
+  uint8_t* first;  // the pixel at clip.x1, clip.y1
+  uint32_t stride;
+  bool swapped;
+};
+
+bool canvas_of(lv_draw_task_t* task, Canvas& canvas) {
+  lv_layer_t* layer = task->target_layer;
+  const lv_color_format_t format = layer->color_format;
+  if ((format != LV_COLOR_FORMAT_RGB565 && format != LV_COLOR_FORMAT_RGB565_SWAPPED) || !layer->draw_buf ||
+      lv_draw_sw_get_blend_handler(format)) {
+    return false;
+  }
+  if (!lv_area_intersect(&canvas.clip, &task->area, &task->clip_area)) {
+    canvas.clip = {0, 0, -1, -1};
+    return true;
+  }
+  canvas.first = static_cast<uint8_t*>(
+      lv_draw_layer_go_to_xy(layer, canvas.clip.x1 - layer->buf_area.x1, canvas.clip.y1 - layer->buf_area.y1));
+  canvas.stride = layer->draw_buf->header.stride;
+  canvas.swapped = format == LV_COLOR_FORMAT_RGB565_SWAPPED;
+  return true;
+}
+
+// Pixels x1 up to x2 (not included) in the whole color, as LVGL's plain fill.
+inline void solid(uint16_t* row, int32_t x1, int32_t x2, uint32_t color2) {
+  if (x1 >= x2) return;
+  uint16_t* p = row + x1;
+  uint16_t* const end = row + x2;
+  if (reinterpret_cast<uintptr_t>(p) & 2U) *p++ = static_cast<uint16_t>(color2);
+  Word* w = reinterpret_cast<Word*>(p);
+  Word* const last = reinterpret_cast<Word*>(reinterpret_cast<uintptr_t>(end) & ~static_cast<uintptr_t>(3));
+  for (; w + 8 <= last; w += 8) {
+    w[0] = color2;
+    w[1] = color2;
+    w[2] = color2;
+    w[3] = color2;
+    w[4] = color2;
+    w[5] = color2;
+    w[6] = color2;
+    w[7] = color2;
+  }
+  while (w < last) *w++ = color2;
+  if (reinterpret_cast<uint16_t*>(w) < end) *reinterpret_cast<uint16_t*>(w) = static_cast<uint16_t>(color2);
+}
+
+// The corner rows of a rounded box straight into the layer, each pixel as
+// LVGL blends it (RGB565_MASK_FILL_PX). `filled`: the part between the
+// corners too, in one run with their full pixels.
+template <bool kSwapped>
+void draw_corner_rows(const Canvas& canvas, const CornerSet& set, lv_color_t color, const lv_area_t& a, bool filled) {
+  const int32_t r = set.radius;
+  const uint32_t square = static_cast<uint32_t>(r) * static_cast<uint32_t>(r);
+  const uint16_t color16 = lv_color_to_u16(color);
+  const uint16_t stored = kSwapped ? lv_color_swap_16(color16) : color16;
+  const uint32_t color2 = stored | (static_cast<uint32_t>(stored) << 16);
+  const uint32_t prepared = LV_COLOR_MIX_16_PREPARE(color16);
+  // Pixel columns in the canvas.
+  const int32_t width = canvas.clip.x2 - canvas.clip.x1 + 1;
+  const int32_t left = a.x1 - canvas.clip.x1;
+  const int32_t right = a.x2 - r + 1 - canvas.clip.x1;
+  uint16_t* row = nullptr;
+  const auto run = [&](int32_t x1, int32_t x2) { solid(row, LV_MAX(x1, 0), LV_MIN(x2, width), color2); };
+  const auto edge = [&](int32_t x, const uint8_t* coverage, int32_t from, int32_t to) {
+    from = LV_MAX(from, -x);
+    to = LV_MIN(to, width - x);
+    for (int32_t i = from; i < to; ++i) {
+      const uint32_t alpha = coverage[i];
+      if (!alpha) continue;
+      uint16_t& pixel = row[x + i];
+      if (alpha >= LV_OPA_MAX) {
+        pixel = stored;
+      } else if (kSwapped) {
+        uint16_t mixed = lv_color_swap_16(pixel);
+        LV_COLOR_MIX_16_TO_16_PREPARED(mixed, prepared, mixed, alpha);
+        pixel = lv_color_swap_16(mixed);
+      } else {
+        LV_COLOR_MIX_16_TO_16_PREPARED(pixel, prepared, pixel, alpha);
+      }
+    }
+  };
+  for (int half = 0; half < 2; ++half) {
+    const int32_t top = half ? a.y2 - r + 1 : a.y1;
+    const int32_t last = LV_MIN(top + r - 1, canvas.clip.y2);
+    for (int32_t y = LV_MAX(top, canvas.clip.y1); y <= last; ++y) {
+      row = reinterpret_cast<uint16_t*>(canvas.first + static_cast<uint32_t>(y - canvas.clip.y1) * canvas.stride);
+      const int32_t line = y - top;
+      const Span& l = set.spans[2 * half * r + line];
+      const Span& e = set.spans[(2 * half + 1) * r + line];
+      const uint8_t* l_coverage = set.coverage + square * (2 * half) + line * r;
+      const uint8_t* e_coverage = l_coverage + square;
+      int32_t full_from = left + r;
+      int32_t full_to = right;
+      edge(left, l_coverage, l.from, l.full_from);
+      if (filled && l.full_to == r) {
+        full_from = left + l.full_from;
+      } else {
+        run(left + l.full_from, left + l.full_to);
+        edge(left, l_coverage, l.full_to, l.to);
+      }
+      if (filled && e.full_from == 0 && e.full_to > 0) {
+        full_to = right + e.full_to;
+      } else {
+        edge(right, e_coverage, e.from, e.full_from);
+        run(right + e.full_from, right + e.full_to);
+      }
+      if (filled) run(full_from, full_to);
+      edge(right, e_coverage, e.full_to, e.to);
+    }
+  }
+}
+
+// False when the layer is no 16-bit one: LVGL's blend draws it.
+bool draw_corners(lv_draw_task_t* task, const CornerSet& set, lv_color_t color, bool filled) {
+  Canvas canvas;
+  if (!set.spans || !canvas_of(task, canvas)) return false;
+  if (canvas.clip.x1 > canvas.clip.x2) return true;
+  if (canvas.swapped) {
+    draw_corner_rows<true>(canvas, set, color, task->area, filled);
+  } else {
+    draw_corner_rows<false>(canvas, set, color, task->area, filled);
+  }
+  return true;
+}
+
 // lv_draw_sw_fill with its corner rows from the kept coverage: the rows
 // between the corners and the part between the corners of each corner row are
 // full.
@@ -195,9 +365,10 @@ void draw_fill(lv_draw_task_t* task, const CornerSet& set) {
   const int32_t r = set.radius;
   const lv_opa_t opa = fill->opa >= LV_OPA_MAX ? LV_OPA_COVER : fill->opa;
   blend_plain(task, fill->color, opa, {a.x1, a.y1 + r, a.x2, a.y2 - r});
+  if (opa == LV_OPA_COVER && draw_corners(task, set, fill->color, true)) return;
   blend_plain(task, fill->color, opa, {a.x1 + r, a.y1, a.x2 - r, a.y1 + r - 1});
   blend_plain(task, fill->color, opa, {a.x1 + r, a.y2 - r + 1, a.x2 - r, a.y2});
-  blend_corners(task, set, fill->color, a);
+  if (!draw_corners(task, set, fill->color, false)) blend_corners(task, set, fill->color, a);
 }
 
 // lv_draw_sw_border with its corners apart from the straight parts: the
@@ -215,7 +386,7 @@ void draw_border(lv_draw_task_t* task, const CornerSet& set) {
   blend_plain(task, border->color, LV_OPA_COVER, {core.x1, inner.y2 + 1, core.x2, a.y2});
   blend_plain(task, border->color, LV_OPA_COVER, {a.x1, core.y1, inner.x1 - 1, core.y2});
   blend_plain(task, border->color, LV_OPA_COVER, {inner.x2 + 1, core.y1, a.x2, core.y2});
-  blend_corners(task, set, border->color, a);
+  if (!draw_corners(task, set, border->color, false)) blend_corners(task, set, border->color, a);
 }
 
 // The kept corners a task was marked with (draw_task_cb), else null.

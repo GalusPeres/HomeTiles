@@ -10,6 +10,8 @@
 // scene without attach() and LVGL's own widgets (sliders with every fill
 // length, switches, bars, a pill button) match LVGL's own drawing as well,
 // which is drawn before the first attach() puts the corner dispatch in place.
+// The corner rows go straight into the band by their spans (empty, partly
+// covered, full; since b8), in the panels' two 16-bit formats: both are run.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -162,10 +164,11 @@ static void render(std::vector<uint16_t>& full, std::vector<uint16_t>& part) {
   part = g_screen;
 }
 
-int main() {
+int main(int argc, char** argv) {
+  const bool swapped = argc > 1;
   lv_init();
   lv_display_t* display = lv_display_create(W, H);
-  lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
+  lv_display_set_color_format(display, swapped ? LV_COLOR_FORMAT_RGB565_SWAPPED : LV_COLOR_FORMAT_RGB565);
   lv_display_set_buffers(display, g_band.data(), nullptr, g_band.size() * 2, LV_DISPLAY_RENDER_MODE_PARTIAL);
   lv_display_set_flush_cb(display, flush);
   constexpr int kPasses = 30;
@@ -212,15 +215,17 @@ const binary = path.join(out, process.platform === 'win32' ? 'test.exe' : 'test'
 let result = spawnSync(host.cxx, [...host.flags, '-std=c++17', '-O1', '-w', source,
   path.join(root, 'src/core/display/frame_list.cpp'), path.join(root, 'src/ui/shared/rounded_corners.cpp'), path.join(root, 'src/ui/shared/kept_shadow.cpp'), host.archive, '-o', binary], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);
-result = spawnSync(binary, [], {encoding: 'utf8'});
-assert.equal(result.status, 0, result.stdout + result.stderr);
-const run = JSON.parse(result.stdout.trim().split('\n').at(-1));
-assert.equal(run.diffs, 0, `every pixel as LVGL draws it ${JSON.stringify(run)}`);
-assert.ok(run.fills >= 30 * 8 && run.borders >= 30 * 5, `fills and lines came from kept corners ${JSON.stringify(run)}`);
-assert.ok(run.built > 32 && run.masks <= 32, `old corner sets were replaced, at most 32 kept ${JSON.stringify(run)}`);
-assert.equal(run.before, 0, 'the reference is LVGL\'s own drawing');
-assert.ok(run.unattached >= 30 * 12, `shapes nobody attached draw from kept corners ${JSON.stringify(run)}`);
-assert.equal(run.drawn, run.fills + run.borders, `every marked task was drawn by the corner dispatch ${JSON.stringify(run)}`);
+for (const swapped of [false, true]) {
+  result = spawnSync(binary, swapped ? ['swapped'] : [], {encoding: 'utf8'});
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const run = JSON.parse(result.stdout.trim().split('\n').at(-1));
+  assert.equal(run.diffs, 0, `${swapped ? 'swapped' : 'native'}: every pixel as LVGL draws it ${JSON.stringify(run)}`);
+  assert.ok(run.fills >= 30 * 8 && run.borders >= 30 * 5, `fills and lines came from kept corners ${JSON.stringify(run)}`);
+  assert.ok(run.built > 32 && run.masks <= 32, `old corner sets were replaced, at most 32 kept ${JSON.stringify(run)}`);
+  assert.equal(run.before, 0, 'the reference is LVGL\'s own drawing');
+  assert.ok(run.unattached >= 30 * 12, `shapes nobody attached draw from kept corners ${JSON.stringify(run)}`);
+  assert.equal(run.drawn, run.fills + run.borders, `every marked task was drawn by the corner dispatch ${JSON.stringify(run)}`);
+  console.log(`PASS: rounded fills and lines from kept corners match LVGL pixel for pixel, ${swapped ? 'swapped' : 'native'} RGB565 ${JSON.stringify(run)}`);
+}
 assert.match(corners, /if \(plain && \(r > kMaxPlainRadius \|\| opa != LV_OPA_COVER\)\) return;/,
   'unattached shapes: opaque ones up to a bounded radius, so the kept coverage stays small');
-console.log(`PASS: rounded fills and lines from kept corners match LVGL pixel for pixel ${JSON.stringify(run)}`);

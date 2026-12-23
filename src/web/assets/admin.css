@@ -4114,6 +4114,12 @@ select.setup-from:hover { background-color:#333333; }
 /* Power flow (types/power_flow/admin.js): without a card the nodes sit on
    the screen like a Transparent clock. */
 .tile.power-flow-no-card { background:transparent !important; outline-color:transparent !important; }
+/* Under the grid's and the battery's sensor the two checkboxes on one line;
+   the second sensor's label and picker sit in the rows like the others. */
+.flow-sensor-options { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0 0 4px; }
+.flow-sensor-options .inline-checkbox { margin:0; }
+.flow-second-sensor { display:contents; }
+.flow-second-sensor > label { margin:0; }
 
 /* Calendar (types/calendar/calendar_tile.cpp): the Sensor header above the
    content the tile's size allows; the content box starts below the disc row

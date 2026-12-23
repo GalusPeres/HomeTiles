@@ -6,7 +6,8 @@ namespace {
 
 // The node pickers, each one line of Tile::flow_entities (power_flow::Role).
 const char* const kNodeFields[power_flow::kRoleCount] = {
-    "flow_pv_entity", "flow_grid_entity", "flow_battery_entity", "flow_battery_charge_entity", "flow_home_entity"};
+    "flow_pv_entity",   "flow_grid_entity",        "flow_battery_entity",         "flow_battery_charge_entity",
+    "flow_home_entity", "flow_grid_export_entity", "flow_battery_charging_entity"};
 
 struct OptionField {
   const char* name;

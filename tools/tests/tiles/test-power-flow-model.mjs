@@ -2,9 +2,10 @@
 // flow_geometry.h) compiled on the host: the V2's 2x2 tile is exactly the
 // decided mockup (build/design-mockups/ideen-1023/energie-stand.html,
 // picture 65), the six flows split like Home Assistant's energy
-// distribution card, idle noise stays grey, power units become watts, and
-// the Web Admin preview (types/power_flow/admin.js) computes the same
-// layout and flows as the device for every tile size.
+// distribution card, grid and battery with one signed sensor or with two
+// that may both count at once (#150, #186), idle noise stays grey, power
+// units become watts, and the Web Admin preview (types/power_flow/admin.js)
+// computes the same layout and flows as the device for every tile size.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,8 @@ if (!compiler) { console.log('SKIP: Power flow model needs a native C++ compiler
 const sizes = [[404, 320, 34, 28, 24, 20, 18, 0], [352, 296, 34, 28, 24, 20, 18, 0], [232, 232, 25, 21, 16, 13, 12, 0],
   [600, 320, 34, 28, 24, 20, 18, 0], [404, 488, 34, 28, 24, 20, 18, 0], [404, 320, 34, 28, 24, 20, 18, 48],
   [298, 319, 36, 30, 18, 14, 18, 58]];
+// Grid and battery: one signed sensor's number (with 'inverted' its sign
+// turned) or the two sensors' [gives, takes].
 const cases = [
   // pv, grid, battery, home, has: pv grid battery home
   [0, 200, 500, 0, 1, 1, 1, 0],
@@ -32,7 +35,18 @@ const cases = [
   [1200, 300, 0, 1650, 1, 1, 1, 1],
   [-15, 400, 0, 0, 1, 1, 0, 0],
   [0, 0, 0, 0, 0, 0, 0, 0],
+  // Three phases with solar on one: that one feeds in, the others draw.
+  [3000, [1500, 2000], 0, 0, 1, 1, 0, 0],
+  // Two sensors with one direction at zero are the signed sensor.
+  [3000, [0, 1000], [0, 500], 0, 1, 1, 1, 0],
+  [0, [200, 0], [500, 0], 0, 1, 1, 1, 0],
+  [0, [-20, 500], 0, 0, 1, 1, 0, 0],
+  [2000, 0, [300, 1200], 0, 1, 1, 1, 0],
+  [0, [1000, 400], [500, 900], 0, 1, 1, 1, 0],
+  [0, [200, 'inverted'], [500, 'inverted'], 0, 1, 1, 1, 0],
 ];
+const twoWayCpp = v => !Array.isArray(v) ? `from_signed(${v}, false)`
+  : v[1] === 'inverted' ? `from_signed(${v[0]}, true)` : `from_two(${v[0]}, ${v[1]})`;
 const cpp = `
 #include <cstdio>
 #include "src/types/power_flow/flow_geometry.h"
@@ -61,13 +75,21 @@ int main() {
     const Point mid = point_at(l.line[kLinePvHome], polyline_length(l.line[kLinePvHome]) / 2);
     printf("],\\"mid\\":[%.4f,%.4f]}", mid.x, mid.y);
   }
-  const float cases[][8] = {${cases.map(c => '{' + c.join(',') + '}').join(',')}};
+  struct Case { float pv; TwoWay grid; TwoWay battery; float home; bool has[4]; };
+  const Case cases[] = {${cases.map(c => `{${c[0]}, ${twoWayCpp(c[1])}, ${twoWayCpp(c[2])}, ${c[3]}, {${c.slice(4).map(Boolean)}}}`).join(',\n    ')}};
   printf("],\\"flows\\":[");
   for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
-    Inputs in; in.pv = cases[c][0]; in.grid = cases[c][1]; in.battery = cases[c][2]; in.home = cases[c][3];
-    in.has_pv = cases[c][4]; in.has_grid = cases[c][5]; in.has_battery = cases[c][6]; in.has_home = cases[c][7];
+    Inputs in; in.pv = cases[c].pv; in.grid = cases[c].grid; in.battery = cases[c].battery; in.home = cases[c].home;
+    in.has_pv = cases[c].has[0]; in.has_grid = cases[c].has[1]; in.has_battery = cases[c].has[2]; in.has_home = cases[c].has[3];
     const Flows f = compute(in);
-    printf("%s{\\"watts\\":[", c ? "," : "");
+    printf("%s{", c ? "," : "");
+    const TwoWay* const powers[] = {&in.grid, &in.battery};
+    for (int i = 0; i < 2; ++i) {
+      printf("\\"%s\\":{\\"out\\":%.3f,\\"in\\":%.3f,\\"gives\\":%s,\\"takes\\":%s,\\"both\\":%s},", i ? "battery" : "grid",
+             powers[i]->out, powers[i]->in, gives(*powers[i]) ? "true" : "false", takes(*powers[i]) ? "true" : "false",
+             both_ways(*powers[i]) ? "true" : "false");
+    }
+    printf("\\"watts\\":[");
     for (int i = 0; i < kLineCount; ++i) printf("%s%.3f", i ? "," : "", f.watts[i]);
     printf("],\\"gridToBattery\\":%s,\\"home\\":%.3f,\\"homeKnown\\":%s,\\"homeSource\\":%d,\\"batteryGridSource\\":%d}",
            f.grid_to_battery ? "true" : "false", f.home, f.home_known ? "true" : "false", f.home_source,
@@ -150,7 +172,8 @@ near(squareLeg[squareLeg.length - 1][0], square.nodes[2][0] - Math.sqrt(21 * 21 
 
 // Flows like Home Assistant: 200 W from the grid and 500 W from the battery
 // make 700 W at home in the battery's color (user 2026-10-24).
-const [gridBat, pvAll, gridCharges, batteryExports, noise, homeSensor, nightPv, nothing] = device.flows;
+const [gridBat, pvAll, gridCharges, batteryExports, noise, homeSensor, nightPv, nothing, threePhases, twoSunny, twoNight,
+  belowZero, batteryBoth, allBoth, inverted] = device.flows;
 assert.deepEqual(gridBat.watts, [200, 0, 0, 0, 500, 0]); assert.equal(gridBat.home, 700); assert.equal(gridBat.homeSource, 3);
 assert.deepEqual(pvAll.watts, [0, 500, 1500, 1000, 0, 0]); assert.equal(pvAll.homeSource, 0);
 assert.deepEqual(gridCharges.watts, [500, 0, 0, 0, 0, 1000]); assert.equal(gridCharges.gridToBattery, true);
@@ -161,6 +184,23 @@ assert.deepEqual(noise.watts, [0, 0, 0, 0, 0, 0], 'below 10 W stays idle'); asse
 assert.equal(homeSensor.home, 1650, 'a home sensor wins over the sum');
 assert.deepEqual(nightPv.watts, [400, 0, 0, 0, 0, 0], 'negative solar counts as 0');
 assert.equal(nothing.homeKnown, false);
+// What a node shows: its stronger direction past the idle threshold.
+assert.deepEqual(gridBat.grid, {out: 200, in: 0, gives: true, takes: false, both: false});
+assert.deepEqual(pvAll.grid, {out: 0, in: 1000, gives: false, takes: true, both: false});
+assert.deepEqual(noise.grid, {out: 5, in: 0, gives: false, takes: false, both: false});
+// Import and feed-in at once (#150): solar feeds in 2000 W and still gives
+// the home its other 1000, while the grid delivers 1500; both lines run.
+assert.deepEqual(threePhases.watts, [1500, 0, 1000, 2000, 0, 0]); assert.equal(threePhases.home, 2500);
+assert.equal(threePhases.homeSource, 1, 'the home mostly from the grid');
+assert.deepEqual(threePhases.grid, {out: 1500, in: 2000, gives: false, takes: true, both: true});
+assert.deepEqual(twoSunny, pvAll, 'two sensors, one direction: the same as one signed sensor');
+assert.deepEqual(twoNight, gridBat, 'two sensors, one direction: the same as one signed sensor');
+assert.deepEqual(belowZero.grid, {out: 0, in: 500, gives: false, takes: true, both: false}, 'a direction below zero counts as 0');
+assert.deepEqual(batteryBoth.watts, [0, 1200, 800, 0, 300, 0]);
+assert.deepEqual(batteryBoth.battery, {out: 300, in: 1200, gives: false, takes: true, both: true});
+assert.deepEqual(allBoth.watts, [100, 0, 0, 0, 100, 900], 'the grid-battery line carries its stronger direction');
+assert.equal(allBoth.gridToBattery, true);
+assert.deepEqual([inverted.grid.in, inverted.battery.in], [200, 500], 'an inverted sign turns the direction');
 assert.deepEqual(device.units, [[true, 1], [true, 1000], [true, 1000], [true, 1e6], [true, 1e9], [true, 0.001], [true, 1],
   [false, 1], [false, 1], [true, 1000]]);
 
@@ -168,8 +208,11 @@ assert.deepEqual(device.units, [[true, 1], [true, 1000], [true, 1000], [true, 1e
 const admin = fs.readFileSync(path.join(root, 'src/types/power_flow/admin.js'), 'utf8');
 const context = vm.createContext({Math, Number, String, Object, Array});
 vm.runInContext(admin + '\nthis.api = {powerFlowLayout, powerFlowCompute, powerFlowPointAt, powerFlowUnitFactor, ' +
-  'powerFlowRecordFromInputs, powerFlowOptionBits};', context);
+  'powerFlowRecordFromInputs, powerFlowOptionBits, powerFlowFromSigned, powerFlowFromTwo, powerFlowGives, powerFlowTakes, ' +
+  'powerFlowBothWays};', context);
 const {powerFlowLayout, powerFlowCompute, powerFlowPointAt} = context.api;
+const twoWay = v => !Array.isArray(v) ? context.api.powerFlowFromSigned(v, false)
+  : v[1] === 'inverted' ? context.api.powerFlowFromSigned(v[0], true) : context.api.powerFlowFromTwo(v[0], v[1]);
 const order = ['gridHome', 'pvBattery', 'pvHome', 'pvGrid', 'batHome', 'batGrid'];
 sizes.forEach((s, i) => {
   const l = powerFlowLayout(s[0], s[1], {ring: s[2], disc: s[3], insetX: s[4], insetY: s[5], spacing: s[6]}, s[7]);
@@ -195,12 +238,17 @@ sizes.forEach((s, i) => {
   near(mid[0], device.layouts[i].mid[0], 'mid x', 0.05); near(mid[1], device.layouts[i].mid[1], 'mid y', 0.05);
 });
 cases.forEach((c, i) => {
-  const f = powerFlowCompute({pv: c[0], grid: c[1], battery: c[2], home: c[3], hasPv: !!c[4], hasGrid: !!c[5],
+  const grid = twoWay(c[1]), battery = twoWay(c[2]);
+  const f = powerFlowCompute({pv: c[0], grid, battery, home: c[3], hasPv: !!c[4], hasGrid: !!c[5],
     hasBattery: !!c[6], hasHome: !!c[7]});
+  for (const [name, power] of Object.entries({grid, battery})) {
+    assert.deepEqual({out: power.out, in: power.in, gives: context.api.powerFlowGives(power),
+      takes: context.api.powerFlowTakes(power), both: context.api.powerFlowBothWays(power)}, device.flows[i][name], `case ${i} ${name}`);
+  }
   order.forEach((name, n) => near(f.watts[name], device.flows[i].watts[n], `case ${i} ${name}`));
   assert.equal(f.gridToBattery, device.flows[i].gridToBattery, `case ${i} direction`);
   near(f.home, device.flows[i].home, `case ${i} home`);
   assert.equal(f.homeKnown, device.flows[i].homeKnown, `case ${i} home known`);
   assert.equal(f.homeSource, ({0: 'pv', 1: 'grid', 3: 'battery', 4: ''})[device.flows[i].homeSource], `case ${i} home source`);
 });
-console.log('Power flow: the V2 2x2 tile is the mockup, Home Assistant flow split, idle noise, units, and the preview matches the device');
+console.log('Power flow: the V2 2x2 tile is the mockup, Home Assistant flow split, one or two sensors per node, idle noise, units, and the preview matches the device');

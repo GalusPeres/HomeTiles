@@ -1205,7 +1205,7 @@ struct LocaleProfile {
   // unavailable, unknown.
   const char* vacuum_states[8];
   // The Power flow tile (types/power_flow), PowerFlowLabel order.
-  const char* power_flow_labels[9];
+  const char* power_flow_labels[14];
 
   // Shared Web Admin entity picker (tiles/entity-picker.js). Order: choose,
   // search, no match ({query}), load failed, try again, clear, none available,
@@ -1286,8 +1286,15 @@ enum class PowerFlowLabel : uint8_t {
   ShowHeader,
   ShowCard,
   InvertSign,
+  // One sensor per direction (Home Assistant's own words where they fit).
+  TwoSensors,
+  GridImport,
+  GridExport,
+  DischargePower,
+  ChargePower,
   Count,
 };
+static_assert(static_cast<int>(PowerFlowLabel::Count) == 14, "LocaleProfile::power_flow_labels size");
 // Index into LocaleProfile::calendar_labels.
 enum class CalendarLabel : uint8_t {
   TypeCalendar,

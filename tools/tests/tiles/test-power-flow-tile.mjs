@@ -1,12 +1,12 @@
 // Power flow tile (28, types/power_flow, decided design picture 65, user
-// 2026-10-24): wired into every list a tile type needs, its five node
-// sensors and options travel through the Web Admin (fields, live binding,
-// draft snapshot, copy/paste, import), the device redraws only from marked
-// states, its dots move on one shared timer that rests without a flow and
-// never runs behind a popup, while asleep or off screen, a node tap opens
-// that sensor's normal popup, every label comes from the central
-// translations in every language, and the real preview code draws the
-// mockup's tile from made-up states.
+// 2026-10-24): wired into every list a tile type needs, its node sensors
+// (grid and battery one signed or two, #150 and #186) and options travel
+// through the Web Admin (fields, live binding, draft snapshot, copy/paste,
+// import), the device redraws only from marked states, its dots move on one
+// shared timer that rests without a flow and never runs behind a popup,
+// while asleep or off screen, a node tap opens that sensor's normal popup,
+// every label comes from the central translations in every language, and the
+// real preview code draws the mockup's tile from made-up states.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,9 +40,25 @@ const placeAt = place => html.indexOf(`open_place(html, "${place}");`);
 assert.ok(placeAt('head') > 0 && placeAt('head') < html.indexOf('"flow_header"') && html.indexOf('"flow_header"') < placeAt('top') &&
   placeAt('top') < html.indexOf('for (const auto& node : nodes)') && html.indexOf('for (const auto& node : nodes)') < placeAt('color') &&
   placeAt('color') < html.indexOf('"flow_card"'), 'header under the title, sensors on top, the card in Color');
-assert.ok(html.includes('{"flow_grid_entity", PowerFlowLabel::GridPower, "flow_grid_invert"}') &&
-  html.includes('{"flow_battery_entity", PowerFlowLabel::BatteryPower, "flow_battery_invert"}'), 'invert under its sensor');
-assert.ok(html.includes('if (node.invert) {\n      append_checkbox(html, tab_id, node.invert, i18n::power_flow_label(language, PowerFlowLabel::InvertSign), false);'));
+// Grid and battery take two sensors as well (#150, #186): the checkbox and
+// "Invert sign" right under the first picker, then the second picker, hidden
+// until asked for; the first picker's two names for admin.js.
+assert.match(html, /\{"flow_grid_entity", PowerFlowLabel::GridPower, "flow_grid", PowerFlowLabel::GridImport,\s*"flow_grid_export_entity", PowerFlowLabel::GridExport\}/);
+assert.match(html, /\{"flow_battery_entity", PowerFlowLabel::BatteryPower, "flow_battery", PowerFlowLabel::DischargePower,\s*"flow_battery_charging_entity", PowerFlowLabel::ChargePower\}/);
+const under = ['node.field, i18n::power_flow_label(language, node.label), "sensors");', 'data-flow-one=', 'data-flow-two=',
+  '(two + "_two").c_str(), i18n::power_flow_label(language, PowerFlowLabel::TwoSensors), false);',
+  '(two + "_invert").c_str(), i18n::power_flow_label(language, PowerFlowLabel::InvertSign), false);',
+  'html += "_" + two + "_second\\" class=\\"flow-second-sensor hidden\\">";',
+  'appendEntityPickerField(html, tab_id, node.second, i18n::power_flow_label(language, node.second_label), "sensors");']
+  .map(marker => html.indexOf(marker));
+assert.ok(under.every((at, i) => at > (i ? under[i - 1] : 0)), `the two sensors' fields in order: ${under}`);
+// What admin.js hides stays hidden: no display of theirs outweighs
+// ".tile-settings .hidden" (a clock-toggle-row kept "Invert sign" visible).
+const css = read('src/web/assets/admin.css');
+assert.ok(html.includes('<div class=\\"flow-sensor-options\\" data-flow-one='));
+assert.match(css, /\n    \.tile-settings \.hidden \{ display:none; \}/);
+assert.match(css, /\n\.flow-second-sensor \{ display:contents; \}/);
+assert.doesNotMatch(css, /\.flow-sensor-options \.inline-checkbox \{[^}]*display/);
 for (const field of ['flow_pv_entity', 'flow_grid_entity', 'flow_battery_entity', 'flow_battery_charge_entity', 'flow_home_entity']) {
   assert.ok(html.includes(`{"${field}", PowerFlowLabel::`), field);
 }
@@ -55,10 +71,20 @@ for (const marker of ['if (server.hasArg("flow_entities")) tile.flow_entities = 
   'tile.key_code &= kFlowOptionBits;', 'if (!server.hasArg(option.name)) continue;']) {
   assert.ok(handler.includes(marker), `web_handler: ${marker}`);
 }
+// One order of the record's lines: the model's roles, the handler's field
+// names and the Web Admin's.
+const roleOf = {kRolePv: 'flow_pv_entity', kRoleGrid: 'flow_grid_entity', kRoleBattery: 'flow_battery_entity',
+  kRoleBatteryCharge: 'flow_battery_charge_entity', kRoleHome: 'flow_home_entity', kRoleGridExport: 'flow_grid_export_entity',
+  kRoleBatteryCharging: 'flow_battery_charging_entity'};
+const roles = [...read('src/types/power_flow/flow_model.h').matchAll(/^  (kRole(?!Count)\w+) = (\d+),/gm)].sort((a, b) => a[2] - b[2]).map(m => roleOf[m[1]]);
+const quoted = (text, from, to) => [...text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from))).matchAll(/["'](flow_\w+)["']/g)].map(m => m[1]);
+assert.equal(roles.length, 7);
+assert.deepEqual(quoted(handler, 'kNodeFields[', '};'), roles, 'handler');
+assert.deepEqual(quoted(read('src/types/power_flow/admin.js'), 'const POWER_FLOW_FIELDS', ']);'), roles, 'admin.js');
 
 // Browser editor: live binding, draft snapshot, copy/paste and import keep
 // the record and the options; a new tile grows to 2x2.
-assert.match(read('src/web/admin/tiles/editor.js'), /for \(const field of \['flow_pv_entity', 'flow_grid_entity', 'flow_battery_entity', 'flow_battery_charge_entity',\s*'flow_home_entity', 'flow_header', 'flow_card', 'flow_grid_invert', 'flow_battery_invert'\]\) \{\s*bindLive\(document\.getElementById\(prefix \+ '_' \+ field\), 'change', field, \(\) => \{\s*if \(field === 'flow_header'\) powerFlowHeaderTitle\(prefix\);\s*updateTilePreview\(tab\); updateDraft\(tab\); scheduleAutoSave\(tab\);/);
+assert.match(read('src/web/admin/tiles/editor.js'), /for \(const field of \[\.\.\.POWER_FLOW_FIELDS, 'flow_header', 'flow_card', 'flow_grid_invert', 'flow_battery_invert',\s*'flow_grid_two', 'flow_battery_two'\]\) \{\s*bindLive\(document\.getElementById\(prefix \+ '_' \+ field\), 'change', field, \(\) => \{\s*if \(field === 'flow_header'\) powerFlowHeaderTitle\(prefix\);\s*powerFlowSyncTwo\(prefix\);\s*updateTilePreview\(tab\); updateDraft\(tab\); scheduleAutoSave\(tab\);/);
 assert.match(read('src/web/admin/tiles/snapshots.js'), /if \(Number\(tile\.type\) === 28 && snapshot && Object\.prototype\.hasOwnProperty\.call\(snapshot, 'flow_header'\)\) \{\s*tile\.key_code = powerFlowOptionBits\(snapshot\);/);
 assert.match(read('src/web/admin/tiles/import-export.js'), /\} else if \(safeType === 28\) \{\s*fd\.append\('flow_entities', tile\.flow_entities \|\| ''\);/);
 assert.ok(read('src/web/admin/tiles/layout.js').includes("if (Number(type) === 28) return [Math.min(2, placeCols()), Math.min(2, placeRows())];"));
@@ -129,23 +155,28 @@ assert.doesNotMatch(renderer.slice(renderer.indexOf('uint32_t step_dots('), rend
 assert.doesNotMatch(renderer.slice(renderer.indexOf('void motion_display_cb('), renderer.indexOf('void wake_motion(')),
   /Serial\.|String |new |malloc/, 'no logs or allocations per frame outside the rate-limited line');
 
-// Every language has the nine labels, none empty; the Web Admin shows them
-// through power_flow_label only. The tile shows power, not energy (user
+// Every language has the fourteen labels, none empty; the Web Admin shows
+// them through power_flow_label only. The tile shows power, not energy (user
 // 2026-10-26): "Leistungsfluss".
 const header = read('src/core/i18n/i18n.h');
-assert.ok(header.includes('const char* power_flow_labels[9];'));
-assert.match(header, /ShowCard,\s*InvertSign,\s*Count,/);
+assert.ok(header.includes('const char* power_flow_labels[14];'));
+assert.match(header, /ShowCard,\s*InvertSign,\s*(\/\/[^\n]*\s*)?TwoSensors,\s*GridImport,\s*GridExport,\s*DischargePower,\s*ChargePower,\s*Count,/);
 const i18n = read('src/core/i18n/i18n.cpp');
-for (const lang of ['De', 'En', 'Fr', 'Pl', 'Cs', 'Es', 'Sk']) {
+const languages = [...i18n.matchAll(/^static const LocaleProfile kLocale(\w+) = \{/gm)].map(m => m[1]);
+assert.ok(languages.length >= 9 && ['De', 'En', 'Ru', 'It'].every(lang => languages.includes(lang)), languages.join());
+for (const lang of languages) {
   const start = i18n.indexOf(`static const LocaleProfile kLocale${lang} = {`);
   assert.ok(start >= 0, lang);
   const table = i18n.slice(start, i18n.indexOf('"};\n', start) + 3);
   // Right before the entity picker labels (LocaleProfile order).
-  const labels = /\n    \{("[^"]+"(?:, "[^"]+"){8})\},\n    \{"[^"]+", "[^"]+", "[^"]*\{query\}/.exec(table);
-  assert.ok(labels, `${lang}: the nine power flow labels before the entity picker labels`);
-  if (lang === 'De') assert.ok(labels[1].startsWith('"Leistungsfluss"') && labels[1].includes('"Titel und Icon anzeigen"') &&
-    labels[1].endsWith('"Vorzeichen umkehren"'), labels[1]);
-  if (lang === 'En') assert.ok(labels[1].startsWith('"Power flow"'), labels[1]);
+  const labels = /\n    \{("[^"]+"(?:,\s+"[^"]+"){13})\},\n    \{"[^"]+", "[^"]+", "[^"]*\{query\}/.exec(table);
+  assert.ok(labels, `${lang}: the fourteen power flow labels before the entity picker labels`);
+  const words = JSON.parse(`[${labels[1]}]`);
+  assert.equal(new Set(words).size, 14, `${lang}: every label its own words`);
+  if (lang === 'De') assert.deepEqual([words[0], words[6], ...words.slice(8)], ['Leistungsfluss', 'Titel und Icon anzeigen',
+    'Vorzeichen umkehren', 'Zwei Sensoren', 'Netzbezug', 'Netzeinspeisung', 'Entladeleistung', 'Ladeleistung']);
+  if (lang === 'En') assert.deepEqual([words[0], ...words.slice(9)], ['Power flow', 'Two sensors', 'Grid import', 'Grid export',
+    'Discharge power', 'Charge power']);
 }
 assert.doesNotMatch(i18n, /"(Energiefluss|Energy flow)"/, 'no energy in the name');
 assert.doesNotMatch(html, /"(Solar|Grid|Battery|Home|Header|Card)[^"]*"/, 'no display text in the HTML generator');
@@ -245,7 +276,7 @@ for (const key_code of [0, 8]) {
 }
 assert.match(renderer, /String charging_icon\(bool has_level, float level\) \{\s*if \(!has_level\) return "battery-charging";\s*if \(level < 10\.0f\) return "battery-charging-outline";\s*const long tens = LV_MIN\(10L, lroundf\(level \/ 10\.0f\)\) \* 10L;/,
              'the panel picks the charging icon like the preview');
-assert.match(renderer, /const bool charging = in\.has_battery && -in\.battery >= kIdleWatts;/);
+assert.match(renderer, /const bool charging = in\.has_battery && takes\(in\.battery\);/);
 assert.ok(renderer.includes('show_grid_icon(st, in);'));
 assert.match(renderer, /const bool mirrored = feeding && grid_feed_picture\(st\);[\s\S]*?supplying \? "transmission-tower-export" : feeding \? "transmission-tower-import" : "transmission-tower"/,
              'the panel: export while importing, import mirrored while feeding in');
@@ -256,8 +287,10 @@ assert.match(renderer, /if \(st->grid_feed\) lv_image_set_src\(st->grid_feed, nu
 const coreIcons = read('tools/icons/core-icons.txt').split('\n');
 for (const name of ['battery-charging-outline', 'battery-charging-10', 'battery-charging-100', 'transmission-tower-export',
   'transmission-tower-import', 'solar-power']) assert.ok(coreIcons.includes(name), 'core icon ' + name);
-assert.ok(renderer.includes('show_power(st.node[kNodeBattery].value, st.node[kNodeBattery].unit, in.has_battery, in.battery);') &&
-  !renderer.includes('signed_power_text'), 'the panel shows the battery amount');
+assert.ok(renderer.includes('show_two_way(st, kNodeGrid, kRoleGrid, kRoleGridExport, in.has_grid, in.grid);') &&
+  renderer.includes('show_two_way(st, kNodeBattery, kRoleBattery, kRoleBatteryCharging, in.has_battery, in.battery);') &&
+  renderer.includes('show_power(w.value, w.unit, known, both ? power.out : LV_MAX(power.out, power.in));') &&
+  !renderer.includes('signed_power_text'), 'the panel shows the amount of the grid and the battery');
 assert.match(renderer, /const float magnitude = fabsf\(watts\);/, 'show_power drops the sign');
 // The values' units the shared way (value_unit.h), the charge's too.
 for (const call of ['show_power(st.node[kNodePv].value, st.node[kNodePv].unit, in.has_pv, in.pv);',
@@ -280,11 +313,99 @@ assert.match(read('src/types/power_flow/flow_geometry.h'), /inline float header_
 assert.match(renderer, /String unit = init\.unit;\s*unit\.trim\(\);\s*unit\.toLowerCase\(\);\s*if \(unit != "kw" && unit != "mw" && unit != "gw"\) init\.decimals = 0;/);
 // The panel colors grid and battery by direction like the preview, the
 // mirrored feed-in picture included.
-assert.match(renderer, /case kNodeBattery: return in\.has_battery && -in\.battery >= kIdleWatts \? kBatteryColor : kBatteryOutColor;\s*default: return in\.has_grid && -in\.grid >= kIdleWatts \? kGridReturnColor : kGridColor;/);
+assert.match(renderer, /case kNodeBattery: return in\.has_battery && takes\(in\.battery\) \? kBatteryColor : kBatteryOutColor;\s*default: return in\.has_grid && takes\(in\.grid\) \? kGridReturnColor : kGridColor;/);
 assert.ok(renderer.includes('color_node(st, st.node[kNodeGrid], node_color(kNodeGrid, in));') &&
   renderer.includes('color_node(st, st.node[kNodeBattery], node_color(kNodeBattery, in));'));
 assert.ok(renderer.includes('lv_obj_set_style_image_recolor(st.grid_feed, lv_color_hex(tone_color::readable_icon(rgb)), 0);') &&
   renderer.includes('lv_obj_set_style_image_recolor_opa(st.grid_feed, LV_OPA_COVER, 0);'), 'the feed-in picture recolored');
-assert.match(renderer, /void make_value_tappable\(FlowTileState& st, lv_obj_t\* label, uint8_t role, uint8_t node\) \{\s*if \(!label \|\| !st\.entities\[role\]\.length\(\)\) return;\s*lv_obj_add_flag\(label, LV_OBJ_FLAG_CLICKABLE\);/,
+assert.match(renderer, /void make_value_tappable\(FlowTileState& st, lv_obj_t\* label, uint8_t role, uint8_t node\) \{\s*if \(!label \|\| !has_sensor\(st, role\)\) return;\s*lv_obj_add_flag\(label, LV_OBJ_FLAG_CLICKABLE\);/,
              'a value without its own sensor stays plain text');
-console.log('Power flow tile: registry, Web Admin fields and editor, runtime marks and timer, popups, translations and the real preview');
+
+// Two sensors per node (#150, #186). A line keeps its source's color also
+// while the grid's own turns purple; both sensors are known or none.
+assert.match(renderer, /const uint32_t color = live \? source_color\(line_source\(static_cast<Line>\(line\), flows\)\) : st\.idle_color;/);
+assert.match(renderer, /if \(st\.entities\[role\]\.length\(\) && !cached_watts\(st\.entities\[role\], first\)\) return false;\s*if \(!cached_watts\(st\.entities\[second_role\], second\)\) return false;\s*out = from_two\(first, second\);/);
+// A tap opens the sensor whose value shows, its history fetched on the
+// press; the node itself opens the stronger direction's.
+assert.match(renderer, /if \(role != kRoleGrid && role != kRoleBattery\) return role;\s*const NodeWidgets& w = st\.node\[node\];\s*return w\.both && target == w\.value \? role : w\.role;/);
+assert.equal(renderer.split('tapped_role(*st, ').length - 1, 2, 'the tap and the press before it take the same sensor');
+// Both directions: the taken power at the value's place, the given one in the
+// next line, beside the battery both level with its middle; as in the preview.
+assert.ok(renderer.includes('int lines_lift(uint8_t node, int line) { return node == kNodeBattery ? line / 2 : 0; }') &&
+  renderer.includes('const int down = line - lines_lift(node, line);') &&
+  renderer.includes("lv_obj_get_style_y(n.value, LV_PART_MAIN) - lines_lift(node, lv_font_get_line_height(font)) - reach);"));
+const flowTile = (record, values, key_code = 0) => {
+  const tile = nodeOf();
+  const ids = record.map(name => name ? 'sensor.' + name : '');
+  context.applyPowerFlowPreview(tile, {flow_entities: ids.join('\n'), key_code, span_w: 2, span_h: 2}, {units: {}, icons: {},
+    values: Object.fromEntries(Object.entries(values).map(([name, value]) => ['sensor.' + name, value]))});
+  const rows = [...tile.html.matchAll(/<div style="([^"]*)">([^<]+)(?:<span class="tile-unit">([^<]+)<\/span>)?<\/div>/g)]
+    .map(m => ({text: m[2] + (m[3] ? ' ' + m[3] : ''), color: /color:([^;]+)/.exec(m[1])[1], top: Number(/top:(-?[\d.]+)px/.exec(m[1])[1])}));
+  const icon = name => (new RegExp('mdi-' + name + '" style="[^"]*color:([^;"]+)').exec(tile.html) || [])[1];
+  const moving = [...tile.html.matchAll(/<path d="M([\d.]+) ([\d.]+)[^"]*" fill="none" stroke="(#(?!3C3C3C)[0-9A-F]{6})"/g)].map(m => m[3]);
+  return {html: tile.html, rows, icon, moving, texts: rows.map(row => row.text)};
+};
+// Three phases: import and feed-in at the same time, each value in its
+// direction's color, both lines running. The feed-in stands over the import
+// and the charging over the discharging, the order of Home Assistant's own
+// energy distribution card.
+const phases = flowTile(['pv', 'imp', '', '', '', 'exp'], {pv: '3000', imp: '1500', exp: '2000'});
+const plainText = phases.rows.find(row => row.text === '3.0 kW').color;
+const imported = phases.rows.find(row => row.text === '1.5 kW'), exported = phases.rows.find(row => row.text === '2.0 kW');
+assert.deepEqual([imported.color, exported.color, imported.top - exported.top], ['#488FC2', '#8353D1', 24]);
+assert.notEqual(plainText, imported.color);
+assert.equal(phases.icon('transmission-tower-import'), '#8353D1', 'the stronger direction: feeding in');
+assert.deepEqual(phases.moving.sort(), ['#488FC2', '#FF9800', '#FF9800'], 'grid -> home blue, solar -> home and grid orange');
+assert.ok(phases.texts.includes('2.5 kW'), 'the home: 1000 W solar and 1500 W grid');
+// One direction at a time: one value like with a signed sensor.
+const importing = flowTile(['pv', 'imp', '', '', '', 'exp'], {pv: '0', imp: '860', exp: '0'});
+assert.deepEqual(importing.rows, flowTile(['pv', 'imp'], {pv: '0', imp: '860'}).rows);
+const feeding = flowTile(['pv', 'imp', '', '', '', 'exp'], {pv: '5000', imp: '0', exp: '3200'});
+assert.deepEqual(feeding.rows, flowTile(['pv', 'imp'], {pv: '5000', imp: '-3200'}).rows);
+// The battery the same way; an inverted sign means nothing with two sensors.
+for (const key_code of [0, 12]) {
+  const charging = flowTile(['pv', '', 'dis', 'soc', '', '', 'chg'], {pv: '2000', dis: '0', chg: '1200', soc: '55'}, key_code);
+  assert.ok(charging.texts.includes('1.2 kW') && charging.icon('battery-charging-60') === '#F06292', 'charging ' + key_code);
+}
+const batteryBoth = flowTile(['', '', 'dis', 'soc', 'home', '', 'chg'], {dis: '640', chg: '90', soc: '55', home: '700'});
+const discharge = batteryBoth.rows.find(row => row.text === '640 W'), charge = batteryBoth.rows.find(row => row.text === '90 W');
+assert.deepEqual([discharge.color, charge.color, discharge.top - charge.top], ['#4DB6AC', '#F06292', 24]);
+// Without a number from one of the two nothing is made up (Home
+// Assistant's own rule for a pair).
+for (const missing of ['unavailable', 'unknown', '']) {
+  const half = flowTile(['pv', 'imp', '', '', '', 'exp'], {pv: '3000', imp: missing, exp: '2000'});
+  assert.ok(half.texts.includes('--') && !half.texts.includes('2.0 kW') && !half.moving.includes('#488FC2'), 'one sensor ' + missing);
+}
+// A node with its second sensor only.
+assert.ok(flowTile(['pv', '', '', '', '', 'exp'], {pv: '3000', exp: '2000'}).icon('transmission-tower-import'), 'the export alone');
+
+// The editor's fields on a small page: the record decides the checkboxes,
+// they show the second pickers, name the first and hide the sign; without
+// the checkbox no second sensor is stored, later lines stay.
+const page = {};
+const field = id => page[id] ||= {id, value: '', checked: false, textContent: '', dataset: {}, hidden: false,
+  classList: {toggle(name, on) { field(id).hidden = on; }}, closest(selector) { return field(selector === 'label' ? id + ' label' : id.replace(/_two$/, '') + ' row'); }};
+const formContext = vm.createContext({Object, String, Number, Array, Math, document: {getElementById: field,
+  querySelector: selector => field(selector)}});
+vm.runInContext(admin + '\nthis.api = {loadPowerFlowFields, savePowerFlowFields, resetPowerFlowFields, powerFlowSyncTwo};', formContext);
+const form = formContext.api;
+Object.assign(field('t_flow_grid row').dataset, {flowOne: 'Grid power', flowTwo: 'Grid import'});
+Object.assign(field('t_flow_battery row').dataset, {flowOne: 'Battery power', flowTwo: 'Discharge power'});
+const stored = () => { const out = {}; form.savePowerFlowFields('t', {append(name, value) { out[name] = value; }}); return out.flow_entities.split('\n'); };
+const state = node => [field(`t_${node}_two`).checked, !field(`t_${node}_second`).hidden, !field(`t_${node}_invert label`).hidden,
+  field(`label[for="t_${node}_entity_picker"]`).textContent];
+form.loadPowerFlowFields('t', {flow_entities: 'sensor.pv\nsensor.imp\nsensor.bat\n\n\nsensor.exp\n\nsensor.pump', key_code: 0});
+assert.deepEqual(state('flow_grid'), [true, true, false, 'Grid import']);
+assert.deepEqual(state('flow_battery'), [false, false, true, 'Battery power']);
+assert.deepEqual(stored(), ['sensor.pv', 'sensor.imp', 'sensor.bat', '', '', 'sensor.exp', '', 'sensor.pump']);
+field('t_flow_battery_two').checked = true; field('t_flow_battery_charging_entity').value = 'sensor.chg'; form.powerFlowSyncTwo('t');
+assert.deepEqual(state('flow_battery'), [true, true, false, 'Discharge power']);
+assert.equal(stored()[6], 'sensor.chg');
+field('t_flow_grid_two').checked = false; form.powerFlowSyncTwo('t');
+assert.deepEqual(state('flow_grid'), [false, false, true, 'Grid power']);
+assert.deepEqual(stored(), ['sensor.pv', 'sensor.imp', 'sensor.bat', '', '', '', 'sensor.chg', 'sensor.pump'], 'one sensor again');
+form.resetPowerFlowFields('t');
+assert.deepEqual([state('flow_grid')[0], state('flow_battery')[0], stored()], [false, false, ['']], 'an empty tile');
+form.loadPowerFlowFields('t', {flow_entities: 'sensor.pv\nsensor.grid'});
+assert.deepEqual([state('flow_grid')[0], state('flow_battery')[0]], [false, false], 'a tile of v0.9.11 stays as it is');
+console.log('Power flow tile: registry, Web Admin fields and editor, one or two sensors per node, runtime marks and timer, popups, translations and the real preview');

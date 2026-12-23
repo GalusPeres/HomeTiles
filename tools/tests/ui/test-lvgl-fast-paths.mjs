@@ -20,7 +20,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
 
 // Both build paths link every board with the wrapper.
-const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send', 'lv_obj_send_event', 'lv_obj_set_local_style_prop', 'lv_label_set_text'];
+const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send', 'lv_obj_send_event', 'lv_obj_set_local_style_prop', 'lv_label_set_text', 'lv_obj_refresh_ext_draw_size'];
 const fastPaths = read('src/core/display/lvgl_fast_paths.cpp');
 for (const name of wrapped) assert.ok(fastPaths.includes(`__wrap_${name}(`) && fastPaths.includes(`__real_${name}(`), name);
 // The layout walk's names follow them in the same list (test-layout-paths-lvgl.mjs).

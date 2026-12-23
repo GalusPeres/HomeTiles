@@ -20,7 +20,7 @@ if (!host) {
   process.exit(0);
 }
 const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send', 'lv_obj_send_event',
-  'lv_obj_set_local_style_prop', 'lv_label_set_text'];
+  'lv_obj_set_local_style_prop', 'lv_label_set_text', 'lv_obj_refresh_ext_draw_size'];
 
 const cpp = String.raw`
 #include <lvgl.h>
@@ -102,7 +102,21 @@ int main() {
     lv_refr_now(nullptr);
     uint32_t hash = 2166136261u, colors = 0;
     for (int i = 0; i < W * H; ++i) { hash = (hash ^ g_screen[i]) * 16777619u; colors += i && g_screen[i] != g_screen[i - 1]; }
-    printf("%u:%08x:%u:%u:%u\n", seed, hash, colors, g_calls, g_events);
+    // How far each object reaches beyond its edges, also after changes. (The
+    // calls count up to here: setting a value that is there already tells
+    // nobody, test-lvgl-fast-paths.mjs.)
+    const uint32_t calls = g_calls, events = g_events;
+    uint32_t reach = 0;
+    std::vector<lv_obj_t*> all{lv_screen_active()};
+    for (size_t i = 0; i < all.size(); ++i) {
+      for (uint32_t c = 0; c < lv_obj_get_child_count(all[i]); ++c) all.push_back(lv_obj_get_child(all[i], static_cast<int32_t>(c)));
+      if (rnd(4) == 0) lv_obj_set_style_shadow_width(all[i], static_cast<int32_t>(rnd(3)) * 6, 0);
+      if (rnd(4) == 0) lv_obj_set_style_outline_width(all[i], static_cast<int32_t>(rnd(4)), 0);
+      if (rnd(6) == 0) lv_obj_set_style_transform_width(all[i], static_cast<int32_t>(rnd(9)) - 3, 0);
+      if (rnd(6) == 0) lv_obj_set_style_bg_opa(all[i], opa(), 0);
+      reach = reach * 31 + static_cast<uint32_t>(lv_obj_get_ext_draw_size(all[i]));
+    }
+    printf("%u:%08x:%u:%u:%u:%08x\n", seed, hash, colors, calls, events, reach);
   }
   return 0;
 }
@@ -125,5 +139,5 @@ const short = run('short', [path.join(root, 'src/core/display/lvgl_fast_paths.cp
 assert.equal(lvgl.length, 300);
 assert.ok(new Set(lvgl.map(l => l.split(':')[1])).size > 290 && lvgl.some(l => Number(l.split(':')[4]) > 3), 'different scenes with callbacks');
 const different = lvgl.filter((line, i) => line !== short[i]);
-assert.deepEqual(different.slice(0, 5), [], `${different.length} of 300 scenes differ (seed:picture:edges:calls:drawing calls)`);
+assert.deepEqual(different.slice(0, 5), [], `${different.length} of 300 scenes differ (seed:picture:edges:calls:drawing calls:reach)`);
 console.log('PASS: 300 random scenes look the same, and every callback is called as often');

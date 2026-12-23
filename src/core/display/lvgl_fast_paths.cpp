@@ -35,6 +35,10 @@
 // second drawing of a box or text without a scrollbar and a late border. LVGL
 // looks up 20 and 10 properties to find that out.
 //
+// lv_obj_refresh_ext_draw_size: with every style change LVGL asks how far an
+// object's shadow and outline reach out, by an event through its classes. A box
+// or button without either reaches nowhere.
+//
 // lv_obj_set_local_style_prop, lv_label_set_text: LVGL never looks whether the
 // new value is the old one. It marks the object, and what lies in it, for a new
 // drawing every time. Opening the Weather or the Media popup set the card's
@@ -176,7 +180,17 @@ bool draws_nothing_after(lv_obj_t* obj) {
   return !(obj->style_other_prop_is_set & (prop_bit(LV_STYLE_BG_OPA) | prop_bit(LV_STYLE_BORDER_WIDTH) |
                                            prop_bit(LV_STYLE_SHADOW_WIDTH) | prop_bit(LV_STYLE_BLUR_RADIUS)));
 }
+// A box or button has nothing beyond its edges and had nothing before
+// (lv_obj_draw.c lv_obj_calculate_ext_draw_size).
+bool stays_inside(const lv_obj_t* obj) {
+  if (obj->class_p != &lv_obj_class && obj->class_p != &lv_button_class) return false;
+  if (obj->spec_attr && obj->spec_attr->ext_draw_size) return false;
+  return !(obj->style_main_prop_is_set & (prop_bit(LV_STYLE_SHADOW_WIDTH) | prop_bit(LV_STYLE_OUTLINE_WIDTH) |
+                                          prop_bit(LV_STYLE_DROP_SHADOW_OPA) | prop_bit(LV_STYLE_TRANSFORM_WIDTH) |
+                                          prop_bit(LV_STYLE_TRANSFORM_HEIGHT)));
+}
 #else
+bool stays_inside(const lv_obj_t*) { return false; }
 bool draws_nothing(lv_obj_t*) { return false; }
 bool draws_nothing_after(lv_obj_t*) { return false; }
 #endif
@@ -215,6 +229,7 @@ lv_result_t __real_lv_obj_send_event(lv_obj_t* obj, lv_event_code_t event_code, 
 void __real_lv_obj_set_local_style_prop(lv_obj_t* obj, lv_style_prop_t prop, lv_style_value_t value,
                                         lv_style_selector_t selector) __attribute__((weak));
 void __real_lv_label_set_text(lv_obj_t* obj, const char* text) __attribute__((weak));
+void __real_lv_obj_refresh_ext_draw_size(lv_obj_t* obj) __attribute__((weak));
 
 lv_result_t __wrap_lv_display_send_event(lv_display_t* disp, lv_event_code_t code, void* param) {
   if (disp) {
@@ -282,6 +297,11 @@ lv_result_t LV_ATTRIBUTE_FAST_MEM __wrap_lv_obj_send_event(lv_obj_t* obj, lv_eve
       break;
   }
   return __real_lv_obj_send_event(obj, event_code, param);
+}
+
+void __wrap_lv_obj_refresh_ext_draw_size(lv_obj_t* obj) {
+  if (obj && stays_inside(obj) && !has_receiver(obj, LV_EVENT_REFR_EXT_DRAW_SIZE)) return;
+  __real_lv_obj_refresh_ext_draw_size(obj);
 }
 
 void __wrap_lv_obj_set_local_style_prop(lv_obj_t* obj, lv_style_prop_t prop, lv_style_value_t value,

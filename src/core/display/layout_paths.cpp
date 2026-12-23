@@ -142,6 +142,13 @@ void note_changed(const lv_obj_t* obj) {
   for (uint32_t i = 0; i < count; ++i) note_changed(obj->spec_attr->children[i]);
 }
 
+// lv_obj_readjust_scroll() pulls back an object scrolled too far; one that is
+// not scrolled has nothing to pull (LVGL adds up its children first).
+bool is_scrolled(const lv_obj_t* obj) {
+  return (obj->spec_attr && (obj->spec_attr->scroll.x || obj->spec_attr->scroll.y)) ||
+         lv_obj_get_style_base_dir(obj, LV_PART_MAIN) == LV_BASE_DIR_RTL;
+}
+
 // lv_obj_pos.c layout_update_core(), without the children no way leads to.
 void walk(const Paths& ways, lv_obj_t* obj) {
   ++g_stats.visited;
@@ -161,7 +168,7 @@ void walk(const Paths& ways, lv_obj_t* obj) {
   }
   if (obj->readjust_scroll_after_layout) {
     obj->readjust_scroll_after_layout = 0;
-    lv_obj_readjust_scroll(obj, LV_ANIM_OFF);
+    if (is_scrolled(obj)) lv_obj_readjust_scroll(obj, LV_ANIM_OFF);
   }
 }
 

@@ -737,24 +737,14 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     const uint32_t now = millis();
     // The CPU's clock changed (sleep).
     if (!place_.running() && place_ticks_) startPlace();
-    // By a pixel or two, too little for watch_: the FIFO ran dry for a moment.
-    // A few times only, in case the measurement and not the picture moved.
+    // By a pixel or two, too little for watch_. Only told: a restart of the
+    // stream for it left the picture two pixels off (b23).
     const int32_t pixels = place_.slipped();
-    const bool restart = place_restarts_ < kMostPlaceRestarts;
-    if (pixels && (!place_told_ms_ || now - place_told_ms_ >= (restart ? kStraightenPauseMs : 60000U))) {
+    if (pixels && (!place_told_ms_ || now - place_told_ms_ >= kStraightenPauseMs)) {
       place_told_ms_ = now | 1U;
-      Serial.printf("[Display/S3] Picture %ld px too far right (%ld.%ld), %lu ms after %s, FIFO %s%s\n", static_cast<long>(pixels),
+      Serial.printf("[Display/S3] Picture %ld px too far right (%ld.%ld), %lu ms after %s, FIFO %s\n", static_cast<long>(pixels),
                     static_cast<long>(place_.tenths() / 10), static_cast<long>(place_.tenths() % 10),
-                    static_cast<unsigned long>(now - event_ms_), event_, rgb_page_slide::take_dry() ? "ran dry" : "never dry",
-                    restart ? ", stream restarts" : "");
-      if (restart) {
-        ++place_restarts_;
-        straightened_ms_ = now | 1U;
-        uint32_t wait_ms = 0;
-        if (canonicalizeForStorage()) restartAfterStorage(wait_ms);
-        else storage_transition_ = false;
-        return;
-      }
+                    static_cast<unsigned long>(now - event_ms_), event_, rgb_page_slide::take_dry() ? "ran dry" : "never dry");
     }
     const int32_t slipped = watch_.slipped();
     if (slipped && (!straightened_ms_ || now - straightened_ms_ >= kStraightenPauseMs)) {
@@ -869,14 +859,12 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
   rgb_scanout::Watch watch_;
   rgb_scanout::Place place_;
   volatile uint32_t place_ticks_ = 0;  // the CPU's, per microsecond
-  uint8_t place_restarts_ = 0;
   uint32_t place_told_ms_ = 0;
   bool place_marked_ = false;
   bool places_told_ = false;
   bool place_zero_known_ = false;
   int32_t place_zero_ = 0;
   uint32_t place_mark_ = 0;
-  static constexpr uint8_t kMostPlaceRestarts = 5;
   const char* event_ = "the start";
   uint32_t event_ms_ = 0;
   uint32_t pclk_hz_ = kRgbPclkHz;

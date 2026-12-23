@@ -175,8 +175,8 @@ assert.match(canonical, /watch_\.stop\(\);/, 'a flash write is no slip');
 const restart = driver.slice(driver.indexOf('esp_err_t restartAfterStorage('), driver.indexOf('esp_err_t setPixelClockAndResynchronize('));
 assert.match(restart, /if \(restart_vsync_seen_\) \{[\s\S]*watch_\.restart\(/, 'the watch starts over with the stream');
 // The picture's place outlives such a restart; only another pixel clock or CPU
-// clock starts it anew. A few corrections at most, the log tells what came before.
+// clock starts it anew. The log tells what came before, nothing is corrected.
 assert.match(restart, /if \(!place_\.running\(\)\) \{\s*startPlace\(\);\s*\} else if \(!place_marked_\) \{\s*place_\.known_as_right\(\);/);
 assert.match(driver, /const uint32_t cycles = esp_cpu_get_cycle_count\(\);\s*auto\* self/, 'read before anything else');
-assert.match(straighten, /const bool restart = place_restarts_ < kMostPlaceRestarts;/);
+assert.equal([...straighten.matchAll(/restartAfterStorage\(/g)].length, 1, 'only a large slip restarts the stream');
 console.log('S3 scanout watch: slips seen, late and lost interrupts are none');

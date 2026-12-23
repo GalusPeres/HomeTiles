@@ -26,7 +26,7 @@ assert.doesNotMatch(init, /field<volatile/, 'init only reads the driver');
 const begin = body(slide, 'bool start(const Start& start, int kind, int32_t strip) {');
 before(begin, 'g_active = true;', 'hook(true);', 'the interrupt finds everything set');
 before(begin, 'g_used = 1;', 'hook(true);', 'also with the cache off');
-before(begin, 'if (row_by_row) hook_ring(true);', 'hook(true);', 'the ring is filled from its first picture on');
+before(begin, 'hook_ring(true);', '  hook(true);', 'the ring is filled from its first picture on');
 before(begin, 'if (!wait_for_driver()) return false;', 'g_from = ', 'the slide before is out of the DMA first');
 before(begin, '!= g_driver_done) return false;', 'hook(true);', 'nobody else has the callback');
 assert.match(body(slide, 'void hook(bool on) {'), /field<volatile AllDone>\(g_channel, kChannelAllDone\) = on \? picture_done : g_driver_done;/);
@@ -40,7 +40,19 @@ assert.match(slide, /item\.block_ts_lo\.val = bytes \/ 8 - 1;\s*__sync_synchroni
 // After end() the ring is filled until its picture is out.
 assert.match(body(slide, 'void end() {'), /if \(g_row_by_row\) \{\s*g_ending = true;\s*\} else \{\s*hook\(false\);/);
 // Measured in the dark before anybody sees one.
-assert.match(body(slide, 'Trial try_ring('), /trial\.ok = ran && !trial\.dry && trial\.waits <= 2 && trial\.longest_us <= period_us \+ period_us \/ 20;/);
+assert.match(body(slide, 'Trial try_ring('), /trial\.ok = ran && !trial\.dry && !trial\.rescued && trial\.waits <= 2 && trial\.longest_us <= period_us \+ period_us \/ 20;/);
+// The channel's messages are switched on while it rests: done while it ran,
+// none came (V2 b16). A timer is the other way to look after the ring.
+before(body(slide, 'bool IRAM_ATTR picture_done('), 'int_sig_ena0.val | kRingEvents;', 'dw_gdma_channel_enable_ctrl(channel, true);', 'switched on before the picture starts');
+assert.doesNotMatch(ring, /enable_intr/);
+assert.match(body(slide, 'bool IRAM_ATTR timer_tick('), /if \(!g_ring_on\) \{\s*g_timer_on = false;\s*gptimer_stop\(timer\);/);
+// The ring alone is one picture long too.
+assert.match(slide, /g_feed\.rows = g_plain \? static_cast<int32_t>\(g_frame_bytes \/ p4_dsi_slide::kBurstBytes\) : g_panel\.rows;/);
+// The panel never stays blue: the test helps a waiting DMA on, and a panel
+// without pictures restarts once, with the rows switched off.
+assert.match(body(slide, 'Trial try_ring('), /if \(help_on\(\)\) \+\+trial\.rescued;/);
+assert.match(slide, /if \(!kept && !panel_runs\(\)\) start_over\(\);/);
+assert.match(body(slide, 'void start_over() {'), /g_tested\.sideways = g_tested\.upright = -1;[\s\S]*putBytes\([\s\S]*esp_restart\(\);/);
 // Several ways to hand the pieces over; the first that keeps up is used. Once
 // for a firmware, each noted before it runs: one that ends the start leaves
 // everything off.

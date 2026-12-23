@@ -4,12 +4,14 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <driver/gptimer.h>
 #include <esp_attr.h>
 #include <esp_cache.h>
 #include <esp_heap_caps.h>
 #include <esp_memory_utils.h>
 #include <esp_private/cache_utils.h>
 #include <esp_private/dw_gdma.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <hal/cache_ll.h>
@@ -56,13 +58,18 @@ struct Kind {
 };
 constexpr Kind kKinds[] = {
     {DW_GDMA_BURST_ITEMS_256, 4, false, "2048"}, {DW_GDMA_BURST_ITEMS_8, 32, false, "64"},
-    {DW_GDMA_BURST_ITEMS_4, 16, false, "32"},    {DW_GDMA_BURST_ITEMS_1, 4, false, "8"},
-    {DW_GDMA_BURST_ITEMS_256, 4, true, "2048 calm"}, {DW_GDMA_BURST_ITEMS_8, 32, true, "64 calm"},
-    {DW_GDMA_BURST_ITEMS_4, 16, true, "32 calm"},
+    {DW_GDMA_BURST_ITEMS_4, 16, false, "32"},    {DW_GDMA_BURST_ITEMS_256, 4, true, "2048 calm"},
 };
 constexpr int kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
 // Up and down a page moves by the kind's step: 32 pixels would jerk.
 constexpr int kUprightStep = 16;
+
+// What the channel says about the ring: a piece that was to be told of is
+// done, and the DMA waits at a piece without its mark.
+constexpr uint32_t kWaits = DW_GDMA_LL_CHANNEL_EVENT_SHADOWREG_OR_LLI_INVALID_ERR;
+constexpr uint32_t kRingEvents = DW_GDMA_LL_CHANNEL_EVENT_BLOCK_TFR_DONE | kWaits;
+// Where they do not reach the CPU (V2 b16) a timer looks after the ring.
+constexpr uint32_t kTickUs = 150;
 
 using AllDone = dw_gdma_trans_done_event_callback_t;
 using Invalid = dw_gdma_break_event_callback_t;
@@ -116,6 +123,12 @@ DRAM_ATTR volatile uint32_t g_pictures = 0;
 DRAM_ATTR volatile uint32_t g_longest_us = 0;
 DRAM_ATTR volatile uint32_t g_late = 0;
 DRAM_ATTR volatile uint32_t g_halves = 0;
+DRAM_ATTR volatile uint32_t g_ticks = 0;
+DRAM_ATTR portMUX_TYPE g_ring_lock = portMUX_INITIALIZER_UNLOCKED;
+DRAM_ATTR volatile bool g_ring_on = false;
+DRAM_ATTR volatile bool g_timer_on = false;
+bool g_by_timer = false;
+gptimer_handle_t g_timer = nullptr;
 DRAM_ATTR bool g_plain = false;  // a test of the ring alone: whole bursts
 DRAM_ATTR volatile uint32_t g_last_us = 0;
 DRAM_ATTR bool (*g_refresh_done)(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) = nullptr;
@@ -168,18 +181,66 @@ __attribute__((always_inline)) inline void refill() {
   __sync_synchronize();
 }
 
+// With g_ring_lock held: the DMA goes on where it waited.
+__attribute__((always_inline)) inline void go_on() {
+  refill();
+  DW_GDMA.ch[g_channel_id].blk_tfr_resumereq0.val = 1;
+}
+
 bool IRAM_ATTR half_done(dw_gdma_channel_handle_t, const dw_gdma_trans_done_event_data_t*, void*) {
   g_halves = g_halves + 1;
+  portENTER_CRITICAL_ISR(&g_ring_lock);
   refill();
+  portEXIT_CRITICAL_ISR(&g_ring_lock);
   return false;
 }
 
 // The DMA came to a piece without its mark and waits there.
 bool IRAM_ATTR ring_empty(dw_gdma_channel_handle_t, const dw_gdma_break_event_data_t*, void*) {
   g_late = g_late + 1;
-  refill();
-  DW_GDMA.ch[g_channel_id].blk_tfr_resumereq0.val = 1;
+  portENTER_CRITICAL_ISR(&g_ring_lock);
+  go_on();
+  portEXIT_CRITICAL_ISR(&g_ring_lock);
   return false;
+}
+
+// The other way to look after the ring, while a slide runs.
+bool IRAM_ATTR timer_tick(gptimer_handle_t timer, const gptimer_alarm_event_data_t*, void*) {
+  if (!g_ring_on) {
+    g_timer_on = false;
+    gptimer_stop(timer);
+    return false;
+  }
+  g_ticks = g_ticks + 1;
+  portENTER_CRITICAL_ISR(&g_ring_lock);
+  if (DW_GDMA.ch[g_channel_id].int_st0.val & kWaits) {
+    DW_GDMA.ch[g_channel_id].int_clr0.val = kWaits;
+    g_late = g_late + 1;
+    go_on();
+  } else {
+    refill();
+  }
+  portEXIT_CRITICAL_ISR(&g_ring_lock);
+  return false;
+}
+
+bool make_timer() {
+  if (g_timer) return true;
+  gptimer_config_t config = {};
+  config.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+  config.direction = GPTIMER_COUNT_UP;
+  config.resolution_hz = 1000000;
+  gptimer_alarm_config_t alarm = {};
+  alarm.alarm_count = kTickUs;
+  alarm.flags.auto_reload_on_alarm = true;
+  gptimer_event_callbacks_t callbacks = {};
+  callbacks.on_alarm = timer_tick;
+  if (gptimer_new_timer(&config, &g_timer) != ESP_OK) {
+    g_timer = nullptr;
+    return false;
+  }
+  return gptimer_register_event_callbacks(g_timer, &callbacks, nullptr) == ESP_OK &&
+         gptimer_set_alarm_action(g_timer, &alarm) == ESP_OK && gptimer_enable(g_timer) == ESP_OK;
 }
 
 // One aligned word each: the interrupt sees the old one or the new one.
@@ -197,6 +258,7 @@ bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_tran
       hook_ring(false);
       field<volatile AllDone>(g_channel, kChannelAllDone) = g_driver_done;
       g_ending = false;
+      g_ring_on = false;
       return g_driver_done(channel, event, user);
     }
     portENTER_CRITICAL_ISR(&g_lock);
@@ -205,10 +267,16 @@ bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_tran
     // The head turns to the new page's when that one will stay, or is mostly in.
     const bool new_head = g_opened && (g_forward || place * 2 > g_length);
     if (!g_plain) g_feed.frame = p4_dsi_slide::compose_rows(g_panel, g_way, place, g_from, g_to, new_head ? g_to : g_from);
+    portENTER_CRITICAL_ISR(&g_ring_lock);
     g_feed.start([](uint32_t at, uintptr_t from, uint32_t bytes, bool tell, bool last) __attribute__((always_inline)) {
       put_piece(at, from, bytes, tell, last);
     });
+    portEXIT_CRITICAL_ISR(&g_ring_lock);
     __sync_synchronize();
+    // Here the channel rests. Switched on while it ran, its events never
+    // reached the CPU (V2 b16).
+    DW_GDMA.ch[g_channel_id].int_clr0.val = kRingEvents;
+    DW_GDMA.ch[g_channel_id].int_sig_ena0.val = DW_GDMA.ch[g_channel_id].int_sig_ena0.val | kRingEvents;
     dw_gdma_ll_channel_set_link_list_master_port(DW_GDMA_LL_GET_HW(0), static_cast<uint8_t>(g_channel_id),
                                                  DW_GDMA_LL_MASTER_PORT_MEMORY);
     dw_gdma_ll_channel_set_link_list_head_addr(DW_GDMA_LL_GET_HW(0), static_cast<uint8_t>(g_channel_id),
@@ -272,11 +340,6 @@ bool make_ring(const Item& driver_item) {
   marks.shadowreg_or_lli_last = 0;
   marks.shadowreg_or_lli_valid = 1;
   g_ring_marks = marks.val;
-  // The driver's own lists never ask for these; without a callback they do
-  // nothing.
-  constexpr uint32_t kEvents = DW_GDMA_LL_CHANNEL_EVENT_BLOCK_TFR_DONE | DW_GDMA_LL_CHANNEL_EVENT_SHADOWREG_OR_LLI_INVALID_ERR;
-  dw_gdma_ll_channel_enable_intr_generation(DW_GDMA_LL_GET_HW(0), static_cast<uint8_t>(g_channel_id), kEvents, true);
-  dw_gdma_ll_channel_enable_intr_propagation(DW_GDMA_LL_GET_HW(0), static_cast<uint8_t>(g_channel_id), kEvents, true);
   return true;
 }
 
@@ -291,10 +354,20 @@ void use_kind(int kind) {
   MIPI_DSI_BRIDGE.dma_frame_interval.dma_frame_interval_en = kKinds[kind].calm ? 0 : 1;
 }
 
+// The driver sends pictures again.
+bool panel_runs() {
+  const uint32_t before = p4_dsi_readout::g_last_refresh_us;
+  delay(80);
+  return p4_dsi_readout::g_last_refresh_us != before;
+}
+
+void start_over();
+
 // The panel stopped asking for pictures: the driver takes over again and the
 // slide stays off until the next start.
 void give_back(bool announce = true) {
   const uint32_t shown = field<uint8_t>(static_cast<void*>(g_config.panel), kPanelShownIndex);
+  g_ring_on = false;
   hook(false);
   hook_ring(false);
   g_ending = false;
@@ -311,6 +384,7 @@ void give_back(bool announce = true) {
   if (!announce) return;
   Serial.printf("[Slide/%s] The panel stopped after %lu pictures, slide off until the restart\n",
                 g_config.device_name, static_cast<unsigned long>(g_pictures));
+  if (!panel_runs()) start_over();
 }
 
 // After end() the ring's last picture is still going out.
@@ -335,8 +409,9 @@ bool start(const Start& start, int kind, int32_t strip) {
   g_panel.flipped = start.flipped;
   g_panel.step = row_by_row ? kKinds[kind].step : p4_dsi_slide::kStep;
   g_length = p4_dsi_slide::way_length(g_panel, start.way);
-  g_feed.rows = g_panel.rows;
-  g_feed.row_bytes = g_row_bytes;
+  // The ring alone sends the same picture in whole bursts.
+  g_feed.rows = g_plain ? static_cast<int32_t>(g_frame_bytes / p4_dsi_slide::kBurstBytes) : g_panel.rows;
+  g_feed.row_bytes = g_plain ? p4_dsi_slide::kBurstBytes : g_row_bytes;
   g_row_by_row = row_by_row;
   g_opened = false;
   g_forward = false;
@@ -352,7 +427,15 @@ bool start(const Start& start, int kind, int32_t strip) {
   g_items[0]->sar_lo.sar0 = reinterpret_cast<uint32_t>(start.from);
   g_items[0]->block_ts_lo.block_ts = g_frame_bytes / 8 - 1;
   g_used = 1;
-  if (row_by_row) hook_ring(true);
+  g_ticks = 0;
+  if (row_by_row) {
+    hook_ring(true);
+    g_ring_on = true;
+    if (g_by_timer && !g_timer_on) {
+      g_timer_on = true;
+      gptimer_start(g_timer);
+    }
+  }
   g_last_us = static_cast<uint32_t>(esp_timer_get_time());
   g_active = true;
   hook(true);
@@ -369,10 +452,14 @@ struct Trial {
   uint8_t kind = 0;
   uint8_t ok = 0;
   uint8_t dry = 0;
+  uint8_t by_timer = 0;
   uint16_t pictures = 0;
   uint16_t waits = 0;
   uint32_t longest_us = 0;
-  uint32_t halves = 0;
+  uint32_t halves = 0;    // the channel's messages
+  uint32_t ticks = 0;     // the timer's
+  uint32_t signals = 0;   // the channel's events that may interrupt
+  uint16_t rescued = 0;   // how often the test itself had to help the DMA on
   uint8_t stopped = 0;
   uint8_t channels_on = 0;
   uint16_t piece = 0;     // in the ring; 65535: elsewhere
@@ -402,12 +489,26 @@ void note_stop(Trial& trial) {
   }
 }
 
+// The DMA waits and nobody came.
+bool help_on() {
+  bool helped = false;
+  portENTER_CRITICAL(&g_ring_lock);
+  if (DW_GDMA.ch[g_channel_id].int_st0.val & kWaits) {
+    DW_GDMA.ch[g_channel_id].int_clr0.val = kWaits;
+    go_on();
+    helped = true;
+  }
+  portEXIT_CRITICAL(&g_ring_lock);
+  return helped;
+}
+
 // Lets the DMA show black pictures from the ring while the CPU keeps the
 // memory busy. ok: it kept the panel's pace, and the panel never ran dry.
 Trial try_ring(What what, int kind, uint32_t period_us) {
   Trial trial;
   trial.what = static_cast<uint8_t>(what);
   trial.kind = static_cast<uint8_t>(kind);
+  trial.by_timer = g_by_timer;
   constexpr size_t kLoad = 128 * 1024;
   uint8_t* load = static_cast<uint8_t*>(heap_caps_malloc(2 * kLoad, MALLOC_CAP_SPIRAM));
   Start black;
@@ -431,18 +532,26 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
   if (ran) {
     open();
     follow(g_length / 2 + 20);
-    while (g_pictures < kTestPictures && static_cast<uint32_t>(esp_timer_get_time()) - g_last_us < 4 * period_us) {
-      if (load) memcpy(load, load + kLoad, kLoad);
+    // A DMA that waits for nobody is helped on: stopped in the middle of a
+    // picture the panel may stay blue (V2 b16).
+    size_t at = 0;
+    while (g_pictures < kTestPictures && static_cast<uint32_t>(esp_timer_get_time()) - g_last_us < 6 * period_us) {
+      constexpr size_t kPiece = 8 * 1024;
+      if (load) memcpy(load + at, load + kLoad + at, kPiece);
+      at = (at + kPiece) % kLoad;
+      if (help_on()) ++trial.rescued;
     }
     trial.pictures = g_pictures;
     trial.longest_us = g_longest_us;
     trial.waits = g_late;
     trial.halves = g_halves;
+    trial.ticks = g_ticks;
+    trial.signals = DW_GDMA.ch[g_channel_id].int_sig_ena0.val;
     trial.dry = MIPI_DSI_BRIDGE.int_raw.underrun_int_raw;
     ran = g_pictures >= kTestPictures;
     if (ran) {
       end();
-      for (const uint32_t started = millis(); g_ending && millis() - started < 60;) delay(1);
+      for (const uint32_t started = millis(); g_ending && millis() - started < 60;) help_on();
       ran = !g_ending;
     }
     if (!ran) {
@@ -456,7 +565,7 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
   MIPI_DSI_BRIDGE.int_clr.underrun_int_clr = 1;
   MIPI_DSI_BRIDGE.int_ena.underrun_int_ena = reported;
   heap_caps_free(load);
-  trial.ok = ran && !trial.dry && trial.waits <= 2 && trial.longest_us <= period_us + period_us / 20;
+  trial.ok = ran && !trial.dry && !trial.rescued && trial.waits <= 2 && trial.longest_us <= period_us + period_us / 20;
   return trial;
 }
 
@@ -472,10 +581,12 @@ struct Tested {
   uint32_t count = 0;
   int32_t sideways = -1;
   int32_t upright = -1;
+  uint32_t by_timer = 0;
   Trial trials[kMostTrials];
 };
 constexpr char kTestedSpace[] = "page_slide";
-constexpr char kTestedKey[] = "kinds";
+constexpr char kTestedKey[] = "ways";
+Tested g_tested;
 
 uint32_t firmware_mark() {
   uint32_t mark = 2166136261U;
@@ -502,8 +613,16 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
       trial = try_ring(what, kind, period_us);
       return trial.ok != 0;
     };
-    run(What::Ring, 0);
-    for (int kind = 0; kind < kKindCount && tested.sideways < 0; ++kind) {
+    // The ring alone, looked after by the channel's own messages or, where
+    // they do not come, by a timer.
+    g_by_timer = false;
+    bool looked_after = run(What::Ring, 0);
+    if (!looked_after && make_timer()) {
+      g_by_timer = true;
+      looked_after = run(What::Ring, 0);
+    }
+    tested.by_timer = g_by_timer;
+    for (int kind = 0; kind < kKindCount && looked_after && tested.sideways < 0; ++kind) {
       if (run(What::Sideways, kind)) tested.sideways = kind;
     }
     for (int kind = 0; kind < kKindCount && tested.sideways >= 0 && tested.upright < 0; ++kind) {
@@ -514,6 +633,23 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   }
   if (!tested.finished) tested.sideways = tested.upright = -1;
   if (open) store.end();
+  g_by_timer = tested.by_timer != 0;
+  if (kept && tested.sideways >= 0 && g_by_timer && !make_timer()) tested.sideways = tested.upright = -1;
+}
+
+// Nothing but a restart brings the panel's picture back. It finds the rows
+// switched off, so there is only one.
+void start_over() {
+  g_tested.finished = 1;
+  g_tested.sideways = g_tested.upright = -1;
+  Preferences store;
+  if (store.begin(kTestedSpace, false)) {
+    store.putBytes(kTestedKey, &g_tested, sizeof(g_tested));
+    store.end();
+  }
+  Serial.printf("[Slide/%s] The panel shows nothing any more: restart, the head moves along from now on\n", g_config.device_name);
+  delay(100);
+  esp_restart();
 }
 
 // Slowly: the start's log loses lines that come at once.
@@ -524,17 +660,19 @@ void log_trials(const Tested& tested) {
     const char* kind = kKinds[t.kind < kKindCount ? t.kind : 0].name;
     if (!tested.finished && i + 1 == tested.count) {
       Serial.printf("[Slide/%s] Test %s, %s bytes: the start ended here\n", g_config.device_name, what, kind);
-    } else if (!t.stopped) {
-      Serial.printf("[Slide/%s] Test %s, %s bytes: %s, %u pictures, longest %lu us, waits %u, halves %lu, dry %u\n",
-                    g_config.device_name, what, kind, t.ok ? "ok" : "too slow", t.pictures,
-                    static_cast<unsigned long>(t.longest_us), t.waits, static_cast<unsigned long>(t.halves), t.dry);
-    } else {
-      Serial.printf("[Slide/%s] Test %s, %s bytes: stopped after %u pictures, halves %lu, waits %u, dry %u | piece %u, "
-                    "%u marked, next row %u, sent %u, left %u, bridge %u, channels 0x%x, events 0x%08lx\n",
-                    g_config.device_name, what, kind, t.pictures, static_cast<unsigned long>(t.halves), t.waits, t.dry,
-                    t.piece, t.marked, t.row, t.sent, t.left, t.bridge, t.channels_on,
-                    static_cast<unsigned long>(t.events));
+      break;
     }
+    Serial.printf("[Slide/%s] Test %s, %s bytes, by %s: %s, %u pictures, longest %lu us, messages %lu, ticks %lu, waits %u, "
+                  "helped %u, dry %u, signals 0x%lx\n",
+                  g_config.device_name, what, kind, t.by_timer ? "timer" : "messages",
+                  t.ok ? "ok" : t.stopped ? "stopped" : "no", t.pictures, static_cast<unsigned long>(t.longest_us),
+                  static_cast<unsigned long>(t.halves), static_cast<unsigned long>(t.ticks), t.waits, t.rescued, t.dry,
+                  static_cast<unsigned long>(t.signals));
+    delay(12);
+    if (!t.stopped) continue;
+    Serial.printf("[Slide/%s]   piece %u, %u marked, next row %u, sent %u, left %u, bridge %u, channels 0x%x, events 0x%08lx\n",
+                  g_config.device_name, t.piece, t.marked, t.row, t.sent, t.left, t.bridge, t.channels_on,
+                  static_cast<unsigned long>(t.events));
     delay(12);
   }
 }
@@ -615,7 +753,7 @@ bool init(const Config& config) {
   // The panel's own pace, from the driver's pictures.
   for (int i = 0; i < 20 && p4_dsi_readout::g_refresh_period_us == 0; ++i) delay(10);
   const uint32_t period_us = p4_dsi_readout::g_refresh_period_us;
-  static Tested tested;
+  Tested& tested = g_tested;
   bool kept = false;
   if (period_us && make_ring(*driver_item)) {
     test_once(period_us, tested, kept);
@@ -623,6 +761,7 @@ bool init(const Config& config) {
     // The bridge as the driver left it, until a slide needs its kind.
     MIPI_DSI_BRIDGE.dma_frame_interval.dma_frame_interval_en = 1;
     g_ring_kind = -1;
+    if (!kept && !panel_runs()) start_over();
     g_sideways_kind = tested.sideways;
     g_upright_kind = tested.upright;
   }
@@ -631,8 +770,8 @@ bool init(const Config& config) {
     g_ring = nullptr;
     g_ring_uncached = nullptr;
   }
-  Serial.printf("[Slide/%s] Ready (%s): picture every %lu us, head %s%s, up and down %s%s\n", config.device_name,
-                kept ? "known" : "tested", static_cast<unsigned long>(period_us), g_sideways_kind >= 0 ? "stays, bytes " : "moves along",
+  Serial.printf("[Slide/%s] Ready (%s, by %s): picture every %lu us, head %s%s, up and down %s%s\n", config.device_name,
+                kept ? "known" : "tested", g_by_timer ? "timer" : "messages", static_cast<unsigned long>(period_us), g_sideways_kind >= 0 ? "stays, bytes " : "moves along",
                 g_sideways_kind >= 0 ? kKinds[g_sideways_kind].name : "", g_upright_kind >= 0 ? "yes, bytes " : "no",
                 g_upright_kind >= 0 ? kKinds[g_upright_kind].name : "");
   return true;

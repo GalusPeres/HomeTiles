@@ -56,7 +56,6 @@
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/popups/sensor/sensor_popup.h"
 #include "src/ui/popups/weather/weather_popup.h"
-#include "src/ui/shared/drag_frames.h"
 #include "src/ui/shared/slider_follow.h"
 #include "src/ui/shared/title_label.h"
 #include "src/ui/tabs/settings/settings_style.h"
@@ -432,7 +431,6 @@ struct MediaPopupContext {
   size_t line_index = 0;
   uint8_t line_phase = 0;
   uint32_t line_phase_ms = 0;
-  uint32_t motion_ms = 0;  // the motion timer's last step
   lv_timer_t* progress_timer = nullptr;
   lv_timer_t* motion_timer = nullptr;
   lv_timer_t* library_timer = nullptr;
@@ -884,18 +882,7 @@ static void media_motion_timer_cb(lv_timer_t* timer) {
   MediaPopupContext* ctx = timer ? static_cast<MediaPopupContext*>(lv_timer_get_user_data(timer)) : nullptr;
   if (!popup_visible(ctx) || ctx->view != MediaView::Player) return;
   if (ctx->bars && ctx->reported_playing) lv_obj_invalidate(ctx->bars);
-  // A long line stands while a slider is dragged and goes on from there: with
-  // it some of the V2's pictures came too late, and the knob jumped (user
-  // 2026-12-23, video of b39).
-  const uint32_t now = lv_tick_get();
-  if (drag_frames::active()) {
-    // A line that was set since the last step stands from now on.
-    const uint32_t step = now - ctx->motion_ms, stood = now - ctx->line_phase_ms;
-    ctx->line_phase_ms += step < stood ? step : stood;
-  } else {
-    marquee_step(ctx, now);
-  }
-  ctx->motion_ms = now;
+  marquee_step(ctx, lv_tick_get());
 }
 
 // One line in its clip; a longer one joins the moving lines.

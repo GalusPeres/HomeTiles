@@ -117,8 +117,6 @@ void attach(lv_obj_t* control) {
   lv_obj_add_event_cb(control, on_press, static_cast<lv_event_code_t>(LV_EVENT_PRESSED | LV_EVENT_PREPROCESS), nullptr);
 }
 
-bool active() { return g_control; }
-
 bool touched(int32_t& x, int32_t& y) {
   const uint32_t now_us = micros();
   touch_sample::Sample sample;

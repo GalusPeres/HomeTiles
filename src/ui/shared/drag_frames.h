@@ -21,8 +21,4 @@ void attach(lv_obj_t* control);
 bool touched(int32_t& x, int32_t& y);
 void released();
 
-// A control is dragged now: what moves beside it on its own and takes long to
-// draw (a line of text) waits.
-bool active();
-
 }  // namespace drag_frames

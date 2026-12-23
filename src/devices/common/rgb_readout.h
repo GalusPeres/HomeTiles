@@ -1,0 +1,103 @@
+#pragma once
+
+#include <Arduino.h>
+#include <esp_attr.h>
+#include <esp_timer.h>
+
+#include <cstdint>
+
+#include "src/core/display/frame_pace.h"
+#include "src/devices/common/interrupt_time.h"
+
+// An RGB panel reads the framebuffer from the top row to the bottom one, all
+// the time. The graph's cursor is a line 240 rows high: written while the
+// read-out was inside those rows, it stood in two or three pieces at
+// different places for a whole picture (Guition S3, slow motion video
+// 2026-12-23, "stairs"). So the pieces of a paced frame (frame_pace.h) are
+// written while the read-out is elsewhere, like the P4 boards' small areas
+// (p4_dsi_readout.h).
+namespace rgb_readout {
+
+// Lines of one frame, the blanking included; `blank` of them come between a
+// frame's end and its first row.
+struct Lines {
+  uint32_t all = 0;
+  uint32_t blank = 0;
+};
+
+constexpr uint32_t kMarginUs = 250;
+
+// Microseconds until rows first..last can be written within copy_us without
+// the read-out inside them. phase_us: since the last frame ended.
+inline uint32_t wait_us(uint32_t phase_us, uint32_t period_us, Lines lines, uint32_t first_row, uint32_t last_row,
+                        uint32_t copy_us) {
+  if (period_us == 0 || lines.all == 0 || last_row < first_row) return 0;
+  const uint32_t in_frame_us = phase_us % period_us;
+  const uint32_t enters_us = static_cast<uint32_t>(static_cast<uint64_t>(lines.blank + first_row) * period_us / lines.all);
+  const uint32_t leaves_us = static_cast<uint32_t>(static_cast<uint64_t>(lines.blank + last_row + 1) * period_us / lines.all) + kMarginUs;
+  if (in_frame_us >= leaves_us) {
+    // Past the rows: until the next frame reaches them.
+    if (period_us - in_frame_us + enters_us > copy_us + kMarginUs) return 0;
+    return period_us - in_frame_us + leaves_us;
+  }
+  if (in_frame_us + copy_us + kMarginUs < enters_us) return 0;
+  return leaves_us - in_frame_us;
+}
+
+inline volatile uint32_t g_frame_end_us = 0;
+inline uint32_t g_period_us = 0;
+inline Lines g_lines;
+// Measured: rises at once, falls slowly.
+inline uint32_t g_copy_ns_per_px = 160;
+
+inline void setPanel(Lines lines, uint32_t period_us) {
+  g_lines = lines;
+  g_period_us = period_us;
+}
+
+// From the interrupt at the end of a frame's transfer.
+inline void IRAM_ATTR noteFrameEnd(uint32_t now_us) { g_frame_end_us = now_us; }
+
+inline void beforeWrite(int32_t first_row, int32_t rows, int32_t px) {
+  if (!frame_pace::g_active || first_row < 0 || rows <= 0 || px <= 0) return;
+  frame_pace::g_lead.wrote(static_cast<uint32_t>(esp_timer_get_time()));
+  const uint32_t phase_us = since_us(g_frame_end_us);
+  if (g_frame_end_us == 0 || phase_us > 2 * g_period_us) return;
+  const uint32_t wait = wait_us(phase_us, g_period_us, g_lines, static_cast<uint32_t>(first_row),
+                                static_cast<uint32_t>(first_row + rows - 1),
+                                static_cast<uint32_t>(static_cast<uint64_t>(px) * g_copy_ns_per_px / 1000));
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+  static uint32_t writes = 0, waits = 0, waited_us = 0, longest_us = 0, report_ms = 0;
+  ++writes;
+  if (wait) {
+    ++waits;
+    waited_us += wait;
+    if (wait > longest_us) longest_us = wait;
+  }
+#endif
+  if (wait) {
+    const uint32_t started_us = micros();
+    // Most of it for the other tasks, the end exactly.
+    if (wait > 3000) vTaskDelay(pdMS_TO_TICKS(wait / 1000 - 1));
+    const uint32_t slept_us = micros() - started_us;
+    if (slept_us < wait) delayMicroseconds(wait - slept_us);
+  }
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+  const uint32_t now_ms = millis();
+  if (now_ms - report_ms < 5000) return;
+  report_ms = now_ms;
+  Serial.printf("[Display/S3] Paced writes: %lu, waited %lu (avg %lu us, max %lu us), copy %lu ns per px, lead %lu us\n",
+                static_cast<unsigned long>(writes), static_cast<unsigned long>(waits),
+                static_cast<unsigned long>(waits ? waited_us / waits : 0), static_cast<unsigned long>(longest_us),
+                static_cast<unsigned long>(g_copy_ns_per_px), static_cast<unsigned long>(frame_pace::g_lead.us()));
+  writes = waits = waited_us = longest_us = 0;
+#endif
+}
+
+inline void afterWrite(int32_t px, uint32_t copy_us) {
+  if (!frame_pace::g_active || px < 1000) return;
+  const uint32_t ns = static_cast<uint32_t>(static_cast<uint64_t>(copy_us) * 1000 / static_cast<uint32_t>(px)) + 1;
+  g_copy_ns_per_px = ns > g_copy_ns_per_px ? ns : (g_copy_ns_per_px * 7 + ns) / 8;
+}
+
+}  // namespace rgb_readout

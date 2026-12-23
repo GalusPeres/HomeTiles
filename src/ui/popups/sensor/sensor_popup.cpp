@@ -2080,15 +2080,28 @@ static lv_obj_t* readout_target(const SensorPopupContext* ctx) {
   return nullptr;
 }
 
-static void invalidate_readout_cursor(SensorPopupContext* ctx) {
+static bool readout_cursor_area(const SensorPopupContext* ctx, lv_area_t& area) {
   lv_obj_t* target = readout_target(ctx);
-  if (!target) return;
+  if (!target) return false;
   lv_area_t coords;
   lv_obj_get_coords(target, &coords);
   const int32_t reach = kReadoutDotSize / 2 + kReadoutLineWidth + 1;
-  lv_area_t area = {coords.x1 + ctx->readout_x - reach, coords.y1 + ctx->readout_top - reach,
-                    coords.x1 + ctx->readout_x + reach, coords.y1 + ctx->readout_bottom + reach};
-  lv_obj_invalidate_area(target, &area);
+  area = {coords.x1 + ctx->readout_x - reach, coords.y1 + ctx->readout_top - reach,
+          coords.x1 + ctx->readout_x + reach, coords.y1 + ctx->readout_bottom + reach};
+  return true;
+}
+
+static void invalidate_readout_cursor(SensorPopupContext* ctx) {
+  lv_area_t area;
+  if (readout_cursor_area(ctx, area)) lv_obj_invalidate_area(readout_target(ctx), &area);
+}
+
+// Whether LVGL draws and sends the area as one piece.
+static bool drawn_in_one_piece(lv_obj_t* target, const lv_area_t& area) {
+  lv_display_t* display = lv_obj_get_display(target);
+  const lv_draw_buf_t* buffer = display ? lv_display_get_buf_active(display) : nullptr;
+  return buffer && lv_draw_buf_width_to_stride(lv_area_get_width(&area), lv_display_get_color_format(display)) *
+                           static_cast<uint32_t>(lv_area_get_height(&area)) <= buffer->data_size;
 }
 
 // Drawn after the graph's children, so the cursor needs no objects that move
@@ -2210,12 +2223,25 @@ static void clear_sensor_readout(SensorPopupContext* ctx) {
 
 static void move_readout_cursor(SensorPopupContext* ctx, uint8_t kind, int32_t x,
                                 int32_t y, int32_t top, int32_t bottom) {
-  invalidate_readout_cursor(ctx);
+  lv_obj_t* const was = readout_target(ctx);
+  lv_area_t before, after;
+  const bool shown = readout_cursor_area(ctx, before);
   ctx->readout_kind = kind;
   ctx->readout_x = x;
   ctx->readout_y = y;
   ctx->readout_top = top;
   ctx->readout_bottom = bottom;
+  // The old and the new place in one piece: as two, the panel showed the line
+  // twice or not at all between them (slow motion video, user 2026-12-23).
+  if (shown && was == readout_target(ctx) && readout_cursor_area(ctx, after)) {
+    lv_area_t both;
+    lv_area_join(&both, &before, &after);
+    if (drawn_in_one_piece(was, both)) {
+      lv_obj_invalidate_area(was, &both);
+      return;
+    }
+  }
+  if (shown) lv_obj_invalidate_area(was, &before);
   invalidate_readout_cursor(ctx);
 }
 

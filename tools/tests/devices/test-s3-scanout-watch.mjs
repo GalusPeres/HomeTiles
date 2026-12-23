@@ -96,7 +96,7 @@ const driver = fs.readFileSync(new URL('../../../src/devices/guition_esp32_4848s
 const straighten = driver.slice(driver.indexOf('void straightenPicture()'), driver.indexOf('static bool IRAM_ATTR onVsync('));
 assert.match(straighten, /if \(atomic_pending_ \|\| storage_transition_ \|\| sliding_\) return;/, 'never while a hidden frame is drawn or storage writes');
 assert.match(straighten, /canonicalizeForStorage\(\)[\s\S]*restartAfterStorage\(wait_ms\)/, 'the proven one-shot restart');
-assert.match(driver, /watch_\.frame\(static_cast<uint32_t>\(esp_timer_get_time\(\)\)\)/);
+assert.match(driver, /const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);\s*self->watch_\.frame\(now_us\);\s*rgb_readout::noteFrameEnd\(now_us\);/);
 const canonical = driver.slice(driver.indexOf('bool canonicalizeForStorage()'), driver.indexOf('esp_err_t restartAfterStorage('));
 assert.match(canonical, /watch_\.stop\(\);/, 'a flash write is no slip');
 const restart = driver.slice(driver.indexOf('esp_err_t restartAfterStorage('), driver.indexOf('esp_err_t setPixelClockAndResynchronize('));

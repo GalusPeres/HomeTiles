@@ -34,7 +34,7 @@ const geometry = layout.slice(layout.indexOf('namespace popup_layout {'), layout
 const chartBuild = popup.slice(popup.indexOf('  // Chart wrapper: Y-axis labels'), popup.indexOf('  lv_obj_move_foreground(ctx->icon_label);'));
 const rangeBuild = popup.slice(popup.indexOf('  lv_obj_t* range_row = lv_obj_create(card);'), popup.indexOf('  set_range_buttons_visible(ctx, false);', popup.indexOf('  lv_obj_t* range_row = lv_obj_create(card);')));
 const readoutFunctions = ['get_value_font', 'set_label_text_if_changed', 'numeric_fraction_digits', 'popup_digits', 'apply_decimals',
-  'sensor_value_display', 'readout_target', 'invalidate_readout_cursor', 'on_readout_cursor_draw', 'show_readout_band',
+  'sensor_value_display', 'readout_target', 'readout_cursor_area', 'invalidate_readout_cursor', 'drawn_in_one_piece', 'on_readout_cursor_draw', 'show_readout_band',
   'settle_readout_dot', 'clear_sensor_readout', 'move_readout_cursor', 'place_readout_dot', 'append_readout_time', 'binary_state_identifier_text', 'write_state_history_label',
   'apply_chart_readout', 'apply_timeline_readout', 'apply_sensor_readout', 'on_sensor_readout_apply', 'sensor_readout_graph',
   'sensor_readout_is_latest', 'release_readout_dot', 'on_sensor_readout_end', 'refresh_sensor_readout',
@@ -464,6 +464,32 @@ int main(int argc,char**argv){
    }
    graph(false);for(int x=content.x1+30;x<content.x2-30;x+=SCREEN_WIDTH/80){frame(x);
     assert(std::abs(ctx.readout_y-ctx.readout_curve_y)<=1&&"On a smooth curve the dot does not fall behind");}
+   // The finger's own points (touch_sample.h) lead, LVGL's smoothed ones only
+   // where the driver notes none; the cursor ends exactly at the last one.
+   touch_release();
+   const auto note=[&](int x){touch_sample::note(x,content.y1+4,micros());};
+   const int start=content.x1+width/4;note(start);touch_at(start,content.y1+4);lv_refr_now(display);
+   assert(wrap.x1+ctx.readout_x==start);
+   for(int i=1;i<=20;++i){ticks+=16;lv_tick_inc(16);note(start+i*3);touch_at(start+i,content.y1+4);lv_refr_now(display);
+    assert(std::abs(wrap.x1+ctx.readout_x-(start+i*3))<=8&&"The cursor goes with the finger's own points");}
+   for(int i=0;i<12;++i){ticks+=16;lv_tick_inc(16);lv_refr_now(display);}
+   assert(wrap.x1+ctx.readout_x==start+60&&"At rest the line is at the finger's last point");
+   touch_release();assert(wrap.x1+ctx.readout_x==start+60);
+   ticks+=1000;touch_at(start+30,content.y1+4);lv_refr_now(display);
+   assert(wrap.x1+ctx.readout_x==start+30&&"An old point is not this touch's");
+   touch_release();note(start+200);touch_at(start,content.y1+4);lv_refr_now(display);
+   assert(wrap.x1+ctx.readout_x==start&&"Nor one of another place (an upright layout)");touch_release();ticks+=1000;
+   // The old and the new place are one piece, so no picture shows two lines or none.
+   lv_refr_now(display);display->render_mode=LV_DISPLAY_RENDER_MODE_PARTIAL;
+   for(int way:{1,17,40,-60}){const int x=ctx.readout_x+way,old=ctx.readout_x;
+    move_readout_cursor(&ctx,kReadoutChart,x,ctx.readout_y,ctx.readout_top,ctx.readout_bottom);
+    assert(display->inv_p==1&&display->inv_areas[0].x1<=wrap.x1+std::min(x,old)-kReadoutDotSize/2&&display->inv_areas[0].x2>=wrap.x1+std::max(x,old)+kReadoutDotSize/2);
+    display->inv_p=0;}
+   {// Too wide for the draw buffer: two pieces, as before.
+    lv_draw_buf_t*buffer=lv_display_get_buf_active(display);const auto bytes=buffer->data_size;buffer->data_size=4*60*lv_area_get_height(&wrap);
+    move_readout_cursor(&ctx,kReadoutChart,ctx.readout_x+width/3,ctx.readout_y,ctx.readout_top,ctx.readout_bottom);
+    assert(display->inv_p==2);display->inv_p=0;buffer->data_size=bytes;}
+   display->render_mode=LV_DISPLAY_RENDER_MODE_FULL;lv_obj_invalidate(lv_screen_active());lv_refr_now(display);
    // Cleared on the way, nothing goes on moving.
    graph(true);for(int x=content.x1+40;x<content.x1+200;x+=3)frame(x);
    touch_release();clear_sensor_readout(&ctx);assert(lv_anim_get(&ctx,settle_readout_dot)==nullptr);

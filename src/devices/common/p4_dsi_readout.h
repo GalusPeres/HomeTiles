@@ -6,6 +6,7 @@
 
 #include <cstdint>
 
+#include "src/core/display/frame_pace.h"
 #include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/p4_dsi_refresh_sync.h"
 
@@ -66,6 +67,7 @@ inline bool narrow(int32_t width, int32_t panel_width) {
 // rows after it (Presenter::BeforeWrite). Nothing is known yet: no wait.
 inline void beforeWrite(int32_t first_row, int32_t rows) {
   if (g_large_frame) return;
+  if (frame_pace::g_active) frame_pace::g_lead.wrote(static_cast<uint32_t>(esp_timer_get_time()));
   const uint32_t period_us = g_refresh_period_us;
   const uint32_t phase_us = since_us(g_last_refresh_us);
   if (period_us == 0 || g_panel_rows == 0 || phase_us > 2 * period_us || first_row < 0 || rows <= 0) return;

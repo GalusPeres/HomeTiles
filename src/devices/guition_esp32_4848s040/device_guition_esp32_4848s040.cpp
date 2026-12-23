@@ -2,6 +2,7 @@
 #include "src/devices/device_select.h"
 #include "src/core/hardware/touch_sample.h"
 #include "src/devices/common/rgb_page_slide.h"
+#include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/rgb_scanout_watch.h"
 #include "src/devices/common/turned_copy.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
@@ -548,6 +549,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       slide.height = _fb_height;
       slide.period_us = kRgbHorizontalTotal * kRgbVerticalTotal / (kRgbPclkHz / 1000000U);
       rgb_page_slide::init(slide, active_index_);
+      rgb_readout::setPanel({kRgbVerticalTotal, kRgbVerticalTotal - 480}, slide.period_us);
     }
     straightenPicture();
     // A software JPEG decode on this S3 can legitimately take several
@@ -690,7 +692,9 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     auto* self = static_cast<GuitionAtomicRgbDisplay*>(user_ctx);
     if (self) {
       ++self->frame_complete_count_;
-      self->watch_.frame(static_cast<uint32_t>(esp_timer_get_time()));
+      const uint32_t now_us = static_cast<uint32_t>(esp_timer_get_time());
+      self->watch_.frame(now_us);
+      rgb_readout::noteFrameEnd(now_us);
     }
     return rgb_page_slide::frame_done();
   }
@@ -1144,11 +1148,17 @@ void DeviceGuitionESP324848S040::update() {
 void DeviceGuitionESP324848S040::displayPushPixels(
     int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
   if (!g_display_ready || !g_gfx || !data || w <= 0 || h <= 0) return;
-  if (g_gfx->pushTurned180(x, y, w, h, data)) return;
-  g_gfx->draw16bitRGBBitmap(
-      static_cast<int16_t>(x), static_cast<int16_t>(y),
-      const_cast<uint16_t*>(data), static_cast<int16_t>(w),
-      static_cast<int16_t>(h));
+  // The graph's cursor under a finger: whole, between two passes of the
+  // read-out (rgb_readout.h).
+  rgb_readout::beforeWrite(g_gfx->getRotation() == 2 ? 480 - y - h : y, h, w * h);
+  const uint32_t copy_started_us = micros();
+  if (!g_gfx->pushTurned180(x, y, w, h, data)) {
+    g_gfx->draw16bitRGBBitmap(
+        static_cast<int16_t>(x), static_cast<int16_t>(y),
+        const_cast<uint16_t*>(data), static_cast<int16_t>(w),
+        static_cast<int16_t>(h));
+  }
+  rgb_readout::afterWrite(w * h, micros() - copy_started_us);
 }
 
 void DeviceGuitionESP324848S040::displayPushPixelsDMA(

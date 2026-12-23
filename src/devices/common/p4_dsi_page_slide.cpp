@@ -43,7 +43,26 @@ constexpr uint32_t kPieces = 3;
 // Row by row: the ring's pieces, 64 bytes each. Half of it lasts 43 rows of
 // three pieces, 480 us on the V2; filling a half takes some 10 us.
 constexpr uint32_t kRing = 256;
-constexpr uint32_t kTestPictures = 24;
+constexpr uint32_t kTestPictures = 16;
+
+// How the DMA hands a row's pieces to the panel's bridge. The driver's way is
+// 2048 bytes for each of the bridge's requests, more than such a piece has.
+// Which of these a panel takes is measured, the first that works is used.
+struct Kind {
+  dw_gdma_burst_items_t items;  // 8 bytes each, for one request
+  uint8_t step;                 // pieces are whole numbers of so many pixels
+  bool calm;                    // without the bridge's pause after each piece
+  const char* name;
+};
+constexpr Kind kKinds[] = {
+    {DW_GDMA_BURST_ITEMS_256, 4, false, "2048"}, {DW_GDMA_BURST_ITEMS_8, 32, false, "64"},
+    {DW_GDMA_BURST_ITEMS_4, 16, false, "32"},    {DW_GDMA_BURST_ITEMS_1, 4, false, "8"},
+    {DW_GDMA_BURST_ITEMS_256, 4, true, "2048 calm"}, {DW_GDMA_BURST_ITEMS_8, 32, true, "64 calm"},
+    {DW_GDMA_BURST_ITEMS_4, 16, true, "32 calm"},
+};
+constexpr int kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
+// Up and down a page moves by the kind's step: 32 pixels would jerk.
+constexpr int kUprightStep = 16;
 
 using AllDone = dw_gdma_trans_done_event_callback_t;
 using Invalid = dw_gdma_break_event_callback_t;
@@ -56,9 +75,12 @@ T& field(void* object, size_t offset) {
 
 Config g_config;
 bool g_ready = false;
-// Row by row, sideways (two pieces a row) and upright (three).
-bool g_rows_sideways = false;
-bool g_rows_upright = false;
+// Row by row, sideways (two pieces a row) and upright (three): the kind that
+// works, -1: none.
+int g_sideways_kind = -1;
+int g_upright_kind = -1;
+int g_ring_kind = -1;
+uint32_t g_ring_control = 0;
 dw_gdma_channel_handle_t g_channel = nullptr;
 DRAM_ATTR AllDone g_driver_done = nullptr;
 dw_gdma_link_list_handle_t g_list = nullptr;
@@ -93,6 +115,8 @@ DRAM_ATTR uint32_t g_used = 0;  // pieces of the short list in use
 DRAM_ATTR volatile uint32_t g_pictures = 0;
 DRAM_ATTR volatile uint32_t g_longest_us = 0;
 DRAM_ATTR volatile uint32_t g_late = 0;
+DRAM_ATTR volatile uint32_t g_halves = 0;
+DRAM_ATTR bool g_plain = false;  // a test of the ring alone: whole bursts
 DRAM_ATTR volatile uint32_t g_last_us = 0;
 DRAM_ATTR bool (*g_refresh_done)(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) = nullptr;
 // Row by row only: the geometry and the way.
@@ -145,6 +169,7 @@ __attribute__((always_inline)) inline void refill() {
 }
 
 bool IRAM_ATTR half_done(dw_gdma_channel_handle_t, const dw_gdma_trans_done_event_data_t*, void*) {
+  g_halves = g_halves + 1;
   refill();
   return false;
 }
@@ -179,7 +204,7 @@ bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_tran
     portEXIT_CRITICAL_ISR(&g_lock);
     // The head turns to the new page's when that one will stay, or is mostly in.
     const bool new_head = g_opened && (g_forward || place * 2 > g_length);
-    g_feed.frame = p4_dsi_slide::compose_rows(g_panel, g_way, place, g_from, g_to, new_head ? g_to : g_from);
+    if (!g_plain) g_feed.frame = p4_dsi_slide::compose_rows(g_panel, g_way, place, g_from, g_to, new_head ? g_to : g_from);
     g_feed.start([](uint32_t at, uintptr_t from, uint32_t bytes, bool tell, bool last) __attribute__((always_inline)) {
       put_piece(at, from, bytes, tell, last);
     });
@@ -236,10 +261,11 @@ bool make_ring(const Item& driver_item) {
     ring[i].sar_hi.val = driver_item.sar_hi.val;
     ring[i].dar_lo.val = driver_item.dar_lo.val;
     ring[i].dar_hi.val = driver_item.dar_hi.val;
-    ring[i].ctrl_lo.val = driver_item.ctrl_lo.val;
     dw_gdma_ll_lli_set_next_item_addr(&ring[i], reinterpret_cast<uint32_t>(&g_ring[(i + 1) % kRing]));
     dw_gdma_ll_lli_set_link_list_master_port(&ring[i], DW_GDMA_LL_MASTER_PORT_MEMORY);
   }
+  g_ring_control = driver_item.ctrl_lo.val;
+  g_ring_kind = -1;
   dmac_chn_ctl1_reg_t marks;
   marks.val = driver_item.ctrl_hi.val;
   marks.ioc_blktfr = 0;
@@ -254,9 +280,20 @@ bool make_ring(const Item& driver_item) {
   return true;
 }
 
+// While the DMA is not on the ring.
+void use_kind(int kind) {
+  if (kind == g_ring_kind) return;
+  g_ring_kind = kind;
+  dmac_chn_ctl0_reg_t control;
+  control.val = g_ring_control;
+  control.dst_msize = kKinds[kind].items;
+  for (uint32_t i = 0; i < kRing; ++i) g_ring_uncached[i].ctrl_lo.val = control.val;
+  MIPI_DSI_BRIDGE.dma_frame_interval.dma_frame_interval_en = kKinds[kind].calm ? 0 : 1;
+}
+
 // The panel stopped asking for pictures: the driver takes over again and the
 // slide stays off until the next start.
-void give_back() {
+void give_back(bool announce = true) {
   const uint32_t shown = field<uint8_t>(static_cast<void*>(g_config.panel), kPanelShownIndex);
   hook(false);
   hook_ring(false);
@@ -271,6 +308,7 @@ void give_back() {
   dw_gdma_lli_set_block_markers(dw_gdma_link_list_get_item(list, 0), marks);
   dw_gdma_channel_use_link_list(g_channel, list);
   dw_gdma_channel_enable_ctrl(g_channel, true);
+  if (!announce) return;
   Serial.printf("[Slide/%s] The panel stopped after %lu pictures, slide off until the restart\n",
                 g_config.device_name, static_cast<unsigned long>(g_pictures));
 }
@@ -283,7 +321,8 @@ bool wait_for_driver() {
   return false;
 }
 
-bool start(const Start& start, bool row_by_row, int32_t strip) {
+bool start(const Start& start, int kind, int32_t strip) {
+  const bool row_by_row = kind >= 0;
   if (!wait_for_driver()) return false;
   if (field<AllDone>(g_channel, kChannelAllDone) != g_driver_done) return false;  // somebody else has it
   g_from = reinterpret_cast<const uint8_t*>(start.from);
@@ -294,6 +333,7 @@ bool start(const Start& start, bool row_by_row, int32_t strip) {
   g_panel.rows = static_cast<int32_t>(g_rows);
   g_panel.head = row_by_row ? start.head : 0;
   g_panel.flipped = start.flipped;
+  g_panel.step = row_by_row ? kKinds[kind].step : p4_dsi_slide::kStep;
   g_length = p4_dsi_slide::way_length(g_panel, start.way);
   g_feed.rows = g_panel.rows;
   g_feed.row_bytes = g_row_bytes;
@@ -303,6 +343,8 @@ bool start(const Start& start, bool row_by_row, int32_t strip) {
   g_pictures = 0;
   g_longest_us = 0;
   g_late = 0;
+  g_halves = 0;
+  if (row_by_row) use_kind(kind);
   portENTER_CRITICAL(&g_lock);
   g_motion.begin(g_length, strip);
   portEXIT_CRITICAL(&g_lock);
@@ -317,62 +359,123 @@ bool start(const Start& start, bool row_by_row, int32_t strip) {
   return true;
 }
 
-struct Measured {
+enum class What : uint8_t { Ring, Sideways, Upright };
+constexpr const char* kWhat[] = {"ring alone", "sideways", "up and down"};
+
+// One test, as it is kept and logged. The second half says where the DMA
+// stood when no picture came any more.
+struct Trial {
+  uint8_t what = 0;
+  uint8_t kind = 0;
+  uint8_t ok = 0;
+  uint8_t dry = 0;
+  uint16_t pictures = 0;
+  uint16_t waits = 0;
   uint32_t longest_us = 0;
-  uint32_t late = 0;
-  uint32_t dry = 0;
-  uint32_t ok = 0;
+  uint32_t halves = 0;
+  uint8_t stopped = 0;
+  uint8_t channels_on = 0;
+  uint16_t piece = 0;     // in the ring; 65535: elsewhere
+  uint16_t marked = 0;    // pieces of the ring that may still be sent
+  uint16_t row = 0;       // the next one for the ring
+  uint16_t sent = 0;      // of the piece, in 8 bytes
+  uint16_t left = 0;      // in the DMA's FIFO
+  uint16_t bridge = 0;    // in the bridge's
+  uint32_t events = 0;    // the channel's that nobody took
 };
 
-// Lets the DMA show black pictures row by row while the CPU keeps the memory
-// busy. ok: it kept the panel's pace, and the panel never ran dry.
-Measured test_rows(PageWay way, uint32_t period_us) {
-  Measured result;
+void note_stop(Trial& trial) {
+  constexpr uint32_t kValidMark = 1U << 31;
+  const auto& channel = DW_GDMA.ch[g_channel_id];
+  const uint32_t at = channel.llp0.val & ~63U;
+  const uint32_t ring = reinterpret_cast<uint32_t>(g_ring);
+  trial.stopped = 1;
+  trial.piece = at >= ring && at < ring + kRing * sizeof(Item) ? (at - ring) / sizeof(Item) : 65535;
+  trial.sent = channel.status0.cmpltd_blk_tfr_size;
+  trial.left = channel.status1.data_left_in_fifo;
+  trial.events = channel.int_st0.val;
+  trial.channels_on = DW_GDMA.chen0.val & 0x0FU;
+  trial.bridge = MIPI_DSI_BRIDGE.fifo_flow_status.raw_buf_depth;
+  trial.row = g_feed.row;
+  for (uint32_t i = 0; i < kRing; ++i) {
+    if (g_ring_uncached[i].ctrl_hi.val & kValidMark) ++trial.marked;
+  }
+}
+
+// Lets the DMA show black pictures from the ring while the CPU keeps the
+// memory busy. ok: it kept the panel's pace, and the panel never ran dry.
+Trial try_ring(What what, int kind, uint32_t period_us) {
+  Trial trial;
+  trial.what = static_cast<uint8_t>(what);
+  trial.kind = static_cast<uint8_t>(kind);
   constexpr size_t kLoad = 128 * 1024;
   uint8_t* load = static_cast<uint8_t*>(heap_caps_malloc(2 * kLoad, MALLOC_CAP_SPIRAM));
   Start black;
   black.from = g_config.framebuffers[0];
   black.to = g_config.framebuffers[1];
-  black.way = way;
-  black.head = static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes) / 6 / 4 * 4;
+  black.way = what == What::Upright ? PageWay::FromBelow : PageWay::FromRight;
+  black.head = static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes) / 6 / 32 * 32;
   const bool reported = MIPI_DSI_BRIDGE.int_ena.underrun_int_ena;
   MIPI_DSI_BRIDGE.int_ena.underrun_int_ena = 0;
   MIPI_DSI_BRIDGE.int_clr.underrun_int_clr = 1;
-  bool ran = start(black, true, 0);
+  g_plain = what == What::Ring;
+  if (g_plain) {
+    // Pieces as long as the driver's bursts: only the ring is new.
+    g_feed.frame = p4_dsi_slide::RowFrame();
+    g_feed.frame.count = 1;
+    g_feed.frame.split = 1 << 30;
+    g_feed.frame.columns[0].base[0] = g_feed.frame.columns[0].base[1] = reinterpret_cast<uintptr_t>(black.from);
+    g_feed.frame.columns[0].bytes = p4_dsi_slide::kBurstBytes;
+  }
+  bool ran = start(black, kind, 0);
   if (ran) {
     open();
-    follow(g_length / 2 + 4);
-    const uint32_t started = millis();
-    while (g_pictures < kTestPictures && millis() - started < 1000) {
+    follow(g_length / 2 + 20);
+    while (g_pictures < kTestPictures && static_cast<uint32_t>(esp_timer_get_time()) - g_last_us < 4 * period_us) {
       if (load) memcpy(load, load + kLoad, kLoad);
     }
+    trial.pictures = g_pictures;
+    trial.longest_us = g_longest_us;
+    trial.waits = g_late;
+    trial.halves = g_halves;
+    trial.dry = MIPI_DSI_BRIDGE.int_raw.underrun_int_raw;
     ran = g_pictures >= kTestPictures;
-    result.longest_us = g_longest_us;
-    result.late = g_late;
-    end();
-    ran = wait_for_driver() && ran;
-    delay(2 * period_us / 1000 + 5);
+    if (ran) {
+      end();
+      for (const uint32_t started = millis(); g_ending && millis() - started < 60;) delay(1);
+      ran = !g_ending;
+    }
+    if (!ran) {
+      note_stop(trial);
+      give_back(false);
+    }
+    g_ready = true;
+    delay(4 * period_us / 1000);
   }
-  result.dry = MIPI_DSI_BRIDGE.int_raw.underrun_int_raw;
+  g_plain = false;
   MIPI_DSI_BRIDGE.int_clr.underrun_int_clr = 1;
   MIPI_DSI_BRIDGE.int_ena.underrun_int_ena = reported;
   heap_caps_free(load);
-  result.ok = ran && !result.dry && result.late <= 2 && result.longest_us <= period_us + period_us / 20;
-  return result;
+  trial.ok = ran && !trial.dry && trial.waits <= 2 && trial.longest_us <= period_us + period_us / 20;
+  return trial;
 }
 
-// The test runs once for a firmware, at its first start: a panel that ran dry
+// The tests run once for a firmware, at its first start: a panel that ran dry
 // may show its picture beside its place until the next start, which then finds
-// the answer here. A test that never came to its end counts as failed.
+// the answers here. A test that never came to its end (`count` without
+// `finished`) leaves everything off.
+constexpr uint32_t kMostTrials = 14;
 struct Tested {
   uint32_t firmware = 0;
-  uint32_t stage = 1;  // what is being tested: 1 sideways, 2 upright, 3 finished
+  uint32_t finished = 0;
   uint32_t period_us = 0;
-  Measured sideways;
-  Measured upright;
+  uint32_t count = 0;
+  int32_t sideways = -1;
+  int32_t upright = -1;
+  Trial trials[kMostTrials];
 };
 constexpr char kTestedSpace[] = "page_slide";
-constexpr char kTestedKey[] = "rows";
+constexpr char kTestedKey[] = "kinds";
 
 uint32_t firmware_mark() {
   uint32_t mark = 2166136261U;
@@ -383,25 +486,57 @@ uint32_t firmware_mark() {
 void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   Preferences store;
   const bool open = store.begin(kTestedSpace, false);
-  Tested found;
-  kept = open && store.getBytesLength(kTestedKey) == sizeof(found) &&
-         store.getBytes(kTestedKey, &found, sizeof(found)) == sizeof(found) && found.firmware == firmware_mark();
-  if (kept) {
-    tested = found;
-    if (tested.stage != 3) tested.sideways.ok = tested.upright.ok = 0;
-  } else {
+  kept = open && store.getBytesLength(kTestedKey) == sizeof(tested) &&
+         store.getBytes(kTestedKey, &tested, sizeof(tested)) == sizeof(tested) && tested.firmware == firmware_mark() &&
+         tested.count <= kMostTrials;
+  if (!kept) {
     tested = Tested();
     tested.firmware = firmware_mark();
     tested.period_us = period_us;
-    if (open) store.putBytes(kTestedKey, &tested, sizeof(tested));
-    tested.sideways = test_rows(PageWay::FromRight, period_us);
-    tested.stage = 2;
-    if (open && tested.sideways.ok) store.putBytes(kTestedKey, &tested, sizeof(tested));
-    if (tested.sideways.ok) tested.upright = test_rows(PageWay::FromBelow, period_us);
-    tested.stage = 3;
+    const auto run = [&](What what, int kind) {
+      if (tested.count >= kMostTrials) return false;
+      Trial& trial = tested.trials[tested.count++];
+      trial.what = static_cast<uint8_t>(what);
+      trial.kind = static_cast<uint8_t>(kind);
+      if (open) store.putBytes(kTestedKey, &tested, sizeof(tested));
+      trial = try_ring(what, kind, period_us);
+      return trial.ok != 0;
+    };
+    run(What::Ring, 0);
+    for (int kind = 0; kind < kKindCount && tested.sideways < 0; ++kind) {
+      if (run(What::Sideways, kind)) tested.sideways = kind;
+    }
+    for (int kind = 0; kind < kKindCount && tested.sideways >= 0 && tested.upright < 0; ++kind) {
+      if (kKinds[kind].step <= kUprightStep && run(What::Upright, kind)) tested.upright = kind;
+    }
+    tested.finished = 1;
     if (open) store.putBytes(kTestedKey, &tested, sizeof(tested));
   }
+  if (!tested.finished) tested.sideways = tested.upright = -1;
   if (open) store.end();
+}
+
+// Slowly: the start's log loses lines that come at once.
+void log_trials(const Tested& tested) {
+  for (uint32_t i = 0; i < tested.count; ++i) {
+    const Trial& t = tested.trials[i];
+    const char* what = kWhat[t.what < 3 ? t.what : 0];
+    const char* kind = kKinds[t.kind < kKindCount ? t.kind : 0].name;
+    if (!tested.finished && i + 1 == tested.count) {
+      Serial.printf("[Slide/%s] Test %s, %s bytes: the start ended here\n", g_config.device_name, what, kind);
+    } else if (!t.stopped) {
+      Serial.printf("[Slide/%s] Test %s, %s bytes: %s, %u pictures, longest %lu us, waits %u, halves %lu, dry %u\n",
+                    g_config.device_name, what, kind, t.ok ? "ok" : "too slow", t.pictures,
+                    static_cast<unsigned long>(t.longest_us), t.waits, static_cast<unsigned long>(t.halves), t.dry);
+    } else {
+      Serial.printf("[Slide/%s] Test %s, %s bytes: stopped after %u pictures, halves %lu, waits %u, dry %u | piece %u, "
+                    "%u marked, next row %u, sent %u, left %u, bridge %u, channels 0x%x, events 0x%08lx\n",
+                    g_config.device_name, what, kind, t.pictures, static_cast<unsigned long>(t.halves), t.waits, t.dry,
+                    t.piece, t.marked, t.row, t.sent, t.left, t.bridge, t.channels_on,
+                    static_cast<unsigned long>(t.events));
+    }
+    delay(12);
+  }
 }
 
 bool refuse(const char* what) {
@@ -413,7 +548,8 @@ bool refuse(const char* what) {
 
 bool init(const Config& config) {
   g_config = config;
-  g_ready = g_rows_sideways = g_rows_upright = false;
+  g_ready = false;
+  g_sideways_kind = g_upright_kind = -1;
   if (!config.panel || !config.framebuffers[0] || !config.framebuffers[1] || !config.refresh_done ||
       !config.row_bytes || config.frame_bytes % p4_dsi_slide::kBurstBytes || config.frame_bytes % config.row_bytes ||
       config.row_bytes % 64) {
@@ -479,41 +615,43 @@ bool init(const Config& config) {
   // The panel's own pace, from the driver's pictures.
   for (int i = 0; i < 20 && p4_dsi_readout::g_refresh_period_us == 0; ++i) delay(10);
   const uint32_t period_us = p4_dsi_readout::g_refresh_period_us;
-  Tested tested;
+  static Tested tested;
   bool kept = false;
   if (period_us && make_ring(*driver_item)) {
     test_once(period_us, tested, kept);
-    g_ready = true;  // also after a test that had to be stopped
-    g_rows_sideways = tested.sideways.ok;
-    g_rows_upright = tested.sideways.ok && tested.upright.ok;
+    log_trials(tested);
+    // The bridge as the driver left it, until a slide needs its kind.
+    MIPI_DSI_BRIDGE.dma_frame_interval.dma_frame_interval_en = 1;
+    g_ring_kind = -1;
+    g_sideways_kind = tested.sideways;
+    g_upright_kind = tested.upright;
   }
-  if (!g_rows_sideways && g_ring) {
+  if (g_sideways_kind < 0 && g_ring) {
     heap_caps_free(g_ring);
     g_ring = nullptr;
     g_ring_uncached = nullptr;
   }
-  Serial.printf("[Slide/%s] Ready: picture every %lu us; row by row (%s) longest %lu us, late %lu, dry %lu; upright "
-                "longest %lu us, late %lu, dry %lu -> head %s, up and down %s\n",
-                config.device_name, static_cast<unsigned long>(tested.period_us ? tested.period_us : period_us),
-                !kept ? "tested" : tested.stage == 3 ? "known" : tested.stage == 2 ? "stopped upright" : "stopped sideways", static_cast<unsigned long>(tested.sideways.longest_us),
-                static_cast<unsigned long>(tested.sideways.late), static_cast<unsigned long>(tested.sideways.dry),
-                static_cast<unsigned long>(tested.upright.longest_us), static_cast<unsigned long>(tested.upright.late),
-                static_cast<unsigned long>(tested.upright.dry), g_rows_sideways ? "stays" : "moves along",
-                g_rows_upright ? "yes" : "no");
+  Serial.printf("[Slide/%s] Ready (%s): picture every %lu us, head %s%s, up and down %s%s\n", config.device_name,
+                kept ? "known" : "tested", static_cast<unsigned long>(period_us), g_sideways_kind >= 0 ? "stays, bytes " : "moves along",
+                g_sideways_kind >= 0 ? kKinds[g_sideways_kind].name : "", g_upright_kind >= 0 ? "yes, bytes " : "no",
+                g_upright_kind >= 0 ? kKinds[g_upright_kind].name : "");
   return true;
 }
 
-bool ready(PageWay way) { return g_ready && (!way_is_upright(way) || g_rows_upright); }
+bool ready(PageWay way) { return g_ready && (!way_is_upright(way) || g_upright_kind >= 0); }
 bool active() { return g_active; }
 
 bool begin(const Start& wanted) {
   if (!ready(wanted.way) || g_active || !wanted.from || !wanted.to) return false;
-  // A head that is no whole number of DMA words moves along with its page.
-  const bool head_fits = wanted.head >= 0 && wanted.head % p4_dsi_slide::kStep == 0 &&
-                         wanted.head < static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes);
-  const bool row_by_row = way_is_upright(wanted.way) || (g_rows_sideways && wanted.head > 0 && head_fits);
-  if (way_is_upright(wanted.way) && !head_fits) return false;
-  return start(wanted, row_by_row, wanted.strip);
+  // A head that is no whole number of the kind's steps moves along with its page.
+  const bool upright = way_is_upright(wanted.way);
+  int kind = upright ? g_upright_kind : wanted.head > 0 ? g_sideways_kind : -1;
+  if (kind >= 0 && (wanted.head < 0 || wanted.head % kKinds[kind].step ||
+                    wanted.head >= static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes))) {
+    kind = -1;
+  }
+  if (upright && kind < 0) return false;
+  return start(wanted, kind, wanted.strip);
 }
 
 void open() {

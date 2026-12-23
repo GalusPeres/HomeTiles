@@ -17,6 +17,7 @@ struct Panel {
   int32_t rows = 0;        // the screen's width
   int32_t head = 0;        // the head's height, 0: no head, everything moves
   bool flipped = false;    // the screen turned by 180 degrees
+  int32_t step = 4;        // pieces end on so many pixels (upright ways move by it)
 };
 
 // The same piece of every row. Rows from `split` on read from `base[1]`; row j
@@ -79,7 +80,7 @@ __attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, 
       add(new_page + x + (panel.rows - d) * row, old_page + x - d * row, body);
     }
   } else {
-    d = d / kStep * kStep;
+    d = d / panel.step * panel.step;
     // The screen's top is the row's end, flipped its start.
     const bool first = (way == PageWay::FromBelow) != panel.flipped;
     const auto at = [&](uintptr_t page, int32_t pixel) __attribute__((always_inline)) {

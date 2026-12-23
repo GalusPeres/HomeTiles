@@ -58,13 +58,13 @@ int main() {
   std::vector<uint16_t> sent(W * H);
   std::vector<uint16_t> from(W * H), to(W * H), out(W * H);
   for (int head : {0, 16}) for (bool flipped : {false, true})
-    for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
+    for (int step : {4, 16}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
       // A pixel names its page and its place on the screen.
       for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
         from[panel_at(flipped, x, y)] = static_cast<uint16_t>(y * W + x);
         to[panel_at(flipped, x, y)] = static_cast<uint16_t>(0x8000 | (y * W + x));
       }
-      Panel panel; panel.width = H; panel.rows = W; panel.head = head; panel.flipped = flipped;
+      Panel panel; panel.width = H; panel.rows = W; panel.head = head; panel.flipped = flipped; panel.step = step;
       const int length = way_length(panel, way);
       if (length != (way_is_upright(way) ? H - head : W)) { std::puts("length"); return 1; }
       for (int moved = -3; moved <= length + 3; ++moved) for (bool new_head : {false, true}) {
@@ -79,13 +79,13 @@ int main() {
           const bool in_a = address >= a && address + column.bytes <= a + W * H * 2;
           const bool in_b = address >= b && address + column.bytes <= b + W * H * 2;
           if (!(in_a || in_b)) { std::printf("outside way=%d moved=%d row=%d\n", int(way), moved, row); return 1; }
-          if (column.bytes % 8 || (address - (in_a ? a : b)) % 8) { std::printf("step way=%d moved=%d\n", int(way), moved); return 1; }
+          if (column.bytes % (2 * step) || (address - (in_a ? a : b)) % 8) { std::printf("step way=%d moved=%d\n", int(way), moved); return 1; }
           std::memcpy(at, reinterpret_cast<const void*>(address), column.bytes);
           at += column.bytes;
         }
         if (at != reinterpret_cast<uint8_t*>(out.data()) + W * H * 2) { std::puts("size"); return 1; }
         int d = moved < 0 ? 0 : moved > length ? length : moved;
-        if (way_is_upright(way)) d = d / 4 * 4;
+        if (way_is_upright(way)) d = d / step * step;
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
           int sx = x, sy = y; bool is_new = false;
           if (y < head) is_new = new_head;

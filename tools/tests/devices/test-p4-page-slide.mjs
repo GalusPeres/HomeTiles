@@ -23,7 +23,7 @@ for (const check of ['kPanelBufferCount', 'kPanelShownIndex', 'kPanelBuffers', '
   before(init, check, 'dw_gdma_new_link_list(', `${check} is checked first`);
 }
 assert.doesNotMatch(init, /field<volatile/, 'init only reads the driver');
-const begin = body(slide, 'bool start(const Start& start, bool row_by_row, int32_t strip) {');
+const begin = body(slide, 'bool start(const Start& start, int kind, int32_t strip) {');
 before(begin, 'g_active = true;', 'hook(true);', 'the interrupt finds everything set');
 before(begin, 'g_used = 1;', 'hook(true);', 'also with the cache off');
 before(begin, 'if (row_by_row) hook_ring(true);', 'hook(true);', 'the ring is filled from its first picture on');
@@ -40,12 +40,17 @@ assert.match(slide, /item\.block_ts_lo\.val = bytes \/ 8 - 1;\s*__sync_synchroni
 // After end() the ring is filled until its picture is out.
 assert.match(body(slide, 'void end() {'), /if \(g_row_by_row\) \{\s*g_ending = true;\s*\} else \{\s*hook\(false\);/);
 // Measured in the dark before anybody sees one.
-assert.match(body(slide, 'Measured test_rows('), /result\.ok = ran && !result\.dry && result\.late <= 2 && result\.longest_us <= period_us \+ period_us \/ 20;/);
-// Once for a firmware, and one that never ended counts as failed.
+assert.match(body(slide, 'Trial try_ring('), /trial\.ok = ran && !trial\.dry && trial\.waits <= 2 && trial\.longest_us <= period_us \+ period_us \/ 20;/);
+// Several ways to hand the pieces over; the first that keeps up is used. Once
+// for a firmware, each noted before it runs: one that ends the start leaves
+// everything off.
 const once = body(slide, 'void test_once(');
-assert.match(once, /if \(tested\.stage != 3\) tested\.sideways\.ok = tested\.upright\.ok = 0;/);
-assert.match(once, /putBytes\([^;]*;\s*tested\.sideways = test_rows\([\s\S]*tested\.stage = 3;\s*if \(open\) store\.putBytes\(/);
-assert.match(slide, /bool ready\(PageWay way\) \{ return g_ready && \(!way_is_upright\(way\) \|\| g_rows_upright\); \}/);
+assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*putBytes\([^;]*;\s*trial = try_ring\(/);
+assert.match(once, /if \(!tested\.finished\) tested\.sideways = tested\.upright = -1;/);
+// The pieces are whole requests of the kind, except the driver's own.
+const kinds = [...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_(\d+), (\d+), (?:true|false), "/g)].map(([, items, step]) => [Number(items), Number(step)]);
+assert.ok(kinds.length >= 4);
+for (const [items, step] of kinds) assert.ok(items === 256 || step * 2 % (items * 8) === 0, `${items} x 8 bytes in ${step} pixels`);
 
 // The interrupt: PSRAM only with the cache on, the marks for every picture,
 // and the board's own refresh callback still runs.
@@ -58,7 +63,7 @@ assert.match(done, /if \(g_ending\) \{[\s\S]*return g_driver_done\(channel, even
 assert.doesNotMatch(done, /Serial|heap_caps|esp_cache_msync/);
 // A panel that stops asking gets its driver back.
 assert.match(body(slide, 'bool settled() {'), /> 200000U\) \{\s*give_back\(\);/);
-assert.match(body(slide, 'void give_back() {'), /hook\(false\);\s*hook_ring\(false\);[\s\S]*dw_gdma_channel_abort\(g_channel\);[\s\S]*dw_gdma_channel_enable_ctrl\(g_channel, true\);/);
+assert.match(body(slide, 'void give_back(bool announce = true) {'), /hook\(false\);\s*hook_ring\(false\);[\s\S]*dw_gdma_channel_abort\(g_channel\);[\s\S]*dw_gdma_channel_enable_ctrl\(g_channel, true\);/);
 
 const presenter = read('src/devices/common/p4_dsi_camera_presenter.cpp');
 const end = body(presenter, 'void Presenter::endSlide(bool forward) {');

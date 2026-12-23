@@ -157,7 +157,7 @@ for (const marker of [
             `Bridge Binary Sensor metadata path is missing: ${marker}`);
 }
 assert.match(bridge,
-             /state_doc\["state"\] = nullptr;[\s\S]*upsertKeyValueMap\(values, entity, state_payload\)/,
+             /state_doc\["state"\] = nullptr;[\s\S]*noteUpdate\(value_updates, entity, state_payload\);[\s\S]*upsertKeyValueMapBatch\(values, value_updates\)/,
              'An absent HA entity must replace stale state with explicit JSON null');
 assert.match(binaryRenderer,
              /root\.containsKey\("state"\)[\s\S]*state_variant\.isNull\(\)[\s\S]*out\.value = value/,

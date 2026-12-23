@@ -187,19 +187,24 @@ inline void render_fade(uint16_t* pixels, uint32_t stride_px, int32_t width, int
   const float to[3] = {static_cast<float>(solid >> 11), static_cast<float>((solid >> 5) & 0x3F),
                        static_cast<float>(solid & 0x1F)};
   const float span = static_cast<float>(std::max<int32_t>(1, fade_bottom - fade_top));
-  // Rows above the whole line are card, rows below all of it fade: only the
-  // ones between look at each column.
-  int32_t highest = height, lowest = 0;
-  for (int32_t x = 0; x < width; ++x) {
-    if (tops[x] < 0) lowest = height;
-    else highest = std::min<int32_t>(highest, tops[x]), lowest = std::max<int32_t>(lowest, tops[x]);
-  }
-  for (int32_t y = 0; y < height; ++y) {
-    uint16_t* row = pixels + y * stride_px;
-    if (y < highest) {
-      std::fill(row, row + width, plain);
-      continue;
+  // Eight columns at a time are card above their part of the line and fade
+  // below it: only the rows it runs through there look at each column. Wider
+  // pictures than any panel's look at the rest column by column.
+  constexpr int32_t kBlocks = 160;
+  const int32_t blocks = std::min(kBlocks, width / 8);
+  int16_t highest[kBlocks], lowest[kBlocks];
+  for (int32_t b = 0; b < blocks; ++b) {
+    highest[b] = INT16_MAX;
+    lowest[b] = 0;
+    for (int32_t x = b * 8; x < b * 8 + 8; ++x) {
+      const int16_t top = tops[x] < 0 ? INT16_MAX : tops[x];
+      highest[b] = std::min(highest[b], top);
+      lowest[b] = std::max(lowest[b], top);
     }
+  }
+  uint16_t blank[8];
+  std::fill(blank, blank + 8, plain);
+  for (int32_t y = 0; y < height; ++y) {
     const float t = std::min(1.0f, std::max(0.0f, (y - fade_top) / span));
     const float alpha = top_opa / 255.0f * (1.0f - t * t * (3.0f - 2.0f * t));
     float level[3];
@@ -212,13 +217,16 @@ inline void render_fade(uint16_t* pixels, uint32_t stride_px, int32_t width, int
       for (int c = 0; c < 3; ++c) step[c] = std::min(kMax[c], static_cast<int>(level[c] + threshold));
       fade[x] = static_cast<uint16_t>((step[0] << 11) | (step[1] << 5) | step[2]);
     }
-    if (y >= lowest) {
-      int32_t x = 0;
-      for (; x + 8 <= width; x += 8) memcpy(row + x, fade, sizeof(fade));
-      for (; x < width; ++x) row[x] = fade[x & 7];
-      continue;
+    uint16_t* row = pixels + y * stride_px;
+    const auto columns = [&](int32_t from, int32_t to) {
+      for (int32_t x = from; x < to; ++x) row[x] = tops[x] >= 0 && y >= tops[x] ? fade[x & 7] : plain;
+    };
+    for (int32_t b = 0; b < blocks; ++b) {
+      if (y < highest[b]) memcpy(row + b * 8, blank, sizeof(blank));
+      else if (y >= lowest[b]) memcpy(row + b * 8, fade, sizeof(fade));
+      else columns(b * 8, b * 8 + 8);
     }
-    for (int32_t x = 0; x < width; ++x) row[x] = tops[x] >= 0 && y >= tops[x] ? fade[x & 7] : plain;
+    columns(blocks * 8, width);
   }
 }
 

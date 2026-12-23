@@ -4,12 +4,14 @@
 
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <string.h>
 #include <stdio.h>
 #include <lvgl.h>
 #include <strings.h>
 #include <ctype.h>
 #include <utility>
 #include "src/core/config/batched_nvs_write.h"
+#include "src/core/json_scan.h"
 #include "src/devices/device.h"
 #include "src/io/hardware_io.h"
 #include "src/video/local_camera/local_camera.h"
@@ -48,6 +50,7 @@ struct KeyValueUpdate {
   String value;
 };
 static void upsertKeyValueMapBatch(String& text, const std::vector<KeyValueUpdate>& updates);
+static void noteUpdate(std::vector<KeyValueUpdate>& updates, const String& key, const String& value);
 static bool removeKeyValueMapEntry(String& text, const String& key);
 static void indexPut(HaEntityKeyMap& map, const String& key, const String& value);
 static void indexErase(HaEntityKeyMap& map, const String& key);
@@ -474,8 +477,10 @@ void HaBridgeConfig::appendSceneMapJson(String& out, const String& text) {
   out += "}";
 }
 
-static void parseArraySection(const String& body, String& out) {
-  int start = body.indexOf('[');
+// `from`: where the section's key stands. The sections used to be cut out
+// first, which copied the rest of the message (up to 15 KB) for each of them.
+static void parseArraySection(const String& body, int from, String& out) {
+  int start = body.indexOf('[', from);
   int end = body.indexOf(']', start);
   if (start < 0 || end < start) {
     out = "";
@@ -500,8 +505,8 @@ static void parseArraySection(const String& body, String& out) {
   out = result;
 }
 
-static void parseObjectSection(const String& body, String& out) {
-  int start = body.indexOf('{');
+static void parseObjectSection(const String& body, int from, String& out) {
+  int start = body.indexOf('{', from);
   int end = findMatchingJsonObjectEnd(body, start);
   if (start < 0 || end < start) {
     out = "";
@@ -645,12 +650,12 @@ bool HaBridgeConfig::applyJson(const char* json_payload, bool* out_reload, bool*
 
   int sensors_idx = json.indexOf("\"sensors\"");
   if (sensors_idx >= 0) {
-    parseArraySection(json.substring(sensors_idx), merged.sensors_text);
+    parseArraySection(json, sensors_idx, merged.sensors_text);
   }
 
   int configured_sensors_idx = json.indexOf("\"configured_sensors\"");
   if (configured_sensors_idx >= 0) {
-    parseArraySection(json.substring(configured_sensors_idx), merged.configured_sensors_text);
+    parseArraySection(json, configured_sensors_idx, merged.configured_sensors_text);
     merged.has_configured_sensors = true;
   } else if (sensors_idx >= 0) {
     merged.has_configured_sensors = false;
@@ -658,15 +663,15 @@ bool HaBridgeConfig::applyJson(const char* json_payload, bool* out_reload, bool*
   }
 
   const int numbers_idx = json.indexOf("\"numbers\"");
-  if (numbers_idx >= 0) parseArraySection(json.substring(numbers_idx), merged.numbers_text);
+  if (numbers_idx >= 0) parseArraySection(json, numbers_idx, merged.numbers_text);
   const int selects_idx = json.indexOf("\"selects\"");
-  if (selects_idx >= 0) parseArraySection(json.substring(selects_idx), merged.selects_text);
+  if (selects_idx >= 0) parseArraySection(json, selects_idx, merged.selects_text);
   const int datetimes_idx = json.indexOf("\"datetimes\"");
   if (numbers_idx >= 0 || selects_idx >= 0 || datetimes_idx >= 0) merged.has_editable_lists = true;
-  if (datetimes_idx >= 0) parseArraySection(json.substring(datetimes_idx), merged.datetimes_text);
+  if (datetimes_idx >= 0) parseArraySection(json, datetimes_idx, merged.datetimes_text);
   int binary_sensors_idx = json.indexOf("\"binary_sensors\"");
   if (binary_sensors_idx >= 0) {
-    parseArraySection(json.substring(binary_sensors_idx),
+    parseArraySection(json, binary_sensors_idx,
                       merged.binary_sensors_text);
   }
 
@@ -677,34 +682,34 @@ bool HaBridgeConfig::applyJson(const char* json_payload, bool* out_reload, bool*
 
   int weathers_idx = json.indexOf("\"weathers\"");
   if (weathers_idx >= 0) {
-    parseArraySection(json.substring(weathers_idx), merged.weathers_text);
+    parseArraySection(json, weathers_idx, merged.weathers_text);
   }
 
   int lights_idx = json.indexOf("\"lights\"");
   if (lights_idx >= 0) {
-    parseArraySection(json.substring(lights_idx), merged.lights_text);
+    parseArraySection(json, lights_idx, merged.lights_text);
   }
 
   int switches_idx = json.indexOf("\"switches\"");
   if (switches_idx >= 0) {
-    parseArraySection(json.substring(switches_idx), merged.switches_text);
+    parseArraySection(json, switches_idx, merged.switches_text);
   }
 
   int media_players_idx = json.indexOf("\"media_players\"");
   if (media_players_idx >= 0) {
-    parseArraySection(json.substring(media_players_idx), merged.media_players_text);
+    parseArraySection(json, media_players_idx, merged.media_players_text);
   } else {
     merged.media_players_text = "";
   }
 
   int climates_idx = json.indexOf("\"climates\"");
   if (climates_idx >= 0) {
-    parseArraySection(json.substring(climates_idx), merged.climates_text);
+    parseArraySection(json, climates_idx, merged.climates_text);
   }
 
   int covers_idx = json.indexOf("\"covers\"");
   if (covers_idx >= 0) {
-    parseArraySection(json.substring(covers_idx), merged.covers_text);
+    parseArraySection(json, covers_idx, merged.covers_text);
   }
 
   // Like climates and covers: a reply without the key keeps the last list
@@ -716,19 +721,19 @@ bool HaBridgeConfig::applyJson(const char* json_payload, bool* out_reload, bool*
                        std::make_pair("\"calendars\"", &merged.calendars_text),
                        std::make_pair("\"images\"", &merged.images_text)}) {
     const int index = json.indexOf(section.first);
-    if (index >= 0) parseArraySection(json.substring(index), *section.second);
+    if (index >= 0) parseArraySection(json, index, *section.second);
   }
 
   int cameras_idx = json.indexOf("\"cameras\"");
   if (cameras_idx >= 0) {
-    parseArraySection(json.substring(cameras_idx), merged.cameras_text);
+    parseArraySection(json, cameras_idx, merged.cameras_text);
   } else {
     merged.cameras_text = "";
   }
 
   int scene_idx = json.indexOf("\"scene_map\"");
   if (scene_idx >= 0) {
-    parseObjectSection(json.substring(scene_idx), merged.scene_alias_text);
+    parseObjectSection(json, scene_idx, merged.scene_alias_text);
   }
 
   // Do not call lvglServiceDuringBlockingWork() inside applyJson(). Rendering
@@ -875,16 +880,22 @@ bool HaBridgeConfig::applyIconUpdate(const char* json_payload) {
 
 static bool sensorExistsInList(const String& list, const String& candidate) {
   if (!candidate.length()) return true;
-  int start = 0;
-  while (start < list.length()) {
-    int end = list.indexOf('\n', start);
-    if (end < 0) end = list.length();
-    String line = list.substring(start, end);
-    line.trim();
-    if (line.equalsIgnoreCase(candidate)) {
+  // In place: a copy per line made comparing two lists of the same 60
+  // entities 3,600 Strings.
+  const char* line = list.c_str();
+  const char* const list_end = line + list.length();
+  while (line < list_end) {
+    const char* next = static_cast<const char*>(memchr(line, '\n', static_cast<size_t>(list_end - line)));
+    if (!next) next = list_end;
+    const char* begin = line;
+    const char* end = next;
+    while (begin < end && isspace(static_cast<unsigned char>(*begin))) ++begin;
+    while (end > begin && isspace(static_cast<unsigned char>(end[-1]))) --end;
+    if (static_cast<size_t>(end - begin) == candidate.length() &&
+        strncasecmp(begin, candidate.c_str(), candidate.length()) == 0) {
       return true;
     }
-    start = end + 1;
+    line = next + 1;
   }
   return false;
 }
@@ -957,6 +968,7 @@ static int countMapEntries(const String& text) {
 }
 
 static bool listEqualsIgnoringOrder(const String& a, const String& b) {
+  if (a == b) return true;  // as nearly every time
   if (countListEntries(a) != countListEntries(b)) return false;
 
   int start = 0;
@@ -985,6 +997,7 @@ static bool listEqualsIgnoringOrder(const String& a, const String& b) {
 }
 
 static bool mapEqualsIgnoringOrder(const String& a, const String& b) {
+  if (a == b) return true;
   if (countMapEntries(a) != countMapEntries(b)) return false;
 
   int start = 0;
@@ -1106,7 +1119,7 @@ static void appendUtf8(String& out, uint32_t codepoint) {
 }
 
 static String decodeJsonEscapes(const String& value) {
-  if (!value.length()) return value;
+  if (value.indexOf('\\') < 0) return value;  // nearly every text
   String out;
   out.reserve(value.length());
   const size_t len = value.length();
@@ -1171,9 +1184,7 @@ static String decodeJsonEscapes(const String& value) {
 }
 
 static bool extractStringField(const String& object, const char* key, String& out) {
-  if (!key || !*key) return false;
-  String pattern = String("\"") + key + "\"";
-  int idx = object.indexOf(pattern);
+  const int idx = hometiles_json::keyOffset(object.c_str(), static_cast<int>(object.length()), key);
   if (idx < 0) return false;
   int colon = object.indexOf(':', idx);
   if (colon < 0) return false;
@@ -1354,6 +1365,8 @@ static void parseBinarySensorMetaSection(const String& body, String& names,
   if (array_start < 0 || array_end < array_start) return;
 
   const String segment = body.substring(array_start + 1, array_end);
+  std::vector<KeyValueUpdate> name_updates;
+  std::vector<KeyValueUpdate> value_updates;
   int object_start = segment.indexOf('{');
   while (object_start >= 0) {
     const int object_end = findMatchingJsonObjectEnd(segment, object_start);
@@ -1367,7 +1380,7 @@ static void parseBinarySensorMetaSection(const String& body, String& names,
           item["entity_id"] | static_cast<const char*>(nullptr);
       if (entity && *entity) {
         const char* name = item["name"] | static_cast<const char*>(nullptr);
-        if (name && *name) upsertKeyValueMap(names, entity, name);
+        if (name && *name) noteUpdate(name_updates, entity, name);
 
         const char* raw_state =
             item["state"] | static_cast<const char*>(nullptr);
@@ -1420,11 +1433,13 @@ static void parseBinarySensorMetaSection(const String& body, String& names,
         }
         String state_payload;
         serializeJson(state_doc, state_payload);
-        upsertKeyValueMap(values, entity, state_payload);
+        noteUpdate(value_updates, entity, state_payload);
       }
     }
     object_start = segment.indexOf('{', object_end + 1);
   }
+  upsertKeyValueMapBatch(names, name_updates);
+  upsertKeyValueMapBatch(values, value_updates);
 }
 
 static void parseEntityNameSection(const String& body, const char* key, String& names) {
@@ -1437,6 +1452,7 @@ static void parseEntityNameSection(const String& body, const char* key, String& 
   if (array_start < 0 || array_end < array_start) return;
 
   String segment = body.substring(array_start + 1, array_end);
+  std::vector<KeyValueUpdate> updates;
   int obj_start = segment.indexOf('{');
   while (obj_start >= 0) {
     int obj_end = findMatchingJsonObjectEnd(segment, obj_start);
@@ -1446,10 +1462,11 @@ static void parseEntityNameSection(const String& body, const char* key, String& 
     String name;
     if (extractStringField(object, "entity_id", entity) &&
         extractStringField(object, "name", name)) {
-      upsertKeyValueMap(names, entity, name);
+      noteUpdate(updates, entity, name);
     }
     obj_start = segment.indexOf('{', obj_end + 1);
   }
+  upsertKeyValueMapBatch(names, updates);
 }
 
 static void parseEntityIconSection(const String& body, const char* key, String& icons) {
@@ -1607,6 +1624,20 @@ static void upsertKeyValueMap(String& text, const String& key, const String& val
   }
 
   text = newMap;
+}
+
+// One update per key for upsertKeyValueMapBatch(): the last one counts, as with
+// one upsertKeyValueMap() after the other.
+static void noteUpdate(std::vector<KeyValueUpdate>& updates, const String& key, const String& value) {
+  if (!key.length() || !value.length()) return;
+  for (KeyValueUpdate& update : updates) {
+    if (update.key.equalsIgnoreCase(key)) {
+      update.key = key;
+      update.value = value;
+      return;
+    }
+  }
+  updates.push_back({key, value});
 }
 
 // upsertKeyValueMap() rebuilds (copies) the WHOLE map on every call. Callers

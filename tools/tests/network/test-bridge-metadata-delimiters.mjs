@@ -34,6 +34,9 @@ const cpp = `
 #include <cctype>
 #include <iostream>
 #include <string>
+#include <vector>
+#include <strings_shim.h>
+#include "src/core/json_scan.h"
 class String : public std::string {
 public:
  using std::string::string; using std::string::operator=;
@@ -42,12 +45,14 @@ public:
  int indexOf(const String& s,int start=0)const{auto p=find(s,std::max(0,start));return p==npos?-1:static_cast<int>(p);}
  String substring(int a,int b)const{return substr(a,b-a);}
  char charAt(int i)const{return at(i);}
+ unsigned length()const{return static_cast<unsigned>(size());}
+ bool equalsIgnoreCase(const String& o)const{return size()==o.size()&&strncasecmp(c_str(),o.c_str(),size())==0;}
  void trim(){auto a=find_first_not_of(" ");if(a==npos){clear();return;}*this=substr(a,find_last_not_of(" ")-a+1);}
 };
 // The fixtures use ASCII names and icons; escape decoding is tested separately.
 String decodeJsonEscapes(const String& value){return value;}
-void upsertKeyValueMap(String& text,const String& key,const String& value){if(text.length())text+='\\n';text+=key+"="+value;}
-${['findMatchingJsonObjectEnd','findMatchingJsonArrayEnd','extractStringField','parseEntityNameSection','parseEntityIconSection','parseIconMetaSections'].map(fn).join('\n')}
+struct KeyValueUpdate { String key; String value; };
+${['noteUpdate','upsertKeyValueMapBatch','findMatchingJsonObjectEnd','findMatchingJsonArrayEnd','extractStringField','parseEntityNameSection','parseEntityIconSection','parseIconMetaSections'].map(fn).join('\n')}
 int main(){
  for(const char* payload:{${fixtures.map(f => 'R"fixture(' + f + ')fixture"').join(',')}}){
   String icons,names;parseIconMetaSections(payload,icons);parseEntityNameSection(payload,"editable_meta",names);
@@ -64,8 +69,9 @@ int main(){
 `;
 const cppPath = path.join(out, 'test.cpp');
 fs.writeFileSync(cppPath, cpp);
+fs.writeFileSync(path.join(out, 'strings_shim.h'), '#pragma once\n#ifdef _WIN32\n#include <string.h>\n#define strncasecmp _strnicmp\n#else\n#include <strings.h>\n#endif\n');
 const binary = path.join(out, process.platform === 'win32' ? 'test.exe' : 'test');
-let result = spawnSync(compiler, ['-std=c++17', cppPath, '-o', binary], {encoding: 'utf8'});
+let result = spawnSync(compiler, ['-std=c++17', '-I', root, '-I', out, cppPath, '-o', binary], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);
 result = spawnSync(binary, [], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);

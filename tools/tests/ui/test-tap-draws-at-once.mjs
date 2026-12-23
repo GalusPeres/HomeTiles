@@ -14,4 +14,9 @@ for (const file of ['src/ui/popups/popup_shell.cpp', 'src/ui/status/status_menu.
 const display = read('src/core/display/display_manager.cpp');
 assert.match(display, /page_slide::holds_touch\(\) \? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;\s*g_draw_at_release = true;/);
 assert.match(display, /page_slide::touch\(false, 0, 0\);\s*data->state = LV_INDEV_STATE_RELEASED;[\s\S]{0,260}if \(g_draw_at_release\) \{\s*g_draw_at_release = false;[\s\S]{0,220}lv_timer_ready\(refresh\);/, 'once for a tap, never while nobody touches');
+
+// A page turn: LVGL no longer draws the old page's tile under the finger first
+// (S3 b26: 19 ms for 76708 pixels before the new page was begun).
+const tiles = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');
+assert.match(tiles, /g_folder_switch_pending = true;[\s\S]{0,420}if \(tiles_folder_ready\(folder_id\)\) \{[\s\S]{0,160}lv_display_get_refr_timer\(display\)[\s\S]{0,40}lv_timer_reset\(refresh\);/);
 console.log('a tap draws at once, nothing opens with a movement');

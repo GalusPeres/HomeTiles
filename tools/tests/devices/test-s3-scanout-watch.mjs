@@ -92,79 +92,6 @@ int main() {
 if (out === null) process.exit(0);
 assert.equal(out.trim(), 'ok');
 
-// One or two pixels too far right (user 2026-12-23) are far below what Watch
-// sees. Place counts CPU cycles, 20 a pixel; the interrupt has some jitter, and
-// now and then it is late by milliseconds.
-const place = compileAndRun({
-  label: 'S3 picture place',
-  harness: String.raw`
-#include <cstdint>
-#include <cstdio>
-#include <random>
-#include "src/devices/common/rgb_scanout_watch.h"
-constexpr uint32_t kFrame = 548 * 518, kPixel = 20;
-struct Panel {
-  std::mt19937 dice;
-  uint64_t frame = 0;
-  int slip = 0;
-  double ppm = 0;
-  int apart = 0;   // the second framebuffer's last pixels take longer
-  explicit Panel(uint32_t seed) : dice(seed) {}
-  uint32_t next(uint32_t index) {
-    double at = 4294967296.0 - 3e8 + static_cast<double>(frame++) * kFrame * kPixel * (1.0 + ppm * 1e-6) + slip * static_cast<int>(kPixel) + (index ? apart : 0);
-    at += dice() % 60;                                 // the interrupt's own jitter
-    if (dice() % 5 == 0) at += dice() % 200000;        // another one was running
-    return static_cast<uint32_t>(static_cast<uint64_t>(at));
-  }
-};
-int fail(const char* what, long value) { std::printf("%s %ld\n", what, value); return 1; }
-int main() {
-  for (uint32_t seed = 1; seed <= 20; ++seed) {
-    Panel panel(seed);
-    panel.apart = static_cast<int>(seed % 4) * 9;
-    rgb_scanout::Place place;
-    place.restart(kFrame * kPixel, kPixel);
-    // An hour of pages, popups and lost interrupts: it stands where it stood.
-    uint32_t index = 0;
-    for (long i = 0; i < 152000; ++i) {
-      if (panel.dice() % 400 == 0) {
-        for (int k = 0; k < 12; ++k) place.frame(panel.next(index), index, false);
-        index ^= 1;
-      }
-      const uint32_t at = panel.next(index);
-      if (i % 70 != 69) place.frame(at, index, true);
-      if (const int32_t moved = place.slipped()) return fail("moved by itself", moved);
-    }
-    // Every slip from one pixel on is seen within six seconds, as large as it
-    // is, and is gone after the stream started again: the place was kept.
-    for (int slip : {1, 2, 3, 7, 40}) {
-      panel.slip = slip;
-      int32_t seen = 0;
-      int frames = 0;
-      while (!seen && frames < 230) { place.frame(panel.next(index), index, true); seen = place.slipped(); ++frames; }
-      if (seen != slip) return fail("slip seen as", seen * 100 + slip);
-      panel.slip = 0;
-      for (int k = 0; k < 8; ++k) place.frame(panel.next(index), index, false);
-      for (int k = 0; k < 400; ++k) { place.frame(panel.next(index), index, true); if (place.slipped()) return fail("after the restart", slip); }
-    }
-  }
-  // Clocks that differ are found out and nothing is measured; a difference
-  // too small for that is followed.
-  for (double ppm : {0.001, 0.003, 0.01, 0.05, 0.1, 20.0, -0.002, -5.0}) {
-    Panel off(3);
-    off.ppm = ppm;
-    rgb_scanout::Place place;
-    place.restart(kFrame * kPixel, kPixel);
-    for (long i = 0; i < 100000; ++i) { place.frame(off.next(0), 0, true); if (place.slipped()) return fail("drift", i); }
-    if (ppm >= 0.05 && !place.drifts()) return fail("drift not found", static_cast<long>(ppm * 1000));
-    if (ppm > -0.01 && ppm <= 0.01 && place.drifts()) return fail("no drift", static_cast<long>(ppm * 1000));
-  }
-  std::printf("ok\n");
-}
-`,
-});
-assert.equal(place.trim(), 'ok');
-
 const driver = fs.readFileSync(new URL('../../../src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp', import.meta.url), 'utf8');
 const straighten = driver.slice(driver.indexOf('void straightenPicture()'), driver.indexOf('static bool IRAM_ATTR onVsync('));
 assert.match(straighten, /if \(atomic_pending_ \|\| storage_transition_ \|\| sliding_\) return;/, 'never while a hidden frame is drawn or storage writes');
@@ -174,9 +101,4 @@ const canonical = driver.slice(driver.indexOf('bool canonicalizeForStorage()'), 
 assert.match(canonical, /watch_\.stop\(\);/, 'a flash write is no slip');
 const restart = driver.slice(driver.indexOf('esp_err_t restartAfterStorage('), driver.indexOf('esp_err_t setPixelClockAndResynchronize('));
 assert.match(restart, /if \(restart_vsync_seen_\) \{[\s\S]*watch_\.restart\(/, 'the watch starts over with the stream');
-// The picture's place outlives such a restart; only another pixel clock or CPU
-// clock starts it anew. The log tells what came before, nothing is corrected.
-assert.match(restart, /if \(!place_\.running\(\)\) \{\s*startPlace\(\);\s*\} else if \(!place_marked_\) \{\s*place_\.known_as_right\(\);/);
-assert.match(driver, /const uint32_t cycles = esp_cpu_get_cycle_count\(\);\s*auto\* self/, 'read before anything else');
-assert.equal([...straighten.matchAll(/restartAfterStorage\(/g)].length, 1, 'only a large slip restarts the stream');
 console.log('S3 scanout watch: slips seen, late and lost interrupts are none');

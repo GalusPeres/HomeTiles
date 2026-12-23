@@ -53,12 +53,28 @@ int main() {
       const int32_t at = s.next(now += kPicture);
       CHECK(forward ? at >= last && at <= end : at <= last && at >= end);
       last = at;
-      CHECK(++pictures <= 16);
+      CHECK(++pictures <= 10);
     }
     CHECK(s.place() == end);
     s.follow(33, now);  // a late point of the finger changes nothing any more
     CHECK(s.next(now += kPicture) == end);
   }
+  // The run after the finger is short (user 2026-12-23: swiping was to be
+  // quicker; 210 and 150 ms until b26): how many pictures until it is there,
+  // and until nine tenths of the way are done.
+  const auto run_out = [&](int32_t width, uint32_t picture, int& near_end) {
+    Motion q;
+    q.begin(width, width);
+    q.settle(true, 1500, now);
+    int pictures = 0;
+    near_end = 0;
+    while (!q.settled()) {
+      ++pictures;
+      if (q.next(now += picture) * 10 >= width * 9 && !near_end) near_end = pictures;
+    }
+    return pictures;
+  };
+  { int near_end; CHECK(run_out(1280, kPicture, near_end) == 10 && near_end <= 6); CHECK(run_out(480, 23655, near_end) == 6 && near_end <= 3); }
   // Another touch: at the end with the next picture.
   { Motion j; j.begin(1280, 1280); j.settle(true, 0, now); j.next(now += kPicture); j.jump(); CHECK(j.next(now += kPicture) == 1280 && j.settled()); }
   // The clock wraps every 71 minutes.

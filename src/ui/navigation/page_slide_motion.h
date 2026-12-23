@@ -183,10 +183,11 @@ class Motion {
 
  private:
   static constexpr uint32_t kShortestUs = 80000;
-  // The longest way: 210 ms over the V2's 1280 pixels, 150 over the S3's 480,
-  // where 210 felt slow (user 2026-12-23).
-  static constexpr uint32_t kSettleUs = 114000;
-  static constexpr uint32_t kSettlePerPixelUs = 75;
+  // The longest way: 140 ms over the V2's 1280 pixels, 120 over the S3's 480.
+  // With 210 and 150 most of a page turn was this run after the finger, 205 of
+  // 285 ms on the V2, and swiping felt slow (user 2026-12-23).
+  static constexpr uint32_t kSettleUs = 108000;
+  static constexpr uint32_t kSettlePerPixelUs = 25;
 
   // The page has a speed of its own and takes over the finger's bit by bit,
   // so it moves evenly from picture to picture: a slow one more calmly, a

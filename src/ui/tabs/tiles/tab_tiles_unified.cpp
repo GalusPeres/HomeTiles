@@ -2347,6 +2347,13 @@ void tiles_switch_to_folder(uint16_t folder_id) {
   stop_preview_timer();
   g_pending_folder_id = folder_id;
   g_folder_switch_pending = true;
+  // The new page is drawn right after this pass of LVGL. What that would still
+  // draw of the old one, such as the tile the finger came down on, is never
+  // seen and held every such page turn up by 20 to 43 ms (Guition S3 b22, b26).
+  if (tiles_folder_ready(folder_id)) {
+    lv_display_t* display = displayManager.getDisplay();
+    if (lv_timer_t* refresh = display ? lv_display_get_refr_timer(display) : nullptr) lv_timer_reset(refresh);
+  }
 }
 
 void tiles_cancel_folder_switch(uint16_t folder_id) {

@@ -33,7 +33,6 @@ Config g_config;
 bool g_ready = false;
 int g_channel = -1;
 uint32_t g_frame_bytes = 0;
-bool g_dry = false;  // since it was asked for
 rgb_slide::Lists g_lists;
 rgb_slide::Panel g_panel;
 rgb_slide::Picture g_picture;
@@ -208,7 +207,7 @@ bool begin(const Start& start) {
   g_longest_us = 0;
   g_late = 0;
   g_fresh = true;
-  g_dry = take_dry();
+  GDMA.channel[g_channel].out.int_clr.outfifo_udf_l3 = 1;
   g_lists.begin(loop, current(), g_panel, g_picture);
   g_active = true;
   xSemaphoreGive(g_list_lock);
@@ -252,7 +251,6 @@ void end(bool forward) {
   if (!forward || g_lists.index_of(g_lists.driver_next()) >= 0) g_lists.restore();
   g_lists.finish(g_lists.driver_next());
   const bool dry = GDMA.channel[g_channel].out.int_raw.outfifo_udf_l3;
-  g_dry = g_dry || dry;
   xSemaphoreGive(g_list_lock);
   if (dry) Serial.println("[Slide/S3] The panel's DMA ran dry");
 }
@@ -272,14 +270,6 @@ bool IRAM_ATTR frame_done() {
 }
 
 Report report() { return {g_pictures, g_longest_us, g_late}; }
-
-bool take_dry() {
-  if (g_channel < 0) return false;
-  const bool dry = g_dry || GDMA.channel[g_channel].out.int_raw.outfifo_udf_l3;
-  GDMA.channel[g_channel].out.int_clr.outfifo_udf_l3 = 1;
-  g_dry = false;
-  return dry;
-}
 
 }  // namespace rgb_page_slide
 

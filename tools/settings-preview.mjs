@@ -115,7 +115,7 @@ const time = new Intl.DateTimeFormat('en-US', {timeZone: 'Europe/Berlin', hour: 
 
 // MDI codepoints of the icons the screen uses, from the firmware's table.
 const mdi = read('src/tiles/icons/mdi_icons.cpp');
-const icons = ['cog', 'window-close', 'window-restore', 'home-import-outline', 'monitor', 'wifi', 'wifi-off', 'access-point', 'translate', 'chip',
+const icons = ['cog', 'window-close', 'window-restore', 'animation', 'home-import-outline', 'monitor', 'wifi', 'wifi-off', 'access-point', 'translate', 'chip',
   'brightness-6', 'power-sleep', 'screen-rotation', 'timer-outline', 'brightness-4', 'earth', 'clock-outline',
   'calendar-blank-outline', 'keyboard-outline', 'chevron-down', 'chevron-up', 'chevron-right', 'check', 'lan-connect',
   'link-variant', 'link-variant-off', 'form-textbox-password', 'rocket-launch-outline', 'restart', 'github', 'magnify',
@@ -303,6 +303,9 @@ void volume_changed(int, bool) {}
 void microphone_selected(bool) {}
 uint8_t theme_index() { return 0; }
 uint8_t theme_choice() { return 0; }
+bool page_slide_offered() { return true; }
+bool page_slide_on() { return true; }
+void page_slide_selected(bool) {}
 void theme_selected(uint8_t) {}
 // A new panel's first setup on a panel that is not square (--state=again:
 // opened from Settings, no layout).

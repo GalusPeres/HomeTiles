@@ -75,6 +75,11 @@ uint8_t theme_index();
 // two choices give 0 or 1.
 uint8_t theme_choice();
 void theme_selected(uint8_t index);
+// Pages that go with the finger, or change at once (user 2026-12-24: the choice
+// is the user's). Offered where the panel can (display_slide.h).
+bool page_slide_offered();
+bool page_slide_on();
+void page_slide_selected(bool on);
 bool layout_choice();
 uint8_t layout_index();
 void layout_selected(uint8_t index);

@@ -54,7 +54,7 @@ assert.deepEqual(ways.none.sort(), Object.keys(without).sort());
 for (const file of ['src/ui/navigation/page_slide.cpp', 'src/ui/ui_manager.cpp']) {
   assert.doesNotMatch(read(file), /DeviceImpl::display|active_device\.h|p4_dsi_|rgb_page_slide/, `${file} knows no board`);
 }
-assert.match(read('src/ui/ui_manager.cpp'), /if \(!display_slide::available\(\)\) return false;/);
+assert.match(read('src/ui/ui_manager.cpp'), /if \(!display_slide::available\(\) \|\| /);
 assert.match(read('src/devices/common/p4_dsi_ui_ppa.cpp'), /p4_dsi_slide_engine::start\(\*copy\.presenter, \[\] \{\s*const Placement p = placement\(\);/,
   'the pages lie as the bands are drawn');
 // A panel the driver gives one framebuffer: the page is copied under itself

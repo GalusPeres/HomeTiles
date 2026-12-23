@@ -878,6 +878,7 @@ static const Strings kStringsDe = {
     "Timer-Lautstärke:",
     "Erweitert",
     "Popup schließen",
+    "Wisch-Animation",
 };
 
 static const Strings kStringsEn = {
@@ -1751,6 +1752,7 @@ static const Strings kStringsEn = {
     "Timer volume:",
     "Advanced",
     "Close popup",
+    "Swipe animation",
 };
 
 static const Strings kStringsFr = {
@@ -2624,6 +2626,7 @@ static const Strings kStringsFr = {
     "Volume du minuteur :",
     "Avancé",
     "Fermer le popup",
+    "Animation de balayage",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3918,6 +3921,7 @@ static const Strings kStringsPl = {
     "Głośność minutnika:",
     "Zaawansowane",
     "Zamknij popup",
+    "Animacja przesuwania",
 };
 
 static const Strings kStringsCs = {
@@ -4761,6 +4765,7 @@ static const Strings kStringsCs = {
     "Hlasitost časovače:",
     "Pokročilé",
     "Zavřít popup",
+    "Animace přejetí",
 };
 
 static const Strings kStringsEs = {
@@ -5604,6 +5609,7 @@ static const Strings kStringsEs = {
     "Volumen del temporizador:",
     "Avanzado",
     "Cerrar popup",
+    "Animación al deslizar",
 };
 
 static const Strings kStringsSk = {
@@ -6447,6 +6453,7 @@ static const Strings kStringsSk = {
     "Hlasitosť časovača:",
     "Rozšírené",
     "Zavrieť popup",
+    "Animácia potiahnutia",
 };
 
 static const Strings kStringsRu = {
@@ -7319,6 +7326,7 @@ static const Strings kStringsRu = {
     "Громкость таймера:",
     "Дополнительно",
     "Закрыть окно",
+    "Анимация свайпа",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8747,6 +8755,7 @@ static const Strings kStringsIt = {
     "Volume del timer:",
     "Avanzate",
     "Chiudi popup",
+    "Animazione scorrimento",
 };
 
 static const LocaleProfile kLocaleIt = {

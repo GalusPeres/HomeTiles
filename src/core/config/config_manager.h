@@ -144,6 +144,9 @@ struct DeviceConfig {
   uint16_t home_return_seconds;  // Seconds without a touch (5-3600)
   bool popup_close_enabled;      // Close an open popup after inactivity?
   uint16_t popup_close_seconds;  // Seconds without a touch (5-3600)
+  // Pages go with the finger (display_slide.h); off: a swipe shows the new
+  // page at once. Some prefer the quicker one (user 2026-12-24).
+  bool page_slide = true;
   bool auto_sleep_battery_enabled;     // Auto-sleep enabled on battery power?
   uint16_t auto_sleep_battery_seconds; // Seconds until auto-sleep (5-3600)
   uint8_t status_time_font_size;      // 24 or 48
@@ -200,6 +203,7 @@ public:
   bool saveScreensaverTimeout(bool enabled, uint16_t seconds);
   bool saveHomeReturn(bool enabled, uint16_t seconds);
   bool savePopupClose(bool enabled, uint16_t seconds);
+  bool savePageSlide(bool enabled);
   bool saveScreensaverBrightness(uint8_t brightness_pct);
   bool saveTileBorders(bool enabled);
   bool saveLayout(uint8_t layout);

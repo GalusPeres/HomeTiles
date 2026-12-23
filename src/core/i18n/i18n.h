@@ -1108,6 +1108,8 @@ struct Strings {
   // open popup's closing time.
   const char* settings_advanced;
   const char* settings_popup_close;
+  // Pages that go with the finger (user 2026-12-24), a switch on the Display page.
+  const char* settings_page_slide;
 };
 
 // Locale-specific display rules and short runtime strings shared by

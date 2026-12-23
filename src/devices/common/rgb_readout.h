@@ -13,7 +13,7 @@
 // the time. The graph's cursor is a line 240 rows high: written while the
 // read-out was inside those rows, it stood in two or three pieces at
 // different places for a whole picture (Guition S3, slow motion video
-// 2026-12-23, "stairs"). So the pieces of a paced frame (drag_frames.h) are
+// 2026-12-23, like stairs). So the pieces of a paced frame (drag_frames.h) are
 // written while the read-out is elsewhere, like the P4 boards' small areas
 // (p4_dsi_readout.h).
 namespace rgb_readout {

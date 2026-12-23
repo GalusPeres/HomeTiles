@@ -350,7 +350,7 @@ void build_category_tile(lv_obj_t* panel, uint8_t index, int x, int y, int w, in
 }
 
 // ---------- Display page ----------
-// Screen: Brightness, Sleep, Rotation, Design; Sound (boards with a speaker,
+// Screen: Brightness, Sleep, Rotation, Design, Swipe animation; Sound (boards with a speaker,
 // #123): Volume, Microphone; Screensaver: Starts after, Brightness (mockup
 // pageDisplay). All sliders start at the same x; the
 // rotation offers the quarter turns where the panel supports them.
@@ -432,6 +432,11 @@ void rebuild_display_async(void*) {
 void on_microphone(lv_event_t*) {
   settings_model::microphone_selected(!settings_model::sound_values().mic_on);
   // The page is rebuilt, the touched switch with it: after the event.
+  lv_async_call(rebuild_display_async, nullptr);
+}
+
+void on_page_slide(lv_event_t*) {
+  settings_model::page_slide_selected(!settings_model::page_slide_on());
   lv_async_call(rebuild_display_async, nullptr);
 }
 
@@ -521,6 +526,11 @@ void build_display_page(lv_obj_t* page) {
   const char* const themes[] = {s.theme_dark, s.theme_light, s.theme_auto};
   settings_parts::segment(design.row, themes, 3, settings_model::theme_choice(), palette.group,
                           [](lv_obj_t*, uint8_t index) { settings_model::theme_selected(index); });
+  if (settings_model::page_slide_offered()) {
+    settings_parts::Row slide = settings_parts::row(screen, "animation", s.settings_page_slide);
+    settings_parts::toggle(slide.row, settings_model::page_slide_on(), settings_style::kDisplayColor, palette.group, true,
+                           on_page_slide, nullptr);
+  }
 
   // Sound (#123), on the boards with a speaker: the volume with the usual
   // slider, the microphone with the hotspot's switch.

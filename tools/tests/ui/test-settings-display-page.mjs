@@ -74,11 +74,24 @@ assert.match(page, /section\(page, s\.settings_screensaver, false\)/);
 // Sound (#123, user 2026-10-22): a third group between Screen and
 // Screensaver on the boards with a speaker, the volume with the usual slider
 // and the microphone with the hotspot's switch; nothing else moves.
-assert.match(page, /settings_model::theme_selected\(index\); \}\);\s*const settings_model::SoundValues sound = settings_model::sound_values\(\);\s*if \(sound\.speaker\) \{\s*settings_parts::section\(page, s\.settings_sound, false\);\s*lv_obj_t\* audio = settings_parts::group\(page, palette\);/,
+assert.match(page, /settings_model::theme_selected\(index\); \}\);\s*if \(settings_model::page_slide_offered\(\)\) \{[^}]*\}\s*const settings_model::SoundValues sound = settings_model::sound_values\(\);\s*if \(sound\.speaker\) \{\s*settings_parts::section\(page, s\.settings_sound, false\);\s*lv_obj_t\* audio = settings_parts::group\(page, palette\);/,
   'the Sound group follows the Screen group, only with a speaker');
 assert.match(rawPage, /display_slider_row\(audio, "volume-high", s\.settings_volume, width, 0, 100, sound\.volume, on_volume,\s*&g_volume_value\);\s*set_percent_text\(g_volume_value, sound\.volume\);/);
 assert.match(rawPage, /if \(sound\.microphone\) \{\s*settings_parts::Row mic = settings_parts::row\(audio, "microphone", s\.settings_microphone\);\s*settings_parts::toggle\(mic\.row, sound\.mic_on, settings_style::kDisplayColor, palette\.group, true, on_microphone,\s*nullptr\);\s*\}\s*\}\s*settings_parts::section\(page, s\.settings_screensaver, false\);/,
   'the microphone switch only with a microphone, then the Screensaver group');
+// Pages go with the finger, or change at once (user 2026-12-24: "ich wuerde gerne
+// den Leuten die Wahl lassen"): a switch under the look, on every board whose
+// panel can, on from the start, kept, and asked before a page begins to move.
+assert.match(rawPage, /if \(settings_model::page_slide_offered\(\)\) \{\s*settings_parts::Row slide = settings_parts::row\(screen, "animation", s\.settings_page_slide\);\s*settings_parts::toggle\(slide\.row, settings_model::page_slide_on\(\), settings_style::kDisplayColor, palette\.group, true,\s*on_page_slide, nullptr\);/);
+assert.match(rawScreen, /void on_page_slide\(lv_event_t\*\) \{\s*settings_model::page_slide_selected\(!settings_model::page_slide_on\(\)\);\s*lv_async_call\(rebuild_display_async, nullptr\);/);
+assert.match(readRepoFile('src/ui/tabs/settings/tab_settings.cpp'), /bool page_slide_offered\(\) \{ return display_slide::available\(\); \}\s*bool page_slide_on\(\) \{ return configManager\.getConfig\(\)\.page_slide; \}\s*void page_slide_selected\(bool on\) \{\s*configManager\.savePageSlide\(on\);/);
+const pageSlideConfig = readRepoFile('src/core/config/config_manager.cpp');
+assert.equal((pageSlideConfig.match(/config\.page_slide = true;/g) ?? []).length, 2, 'on for a new panel and after a reset');
+assert.match(pageSlideConfig, /config\.page_slide = prefs\.getBool\("page_slide_en", true\);/, 'and on a panel that never had the switch');
+assert.match(pageSlideConfig, /prefs\.putBool\("page_slide_en", normalized\.page_slide\);/);
+assert.match(pageSlideConfig, /a\.page_slide == b\.page_slide &&/);
+assert.match(pageSlideConfig, /savePageSlide\(bool enabled\) \{ return saveHeadSwitch\(config\.page_slide, "page_slide_en", enabled\); \}/);
+assert.match(readRepoFile('src/ui/ui_manager.cpp'), /bool UIManager::startSlide\([^{]*\{\s*(?:\/\/[^\n]*\s*)*if \(!display_slide::available\(\) \|\| !configManager\.getConfig\(\)\.page_slide\) return false;/);
 const soundHandlers = between(rawScreen, 'void on_volume(lv_obj_t*, int32_t value, bool final) {', '}  // namespace');
 assert.match(soundHandlers, /set_percent_text\(g_volume_value, value\);\s*settings_model::volume_changed\(value, final\);/);
 // The switch rebuilds the page after its own event, at the same scroll position.

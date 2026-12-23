@@ -15,6 +15,7 @@
 #include "src/tiles/config/new_panel_tiles.h"
 #include "src/tiles/runtime/tile_icon_source.h"
 #include "src/tiles/runtime/tile_renderer_shared.h"
+#include "src/devices/common/display_slide.h"
 #include "src/ui/ui_manager.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/ui/tabs/tiles/home_bar.h"
@@ -391,6 +392,13 @@ void volume_changed(int percent, bool final) {
 }
 
 void microphone_selected(bool on) { speaker::setMicEnabled(on, "panel settings"); }
+
+bool page_slide_offered() { return display_slide::available(); }
+bool page_slide_on() { return configManager.getConfig().page_slide; }
+void page_slide_selected(bool on) {
+  configManager.savePageSlide(on);
+  Serial.printf("[Slide] Pages %s\n", on ? "go with the finger" : "change at once");
+}
 
 }  // namespace settings_model
 

@@ -25,6 +25,7 @@
 #include "src/core/display/display_manager.h"
 #include "src/core/config/config_manager.h"
 #include "src/devices/common/display_slide.h"
+#include "src/ui/shared/scroll_lock.h"
 #include "src/core/config/swipe_gestures.h"
 #include "src/core/i18n/i18n.h"
 #include "src/devices/device_select.h"
@@ -965,6 +966,18 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
     return;
   }
 
+  // A finger that already scrolls a list up or down swipes nothing sideways,
+  // however it goes on. The swipe from the top or bottom edge goes the same way
+  // as the list and is decided below.
+  if (scroll_lock::scrolls_upright(input)) {
+    if (access_gesture_edge != static_cast<uint8_t>(SettingsRevealEdge::Top) &&
+        access_gesture_edge != static_cast<uint8_t>(SettingsRevealEdge::Bottom)) {
+      cancelTouchGesture();
+      return;
+    }
+    access_page_swipe = false;
+  }
+
   if (access_gesture_action == kPageSwipe) {
     processPageSwipeMotion(input, released);
     return;
@@ -1162,7 +1175,9 @@ void UIManager::noteTouchPull() {
 static uint32_t slide_refused_ms = 0;
 
 bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
-  if (!display_slide::available()) return false;  // this panel turns its pages at once
+  // This panel turns its pages at once, or its owner likes that better
+  // (Settings > Display).
+  if (!display_slide::available() || !configManager.getConfig().page_slide) return false;
   const bool from_settings = active_tab_index == kSettingsTab && !settings_screen::overlay_open();
   if ((active_tab_index != 0 && !from_settings) || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
   const uint16_t active = tileConfig.getActiveFolderId();

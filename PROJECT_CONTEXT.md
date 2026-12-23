@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23
 
 ## Active work
 
-- All v0.9.12 work is on `perf/frame-list`. Guition S3, HW pending: slipped picture restarts (`rgb_scanout_watch.h`); b11 `experiment/s3-turn-dma` (SRAM turn + DMA). Next: b12. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `rgb_scanout_watch.h`, `turned_copy.h` (rotation 2; the maintainer's runs 0). Next: b12. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -39,7 +39,7 @@ Last reviewed: 2026-12-23
 - LVGL drawing into PSRAM (b576): frame 385 vs 170 ms.
 - Page pictures by CPU copy (b579): 350 vs 230 ms.
 - V2 band 100 KB (b588/b589): PPA hung on a 614x71 piece.
-- S3 copy in fewer steps (b10): still 22 ms (PSRAM). P4 saver in bands: 400 vs 319 ms.
+- S3 bands by GDMA (b9, b11): the picture slips. P4 saver in bands: 400 vs 319 ms.
 - Page turn in tile columns (b587): flush 85 vs 22 ms.
 - S3 GT911 (fw 0x1060) steps slow drags and ignores config writes.
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.

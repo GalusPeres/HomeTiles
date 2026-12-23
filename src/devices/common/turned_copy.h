@@ -5,8 +5,9 @@
 // Copies a picture turned by 180 degrees, two pixels at a time. A panel
 // mounted upside down gets every band this way: `first` is the place of the
 // band's first pixel (the lower right one), rows and pixels run towards lower
-// addresses. The GFX library moves single pixels, about ten CPU cycles each;
-// on the Guition S3 a full frame spent 22 ms in there.
+// addresses. The GFX library moves single pixels, about ten CPU cycles each.
+// Not measured on a panel yet: the 22 ms per full frame known from the Guition
+// S3 are the library's copy without a turn, bound by the PSRAM.
 namespace turned_copy {
 
 typedef uint32_t __attribute__((__may_alias__)) Pair;

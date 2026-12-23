@@ -7,6 +7,7 @@
 
 #include "src/core/display/display_flush_gate.h"
 #include "src/core/display/frame_list.h"
+#include "src/core/display/layout_paths.h"
 #include "src/fonts/glyph_cache.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/types/types_registry.h"
@@ -526,6 +527,14 @@ void log_frame(uint32_t frame_us) {
   } else {
     Serial.println("[FrameProbe] list: not used");
   }
+  static layout_paths::Stats last_layout = {};
+  const layout_paths::Stats layout = layout_paths::stats();
+  Serial.printf("[FrameProbe] layout: walks=%lu full=%lu visited=%lu missed=%lu\n",
+                static_cast<unsigned long>(layout.updates - last_layout.updates),
+                static_cast<unsigned long>(layout.full - last_layout.full),
+                static_cast<unsigned long>(layout.visited - last_layout.visited),
+                static_cast<unsigned long>(layout.missed));
+  last_layout = layout;
   // The parts, each kind as its time and how many elements were drawn
   // (per band: an element over three bands counts three times).
   used = snprintf(line, sizeof(line), "[FrameProbe] parts");

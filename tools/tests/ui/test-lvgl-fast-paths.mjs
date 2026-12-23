@@ -23,10 +23,13 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\
 const wrapped = ['lv_display_send_event', 'lv_obj_get_style_prop_internal', 'lv_event_send', 'lv_obj_send_event', 'lv_obj_set_local_style_prop', 'lv_label_set_text'];
 const fastPaths = read('src/core/display/lvgl_fast_paths.cpp');
 for (const name of wrapped) assert.ok(fastPaths.includes(`__wrap_${name}(`) && fastPaths.includes(`__real_${name}(`), name);
-assert.ok(read('.github/workflows/firmware.yml').includes(`\n          for lvgl_function in ${wrapped.join(' ')}; do\n` +
+// The layout walk's names follow them in the same list (test-layout-paths-lvgl.mjs).
+const linked = [...wrapped, 'lv_obj_mark_layout_as_dirty', 'lv_obj_refresh_self_size', 'lv_obj_set_layout', 'lv_obj_refr_size',
+  'lv_obj_set_parent', 'lv_obj_align_to', 'lv_obj_update_layout'];
+assert.ok(read('.github/workflows/firmware.yml').includes(`\n          for lvgl_function in ${linked.join(' ')}; do\n` +
   '            elf_flags="${elf_flags} -Wl,--wrap=${lvgl_function}"\n          done\n          # Every ESP32-S3'),
   'release: outside every board condition');
-assert.ok(new RegExp(`\\$elfFlags = \\$buildProfile\\.elfFlags\\n(?:#[^\\n]*\\n)+foreach \\(\\$lvglFunction in @\\('${wrapped.join("',\\s*'")}'\\)\\) \\{\\n` +
+assert.ok(new RegExp(`\\$elfFlags = \\$buildProfile\\.elfFlags\\n(?:#[^\\n]*\\n)+foreach \\(\\$lvglFunction in @\\('${linked.join("',\\s*'")}'\\)\\) \\{\\n` +
   ' {4}\\$elfFlags = \\("\\$elfFlags -Wl,--wrap=\\$lvglFunction"\\)\\.Trim\\(\\)\\n').test(read('tools/build-firmware-local.ps1')));
 
 // Nothing in the firmware waits for the two events.

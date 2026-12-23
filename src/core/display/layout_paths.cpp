@@ -1,0 +1,261 @@
+#include "src/core/display/layout_paths.h"
+
+#include <lvgl.h>
+#include <lvgl_private.h>
+#include <string.h>
+
+extern "C" {
+// Weak: a build without the linker options has no such names.
+void __real_lv_obj_mark_layout_as_dirty(lv_obj_t* obj) __attribute__((weak));
+bool __real_lv_obj_refresh_self_size(lv_obj_t* obj) __attribute__((weak));
+void __real_lv_obj_set_layout(lv_obj_t* obj, uint32_t layout) __attribute__((weak));
+bool __real_lv_obj_refr_size(lv_obj_t* obj) __attribute__((weak));
+void __real_lv_obj_set_parent(lv_obj_t* obj, lv_obj_t* parent) __attribute__((weak));
+void __real_lv_obj_align_to(lv_obj_t* obj, const lv_obj_t* base, lv_align_t align, int32_t x_ofs, int32_t y_ofs)
+    __attribute__((weak));
+void __real_lv_obj_update_layout(const lv_obj_t* obj) __attribute__((weak));
+}
+
+namespace layout_paths {
+namespace {
+
+// Objects on the ways to the changed ones. Only compared, never read: an
+// object may be gone by the time of the walk.
+struct Paths {
+  static constexpr uint32_t kSlots = 128;  // a power of two
+  static constexpr uint32_t kFull = 96;
+  const lv_obj_t* slot[kSlots];
+  uint8_t used;
+  bool all;  // too many: the whole screen
+
+  static uint32_t place(const lv_obj_t* obj) {
+    const uint32_t at = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(obj)) >> 2;
+    return (at * 2654435761u) >> 25;
+  }
+  bool noted(const lv_obj_t* obj) const {
+    for (uint32_t i = place(obj); slot[i]; i = (i + 1) & (kSlots - 1)) {
+      if (slot[i] == obj) return true;
+    }
+    return false;
+  }
+  // True when it was noted already.
+  bool add(const lv_obj_t* obj) {
+    if (all) return true;
+    uint32_t i = place(obj);
+    for (; slot[i]; i = (i + 1) & (kSlots - 1)) {
+      if (slot[i] == obj) return true;
+    }
+    if (used >= kFull) {
+      all = true;
+      return true;
+    }
+    slot[i] = obj;
+    ++used;
+    return false;
+  }
+  // The object and everything above it. An object at the address of a deleted
+  // one may be noted without its parents, so two noted in a row end the way:
+  // LVGL marks every new object, its parent first.
+  void add_way(const lv_obj_t* obj, bool to_the_top = false) {
+    bool noted = false;
+    for (; obj && !all; obj = obj->parent) {
+      const bool before = add(obj);
+      if (before && noted && !to_the_top) return;
+      noted = before;
+    }
+  }
+  void clear() {
+    if (used) memset(slot, 0, sizeof(slot));
+    used = 0;
+    all = false;
+  }
+};
+static_assert(Paths::kSlots == 128, "place() returns seven bits");
+
+// The active screen, the layers around it, a screen being left or built; free
+// again (no root) once it is laid out.
+struct Screen {
+  const lv_obj_t* root;
+  Paths ways;
+};
+constexpr int kScreens = 4;
+Screen g_screens[kScreens];
+Paths g_later;  // ways the next walk needs, noted during this one
+Stats g_stats = {};
+bool g_enabled = true;
+bool g_walking = false;
+bool g_checking = false;
+// More screens at once than kept here: LVGL's own walk from then on.
+bool g_lost = false;
+// Every so many walks one visits everything: an object no way led to would
+// stay unplaced only until then, and is counted (Stats::missed).
+constexpr uint32_t kCheckEvery = 64;
+
+Screen* screen_of(const lv_obj_t* root) {
+  for (Screen& s : g_screens) {
+    if (s.root == root) return &s;
+  }
+  for (Screen& s : g_screens) {
+    if (s.root) continue;
+    s.root = root;
+    return &s;
+  }
+  return nullptr;
+}
+
+const lv_obj_t* root_of(const lv_obj_t* obj) {
+  while (obj->parent) obj = obj->parent;
+  return obj;
+}
+
+void note(const lv_obj_t* obj, bool to_the_top = false) {
+  if (!obj || !g_enabled || g_lost) return;
+  Screen* screen = screen_of(root_of(obj));
+  if (!screen) {
+    g_lost = true;
+    return;
+  }
+  screen->ways.add_way(obj, to_the_top);
+}
+
+bool has_notes(const lv_obj_t* root) {
+  for (const Screen& s : g_screens) {
+    if (s.root == root) return true;
+  }
+  return false;
+}
+
+// Every changed object from here down.
+void note_changed(const lv_obj_t* obj) {
+  if (obj->layout_inv || obj->readjust_scroll_after_layout) note(obj);
+  const uint32_t count = lv_obj_get_child_count(obj);
+  for (uint32_t i = 0; i < count; ++i) note_changed(obj->spec_attr->children[i]);
+}
+
+// lv_obj_pos.c layout_update_core(), without the children no way leads to.
+void walk(const Paths& ways, lv_obj_t* obj) {
+  ++g_stats.visited;
+  const uint32_t count = lv_obj_get_child_count(obj);
+  for (uint32_t i = 0; i < count; ++i) {
+    lv_obj_t* child = obj->spec_attr->children[i];
+    if (ways.all || g_checking || ways.noted(child)) walk(ways, child);
+  }
+  if (g_checking && !ways.all && (obj->layout_inv || obj->readjust_scroll_after_layout) && !ways.noted(obj)) {
+    ++g_stats.missed;
+  }
+  if (obj->layout_inv) {
+    obj->layout_inv = 0;
+    __real_lv_obj_refr_size(obj);
+    lv_obj_refr_pos(obj);
+    if (count > 0) lv_layout_apply(obj);
+  }
+  if (obj->readjust_scroll_after_layout) {
+    obj->readjust_scroll_after_layout = 0;
+    lv_obj_readjust_scroll(obj, LV_ANIM_OFF);
+  }
+}
+
+}  // namespace
+
+const Stats& stats() { return g_stats; }
+
+void set_enabled(bool enabled) {
+  g_enabled = enabled;
+  g_later.clear();
+  for (Screen& s : g_screens) {
+    s.root = nullptr;
+    s.ways.clear();
+  }
+}
+
+}  // namespace layout_paths
+
+using namespace layout_paths;
+
+extern "C" {
+
+void __wrap_lv_obj_mark_layout_as_dirty(lv_obj_t* obj) {
+  __real_lv_obj_mark_layout_as_dirty(obj);
+  note(obj);
+}
+
+// These mark inside lv_obj_pos.c, past the wrapper above.
+bool __wrap_lv_obj_refresh_self_size(lv_obj_t* obj) {
+  const bool changed = __real_lv_obj_refresh_self_size(obj);
+  if (changed) note(obj);
+  return changed;
+}
+
+void __wrap_lv_obj_set_layout(lv_obj_t* obj, uint32_t layout) {
+  __real_lv_obj_set_layout(obj, layout);
+  note(obj);
+}
+
+// A flex or grid container sizes a child after the walk has passed it; LVGL
+// looks after the child's scroll position in the next walk.
+bool __wrap_lv_obj_refr_size(lv_obj_t* obj) {
+  const bool changed = __real_lv_obj_refr_size(obj);
+  if (changed && obj->readjust_scroll_after_layout) {
+    note(obj);
+    if (g_walking) g_later.add_way(obj);
+  }
+  return changed;
+}
+
+// Its noted way is the one to its old place, and on another screen the ways of
+// the objects inside it are not noted (the popups' shell and bodies move
+// between the active screen and the top layer).
+void __wrap_lv_obj_set_parent(lv_obj_t* obj, lv_obj_t* parent) {
+  const lv_obj_t* before = obj ? root_of(obj) : nullptr;
+  const bool changed = before && has_notes(before);
+  __real_lv_obj_set_parent(obj, parent);
+  if (!obj) return;
+  note(obj, true);
+  if (changed && root_of(obj) != before) note_changed(obj);
+}
+
+// Lays out inside lv_obj_pos.c; nothing is left to do there after this.
+void __wrap_lv_obj_align_to(lv_obj_t* obj, const lv_obj_t* base, lv_align_t align, int32_t x_ofs, int32_t y_ofs) {
+  if (obj) lv_obj_update_layout(obj);
+  __real_lv_obj_align_to(obj, base, align, x_ofs, y_ofs);
+}
+
+void __wrap_lv_obj_update_layout(const lv_obj_t* obj) {
+  if (!obj || LV_GLOBAL_DEFAULT()->layout_update_mutex || !g_enabled || g_lost) {
+    __real_lv_obj_update_layout(obj);
+    return;
+  }
+  lv_obj_t* root = lv_obj_get_screen(obj);
+  Screen* screen = nullptr;
+  if (root->scr_layout_inv) {
+    for (Screen& s : g_screens) {
+      if (s.root == root) screen = &s;
+    }
+  }
+  if (screen) {  // not noted at all: LVGL's own walk below
+    LV_GLOBAL_DEFAULT()->layout_update_mutex = true;
+    g_walking = true;
+    g_checking = ++g_stats.updates % kCheckEvery == 0;
+    // A screen that does not settle is left to LVGL and its report.
+    for (int pass = 0; root->scr_layout_inv && pass < 8 && !g_lost; ++pass) {
+      root->scr_layout_inv = 0;
+      if (screen->ways.all) ++g_stats.full;
+      walk(screen->ways, root);
+    }
+    g_walking = g_checking = false;
+    LV_GLOBAL_DEFAULT()->layout_update_mutex = false;
+    if (!root->scr_layout_inv) {
+      screen->ways.clear();
+      if (g_later.used || g_later.all) {
+        screen->ways = g_later;
+      } else {
+        screen->root = nullptr;
+      }
+    }
+    g_later.clear();
+  }
+  // Tells the display that the layout is done.
+  __real_lv_obj_update_layout(obj);
+}
+
+}  // extern "C"

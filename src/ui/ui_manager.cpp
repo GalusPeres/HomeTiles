@@ -53,6 +53,7 @@
 #include <string.h>
 
 #include "src/core/hardware/board_hal.h"
+#include "src/core/hardware/touch_sample.h"
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/shared/theme_schedule.h"
 #include "src/ui/shared/touch_rules.h"
@@ -763,10 +764,13 @@ void UIManager::processPageSwipeMotion(lv_indev_t* input, bool released) {
     return;
   }
 #if defined(DEVICE_PAGE_SLIDE)
-  // As soon as the touch is no tap; a finger so quick that nobody saw it move
-  // twice, or that is up again, at the swipe's distance.
-  if (same_tab && abs_dx > abs_dy && (abs_dx >= kSettingsGestureThreshold || (touch_moved && !released)) &&
-      slidePage(input, dx < 0 ? 1 : -1, released)) {
+  // As soon as it is pulled (page_pull.h) or the touch is no tap; a finger so
+  // quick that nobody saw it move twice, or that is up again, at the swipe's
+  // distance.
+  const bool pulled = pulledSideways(released);
+  const bool to_left = pulled ? touch_pull.way() == page_slide::Pull::Way::Left : dx < 0;
+  if (same_tab && (pulled || (abs_dx > abs_dy && (abs_dx >= kSettingsGestureThreshold || (touch_moved && !released)))) &&
+      slidePage(input, to_left ? 1 : -1, released)) {
     return;
   }
 #endif
@@ -890,7 +894,9 @@ void UIManager::processHeadPullMotion(lv_indev_t* input, bool released) {
   const int32_t dy = current.y - access_gesture_start.y;
   const int32_t abs_dx = dx < 0 ? -dx : dx;
   if (active_tab_index != access_gesture_tab || dy < kSettingsGestureThreshold || dy <= abs_dx) {
-    if (access_page_swipe && abs_dx >= kSettingsGestureThreshold && abs_dx > (dy < 0 ? -dy : dy)) {
+    // A page that goes with the finger starts here as early as anywhere else
+    // (V2 and S3 b27: only at a swipe's whole distance, 8 mm).
+    if (access_page_swipe && (pulledSideways(released) || (abs_dx >= kSettingsGestureThreshold && abs_dx > (dy < 0 ? -dy : dy)))) {
       processPageSwipeMotion(input, released);
       return;
     }
@@ -1010,7 +1016,10 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
       break;
   }
   if (!matches) {
-    if (access_page_swipe && abs_dx >= threshold && abs_dx > abs_dy) {
+    // From a side edge the sideways move is that edge's own.
+    const bool upright_edge = access_gesture_edge == static_cast<uint8_t>(SettingsRevealEdge::Top) ||
+                              access_gesture_edge == static_cast<uint8_t>(SettingsRevealEdge::Bottom);
+    if (access_page_swipe && ((upright_edge && pulledSideways(released)) || (abs_dx >= threshold && abs_dx > abs_dy))) {
       processPageSwipeMotion(input, released);
       return;
     }
@@ -1115,6 +1124,24 @@ void UIManager::turnPage(int step) {
 }
 
 #if defined(DEVICE_PAGE_SLIDE)
+// The touch chip's own points tell when the finger begins to pull
+// (page_pull.h).
+void UIManager::beginTouchPull(lv_indev_t* input) {
+  lv_point_t down{};
+  lv_indev_get_point(input, &down);
+  touch_pull.begin(down.x, down.y, touch_rules::kTapSlop, touch_rules::kPullSlop);
+  touch_pull_ms = lv_tick_get();
+  touch_sample::Sample sample;
+  touch_pull_us = touch_sample::recent(sample, micros(), 1000000) ? sample.us : 0;
+}
+
+void UIManager::noteTouchPull() {
+  touch_sample::Sample sample;
+  if (!touch_watched || !touch_sample::recent(sample, micros(), 60000) || sample.us == touch_pull_us) return;
+  touch_pull_us = sample.us;
+  touch_pull.add(sample.x, sample.y, lv_tick_elaps(touch_pull_ms));
+}
+
 // The page goes with the finger (page_slide.h) as soon as a touch is no tap
 // any more, not only at a swipe's distance. False: no slide here (the
 // screensaver before Home, a folder's way back, a page that is not prepared,
@@ -1127,8 +1154,8 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   if (tileConfig.isFolderPinEnabled(target)) return false;
   if (!tiles_folder_ready(target) || (!page_slide::possible(way, target) && !page_slide::active())) {
     // Once per touch, for the log of a page that did not follow the finger.
-    if (slide_refused_ms != touch_press_ms) {
-      slide_refused_ms = touch_press_ms;
+    if (slide_refused_ms != touch_pull_ms) {
+      slide_refused_ms = touch_pull_ms;
       Serial.printf("[Slide] Folder %u not moved: prepared=%u panel=%u\n", static_cast<unsigned>(target),
                     tiles_folder_ready(target) ? 1U : 0U, page_slide::possible(way, target) ? 1U : 0U);
     }
@@ -1147,7 +1174,7 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   // No tap on the tile the swipe started on.
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);
-  const bool slides = page_slide::begin(way, down, lv_tick_elaps(touch_press_ms), {now.x, now.y},
+  const bool slides = page_slide::begin(way, down, lv_tick_elaps(touch_pull_ms), {now.x, now.y},
                                         tileConfig.getActiveFolderId());
   Serial.printf("[Slide] Folder %u -> %u, way %u, moving %u\n", static_cast<unsigned>(tileConfig.getActiveFolderId()),
                 static_cast<unsigned>(target), static_cast<unsigned>(way), slides ? 1U : 0U);
@@ -1156,6 +1183,19 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   if (slides && released) page_slide::touch(false, now.x, now.y);
 #if defined(HOMETILES_POPUP_TIMING)
   popup_timing::swipe_switched();
+#endif
+#if defined(HOMETILES_TEST_BETA)
+  // How long the chip kept a finger that was already moving in its place.
+  char places[12 * 14 + 1];
+  int at = 0;
+  places[0] = 0;
+  for (uint32_t i = 0; i < touch_pull.places() && at < static_cast<int>(sizeof(places)); ++i) {
+    const page_slide::Pull::Place place = touch_pull.place(i);
+    at += snprintf(places + at, sizeof(places) - at, " %u:%d", static_cast<unsigned>(place.ms),
+                   static_cast<int>(way_is_upright(way) ? place.dy : place.dx));
+  }
+  Serial.printf("[Slide] Finger before it, ms:px%s, taken after %lu ms\n", places,
+                static_cast<unsigned long>(lv_tick_elaps(touch_pull_ms)));
 #endif
   return true;
 }
@@ -1183,15 +1223,19 @@ bool UIManager::slideHome(lv_indev_t* input, bool released) {
   const int32_t abs_dy = dy < 0 ? -dy : dy;
   PageWay way = PageWay::FromBelow;
   int32_t gone = 0;  // into the screen
+  using Pull = page_slide::Pull;
+  Pull::Way pull = Pull::Way::None;
   switch (static_cast<SettingsRevealEdge>(access_gesture_edge)) {
-    case SettingsRevealEdge::Left: way = PageWay::FromLeft; gone = dx; break;
-    case SettingsRevealEdge::Right: way = PageWay::FromRight; gone = -dx; break;
-    case SettingsRevealEdge::Top: way = PageWay::FromAbove; gone = dy; break;
-    case SettingsRevealEdge::Bottom: way = PageWay::FromBelow; gone = -dy; break;
+    case SettingsRevealEdge::Left: way = PageWay::FromLeft; gone = dx; pull = Pull::Way::Right; break;
+    case SettingsRevealEdge::Right: way = PageWay::FromRight; gone = -dx; pull = Pull::Way::Left; break;
+    case SettingsRevealEdge::Top: way = PageWay::FromAbove; gone = dy; pull = Pull::Way::Down; break;
+    case SettingsRevealEdge::Bottom: way = PageWay::FromBelow; gone = -dy; pull = Pull::Way::Up; break;
     default: return false;
   }
-  if (gone <= (way_is_upright(way) ? abs_dx : abs_dy)) return false;
-  if (gone < kSettingsGestureThreshold && (!touch_moved || released)) return false;
+  if (released || touch_pull.way() != pull) {
+    if (gone <= (way_is_upright(way) ? abs_dx : abs_dy)) return false;
+    if (gone < kSettingsGestureThreshold && (!touch_moved || released)) return false;
+  }
   return startSlide(input, way, root, released);
 }
 #endif
@@ -1250,6 +1294,9 @@ void UIManager::settings_gesture_pressed_object_event_cb(lv_event_t* event) {
 
   lv_indev_t* input = static_cast<lv_indev_t*>(lv_event_get_param(event));
   self->noteTouchMotion(input);
+#if defined(DEVICE_PAGE_SLIDE)
+  self->noteTouchPull();
+#endif
   self->updateTouchPress(input);
   self->processSettingsGestureMotion(input, false);
 }
@@ -1365,6 +1412,9 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
     self->touch_sideways = false;
     self->touch_upright = false;
     self->touch_far_readings = 0;
+#if defined(DEVICE_PAGE_SLIDE)
+    self->beginTouchPull(input);
+#endif
     self->touch_press_obj = nullptr;
     self->touch_press_shown = false;
     self->touch_press_late = false;

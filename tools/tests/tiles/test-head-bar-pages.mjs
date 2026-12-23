@@ -154,7 +154,8 @@ assert.doesNotMatch(slice(press, 'if (code == LV_EVENT_RELEASED) {', 'self->proc
 assert.match(press, /if \(edge == swipe_gestures::kEdgeOff && !page_swipe && !head_pull\) \{\s*if \(!self->touch_watched\) return;/);
 assert.match(press, /self->access_gesture_action = edge != swipe_gestures::kEdgeOff \? actions\[edge\] : kPageSwipe;/);
 const motion = slice(manager, 'void UIManager::processSettingsGestureMotion(', '\n}\n');
-assert.match(motion, /if \(!matches\) \{\s*if \(access_page_swipe && abs_dx >= threshold && abs_dx > abs_dy\) \{\s*processPageSwipeMotion\(input, released\);/);
+assert.match(motion, /if \(!matches\) \{[\s\S]{0,320}if \(access_page_swipe && \(\(upright_edge && pulledSideways\(released\)\) \|\| \(abs_dx >= threshold && abs_dx > abs_dy\)\)\) \{\s*processPageSwipeMotion\(input, released\);/,
+  'From the top or bottom edge a page that goes with the finger starts as early as anywhere; a side edge keeps its own move');
 assert.match(read('src/tiles/runtime/level_bar.h'), /lv_obj_remove_flag\(bar, LV_OBJ_FLAG_GESTURE_BUBBLE\);/,
   'The level bar keeps its drags');
 const swipe = slice(manager, 'void UIManager::processPageSwipeMotion(', '\n}\n');

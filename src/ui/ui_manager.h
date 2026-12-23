@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <atomic>
 #include "src/ui/shared/ui_theme.h"
+#include "src/ui/navigation/page_pull.h"
 #include "src/ui/navigation/page_way.h"
 
 // Forward Declarations
@@ -105,6 +106,11 @@ private:
   uint32_t touch_press_ms = 0;
   bool touch_press_shown = false;
   bool touch_press_late = false;
+  // Whether the finger pulls the page along (page_pull.h), since when it is
+  // down and the last point of the touch chip that was looked at.
+  page_slide::Pull touch_pull;
+  uint32_t touch_pull_ms = 0;
+  uint32_t touch_pull_us = 0;
 
   enum class PendingAccessKind : uint8_t {
     None,
@@ -140,6 +146,14 @@ private:
   void processHeadPullMotion(lv_indev_t *input, bool released);
   void noteTouchMotion(lv_indev_t *input);
   void updateTouchPress(lv_indev_t *input);
+  void beginTouchPull(lv_indev_t *input);
+  void noteTouchPull();
+  // Never on a device whose pages do not go with the finger: nobody notes the
+  // chip's points there.
+  bool pulledSideways(bool released) const {
+    const page_slide::Pull::Way way = touch_pull.way();
+    return !released && (way == page_slide::Pull::Way::Left || way == page_slide::Pull::Way::Right);
+  }
   void runSwipeAction(uint8_t action);
   void turnPage(int step);
   // Move the page with the finger (page_slide.h): the next or the one before,

@@ -41,6 +41,7 @@ struct Slide {
   bool raw = false;
   int32_t raw_at = 0;
   int32_t speed = 0;
+  bool held = false;
   int32_t length = 0;
   uint16_t from_folder = 0;
   uint32_t down_ms = 0, begin_ms = 0, drawn_ms = 0, released_ms = 0, polled_ms = 0;
@@ -80,7 +81,9 @@ void release() {
   release.speed = g_speed.at(g_slide.released_ms);
   release.held_ms = g_slide.released_ms - g_slide.down_ms;
   release.rested = g_speed.rested(g_slide.released_ms);
+  release.held = g_speed.held(g_slide.released_ms);
   g_slide.speed = release_speed(release);
+  g_slide.held = release.held;
   g_slide.forward = turns(release, touch_rules::kSwipeDistance);
   // A flick is over before the new page is drawn: it goes on by itself as far
   // as it may.
@@ -97,9 +100,9 @@ void finish() {
   uint32_t longest_us = 0;
   uint32_t late = 0;
   DeviceImpl::displaySlideReport(pictures, longest_us, late);
-  Serial.printf("[Slide] %s: drawn after %lu ms, let go after %lu ms at %ld px/s and %ld of %ld px, there after %lu ms, %lu pictures, longest %lu us, late %lu\n",
+  Serial.printf("[Slide] %s: drawn after %lu ms, let go after %lu ms at %ld px/s%s and %ld of %ld px, there after %lu ms, %lu pictures, longest %lu us, late %lu\n",
                 forward ? "turned" : "back", static_cast<unsigned long>(g_slide.drawn_ms - g_slide.begin_ms),
-                static_cast<unsigned long>(g_slide.released_ms - g_slide.begin_ms), static_cast<long>(g_slide.speed),
+                static_cast<unsigned long>(g_slide.released_ms - g_slide.begin_ms), static_cast<long>(g_slide.speed), g_slide.held ? ", held," : "",
                 static_cast<long>(g_slide.last_at - g_slide.begin_at), static_cast<long>(g_slide.length),
                 static_cast<unsigned long>(now - g_slide.begin_ms), static_cast<unsigned long>(pictures),
                 static_cast<unsigned long>(longest_us), static_cast<unsigned long>(late));

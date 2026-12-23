@@ -251,7 +251,12 @@ class Speed {
  public:
   void clear() { count_ = 0; }
   void add(int32_t x, uint32_t now_ms) {
-    if (count_ == 0 || x - points_[count_ - 1].x > 1 || points_[count_ - 1].x - x > 1) moved_ms_ = now_ms;
+    // Against the place it last moved to, not the point before: a slow finger
+    // goes less than a pixel from one reading to the next.
+    if (count_ == 0 || x - moved_x_ > kTremble || moved_x_ - x > kTremble) {
+      moved_x_ = x;
+      moved_ms_ = now_ms;
+    }
     if (count_ == kPoints) {
       for (uint32_t i = 1; i < kPoints; ++i) points_[i - 1] = points_[i];
       --count_;
@@ -271,13 +276,16 @@ class Speed {
     }
     return 0;
   }
-  // The finger lay still before it was lifted.
+  // The finger lay still before it was lifted: a moment, or held there.
   bool rested(uint32_t now_ms) const { return count_ == 0 || now_ms - moved_ms_ > kRestMs; }
+  bool held(uint32_t now_ms) const { return count_ == 0 || now_ms - moved_ms_ > kHeldMs; }
 
  private:
   static constexpr uint32_t kPoints = 8;
   static constexpr uint32_t kWindowMs = 90;
   static constexpr uint32_t kRestMs = 70;
+  static constexpr uint32_t kHeldMs = 300;
+  static constexpr int32_t kTremble = 2;
   struct Point {
     int32_t x;
     uint32_t ms;
@@ -285,6 +293,7 @@ class Speed {
   Point points_[kPoints] = {};
   uint32_t count_ = 0;
   uint32_t moved_ms_ = 0;
+  int32_t moved_x_ = 0;
 };
 
 // How the finger let go, along the way towards the new page.
@@ -294,7 +303,8 @@ struct Release {
   int32_t length = 0;     // how far it goes
   int32_t speed = 0;      // at the end, in pixels per second
   uint32_t held_ms = 0;   // the whole touch
-  bool rested = false;    // it lay still before the lift
+  bool rested = false;    // it lay still for a moment before the lift
+  bool held = false;      // or longer: the page was looked at, not swiped
 };
 
 // The speed that counts: a flick is over after a few points, on the Guition
@@ -309,14 +319,16 @@ constexpr int32_t release_speed(const Release& r) {
 }
 
 // Whether the page turns, like on a phone (user 2026-12-23): a quick finger
-// turns it, away from a tap that slipped; one that is let go slowly leaves the
-// page that fills more of the screen.
+// turns it, away from a tap that slipped; one that held the page still or
+// pulled it back leaves the page that fills more of the screen.
 constexpr bool turns(const Release& r, int32_t distance) {
   constexpr int32_t kQuick = 300;
-  // A short touch that went the whole way of a swipe is one, however fast: 49
-  // pixels in 204 ms went back on the S3 (b20).
-  constexpr uint32_t kShortMs = 300;
-  if (r.held_ms <= kShortMs && !r.rested && r.moved >= distance && r.speed >= 0) return true;
+  // Pulled a swipe's way and let go, however slowly: turns. Half of the V2's
+  // screen are 11 cm, on a phone 3; pages that were pulled 1 to 4 cm all sprang
+  // back (b27: 16 on the V2, 5 on the S3; b20: 49 pixels in 204 ms). A finger
+  // that lifts often rolls back a little.
+  constexpr int32_t kRollsBack = 90;
+  if (!r.held && r.moved >= distance && r.speed > -kRollsBack) return true;
   const int32_t speed = release_speed(r);
   if (speed < -kQuick) return false;
   if (speed > kQuick && r.moved * 3 >= distance * 2) return true;

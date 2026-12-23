@@ -13,6 +13,10 @@ namespace touch_rules {
 // A finger that moved further is no tap: the tile under it gets no click and
 // no long press, the press it showed goes (ui_manager.cpp).
 constexpr int kTapSlop = popup_layout::scale(20);
+// Where the page goes with the finger (page_slide.h), one that is down longer
+// than a tap pulls it from here on (page_pull.h): 2 mm on the Guition V2, 1.2
+// on the S3, about what phones take.
+constexpr int kPullSlop = popup_layout::scale(12);
 // Sideways this far a swipe turns the page.
 constexpr int kSwipeDistance = popup_layout::scale(48);
 // A press shows once the finger has rested this long within kTapSlop (user

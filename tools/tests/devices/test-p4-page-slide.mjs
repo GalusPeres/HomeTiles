@@ -127,7 +127,7 @@ before(start, 'page_slide::begin(', 'switchToFolder(target);', 'the old page is 
 before(start, 'isFolderPinEnabled(target)) return false;', 'page_slide::begin(', 'nothing of a folder before its PIN');
 // Home comes from the edge its swipe starts at.
 assert.match(manager, /if \(access_gesture_action == swipe_gestures::kHome && slideHome\(input, released\)\) return;/);
-assert.match(body(manager, 'bool UIManager::slideHome('), /case SettingsRevealEdge::Bottom: way = PageWay::FromBelow; gone = -dy; break;/);
+assert.match(body(manager, 'bool UIManager::slideHome('), /case SettingsRevealEdge::Bottom: way = PageWay::FromBelow; gone = -dy; pull = Pull::Way::Up; break;/);
 before(start, 'tiles_folder_ready(target)', 'page_slide::begin(', 'only a prepared page slides');
 
 // Every other board keeps its page turn.

@@ -14,6 +14,7 @@ const out = compileAndRun({
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <vector>
 #include "src/ui/navigation/page_slide_motion.h"
 #include "src/devices/common/p4_dsi_slide_frame.h"
@@ -143,20 +144,41 @@ int main() {
   // Lies still: the same point again and again (the S3's touch chip).
   v.clear(); v.add(100, 0); v.add(160, 40); for (int i = 1; i < 6; ++i) v.add(160 + i % 2, 40 + i * 9);
   CHECK(!v.rested(105) && v.rested(120));
+  // A slow finger goes less than a pixel from one reading to the next: it
+  // moves all the same (30 pixels a second, read every 8 ms).
+  v.clear(); for (int i = 0; i < 100; ++i) v.add(i * 8 * 30 / 1000, i * 8);
+  CHECK(!v.held(99 * 8) && !v.held(99 * 8 + 150) && v.held(99 * 8 + 420));
+  // Held, trembling by two pixels.
+  v.clear(); v.add(0, 0); v.add(90, 60); for (int i = 1; i < 45; ++i) v.add(90 + i % 3 - 1, 60 + i * 8);
+  CHECK(v.held(60 + 45 * 8));
   // Like on a phone (user 2026-12-23): held and let go, the page springs back
   // unless it is more than half there; a flick turns it.
-  const auto let_go = [](int32_t moved, int32_t speed, uint32_t held, bool rested) {
-    Release r; r.moved = moved; r.place = moved - 12; r.length = 1280; r.speed = speed; r.held_ms = held; r.rested = rested;
+  const auto let_go = [](int32_t moved, int32_t speed, uint32_t held, bool still) {
+    Release r; r.moved = moved; r.place = moved - 12; r.length = 1280; r.speed = speed; r.held_ms = held; r.rested = r.held = still;
     return turns(r, 48);
   };
+  // Pulled slowly and let go, without holding it (user 2026-12-23 on b27: "wenn
+  // ich langsam ziehe, wird das Wischen nicht genommen"): every one of these
+  // sprang back. Place at the lift, its speed, the time since the slide began.
+  for (const auto& slow : {std::pair<int, int>{95, 0}, {66, 0}, {30, 0}, {107, 131}, {125, -16}, {98, 84}, {104, -16}, {156, 163}, {131, 48}, {171, 278},
+                           {60, 0}, {48, 145}, {62, -15}, {53, 80}, {88, 16}}) {
+    Release r; r.place = slow.first; r.moved = slow.first + 48; r.length = 1280; r.speed = slow.second; r.held_ms = 700; r.rested = slow.second == 0;
+    CHECK(turns(r, 48));
+    r.rested = r.held = true; r.speed = 0;
+    CHECK(!turns(r, 48));  // held there: back
+  }
+  for (const auto& slow : {std::pair<int, int>{73, 62}, {111, 250}, {52, 77}, {72, 174}, {34, 111}}) {
+    Release r; r.place = slow.first; r.moved = slow.first + 32; r.length = 480; r.speed = slow.second; r.held_ms = 700;
+    CHECK(turns(r, 32));
+  }
   CHECK(!let_go(300, 0, 900, true) && !let_go(600, 0, 900, true) && let_go(660, 0, 900, true));
-  CHECK(!let_go(300, 200, 900, false) && let_go(300, 900, 900, false));
+  CHECK(let_go(300, 200, 900, false) && let_go(300, 900, 900, false));
   CHECK(let_go(60, 900, 120, false) && !let_go(25, 900, 120, false));
   // A flick whose last points were the same: by its whole way.
-  CHECK(let_go(60, 0, 130, false) && !let_go(60, 0, 130, true) && !let_go(60, 0, 400, false));
+  CHECK(let_go(60, 0, 130, false) && !let_go(60, 0, 400, true) && let_go(60, 0, 400, false));
   // The whole way of a swipe in a short touch turns the page, however fast (S3
   // b20: 49 pixels in 204 ms went back).
-  CHECK(let_go(49, 0, 204, false) && !let_go(47, 0, 204, false) && !let_go(49, 0, 320, false));
+  CHECK(let_go(49, 0, 204, false) && !let_go(47, 0, 204, false));
   // A finger set down for the next swipe between two readings is a lift.
   CHECK(another_touch(20, -287, 10, 480) && !another_touch(20, -60, 10, 480) && !another_touch(200, 60, 60, 480));
   // Pulled back at the end: back, also from far over.

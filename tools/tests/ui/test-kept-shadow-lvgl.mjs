@@ -5,8 +5,11 @@
 // a band in one blend. Real LVGL with the firmware's shadow cache (72) draws
 // popup-like cards with different radii, widths, spreads, offsets and
 // opacities, in full-width bands and in narrow areas (tall bands), first
-// alone and then with the kept shadows: every pixel must be LVGL's. A corner
-// too large for LVGL's cache and a translucent card stay LVGL's.
+// alone and then with the kept shadows: every pixel must be LVGL's. The
+// screensaver's translucent tiles too (b6 on the S3: LVGL blurred their 56 px
+// corner again for each of 13 pieces, 52 of 212 ms, as its cache there holds
+// only 48 px): both cache sizes are drawn, with whole and half tiles, offsets
+// and cards whose corners meet.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,8 +28,9 @@ assert.ok(corners.includes('const kept_shadow::Set* shadow = task && !set ? kept
   corners.indexOf('if (!display_flush_gate::ready()) {') < corners.indexOf('kept_shadow::find(task)'),
   'the dispatch draws kept shadows behind the band-copy gate');
 
-const host = await lvglHost(root, ['-DLV_DRAW_SW_SHADOW_CACHE_SIZE=72']);
-if (!host) {
+assert.match(conf, /DEVICE_ESP32_S3_RGB_480\)\n#define LV_DRAW_SW_SHADOW_CACHE_SIZE 48\n/, 'the S3 panels keep 48 x 48 corners');
+const hosts = await Promise.all([72, 48].map(size => lvglHost(root, [`-DLV_DRAW_SW_SHADOW_CACHE_SIZE=${size}`])));
+if (!hosts[0]) {
   console.log('SKIP: the kept shadow pixel run needs LVGL and a host compiler (source checks passed)');
   process.exit(0);
 }
@@ -56,8 +60,14 @@ static const Card kCards[] = {
   {240, 0, 800, 800, 38, 28, 3, 0, 0, LV_OPA_40, 0x000000, LV_OPA_COVER},   // the V2 popup card
   {40, 470, 300, 200, 22, 28, 2, 0, 6, 150, 0x202040, LV_OPA_COVER},        // smaller, offset
   {930, 560, 260, 180, 31, 40, 0, 4, 4, LV_OPA_COVER, 0x101010, LV_OPA_COVER},  // opaque shadow, corner 71
-  {1060, 40, 180, 140, 30, 50, 2, 0, 0, LV_OPA_50, 0x000000, LV_OPA_COVER},  // corner 80: LVGL's
-  {60, 60, 150, 120, 20, 20, 1, 0, 0, LV_OPA_60, 0x000000, 200},              // translucent: LVGL's
+  {1060, 40, 180, 140, 30, 50, 2, 0, 0, LV_OPA_50, 0x000000, LV_OPA_COVER},  // corner 80: over every cache
+  {60, 60, 150, 120, 20, 20, 1, 0, 0, LV_OPA_60, 0x000000, 200},              // translucent
+  {500, 100, 302, 254, 24, 32, 3, 0, 0, 153, 0x000000, 217},                  // the S3 screensaver's media tile
+  {60, 250, 146, 56, 23, 32, 3, 0, 0, 153, 0x000000, 217},                    // half a tile high
+  {860, 200, 146, 122, 24, 32, 3, 0, 0, 153, 0x000000, 217},                  // shares the media tile's corners
+  {1070, 250, 170, 130, 25, 24, 2, 3, 5, 200, 0x301010, 128},                 // translucent, offset
+  {720, 400, 40, 300, 16, 21, 1, 0, 0, 180, 0x000000, 100},                   // narrow: its corners meet
+  {600, 640, 60, 60, 30, 30, 2, 0, 0, LV_OPA_COVER, 0x203040, 60},            // round
 };
 
 static lv_obj_t* g_cards[sizeof(kCards) / sizeof(kCards[0])];
@@ -106,6 +116,10 @@ static const lv_area_t kAreas[] = {
   {990, 740, 1075, 799},
   {0, 430, 420, 720},
   {880, 520, 1279, 799},
+  {460, 60, 850, 400},
+  {20, 210, 260, 340},
+  {1030, 210, 1279, 420},
+  {560, 380, 800, 740},
 };
 constexpr int kAreaCount = sizeof(kAreas) / sizeof(kAreas[0]);
 
@@ -161,16 +175,20 @@ const out = path.join(root, 'build/tests/kept-shadow');
 fs.mkdirSync(out, {recursive: true});
 const source = path.join(out, 'test.cpp');
 fs.writeFileSync(source, cpp);
-const binary = path.join(out, process.platform === 'win32' ? 'test.exe' : 'test');
-let result = spawnSync(host.cxx, [...host.flags, '-std=c++17', '-O1', '-w', source,
-  path.join(root, 'src/core/display/frame_list.cpp'), path.join(root, 'src/ui/shared/rounded_corners.cpp'), path.join(root, 'src/ui/shared/kept_shadow.cpp'),
-  path.join(root, 'src/core/display/display_flush_gate.cpp'), host.archive, '-o', binary], {encoding: 'utf8'});
-assert.equal(result.status, 0, result.stdout + result.stderr);
-result = spawnSync(binary, [], {encoding: 'utf8'});
-assert.equal(result.status, 0, result.stdout + result.stderr);
-const run = JSON.parse(result.stdout.trim().split('\n').at(-1));
-assert.ok(run.diffs.every(d => d === 0), `every pixel as LVGL draws the shadows ${JSON.stringify(run)}`);
-assert.ok(run.drawn > 0 && run.built >= 3, `the cached corners are kept and drawn ${JSON.stringify(run)}`);
-assert.ok(run.lvgl > 0, 'the large corner and the translucent card stay with LVGL');
-assert.ok(run.sets <= 4, 'at most four shadows kept');
-console.log(`PASS: kept shadows draw LVGL's pixels ${JSON.stringify(run)}`);
+for (const [index, size] of [72, 48].entries()) {
+  const host = hosts[index];
+  const binary = path.join(out, `test-${size}${process.platform === 'win32' ? '.exe' : ''}`);
+  let result = spawnSync(host.cxx, [...host.flags, '-std=c++17', '-O1', '-w', source,
+    path.join(root, 'src/core/display/frame_list.cpp'), path.join(root, 'src/ui/shared/rounded_corners.cpp'), path.join(root, 'src/ui/shared/kept_shadow.cpp'),
+    path.join(root, 'src/core/display/display_flush_gate.cpp'), host.archive, '-o', binary], {encoding: 'utf8'});
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  result = spawnSync(binary, [], {encoding: 'utf8'});
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const run = JSON.parse(result.stdout.trim().split('\n').at(-1));
+  assert.ok(run.diffs.every(d => d === 0), `cache ${size}: every pixel as LVGL draws the shadows ${JSON.stringify(run)}`);
+  // Left to LVGL: only the first piece of each corner its own cache gives.
+  assert.ok(run.drawn > 0 && run.built >= 8, `cache ${size}: the corners are kept and drawn ${JSON.stringify(run)}`);
+  assert.ok(run.lvgl * 10 < run.drawn, `cache ${size}: nearly every piece is drawn from kept corners ${JSON.stringify(run)}`);
+  assert.ok(run.sets <= 6, 'at most six shadows kept');
+  console.log(`PASS: kept shadows draw LVGL's pixels, cache ${size}: ${JSON.stringify(run)}`);
+}

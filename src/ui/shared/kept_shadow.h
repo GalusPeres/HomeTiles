@@ -8,8 +8,10 @@
 // A shadow drawn here keeps LVGL's own corner blur (its shadow cache, taken
 // once LVGL has computed it) as four corner images and two side strips, and
 // draws every part of a band in one blend, with the same values and the same
-// blends LVGL gives each pixel. Shadows over a translucent background, with
-// a corner too large for LVGL's cache or with a visible centre stay LVGL's.
+// blends LVGL gives each pixel. A corner too large for LVGL's cache and the
+// shadow around a translucent card (cut out under the card) are computed here
+// once, as LVGL computes them for every band. Only a shadow with a visible
+// centre stays LVGL's.
 // Drawn by the software draw unit's dispatch (rounded_corners.cpp).
 
 #include <stdint.h>

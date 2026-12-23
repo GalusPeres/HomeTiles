@@ -73,7 +73,7 @@ assert.doesNotMatch(pull, /popup_shell_request_close|viewNavigationClosePopups/)
 assert.match(read('src/ui/status/status_menu.cpp'), /g_state\.catcher = plain\(lv_layer_top\(\)\);/);
 assert.match(read('src/ui/tabs/tiles/page_preview.cpp'), /g_state\.catcher = plain\(lv_layer_top\(\)\);/);
 // A page or Settings chosen there closes the popup (the switch's own rule).
-assert.match(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), /void tiles_switch_to_folder\(uint16_t folder_id, bool keep_popup\) \{\s*g_switch_requested_us = micros\(\);\s*if \(!keep_popup\) viewNavigationClosePopups\(\);/);
+assert.match(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), /void tiles_switch_to_folder\(uint16_t folder_id\) \{\s*g_switch_requested_us = micros\(\);\s*viewNavigationClosePopups\(\);/);
 assert.match(manager, /void UIManager::switchToTab\(uint8_t index\) \{[\s\S]*?viewNavigationClosePopups\(\);/);
 
 // The shell closes by its popup's own X handler and refuses while it is disabled.

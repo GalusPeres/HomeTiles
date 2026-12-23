@@ -106,26 +106,30 @@ assert.match(body(manager, 'void UIManager::processHeadPullMotion('), /if \(acce
 assert.match(body(manager, 'void UIManager::processPageSwipeMotion('), /if \(same_tab && \(pulled \|\|/);
 assert.match(body(manager, 'bool UIManager::slideHome('), /if \(released \|\| touch_pull\.way\(\) != pull\) \{/);
 // Only the chip's new points count, and only of a touch that is watched.
-assert.match(body(manager, 'void UIManager::noteTouchPull('), /!\(touch_watched \|\| access_over_popup\) \|\| !touch_sample::recent\(sample, micros\(\), 60000\) \|\| sample\.us == touch_pull_us\) return;/);
+assert.match(body(manager, 'void UIManager::noteTouchPull('), /if \(!touch_pulls \|\| !touch_sample::recent\(sample, micros\(\), 60000\) \|\| sample\.us == touch_pull_us\) return;/);
 assert.match(read('src/ui/shared/touch_rules.h'), /#if defined\(DEVICE_GUITION_ESP32_4848S040\)[\s\S]*?constexpr int kPullTapSlop = 6;\s*constexpr int kPullSlop = 5;\s*#else\s*constexpr int kPullTapSlop = kTapSlop;\s*constexpr int kPullSlop = popup_layout::scale\(12\);\s*#endif/);
 // The page starts with the way the finger came, from where it came down.
 assert.match(body(slide, 'bool begin(PageWay way,'), /for \(uint32_t i = 0; i < pull\.places\(\); \+\+i\) \{[\s\S]*?displaySlideFollow\(along\(way, place\.dx, place\.dy\), place\.us\);[\s\S]*?touch_sample::take\(sample\);/);
 assert.doesNotMatch(slide, /begin_at|raw_at/);
 
-// Out of an open popup the swipe goes back to Home the same way (user
-// 2026-12-23): the popup goes with the page, is only out of sight until the
-// finger lets go, closes when Home comes and is there again when it does not.
+// Settings fills the screen like a page: up from below brings Home, to the
+// right brings back the page it was opened from (user 2026-12-23 on b29). It is
+// only out of sight until the finger lets go, left when the page stays and
+// there again when it does not. An open popup does not move ("wirkt ueberall
+// falsch", b29).
 const start = body(manager, 'bool UIManager::startSlide(');
-assert.match(start, /access_over_popup != from_popup/);
-assert.match(start, /if \(from_popup && \(!popup_shell_can_close\(\) \|\| popup_shell_over_screensaver\(\) \|\| is_pin_popup_visible\(\) \|\|\s*camera_popup_is_visible\(\) \|\| status_menu::is_open\(\)\)\) \{\s*return false;/);
-assert.match(start, /if \(slides && from_popup\) \{[\s\S]{0,120}popup_shell_out_of_sight\(true\);\s*tiles_switch_to_folder\(target, true\);/);
-assert.match(body(manager, 'bool UIManager::slideHome('), /if \(!access_over_popup && tileConfig\.getActiveFolderId\(\) == root\) return false;/);
-assert.match(body(slide, 'void finish('), /if \(forward\) \{\s*close_popup\(\);\s*return;\s*\}[\s\S]*tiles_switch_to_folder\(g_slide\.from_folder, g_slide\.popup\);\s*if \(g_slide\.popup\) popup_shell_out_of_sight\(false\);[\s\S]*redraw_all\(\);/);
-assert.match(body(slide, 'void close_popup('), /g_slide\.popup = false;\s*popup_shell_request_close\(\);\s*if \(popup_shell_active\(\)\) viewNavigationClosePopups\(\);/);
+assert.match(start, /const bool from_settings = active_tab_index == kSettingsTab && !settings_screen::overlay_open\(\);\s*if \(\(active_tab_index != 0 && !from_settings\) \|\| access_over_popup \|\|/);
+assert.match(start, /if \(slides && from_settings\) \{[\s\S]*?lv_obj_add_flag\(tab_panels\[kSettingsTab\], LV_OBJ_FLAG_HIDDEN\);[\s\S]*?lv_obj_clear_flag\(tab_panels\[0\], LV_OBJ_FLAG_HIDDEN\);[\s\S]*?tiles_switch_to_folder\(target\);\s*\} else if/);
+assert.doesNotMatch(start, /settings_did_hide|switchToTab/, 'Settings keeps its page until the finger let go');
+const decided = body(manager, 'void UIManager::settingsSlideDecided(');
+assert.match(decided, /if \(!left\) \{[\s\S]*?lv_obj_add_flag\(tab_panels\[0\], LV_OBJ_FLAG_HIDDEN\);[\s\S]*?lv_obj_clear_flag\(tab_panels\[kSettingsTab\], LV_OBJ_FLAG_HIDDEN\);\s*return;\s*\}\s*settings_did_hide\(\);[\s\S]*?active_tab_index = 0;\s*camera_indicator::refreshNow\(\);/);
+assert.doesNotMatch(decided, /lv_refr_now/, 'the page is drawn already');
+assert.match(body(manager, 'bool UIManager::slidePage('), /if \(active_tab_index == kSettingsTab\) \{\s*return step < 0 && startSlide\(input, PageWay::FromLeft, tileConfig\.getActiveFolderId\(\), released\);/);
+assert.match(body(manager, 'bool UIManager::slideHome('), /if \(active_tab_index != kSettingsTab && tileConfig\.getActiveFolderId\(\) == root\) return false;/);
+assert.match(body(slide, 'void finish('), /if \(forward\) \{\s*tell\(true\);\s*return;\s*\}[\s\S]*tiles_switch_to_folder\(g_slide\.from_folder\);\s*tell\(false\);\s*redraw_all\(\);/);
 // Never from a flush, where the finger may be read too: in the loop's own pass.
-assert.doesNotMatch(body(slide, 'void release('), /close_popup/);
-assert.match(body(slide, 'void service('), /if \(!DeviceImpl::displaySlideActive\(\)\) \{\s*g_slide\.active = false;\s*close_popup\(\);[\s\S]*if \(g_slide\.settling && g_slide\.forward\) close_popup\(\);/);
-assert.match(slide, /bool holds_touch\(\) \{ return g_slide\.active && \(g_slide\.popup \|\| !\(g_slide\.settling && g_slide\.forward\)\); \}/);
-assert.match(slide, /const int32_t head = grid_layout::head_bar\(\) && !with_popup \? GRID_PAD_TOP : 0;/, 'a popup lies over the head');
-assert.match(body(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), 'void tiles_switch_to_folder('), /if \(!keep_popup\) viewNavigationClosePopups\(\);/);
-console.log('a finger pulls the page along from the start, out of a popup too');
+assert.doesNotMatch(body(slide, 'void release('), /tell\(/);
+assert.match(body(slide, 'void service('), /if \(!DeviceImpl::displaySlideActive\(\)\) \{\s*g_slide\.active = false;\s*tell\(true\);[\s\S]*if \(g_slide\.settling && g_slide\.forward\) tell\(true\);/);
+assert.match(slide, /bool holds_touch\(\) \{ return g_slide\.active && \(g_slide\.decided \|\| !\(g_slide\.settling && g_slide\.forward\)\); \}/);
+assert.match(slide, /const int32_t head = grid_layout::head_bar\(\) && !decided \? GRID_PAD_TOP : 0;/, 'Settings has a head of its own');
+console.log('a finger pulls the page along from the start, Settings too');

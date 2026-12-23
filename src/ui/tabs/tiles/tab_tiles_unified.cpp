@@ -2331,9 +2331,9 @@ void tiles_request_release_all() {
   }
 }
 
-void tiles_switch_to_folder(uint16_t folder_id, bool keep_popup) {
+void tiles_switch_to_folder(uint16_t folder_id) {
   g_switch_requested_us = micros();
-  if (!keep_popup) viewNavigationClosePopups();
+  viewNavigationClosePopups();
   // A page turn under the open overview keeps it (user 2026-10-13), any
   // other folder closes it.
   page_preview::follow(folder_id);

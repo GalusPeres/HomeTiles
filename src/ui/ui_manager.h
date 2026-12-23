@@ -106,9 +106,11 @@ private:
   uint32_t touch_press_ms = 0;
   bool touch_press_shown = false;
   bool touch_press_late = false;
-  // Whether the finger pulls the page along (page_pull.h), since when it is
-  // down and the last point of the touch chip that was looked at.
+  // Whether the finger pulls the page along (page_pull.h) and whether it may
+  // (not on a control that drags itself), since when it is down and the last
+  // point of the touch chip that was looked at.
   page_slide::Pull touch_pull;
+  bool touch_pulls = false;
   uint32_t touch_pull_ms = 0;
   uint32_t touch_pull_us = 0;
 
@@ -157,10 +159,12 @@ private:
   void runSwipeAction(uint8_t action);
   void turnPage(int step);
   // Move the page with the finger (page_slide.h): the next or the one before,
-  // or Home from the edge its swipe starts at. False: no slide here.
+  // or Home from the edge its swipe starts at; Settings goes away the same
+  // ways. False: no slide here.
   bool slidePage(lv_indev_t *input, int step, bool released);
   bool slideHome(lv_indev_t *input, bool released);
-  bool startSlide(lv_indev_t *input, PageWay way, uint16_t target, bool released, bool from_popup = false);
+  bool startSlide(lv_indev_t *input, PageWay way, uint16_t target, bool released);
+  void settingsSlideDecided(bool left);
   void openPage(int number);
   static void settings_gesture_indev_event_cb(lv_event_t *e);
   static void settings_gesture_pressed_object_event_cb(lv_event_t *e);

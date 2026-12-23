@@ -49,6 +49,12 @@ bool popup_shell_contains(lv_obj_t* obj);
 // go a step back (popup_shell_active() tells). False without an open popup
 // or while its X is disabled.
 bool popup_shell_request_close();
+// Whether that X works now.
+bool popup_shell_can_close();
+// A swipe to Home pushes the screen with the open popup away (page_slide.h):
+// the popup stays open while LVGL draws Home without it, until the finger let
+// go. The caller draws the whole screen anew.
+void popup_shell_out_of_sight(bool on);
 // Sets the active popup body's background; the frame copies it on the next
 // sync. Used when an open popup follows its tile's color.
 void popup_shell_follow_tile_color(uint32_t color);

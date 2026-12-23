@@ -843,6 +843,16 @@ bool popup_shell_contains(lv_obj_t* obj) {
   return false;
 }
 
+void popup_shell_out_of_sight(bool on) {
+  if (!shell.active || !shell.overlay) return;
+  SceneChange change;
+  lv_obj_set_flag(shell.overlay, LV_OBJ_FLAG_HIDDEN, on);
+}
+
+bool popup_shell_can_close() {
+  return shell.active && shell.active->close && !lv_obj_has_state(shell.active->close, LV_STATE_DISABLED);
+}
+
 bool popup_shell_request_close() {
   if (!shell.active) return false;
   lv_obj_t* close = shell.active->close;

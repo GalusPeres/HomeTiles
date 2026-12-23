@@ -1129,17 +1129,18 @@ void UIManager::turnPage(int step) {
 void UIManager::beginTouchPull(lv_indev_t* input) {
   lv_point_t down{};
   lv_indev_get_point(input, &down);
-  touch_pull.begin(down.x, down.y, touch_rules::kTapSlop, touch_rules::kPullSlop);
   touch_pull_ms = lv_tick_get();
   touch_sample::Sample sample;
-  touch_pull_us = touch_sample::recent(sample, micros(), 1000000) ? sample.us : 0;
+  const bool known = touch_sample::recent(sample, micros(), 60000);
+  touch_pull_us = known ? sample.us : micros();
+  touch_pull.begin(down.x, down.y, touch_pull_us, touch_rules::kPullTapSlop, touch_rules::kPullSlop);
 }
 
 void UIManager::noteTouchPull() {
   touch_sample::Sample sample;
-  if (!touch_watched || !touch_sample::recent(sample, micros(), 60000) || sample.us == touch_pull_us) return;
+  if (!(touch_watched || access_over_popup) || !touch_sample::recent(sample, micros(), 60000) || sample.us == touch_pull_us) return;
   touch_pull_us = sample.us;
-  touch_pull.add(sample.x, sample.y, lv_tick_elaps(touch_pull_ms));
+  touch_pull.add(sample.x, sample.y, sample.us);
 }
 
 // The page goes with the finger (page_slide.h) as soon as a touch is no tap
@@ -1148,8 +1149,14 @@ void UIManager::noteTouchPull() {
 // the overview); the swipe turns the page as before.
 static uint32_t slide_refused_ms = 0;
 
-bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
-  if (active_tab_index != 0 || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
+bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released, bool from_popup) {
+  if (active_tab_index != 0 || access_over_popup != from_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
+  // The PIN pad asks before anything else goes on, a camera draws into the
+  // panel's picture itself, the status card lies over the popup.
+  if (from_popup && (!popup_shell_can_close() || popup_shell_over_screensaver() || is_pin_popup_visible() ||
+                     camera_popup_is_visible() || status_menu::is_open())) {
+    return false;
+  }
   // A folder that asks for its PIN shows nothing of itself before.
   if (tileConfig.isFolderPinEnabled(target)) return false;
   if (!tiles_folder_ready(target) || (!page_slide::possible(way, target) && !page_slide::active())) {
@@ -1174,12 +1181,18 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   // No tap on the tile the swipe started on.
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);
-  const bool slides = page_slide::begin(way, down, lv_tick_elaps(touch_pull_ms), {now.x, now.y},
-                                        tileConfig.getActiveFolderId());
-  Serial.printf("[Slide] Folder %u -> %u, way %u, moving %u\n", static_cast<unsigned>(tileConfig.getActiveFolderId()),
-                static_cast<unsigned>(target), static_cast<unsigned>(way), slides ? 1U : 0U);
-  // A slide that still goes back keeps the pages for itself.
-  if (slides || !page_slide::active()) switchToFolder(target);
+  const bool slides = page_slide::begin(way, down, lv_tick_elaps(touch_pull_ms), {now.x, now.y}, touch_pull,
+                                        tileConfig.getActiveFolderId(), from_popup);
+  Serial.printf("[Slide] Folder %u -> %u, way %u%s, moving %u\n", static_cast<unsigned>(tileConfig.getActiveFolderId()),
+                static_cast<unsigned>(target), static_cast<unsigned>(way), from_popup ? " with its popup" : "", slides ? 1U : 0U);
+  if (slides && from_popup) {
+    // Home comes without the popup, also when it is the page under it.
+    popup_shell_out_of_sight(true);
+    tiles_switch_to_folder(target, true);
+  } else if (slides || !page_slide::active()) {
+    // A slide that still goes back keeps the pages for itself.
+    switchToFolder(target);
+  }
   if (slides && released) page_slide::touch(false, now.x, now.y);
 #if defined(HOMETILES_POPUP_TIMING)
   popup_timing::swipe_switched();
@@ -1191,7 +1204,7 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   places[0] = 0;
   for (uint32_t i = 0; i < touch_pull.places() && at < static_cast<int>(sizeof(places)); ++i) {
     const page_slide::Pull::Place place = touch_pull.place(i);
-    at += snprintf(places + at, sizeof(places) - at, " %u:%d", static_cast<unsigned>(place.ms),
+    at += snprintf(places + at, sizeof(places) - at, " %u:%d", static_cast<unsigned>((place.us - touch_pull.down_us()) / 1000U % 100000U),
                    static_cast<int>(way_is_upright(way) ? place.dy : place.dx));
   }
   Serial.printf("[Slide] Finger before it, ms:px%s, taken after %lu ms\n", places,
@@ -1214,7 +1227,9 @@ bool UIManager::slidePage(lv_indev_t* input, int step, bool released) {
 // swipe up from below needs its animation).
 bool UIManager::slideHome(lv_indev_t* input, bool released) {
   const uint16_t root = tileConfig.rootFolderId();
-  if (tileConfig.getActiveFolderId() == root) return false;
+  // Out of a popup it goes back to Home the same way (user 2026-12-23), also
+  // where the popup lies over Home itself.
+  if (!access_over_popup && tileConfig.getActiveFolderId() == root) return false;
   lv_point_t now{};
   lv_indev_get_point(input, &now);
   const int32_t dx = now.x - access_gesture_start.x;
@@ -1236,7 +1251,7 @@ bool UIManager::slideHome(lv_indev_t* input, bool released) {
     if (gone <= (way_is_upright(way) ? abs_dx : abs_dy)) return false;
     if (gone < kSettingsGestureThreshold && (!touch_moved || released)) return false;
   }
-  return startSlide(input, way, root, released);
+  return startSlide(input, way, root, released, access_over_popup);
 }
 #endif
 

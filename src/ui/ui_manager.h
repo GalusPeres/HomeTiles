@@ -160,7 +160,7 @@ private:
   // or Home from the edge its swipe starts at. False: no slide here.
   bool slidePage(lv_indev_t *input, int step, bool released);
   bool slideHome(lv_indev_t *input, bool released);
-  bool startSlide(lv_indev_t *input, PageWay way, uint16_t target, bool released);
+  bool startSlide(lv_indev_t *input, PageWay way, uint16_t target, bool released, bool from_popup = false);
   void openPage(int number);
   static void settings_gesture_indev_event_cb(lv_event_t *e);
   static void settings_gesture_pressed_object_event_cb(lv_event_t *e);

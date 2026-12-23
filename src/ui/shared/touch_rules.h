@@ -14,9 +14,19 @@ namespace touch_rules {
 // no long press, the press it showed goes (ui_manager.cpp).
 constexpr int kTapSlop = popup_layout::scale(20);
 // Where the page goes with the finger (page_slide.h), one that is down longer
-// than a tap pulls it from here on (page_pull.h): 2 mm on the Guition V2, 1.2
-// on the S3, about what phones take.
+// than a tap pulls it from kPullSlop on (page_pull.h): 2 mm on the Guition V2,
+// about what phones take; one that is quicker from kPullTapSlop on.
+#if defined(DEVICE_GUITION_ESP32_4848S040)
+// This board's GT911 holds a starting finger back with a filter that cannot be
+// changed: 1, 2, 4, 7, 10, 15 pixels in its first 60 ms, while the finger is
+// two to three times as far (b28 log; user: "reagiert immer noch ein bisschen
+// spaet"). A finger that rests gives the same point again and again.
+constexpr int kPullTapSlop = 6;
+constexpr int kPullSlop = 5;
+#else
+constexpr int kPullTapSlop = kTapSlop;
 constexpr int kPullSlop = popup_layout::scale(12);
+#endif
 // Sideways this far a swipe turns the page.
 constexpr int kSwipeDistance = popup_layout::scale(48);
 // A press shows once the finger has rested this long within kTapSlop (user

@@ -44,7 +44,8 @@ uint16_t tiles_view_id_for_object(lv_obj_t* object);
 bool tiles_folder_switch_pending();
 // The folder's page is built and only has to be shown.
 bool tiles_folder_ready(uint16_t folder_id);
-void tiles_switch_to_folder(uint16_t folder_id);
+// `keep_popup`: the open popup is only out of sight (page_slide.h).
+void tiles_switch_to_folder(uint16_t folder_id, bool keep_popup = false);
 void tiles_cancel_folder_switch(uint16_t folder_id);
 void tiles_invalidate_folder(uint16_t folder_id);
 // Only this folder's grid changed (a reorder): its hidden page caches are

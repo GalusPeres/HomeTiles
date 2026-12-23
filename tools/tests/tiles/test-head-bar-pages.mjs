@@ -280,7 +280,7 @@ assert.match(schematic, /if \(lv_obj_get_style_bg_opa\(obj, LV_PART_MAIN\) < LV_
 // closes it.
 assert.match(slice(manager, 'void UIManager::switchToTab(uint8_t index) {', '\n}\n'), /if \(index != active_tab_index\) page_preview::close\(\);/);
 assert.match(slice(manager, 'void UIManager::processThemeChange() {', '\n}\n'), /viewNavigationClosePopups\(\);\s*page_preview::close\(\);/);
-assert.match(slice(tiles, 'void tiles_switch_to_folder(uint16_t folder_id) {', '\n}\n'), /page_preview::follow\(folder_id\);/);
+assert.match(slice(tiles, 'void tiles_switch_to_folder(uint16_t folder_id, bool keep_popup) {', '\n}\n'), /page_preview::follow\(folder_id\);/);
 const follow = slice(preview, 'void follow(uint16_t folder_id) {', '\n}\n');
 assert.match(follow, /if \(page < 0 \|\| page >= g_state\.count\) \{\s*close\(\);\s*return;\s*\}/);
 // At rest on the shown page whatever moved before (user 2026-10-13: the

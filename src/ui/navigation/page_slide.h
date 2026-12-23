@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "src/devices/page_slide_select.h"
+#include "src/ui/navigation/page_pull.h"
 #include "src/ui/navigation/page_way.h"
 
 // The page goes with the finger (user 2026-12-23: on a phone the whole picture
@@ -24,13 +25,16 @@ namespace page_slide {
 // Whether the finger's swipe may move the page now: `to_folder` is prepared
 // and the panel is free.
 bool possible(PageWay way, uint16_t to_folder);
-// `down`: where the finger came down, `down_ms` ago; `now`: where it is. The
-// caller switches the page right after.
+// `down`: where the finger came down, `down_ms` ago; `now`: where it is;
+// `pull`: how it got there. The caller switches the page right after.
+// `with_popup`: a popup is open and goes with the page it lies on, the head
+// too. It is only out of sight until the finger lets go: it closes when the
+// new page comes, and is there again when the old one goes back.
 struct Point {
   int32_t x;
   int32_t y;
 };
-bool begin(PageWay way, Point down, uint32_t down_ms, Point now, uint16_t from_folder);
+bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, bool with_popup = false);
 bool active();
 // The panel shows a page going back while LVGL still holds the other one: a
 // touch now would press what nobody sees.

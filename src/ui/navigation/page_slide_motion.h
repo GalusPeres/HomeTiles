@@ -108,6 +108,7 @@ class Motion {
     width_ = width;
     limit_ = limit;
     finger_.clear();
+    fresh_ = true;
     place_ = 0;
     place256_ = 0;
     speed65536_ = 0;
@@ -205,9 +206,10 @@ class Motion {
     if (finger.turned && (own < 0 ? -own : own) < slow_down) speed65536_ = own;
     int32_t gap = finger.place16 * 16 - place256_ - speed65536_ / 256;
     const int32_t wide = gap < 0 ? -gap : gap;
-    if (wide > kCatchUp256) {
-      // Far behind, as when the new page has just been drawn: most of the way
-      // in every picture, then along with the finger.
+    if (wide > kCatchUp256 || fresh_) {
+      // Far behind, as when the new page has just been drawn, or on its first
+      // picture: most of the way at once, then along with the finger.
+      fresh_ = false;
       speed65536_ = own;
       place256_ += own / 256 + gap * 5 / 8;
     } else {
@@ -232,6 +234,7 @@ class Motion {
   static constexpr int32_t kCatchUp256 = 40 * 256;
 
   Finger finger_;
+  bool fresh_ = true;  // no picture yet
   uint32_t last_us_ = 0;
   int32_t place256_ = 0;     // in 1/256 pixels
   int32_t speed65536_ = 0;   // of the page, in 1/65536 pixels per picture

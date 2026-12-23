@@ -1,8 +1,7 @@
 // A slow swipe was not taken, and the finger had to go some way before the
 // page went along (user 2026-12-23 on v0.9.12b27, "beim S3 noch viel
-// schlimmer"). Taken after 140 to 610 ms on the V2 and 290 to 430 on the S3:
-// touches that start in the head waited for a whole swipe's distance, and the
-// V2's points came 40 ms late. page_pull.h goes by the chip's own points.
+// schlimmer"; on b28 the S3 still "ein bisschen spaet"). page_pull.h goes by
+// the touch chip's own points, page_slide.cpp starts the page with them.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
@@ -12,49 +11,85 @@ const out = compileAndRun({
   harness: String.raw`
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
+#include <vector>
 #include "src/ui/navigation/page_pull.h"
+#include "src/ui/navigation/page_slide_motion.h"
 using page_slide::Pull;
 using Way = Pull::Way;
 #define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 struct Panel { int tap, slow, step_ms; };
+struct Seen { int ms, px; };
+constexpr uint32_t kDown = 0xFFFFC000U;  // the clock wraps during the touch
 int main() {
-  for (const Panel& p : {Panel{20, 12, 10}, Panel{13, 8, 10}}) {
-    // Steady fingers of every speed, both ways: taken two points after the
-    // distance, in the right direction.
-    for (int speed : {40, 60, 100, 150, 300, 1000, 3000}) for (int side : {-1, 1}) for (bool upright : {false, true}) {
+  for (const Panel& p : {Panel{20, 12, 10}, Panel{6, 5, 10}}) {
+    // Steady fingers of every speed, both ways: taken with the first point at
+    // the distance, in the right direction.
+    for (int speed : {40, 60, 100, 150, 300, 1000}) for (int side : {-1, 1}) for (bool upright : {false, true}) {
       Pull pull;
-      pull.begin(500, 300, p.tap, p.slow);
+      pull.begin(500, 300, kDown, p.tap, p.slow);
       int taken = -1;
       for (int ms = p.step_ms; ms < 1000 && taken < 0; ms += p.step_ms) {
         const int gone = side * speed * ms / 1000;
-        pull.add(upright ? 501 : 500 + gone, upright ? 300 + gone : 302, ms);
+        pull.add(upright ? 501 : 500 + gone, upright ? 300 + gone : 300, kDown + ms * 1000U);
         if (pull.way() != Way::None) taken = ms;
       }
       const int reaches = 1000 * p.slow / speed;
-      CHECK(taken > 0 && taken <= (reaches < 120 ? 120 : reaches) + 3 * p.step_ms);
+      CHECK(taken > 0 && taken <= (reaches < 120 ? 120 : reaches) + 2 * p.step_ms);
       CHECK(pull.way() == (upright ? side < 0 ? Way::Up : Way::Down : side < 0 ? Way::Left : Way::Right));
     }
     // A finger that rests and trembles, over a long press: never.
-    { Pull pull; pull.begin(100, 100, p.tap, p.slow);
-      for (int ms = 10; ms < 2000; ms += 10) { pull.add(100 + ms / 10 % 7 - 3, 100 - ms / 10 % 5 + 2, ms); CHECK(pull.way() == Way::None); } }
+    { Pull pull; pull.begin(100, 100, kDown, p.tap, p.slow);
+      for (int ms = 10; ms < 2000; ms += 10) { pull.add(100 + ms / 10 % 5 - 2, 100 - ms / 10 % 5 + 2, kDown + ms * 1000U); CHECK(pull.way() == Way::None); } }
     // A quick tap that rolls short of a tap's distance: none.
-    { Pull pull; pull.begin(100, 100, p.tap, p.slow);
-      for (int ms = 10; ms < 120; ms += 10) { pull.add(100 + (p.tap - 1) * ms / 110, 100, ms); CHECK(pull.way() == Way::None); } }
-    // The chip's jump right before the lift is one point only.
-    { Pull pull; pull.begin(100, 100, p.tap, p.slow); for (int ms = 10; ms < 200; ms += 10) pull.add(101, 100, ms); pull.add(120, 104, 200); CHECK(pull.way() == Way::None); }
-    // There and back again is no pull.
-    { Pull pull; pull.begin(100, 100, p.tap, p.slow); pull.add(130, 100, 150); pull.add(70, 100, 160); CHECK(pull.way() == Way::None); pull.add(60, 100, 170); CHECK(pull.way() == Way::Left); }
+    { Pull pull; pull.begin(100, 100, kDown, p.tap, p.slow);
+      for (int ms = 10; ms < 120; ms += 10) { pull.add(100 + (p.tap - 1) * ms / 110, 100, kDown + ms * 1000U); CHECK(pull.way() == Way::None); } }
+    // The chip's jump right before the lift: the point before was at rest.
+    { Pull pull; pull.begin(100, 100, kDown, p.tap, p.slow); for (int ms = 10; ms < 200; ms += 10) pull.add(101, 100, kDown + ms * 1000U); pull.add(120, 104, kDown + 200000U); CHECK(pull.way() == Way::None); }
+    // From one side to the other is no pull.
+    { Pull pull; pull.begin(100, 100, kDown, p.tap, p.slow); pull.add(130, 100, kDown + 150000U); pull.add(70, 100, kDown + 160000U); CHECK(pull.way() == Way::None); pull.add(60, 100, kDown + 170000U); CHECK(pull.way() == Way::Left); }
     // Diagonal: neither sideways nor up and down (the head's card is pulled down).
-    { Pull pull; pull.begin(100, 100, p.tap, p.slow); for (int i = 1; i < 60; ++i) { pull.add(100 + i, 100 + i, 150 + i * 10); CHECK(pull.way() == Way::None); } }
+    { Pull pull; pull.begin(100, 100, kDown, p.tap, p.slow); for (int i = 1; i < 60; ++i) { pull.add(100 + i, 100 + i, kDown + 150000U + i * 10000U); CHECK(pull.way() == Way::None); } }
     // The next touch starts anew.
-    { Pull pull; pull.begin(0, 0, p.tap, p.slow); pull.add(50, 0, 10); pull.add(60, 0, 20); CHECK(pull.way() == Way::Right); pull.begin(60, 0, p.tap, p.slow); CHECK(pull.way() == Way::None && pull.places() == 0); }
+    { Pull pull; pull.begin(0, 0, kDown, p.tap, p.slow); pull.add(50, 0, kDown + 10000U); pull.add(60, 0, kDown + 20000U); CHECK(pull.way() == Way::Right); pull.begin(60, 0, kDown + 90000U, p.tap, p.slow); CHECK(pull.way() == Way::None && pull.places() == 1); }
   }
-  // The S3's chip keeps a slow finger in its place, then moves on in steps.
-  { Pull pull; pull.begin(300, 60, 13, 8); int taken = 0;
-    const int steps[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 5, 9, 9, 9, 14, 14};
-    for (int i = 0; i < 20 && !taken; ++i) { pull.add(300 - steps[i], 60, 10 * (i + 1)); if (pull.way() == Way::Left) taken = 10 * (i + 1); }
-    CHECK(taken == 170); CHECK(pull.places() == 3 && pull.place(0).dx == 0 && pull.place(2).dx == -9 && pull.place(2).ms == 160); }
+
+  // The S3's own points (b28 log). Its chip starts them slowly; b28 took these
+  // after 180, 176, 314, 288, 115, 98, 88 and 99 ms. Then the page: with the
+  // way the finger came it is at the finger with its second picture, from
+  // where it was taken alone it was still far behind.
+  struct Swipe { int before; std::vector<Seen> seen; };
+  const Swipe swipes[] = {
+    {180, {{9, 0}, {134, -2}, {143, -3}, {152, -5}, {161, -6}, {170, -8}, {180, -10}}},
+    {176, {{10, 0}, {108, -2}, {117, -3}, {125, -4}, {150, -6}, {158, -7}, {167, -9}, {176, -11}}},
+    {314, {{10, 0}, {243, -2}, {260, -3}, {269, -4}, {278, -6}, {287, -7}, {296, -9}}},
+    {288, {{10, 0}, {225, 2}, {234, 3}, {243, 4}, {261, 6}, {270, 7}, {279, 9}, {288, 10}}},
+    {115, {{10, 0}, {63, 1}, {72, 2}, {80, 4}, {89, 7}, {98, 10}, {106, 15}, {115, 20}}},
+    {98, {{10, 0}, {37, -1}, {53, -3}, {62, -5}, {71, -8}, {80, -11}, {89, -15}, {98, -19}}},
+    {88, {{11, 0}, {30, -1}, {49, -4}, {60, -7}, {68, -11}, {79, -16}, {88, -22}}},
+    {99, {{10, 0}, {54, -2}, {63, -3}, {72, -6}, {81, -9}, {90, -14}, {99, -20}}},
+  };
+  for (const Swipe& swipe : swipes) {
+    Pull pull;
+    pull.begin(240, 60, kDown, 6, 5);
+    int taken = 0;
+    size_t next = 0;
+    for (; next < swipe.seen.size() && !taken; ++next) {
+      pull.add(240 + swipe.seen[next].px, 60, kDown + swipe.seen[next].ms * 1000U);
+      if (pull.way() != Way::None) taken = swipe.seen[next].ms;
+    }
+    std::fprintf(stderr, "taken after %d ms (b28: %d)\n", taken, swipe.before);
+    CHECK(taken && taken <= swipe.before - 15);
+    const int side = pull.way() == Way::Left ? -1 : 1;
+    page_slide::Motion motion;
+    motion.begin(480, 160);
+    for (uint32_t i = 0; i < pull.places(); ++i) motion.follow(side * pull.place(i).dx, pull.place(i).us);
+    const int at = side * swipe.seen[next - 1].px;
+    const uint32_t now = kDown + taken * 1000U + 9000U;
+    const int first = motion.next(now);
+    CHECK(first >= at / 2 && first <= at * 3);
+  }
   std::printf("ok\n");
 }
 `,
@@ -64,12 +99,33 @@ assert.equal(out.trim(), 'ok');
 
 const read = (file) => fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const manager = read('src/ui/ui_manager.cpp');
-const body = (name) => manager.slice(manager.indexOf(name), manager.indexOf('\n}\n', manager.indexOf(name)));
+const slide = read('src/ui/navigation/page_slide.cpp');
+const body = (text, name) => { const at = text.indexOf(name); assert.ok(at >= 0, name); return text.slice(at, text.indexOf('\n}\n', at)); };
 // Everywhere a page swipe can start, in the head too.
-assert.match(body('void UIManager::processHeadPullMotion('), /if \(access_page_swipe && \(pulledSideways\(released\) \|\|/);
-assert.match(body('void UIManager::processPageSwipeMotion('), /if \(same_tab && \(pulled \|\|/);
-assert.match(body('bool UIManager::slideHome('), /if \(released \|\| touch_pull\.way\(\) != pull\) \{/);
+assert.match(body(manager, 'void UIManager::processHeadPullMotion('), /if \(access_page_swipe && \(pulledSideways\(released\) \|\|/);
+assert.match(body(manager, 'void UIManager::processPageSwipeMotion('), /if \(same_tab && \(pulled \|\|/);
+assert.match(body(manager, 'bool UIManager::slideHome('), /if \(released \|\| touch_pull\.way\(\) != pull\) \{/);
 // Only the chip's new points count, and only of a touch that is watched.
-assert.match(body('void UIManager::noteTouchPull('), /!touch_watched \|\| !touch_sample::recent\(sample, micros\(\), 60000\) \|\| sample\.us == touch_pull_us\) return;/);
-assert.match(read('src/ui/shared/touch_rules.h'), /constexpr int kPullSlop = popup_layout::scale\(12\);/);
-console.log('a slow finger pulls the page along from the start');
+assert.match(body(manager, 'void UIManager::noteTouchPull('), /!\(touch_watched \|\| access_over_popup\) \|\| !touch_sample::recent\(sample, micros\(\), 60000\) \|\| sample\.us == touch_pull_us\) return;/);
+assert.match(read('src/ui/shared/touch_rules.h'), /#if defined\(DEVICE_GUITION_ESP32_4848S040\)[\s\S]*?constexpr int kPullTapSlop = 6;\s*constexpr int kPullSlop = 5;\s*#else\s*constexpr int kPullTapSlop = kTapSlop;\s*constexpr int kPullSlop = popup_layout::scale\(12\);\s*#endif/);
+// The page starts with the way the finger came, from where it came down.
+assert.match(body(slide, 'bool begin(PageWay way,'), /for \(uint32_t i = 0; i < pull\.places\(\); \+\+i\) \{[\s\S]*?displaySlideFollow\(along\(way, place\.dx, place\.dy\), place\.us\);[\s\S]*?touch_sample::take\(sample\);/);
+assert.doesNotMatch(slide, /begin_at|raw_at/);
+
+// Out of an open popup the swipe goes back to Home the same way (user
+// 2026-12-23): the popup goes with the page, is only out of sight until the
+// finger lets go, closes when Home comes and is there again when it does not.
+const start = body(manager, 'bool UIManager::startSlide(');
+assert.match(start, /access_over_popup != from_popup/);
+assert.match(start, /if \(from_popup && \(!popup_shell_can_close\(\) \|\| popup_shell_over_screensaver\(\) \|\| is_pin_popup_visible\(\) \|\|\s*camera_popup_is_visible\(\) \|\| status_menu::is_open\(\)\)\) \{\s*return false;/);
+assert.match(start, /if \(slides && from_popup\) \{[\s\S]{0,120}popup_shell_out_of_sight\(true\);\s*tiles_switch_to_folder\(target, true\);/);
+assert.match(body(manager, 'bool UIManager::slideHome('), /if \(!access_over_popup && tileConfig\.getActiveFolderId\(\) == root\) return false;/);
+assert.match(body(slide, 'void finish('), /if \(forward\) \{\s*close_popup\(\);\s*return;\s*\}[\s\S]*tiles_switch_to_folder\(g_slide\.from_folder, g_slide\.popup\);\s*if \(g_slide\.popup\) popup_shell_out_of_sight\(false\);[\s\S]*redraw_all\(\);/);
+assert.match(body(slide, 'void close_popup('), /g_slide\.popup = false;\s*popup_shell_request_close\(\);\s*if \(popup_shell_active\(\)\) viewNavigationClosePopups\(\);/);
+// Never from a flush, where the finger may be read too: in the loop's own pass.
+assert.doesNotMatch(body(slide, 'void release('), /close_popup/);
+assert.match(body(slide, 'void service('), /if \(!DeviceImpl::displaySlideActive\(\)\) \{\s*g_slide\.active = false;\s*close_popup\(\);[\s\S]*if \(g_slide\.settling && g_slide\.forward\) close_popup\(\);/);
+assert.match(slide, /bool holds_touch\(\) \{ return g_slide\.active && \(g_slide\.popup \|\| !\(g_slide\.settling && g_slide\.forward\)\); \}/);
+assert.match(slide, /const int32_t head = grid_layout::head_bar\(\) && !with_popup \? GRID_PAD_TOP : 0;/, 'a popup lies over the head');
+assert.match(body(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), 'void tiles_switch_to_folder('), /if \(!keep_popup\) viewNavigationClosePopups\(\);/);
+console.log('a finger pulls the page along from the start, out of a popup too');

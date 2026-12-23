@@ -29,7 +29,11 @@
 // begin and the end of its main and post drawing) have a receiver only where
 // somebody added one: LVGL's own classes ignore them, but for the QR code, the
 // bar code and the LED, and for the blur LVGL 9.6 looks up at the end of every
-// object's main drawing, which nothing here uses.
+// object's main drawing, which nothing here uses. The two real drawings are
+// left out where they draw nothing: a box without a background, picture,
+// border, outline and shadow (rows and columns that only hold others), and the
+// second drawing of a box or text without a scrollbar and a late border. LVGL
+// looks up 20 and 10 properties to find that out.
 //
 // lv_obj_set_local_style_prop, lv_label_set_text: LVGL never looks whether the
 // new value is the old one. It marks the object, and what lies in it, for a new
@@ -140,6 +144,43 @@ bool class_draws_at_edges(const lv_obj_t* obj) {
 #endif
 }
 
+#if LV_OBJ_STYLE_CACHE && !LV_USE_OBJ_PROPERTY
+// A box draws nothing by itself (lv_obj.c lv_obj_draw, LV_EVENT_DRAW_MAIN).
+bool draws_nothing(lv_obj_t* obj) {
+  if (obj->class_p != &lv_obj_class) return false;
+  const uint32_t own = obj->style_main_prop_is_set;
+  if (own & prop_bit(LV_STYLE_BLUR_RADIUS)) return false;
+  if (!(own & (prop_bit(LV_STYLE_BG_OPA) | prop_bit(LV_STYLE_BG_IMAGE_SRC) | prop_bit(LV_STYLE_BORDER_WIDTH) |
+               prop_bit(LV_STYLE_OUTLINE_WIDTH) | prop_bit(LV_STYLE_SHADOW_WIDTH) | prop_bit(LV_STYLE_DROP_SHADOW_OPA)))) {
+    return true;  // none of them set: LVGL's defaults are "nothing"
+  }
+  return lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) == LV_OPA_TRANSP &&
+         lv_obj_get_style_border_width(obj, LV_PART_MAIN) == 0 &&
+         lv_obj_get_style_outline_width(obj, LV_PART_MAIN) == 0 &&
+         lv_obj_get_style_shadow_width(obj, LV_PART_MAIN) == 0 &&
+         lv_obj_get_style_bg_image_src(obj, LV_PART_MAIN) == nullptr;
+}
+
+// Nothing follows after its children (LV_EVENT_DRAW_POST): no scrollbar, no
+// border drawn last. Only classes that add nothing there themselves.
+bool draws_nothing_after(lv_obj_t* obj) {
+  const lv_obj_class_t* kind = obj->class_p;
+  if (kind != &lv_obj_class && kind != &lv_label_class && kind != &lv_button_class) return false;
+  if (obj->style_main_prop_is_set & prop_bit(LV_STYLE_BORDER_POST) &&
+      lv_obj_get_style_border_post(obj, LV_PART_MAIN)) {
+    return false;
+  }
+  if (!lv_obj_is_scrollable(obj) || lv_obj_get_scrollbar_mode(obj) == LV_SCROLLBAR_MODE_OFF) return true;
+  // Every text is scrollable by default, and LVGL measures it for a scrollbar
+  // that has no background, border or shadow and is never seen.
+  return !(obj->style_other_prop_is_set & (prop_bit(LV_STYLE_BG_OPA) | prop_bit(LV_STYLE_BORDER_WIDTH) |
+                                           prop_bit(LV_STYLE_SHADOW_WIDTH) | prop_bit(LV_STYLE_BLUR_RADIUS)));
+}
+#else
+bool draws_nothing(lv_obj_t*) { return false; }
+bool draws_nothing_after(lv_obj_t*) { return false; }
+#endif
+
 // The object's own style for this selector has exactly this value.
 bool has_local_value(const lv_obj_t* obj, lv_style_prop_t prop, const lv_style_value_t& value,
                      lv_style_selector_t selector) {
@@ -230,6 +271,12 @@ lv_result_t LV_ATTRIBUTE_FAST_MEM __wrap_lv_obj_send_event(lv_obj_t* obj, lv_eve
     case LV_EVENT_DRAW_POST_BEGIN:
     case LV_EVENT_DRAW_POST_END:
       if (obj && !has_receiver(obj, event_code) && !class_draws_at_edges(obj)) return LV_RESULT_OK;
+      break;
+    case LV_EVENT_DRAW_MAIN:
+      if (obj && draws_nothing(obj) && !has_receiver(obj, event_code)) return LV_RESULT_OK;
+      break;
+    case LV_EVENT_DRAW_POST:
+      if (obj && draws_nothing_after(obj) && !has_receiver(obj, event_code)) return LV_RESULT_OK;
       break;
     default:
       break;

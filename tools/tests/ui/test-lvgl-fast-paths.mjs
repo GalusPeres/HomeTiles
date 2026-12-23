@@ -233,7 +233,8 @@ int main() {
   lv_obj_update_layout(words);
   texts[4] += say(words, "A text that does not fit into forty pixels");
 
-  // The begin and end of a drawing: only where somebody receives them.
+  // The begin and end of a drawing: only where somebody receives them; the
+  // drawings themselves only where they can draw (test-lvgl-empty-draws.mjs).
   const auto edges = [](lv_obj_t* o) {
     const int before = g_real_obj;
     for (lv_event_code_t code : {LV_EVENT_DRAW_MAIN_BEGIN, LV_EVENT_DRAW_MAIN, LV_EVENT_DRAW_MAIN_END,
@@ -245,7 +246,7 @@ int main() {
   lv_obj_t* plain = lv_obj_create(screen);
   lv_obj_remove_style_all(plain);
   int edge[6] = {};
-  edge[0] = edges(plain) + edges(lv_label_create(screen));  // main and post alone, twice
+  edge[0] = edges(plain) + edges(lv_label_create(screen));  // the text's main drawing alone
   lv_obj_add_event_cb(plain, note, LV_EVENT_DRAW_MAIN_END, nullptr);
   edge[1] = edges(plain);
   lv_obj_add_event_cb(plain, note, LV_EVENT_CLICKED, nullptr);
@@ -284,7 +285,7 @@ assert.deepEqual([run.paused, run.ok, run.resumed, run.kept, run.ready, run.requ
 assert.equal(run.wrong, 0, `every property reads the same ${shown}`);
 assert.ok(run.short > run.props / 2, `most lookups get the short answer ${shown}`);
 assert.equal(run.sameCalls, 1, `the same callbacks in the same order ${shown}`);
-assert.deepEqual(run.edge, [4, 3, 3, 6, 6, 6], `begin and end go only to a receiver ${shown}`);
+assert.deepEqual(run.edge, [1, 1, 1, 6, 5, 6], `begin and end go only to a receiver ${shown}`);
 assert.deepEqual(run.sets, [1, 0, 1, 1, 2, 2, 1, 0, 1], `only a value that is there already is left out ${shown}`);
 assert.deepEqual([run.applied, run.covered], [1, 1], shown);
 assert.deepEqual(run.texts, [1, 0, 1, 1, 2], `only the same whole text is left out ${shown}`);

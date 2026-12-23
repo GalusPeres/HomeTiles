@@ -84,11 +84,13 @@ static bool fake_done() { return ++g_polls >= 3; }
 static void fake_finish() { copy(g_area, g_data); }
 
 // As display_manager.cpp flush_cb.
+static int g_thinnest = H;
 static void flush(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
   if (frame_list::flushed(px)) {
     lv_display_flush_ready(d);
     return;
   }
+  g_thinnest = std::min(g_thinnest, static_cast<int>(lv_area_get_height(a)));
   display_flush_gate::settle();
   ++g_flushes;
   const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
@@ -212,13 +214,28 @@ int main() {
   g_block = true;
   const std::vector<uint16_t> held = render();
   const bool block_own = frame_list::stats().frames == frames;
+  g_block = false;
+
+  // Areas of every height: the bands share the rows, so none is left with a
+  // few (the P4's PPA turns none below 8 rows), and each pixel comes once.
+  unsigned height_diffs = 0;
+  int thinnest = H;
+  for (int rows = kBand + 1; rows <= 300; ++rows) {
+    lv_area_t area = {20, 7, W - 9, 7 + rows - 1};
+    for (int y = area.y1; y <= area.y2; ++y) std::fill(&g_screen[y * W + area.x1], &g_screen[y * W + area.x2 + 1], 0xF81F);
+    g_thinnest = H;
+    lv_obj_invalidate_area(lv_screen_active(), &area);
+    lv_refr_now(nullptr);
+    height_diffs += diff(own, g_screen) != 0;
+    thinnest = std::min(thinnest, g_thinnest);
+  }
 
   printf("{\"ownDraws\":%d,\"ownFrames\":%d,\"oneDiffs\":%u,\"oneDraws\":%d,\"oneFlushes\":%d,\"oneLast\":%d,"
          "\"keptOut\":%u,\"twoDiffs\":%u,\"twoStarted\":%d,\"twoLast\":%d,\"restored\":%d,\"partDiffs\":%u,"
-         "\"smallOwn\":%d,\"blockOwn\":%d,\"heldDiffs\":%u,\"pending\":%d}\n",
+         "\"smallOwn\":%d,\"blockOwn\":%d,\"heldDiffs\":%u,\"pending\":%d,\"heightDiffs\":%u,\"thinnest\":%d}\n",
          own_draws, own_frames, diff(own, one), one_draws, one_flushes, one_last, static_cast<unsigned>(kept_out),
          diff(own, two), two_started, two_last, restored ? 1 : 0, diff(own, parts), small_own ? 1 : 0,
-         block_own ? 1 : 0, diff(own, held), display_flush_gate::g_pending ? 1 : 0);
+         block_own ? 1 : 0, diff(own, held), display_flush_gate::g_pending ? 1 : 0, height_diffs, thinnest);
   return 0;
 }
 `;
@@ -253,5 +270,7 @@ assert.equal(run.partDiffs, 0, `two changed areas: every pixel equal ${shown}`);
 assert.equal(run.smallOwn, 1, 'a frame that fits one band stays with LVGL');
 assert.equal(run.blockOwn, 1, 'a blocked frame stays with LVGL');
 assert.equal(run.heldDiffs, 0, shown);
+assert.equal(run.heightDiffs, 0, `areas of every height: every pixel equal ${shown}`);
+assert.ok(run.thinnest >= 28 / 2, `no band with a few rows ${shown}`);
 assert.equal(run.pending, 0, 'a frame ends with every copy done');
 console.log(`PASS: one walk per frame, every pixel as LVGL's bands ${shown}`);

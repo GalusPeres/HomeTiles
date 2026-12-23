@@ -181,8 +181,14 @@ void draw_area(lv_layer_t* layer) {
   const int32_t height = lv_area_get_height(&area);
   const lv_color_format_t format = layer->color_format;
   const uint32_t stride = lv_draw_buf_width_to_stride(width, format);
-  const int32_t rows = LV_MAX(1, LV_MIN(height, static_cast<int32_t>(g_band_bytes / stride)));
-  const int32_t bands = (height + rows - 1) / rows;
+  const int32_t most = LV_MAX(1, LV_MIN(height, static_cast<int32_t>(g_band_bytes / stride)));
+  const int32_t bands = (height + most - 1) / most;
+  // Spread over the bands, the first `longer` of them one row more: a last one
+  // of a few rows would be turned by the CPU instead of the PPA
+  // (p4_dsi_ui_ppa.cpp kPpaMinRotateHeight).
+  const int32_t rows = height / bands;
+  const int32_t longer = height % bands;
+  const auto top_of = [&](int32_t band) { return area.y1 + band * rows + LV_MIN(band, longer); };
 
   // Where each band starts in the list: at the last opaque fill covering it.
   uint16_t start[kMaxBands];
@@ -190,14 +196,17 @@ void draw_area(lv_layer_t* layer) {
   const int32_t listed = LV_MIN(bands, kMaxBands);
   memset(start, 0, sizeof(start));
   memset(amount, 0, sizeof(amount));
-  const auto band_of = [&](int32_t y) { return LV_CLAMP(0, (y - area.y1) / rows, listed - 1); };
+  const auto band_of = [&](int32_t y) {
+    const int32_t row = y - area.y1, first_rows = longer * (rows + 1);
+    return LV_CLAMP(0, row < first_rows ? row / (rows + 1) : longer + (row - first_rows) / rows, listed - 1);
+  };
   for (uint32_t i = 0; i < g_count; ++i) {
     int32_t first = 0;
     int32_t last = 0;
     if (!covered_rows(g_entries[i], area, &first, &last)) continue;
     for (int32_t b = band_of(LV_MAX(first, area.y1)); b <= band_of(LV_MIN(last, area.y2)); ++b) {
-      const int32_t y1 = area.y1 + b * rows;
-      const int32_t y2 = LV_MIN(y1 + rows - 1, area.y2);
+      const int32_t y1 = top_of(b);
+      const int32_t y2 = top_of(b + 1) - 1;
       if (first <= y1 && last >= y2) start[b] = static_cast<uint16_t>(i);
     }
   }
@@ -244,7 +253,7 @@ void draw_area(lv_layer_t* layer) {
   lv_draw_buf_t* const walked = layer->draw_buf;
   lv_draw_buf_t picture;
   for (int32_t b = 0; b < bands; ++b) {
-    lv_area_t band = {area.x1, area.y1 + b * rows, area.x2, LV_MIN(area.y1 + (b + 1) * rows - 1, area.y2)};
+    lv_area_t band = {area.x1, top_of(b), area.x2, top_of(b + 1) - 1};
     uint8_t* pixels = g_band[g_next_band];
     if (g_band[1]) {
       g_next_band ^= 1U;

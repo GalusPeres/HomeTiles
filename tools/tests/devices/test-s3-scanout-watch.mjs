@@ -94,7 +94,7 @@ assert.equal(out.trim(), 'ok');
 
 const driver = fs.readFileSync(new URL('../../../src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp', import.meta.url), 'utf8');
 const straighten = driver.slice(driver.indexOf('void straightenPicture()'), driver.indexOf('static bool IRAM_ATTR onVsync('));
-assert.match(straighten, /if \(atomic_pending_ \|\| storage_transition_\) return;/, 'never while a hidden frame is drawn or storage writes');
+assert.match(straighten, /if \(atomic_pending_ \|\| storage_transition_ \|\| sliding_\) return;/, 'never while a hidden frame is drawn or storage writes');
 assert.match(straighten, /canonicalizeForStorage\(\)[\s\S]*restartAfterStorage\(wait_ms\)/, 'the proven one-shot restart');
 assert.match(driver, /watch_\.frame\(static_cast<uint32_t>\(esp_timer_get_time\(\)\)\)/);
 const canonical = driver.slice(driver.indexOf('bool canonicalizeForStorage()'), driver.indexOf('esp_err_t restartAfterStorage('));

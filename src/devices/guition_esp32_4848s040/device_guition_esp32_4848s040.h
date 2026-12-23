@@ -4,6 +4,7 @@
 
 #include "src/devices/device_types.h"
 #include "src/devices/guition_esp32_4848s040/hardware_io_profile.h"
+#include "src/ui/navigation/page_way.h"
 
 namespace DeviceGuitionESP324848S040 {
 
@@ -44,6 +45,16 @@ bool displayTryFullFramePreview(int32_t x, int32_t y, int32_t w, int32_t h,
 // Prepare the inactive RGB framebuffer for one tear-free full-screen redraw.
 // Normal partial UI updates continue to use the active framebuffer directly.
 bool displayBeginAtomicFrame(const char* reason);
+// A page that comes in from a side (page_slide.h, rgb_page_slide.h).
+bool displaySlideReady(PageWay way);
+bool displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background);
+void displaySlideFollow(int32_t distance);
+void displaySlideOpen();
+void displaySlideSettle(bool forward, int32_t speed);
+bool displaySlideSettled();
+void displaySlideEnd(bool forward);
+bool displaySlideActive();
+void displaySlideReport(uint32_t& pictures, uint32_t& longest_us, uint32_t& late);
 // Temporarily reduce RGB scanout bandwidth around the HTTPS version check.
 void displayUpdateCheckGuardBegin();
 void displayUpdateCheckGuardEnd();

@@ -1,0 +1,235 @@
+#include "src/devices/common/rgb_page_slide.h"
+
+#if defined(DEVICE_PAGE_SLIDE) && defined(CONFIG_IDF_TARGET_ESP32S3)
+
+#include <Arduino.h>
+#include <esp_attr.h>
+#include <esp_heap_caps.h>
+#include <esp_memory_utils.h>
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+#include <hal/gdma_channel.h>
+#include <soc/gdma_struct.h>
+
+#include "src/devices/common/rgb_slide_lists.h"
+#include "src/ui/navigation/page_slide_motion.h"
+
+namespace rgb_page_slide {
+namespace {
+
+// The next picture's list is made this long before the one that is being sent
+// ends: the later, the newer the finger's place. Nothing is changed in the
+// last 3 ms, there the DMA already reads where the list leads.
+constexpr uint32_t kPrepareBeforeEndUs = 6500;
+constexpr uint32_t kHandsOffUs = 3000;
+constexpr UBaseType_t kTaskPriority = 20;
+constexpr uint32_t kTaskStack = 3072;
+constexpr int kChannels = 5;
+
+Config g_config;
+bool g_ready = false;
+int g_channel = -1;
+uint32_t g_frame_bytes = 0;
+rgb_slide::Lists g_lists;
+rgb_slide::Panel g_panel;
+rgb_slide::Picture g_picture;
+page_slide::Motion g_motion;
+bool g_opened = false;
+bool g_forward = false;
+portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
+SemaphoreHandle_t g_list_lock = nullptr;
+
+// The interrupt's.
+DRAM_ATTR TaskHandle_t g_task = nullptr;
+DRAM_ATTR volatile bool g_active = false;
+DRAM_ATTR volatile bool g_fresh = false;
+DRAM_ATTR volatile uint32_t g_frame_us = 0;
+DRAM_ATTR volatile uint32_t g_pictures = 0;
+DRAM_ATTR volatile uint32_t g_longest_us = 0;
+DRAM_ATTR volatile uint32_t g_late = 0;
+
+uint32_t now_us() { return static_cast<uint32_t>(esp_timer_get_time()); }
+
+bool valid(const rgb_slide::Item* item) { return esp_ptr_dma_capable(item) && reinterpret_cast<uintptr_t>(item) % 4 == 0; }
+
+// The descriptor the panel's DMA works on.
+rgb_slide::Item* current() { return reinterpret_cast<rgb_slide::Item*>(GDMA.channel[g_channel].out.dscr); }
+
+const uint8_t* frame(uint8_t index) { return reinterpret_cast<const uint8_t*>(g_config.framebuffers[index & 1U]); }
+
+// With g_list_lock held.
+void prepare() {
+  portENTER_CRITICAL(&g_lock);
+  const int32_t place = g_motion.next(now_us());
+  portEXIT_CRITICAL(&g_lock);
+  g_picture.moved = place;
+  // The head turns to the new page's when that one will stay, or is mostly in.
+  const bool new_head = g_opened && (g_forward || place * 2 > rgb_slide::way_length(g_panel, g_picture.way));
+  g_picture.head = new_head ? g_picture.to : g_picture.from;
+  g_lists.prepare(current(), g_panel, g_picture);
+  g_fresh = true;
+}
+
+void task(void*) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const uint32_t wait_us = g_config.period_us - kPrepareBeforeEndUs;
+    const uint32_t since_us = now_us() - g_frame_us;
+    if (since_us < wait_us) vTaskDelay(pdMS_TO_TICKS((wait_us - since_us) / 1000U));
+    xSemaphoreTake(g_list_lock, portMAX_DELAY);
+    if (g_active && now_us() - g_frame_us < g_config.period_us - kHandsOffUs) prepare();
+    xSemaphoreGive(g_list_lock);
+  }
+}
+
+bool refuse(const char* what) {
+  Serial.printf("[Slide/S3] Off: %s\n", what);
+  return false;
+}
+
+}  // namespace
+
+bool init(const Config& config, uint8_t shown) {
+  g_config = config;
+  g_ready = false;
+  if (!config.framebuffers[0] || !config.framebuffers[1] || config.width <= 0 || config.height <= 0 ||
+      config.period_us <= 2 * kPrepareBeforeEndUs) {
+    return false;
+  }
+  g_frame_bytes = static_cast<uint32_t>(config.width * config.height * rgb_slide::kPixelBytes);
+  g_channel = -1;
+  for (int i = 0; i < kChannels; ++i) {
+    if (GDMA.channel[i].out.peri_sel.sel == SOC_GDMA_TRIG_PERIPH_LCD0) g_channel = i;
+  }
+  if (g_channel < 0) return refuse("no DMA channel sends to the panel");
+  // Lists that change behind the DMA need one that writes nothing into them.
+  if (GDMA.channel[g_channel].out.conf0.out_auto_wrback) return refuse("the DMA writes into its lists");
+  rgb_slide::Loop loop;
+  if (!rgb_slide::find_loop(current(), frame(shown), g_frame_bytes, valid, loop)) return refuse("the driver's list looks different");
+
+  const uint32_t places = rgb_slide::most_items(config.height);
+  rgb_slide::Item* items[2];
+  for (auto*& list : items) {
+    list = static_cast<rgb_slide::Item*>(heap_caps_malloc(places * sizeof(rgb_slide::Item), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
+  }
+  if (!g_list_lock) g_list_lock = xSemaphoreCreateMutex();
+  if (items[0] && items[1] && g_list_lock && !g_task) {
+    xTaskCreatePinnedToCore(task, "page_slide", kTaskStack, nullptr, kTaskPriority, &g_task, 0);
+  }
+  if (!items[0] || !items[1] || !g_list_lock || !g_task) {
+    heap_caps_free(items[0]);
+    heap_caps_free(items[1]);
+    return refuse("no internal memory for its lists");
+  }
+  g_lists.use(items[0], items[1], places);
+  g_ready = true;
+  Serial.printf("[Slide/S3] Ready: DMA channel %d, the driver's list has %ld pieces, own lists 2 x %lu bytes, picture every %lu us\n",
+                g_channel, static_cast<long>(loop.tail - loop.head + 1),
+                static_cast<unsigned long>(places * sizeof(rgb_slide::Item)), static_cast<unsigned long>(config.period_us));
+  return true;
+}
+
+bool ready() { return g_ready && !g_active; }
+
+bool begin(const Start& start) {
+  if (!ready() || start.head < 0 || start.head >= g_config.height) return false;
+  xSemaphoreTake(g_list_lock, portMAX_DELAY);
+  // Near a picture's end the DMA may already hold the way into the list that
+  // would be written: past the end it is clear where it is.
+  for (const uint32_t started = now_us(); now_us() - started < 2 * kHandsOffUs;) {
+    const uint32_t since_us = now_us() - g_frame_us;
+    if (since_us < g_config.period_us - kHandsOffUs) break;
+    delayMicroseconds(50);
+  }
+  rgb_slide::Loop loop;
+  if (!rgb_slide::find_loop(current(), frame(start.from), g_frame_bytes, valid, loop)) {
+    g_ready = false;
+    xSemaphoreGive(g_list_lock);
+    return refuse("the driver's list was not found again");
+  }
+  g_panel.width = g_config.width;
+  g_panel.rows = g_config.height;
+  g_panel.head = start.head;
+  g_panel.flipped = start.flipped;
+  g_picture.way = start.way;
+  g_picture.moved = 0;
+  g_picture.from = frame(start.from);
+  g_picture.to = frame(start.from ^ 1U);
+  g_picture.head = g_picture.from;
+  g_opened = false;
+  g_forward = false;
+  portENTER_CRITICAL(&g_lock);
+  g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
+  portEXIT_CRITICAL(&g_lock);
+  g_pictures = 0;
+  g_longest_us = 0;
+  g_late = 0;
+  g_fresh = true;
+  GDMA.channel[g_channel].out.int_clr.outfifo_udf_l3 = 1;
+  g_lists.begin(loop, current(), g_panel, g_picture);
+  g_active = true;
+  xSemaphoreGive(g_list_lock);
+  return true;
+}
+
+void open() {
+  portENTER_CRITICAL(&g_lock);
+  g_motion.open();
+  portEXIT_CRITICAL(&g_lock);
+  g_opened = true;
+}
+
+void follow(int32_t distance) {
+  portENTER_CRITICAL(&g_lock);
+  g_motion.follow(distance);
+  portEXIT_CRITICAL(&g_lock);
+}
+
+void settle(bool forward, int32_t speed) {
+  portENTER_CRITICAL(&g_lock);
+  g_motion.settle(forward, speed, now_us());
+  portEXIT_CRITICAL(&g_lock);
+  g_forward = forward;
+}
+
+bool settled() {
+  if (!g_active || now_us() - g_frame_us > 200000U) return true;
+  portENTER_CRITICAL(&g_lock);
+  const bool done = g_motion.settled();
+  portEXIT_CRITICAL(&g_lock);
+  return done;
+}
+
+void end(bool forward) {
+  if (!g_active) return;
+  xSemaphoreTake(g_list_lock, portMAX_DELAY);
+  g_active = false;
+  // The driver points the end of its list at the framebuffer it shows next.
+  if (!forward || g_lists.index_of(g_lists.driver_next()) >= 0) g_lists.restore();
+  g_lists.finish(g_lists.driver_next());
+  const bool dry = GDMA.channel[g_channel].out.int_raw.outfifo_udf_l3;
+  xSemaphoreGive(g_list_lock);
+  if (dry) Serial.println("[Slide/S3] The panel's DMA ran dry");
+}
+
+bool IRAM_ATTR frame_done() {
+  const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
+  const uint32_t since_us = now - g_frame_us;
+  g_frame_us = now;
+  if (!g_active) return false;
+  if (g_pictures && since_us > g_longest_us) g_longest_us = since_us;
+  g_pictures = g_pictures + 1;
+  if (!g_fresh) g_late = g_late + 1;
+  g_fresh = false;
+  BaseType_t woken = pdFALSE;
+  if (g_task) vTaskNotifyGiveFromISR(g_task, &woken);
+  return woken == pdTRUE;
+}
+
+Report report() { return {g_pictures, g_longest_us, g_late}; }
+
+}  // namespace rgb_page_slide
+
+#endif  // DEVICE_PAGE_SLIDE && CONFIG_IDF_TARGET_ESP32S3

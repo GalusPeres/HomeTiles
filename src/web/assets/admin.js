@@ -24568,7 +24568,7 @@ function maybeFillTitleFromMedia(tab) {
   function syncCameraFields(tab) {
     const options = cameraPictureOptions(tab);
     const editor = cameraEditor(tab);
-    const camera = editor.source === 'h' && editor.rows.h.some(row => String(row.value).startsWith('camera.'));
+    const camera = editor.tile === 'h' && editor.rows.h.some(row => String(row.value).startsWith('camera.'));
     document.getElementById(tab + '_camera_picture_fields')?.classList.toggle('hidden', !options.picture);
     document.getElementById(tab + '_camera_every_row')?.classList.toggle('hidden', !camera);
     const output = document.getElementById(tab + '_camera_transparency_value');
@@ -24592,6 +24592,7 @@ function maybeFillTitleFromMedia(tab) {
     const source = rows.length ? cameraSourceOfKind(rows[0].kind)
       : ['r', 'w'].includes(data.camera_source) ? data.camera_source : 'h';
     editor.source = source;
+    editor.tile = source;
     editor.rows = { h: [], r: [], w: [] };
     editor.rows[source] = rows;
     editor.open = -1;
@@ -24618,8 +24619,9 @@ function maybeFillTitleFromMedia(tab) {
     formData.append('camera_entity', entity);
     formData.append('sensor_entity', entity);
     formData.append('camera_entries', document.getElementById(tab + '_camera_entries')?.value || '');
-    formData.append('camera_source', cameraEditor(tab).source);
-    formData.append('camera_shows', cameraEditor(tab).shows[cameraEditor(tab).source] === 'last' ? 'last' : '');
+    const editor = cameraEditor(tab);
+    formData.append('camera_source', editor.tile);
+    formData.append('camera_shows', editor.shows[editor.tile] === 'last' ? 'last' : '');
     const options = cameraPictureOptions(tab);
     formData.append('camera_display', options.picture ? '1' : '0');
     formData.append('camera_fit', options.fit);
@@ -24759,7 +24761,7 @@ function maybeFillTitleFromMedia(tab) {
 
   function cameraEditor(tab) {
     if (!cameraEditors.has(tab)) {
-      cameraEditors.set(tab, { source: 'h', rows: { h: [], r: [], w: [] }, shows: { h: 0, r: 0, w: 0 }, open: -1 });
+      cameraEditors.set(tab, { source: 'h', tile: 'h', rows: { h: [], r: [], w: [] }, shows: { h: 0, r: 0, w: 0 }, open: -1 });
     }
     return cameraEditors.get(tab);
   }
@@ -24796,6 +24798,21 @@ function maybeFillTitleFromMedia(tab) {
   function cameraHttpsAddress(value) {
     const text = String(value || '');
     return text.length > 8 && text.length <= 400 && text.startsWith('https://') && !/[\s"\\]/.test(text);
+  }
+
+  // The Bridge loads a webcam over https from a public name only (webcam_source.py
+  // url_allowed). Any other address gets no picture, and one without https is not
+  // even kept (cameraValidRows), so the editor says it (#186). `typing`: not while
+  // the text can still become an address.
+  function cameraWebcamRefused(value, typing) {
+    const text = String(value || '');
+    if (!text || (typing && 'https://'.startsWith(text.toLowerCase()))) return false;
+    if (!cameraHttpsAddress(text)) return true;
+    const host = /^https:\/\/([^/?#]*)/.exec(text)[1].toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '');
+    if (host.includes('@') || /\.(local|lan|home|internal|localdomain|home\.arpa)$/.test(host) ||
+        /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]*\d$/.test(host) ||
+        /^\[(::1\]|f[cd]|fe[89ab])/.test(host)) return true;
+    return !typing && !/[.:]/.test(host);
   }
 
   // camera_entries::entity_of: the entity id of an entry, '' when it names nothing.
@@ -24950,7 +24967,8 @@ function maybeFillTitleFromMedia(tab) {
     if (editor.source === 'w') {
       field = '<div>' + fieldLabel(cameraText('address'), id + '_url') + '<input type="url" id="' + id +
         '_url" data-camera-url placeholder="https://" spellcheck="false" autocomplete="off" value="' + escapeHtml(row.value) + '">' +
-        '<div class="camera-entry-fail" id="' + id + '_fail" hidden>' + escapeHtml(cameraText('noPictureFound')) + '</div></div>';
+        '<div class="camera-entry-fail" id="' + id + '_fail"' + (cameraWebcamRefused(row.value) ? '' : ' hidden') + '>' +
+        escapeHtml(cameraText('onlyHttps')) + '</div></div>';
     } else {
       const label = editor.source === 'r' ? cameraText('place') : cameraText('entity');
       const value = row.kind === 'c' ? CAMERA_OWN_COORDINATES : row.value;
@@ -25056,11 +25074,28 @@ function maybeFillTitleFromMedia(tab) {
     select.value = String(shown);
   }
 
+  // The tile goes over to the chosen source with the first entry there. Until then it
+  // keeps the entries it has: choosing "Webcam" alone emptied a tile (#186). The default
+  // color follows a radar or a webcam unless another color was chosen.
+  function cameraFollowSource(tab) {
+    const editor = cameraEditor(tab);
+    if (editor.tile === editor.source) return;
+    if (cameraValidRows(editor.rows[editor.tile]).length && !cameraValidRows(editor.rows[editor.source]).length) return;
+    editor.tile = editor.source;
+    const color = document.getElementById(tab + '_tile_icon_color');
+    if (color && typeof setIconColorInput === 'function') {
+      const unset = color.dataset.unset !== '0';
+      if (editor.tile !== 'h' && unset) setIconColorInput(tab, CAMERA_SOURCE_COLOR);
+      else if (editor.tile === 'h' && !unset && String(color.value).toUpperCase() === CAMERA_SOURCE_COLOR) setIconColorInput(tab, '');
+      if (typeof syncIconColorFields === 'function') syncIconColorFields(tab);
+    }
+  }
+
   // The chosen entry into the tile's own fields, and every other derived field.
   function cameraSyncTile(tab) {
     const editor = cameraEditor(tab);
-    const valid = cameraValidRows(editor.rows[editor.source]);
-    const shown = editor.shows[editor.source];
+    const valid = cameraValidRows(editor.rows[editor.tile]);
+    const shown = editor.shows[editor.tile];
     const row = valid[shown === 'last' ? 0 : shown] || valid[0] || null;
     const entity = row ? cameraEntryEntity(row.kind, row.value) : '';
     const set = (suffix, value) => {
@@ -25068,21 +25103,21 @@ function maybeFillTitleFromMedia(tab) {
       if (input && input.value !== value) input.value = value;
     };
     set('_camera_entity', entity);
-    set('_camera_entries', cameraRecordOf(editor.rows[editor.source]));
+    set('_camera_entries', cameraRecordOf(editor.rows[editor.tile]));
     set('_tile_title', row ? normalizeTileTitle(cameraRowTitle(row)) : '');
     set('_tile_icon', row ? cameraTileIcon(row) : '');
     syncCameraFields(tab);
   }
 
   function cameraEntriesChanged(tab) {
+    cameraFollowSource(tab);
     cameraSyncTile(tab);
     updateTilePreview(tab);
     updateDraft(tab);
     scheduleAutoSave(tab);
   }
 
-  // Quelle: each source keeps its own rows while the panel is open; the default
-  // color follows a radar or a webcam unless another color was chosen.
+  // Quelle: each source keeps its own rows while the panel is open.
   function cameraSourceChanged(tab) {
     const editor = cameraEditor(tab);
     const source = ['r', 'w'].includes(document.getElementById(tab + '_camera_source')?.value)
@@ -25093,13 +25128,6 @@ function maybeFillTitleFromMedia(tab) {
     // Just picking the radar is enough: Home Assistant's home.
     if (source === 'r' && !editor.rows.r.length) {
       editor.rows.r.push({ kind: 'r', value: 'zone.home', title: '', icon: '', name: cameraText('placeHome'), line: 'Home Assistant' });
-    }
-    const color = document.getElementById(tab + '_tile_icon_color');
-    if (color && typeof setIconColorInput === 'function') {
-      const unset = color.dataset.unset !== '0';
-      if (source !== 'h' && unset) setIconColorInput(tab, CAMERA_SOURCE_COLOR);
-      else if (source === 'h' && !unset && String(color.value).toUpperCase() === CAMERA_SOURCE_COLOR) setIconColorInput(tab, '');
-      if (typeof syncIconColorFields === 'function') syncIconColorFields(tab);
     }
     renderCameraEntries(tab);
     cameraEntriesChanged(tab);
@@ -25122,13 +25150,14 @@ function maybeFillTitleFromMedia(tab) {
     const ask = () => {
       const fail = document.getElementById(tab + '_camera_entry_fail');
       const row = editor.rows.w[editor.open];
-      if (!fail || !row || !row.value) return;
+      // An address the Bridge never loads has its own message already.
+      if (!fail || !row || !row.value || cameraWebcamRefused(row.value)) return;
       fetch('/api/camera_sources')
         .then(res => (res.ok ? res.json() : null))
         .then(status => {
           const id = cameraEntryEntity('w', row.value).slice(7);
           const current = document.getElementById(tab + '_camera_entry_fail');
-          if (!current || !id) return;
+          if (!current || !id || cameraWebcamRefused(row.value)) return;
           const state = status?.src?.[id];
           current.textContent = cameraText(state === 'blocked' ? 'siteBlocked' : 'noPictureFound');
           current.hidden = state !== 'none' && state !== 'blocked';
@@ -25302,7 +25331,10 @@ function maybeFillTitleFromMedia(tab) {
       row.name = host;
       row.line = host;
       const fail = document.getElementById(tab + '_camera_entry_fail');
-      if (fail) fail.hidden = true;
+      if (fail) {
+        fail.textContent = cameraText('onlyHttps');
+        fail.hidden = !cameraWebcamRefused(row.value, true);
+      }
       if (!row.title) {
         const title = document.getElementById(tab + '_camera_entry_title');
         if (title) title.value = host;

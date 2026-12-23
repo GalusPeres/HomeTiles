@@ -34,8 +34,9 @@ struct Slide {
   int32_t begin_at = 0;
   int32_t last_at = 0;
   int32_t speed = 0;
+  int32_t length = 0;
   uint16_t from_folder = 0;
-  uint32_t begin_ms = 0, drawn_ms = 0, released_ms = 0, polled_ms = 0;
+  uint32_t down_ms = 0, begin_ms = 0, drawn_ms = 0, released_ms = 0, polled_ms = 0;
 };
 Slide g_slide;
 Speed g_speed;
@@ -65,8 +66,15 @@ void release() {
   if (g_slide.released) return;
   g_slide.released = true;
   g_slide.released_ms = millis();
-  g_slide.speed = g_speed.at(g_slide.released_ms);
-  g_slide.forward = turns(g_slide.last_at - g_slide.down_at, g_slide.speed, touch_rules::kSwipeDistance);
+  Release release;
+  release.moved = g_slide.last_at - g_slide.down_at;
+  release.place = g_slide.last_at - g_slide.begin_at;
+  release.length = g_slide.length;
+  release.speed = g_speed.at(g_slide.released_ms);
+  release.held_ms = g_slide.released_ms - g_slide.down_ms;
+  release.rested = g_speed.rested(g_slide.released_ms);
+  g_slide.speed = release_speed(release);
+  g_slide.forward = turns(release, touch_rules::kSwipeDistance);
   // A flick is over before the new page is drawn: it goes on by itself as far
   // as it may.
   if (!g_slide.drawn) DeviceImpl::displaySlideFollow(g_slide.forward ? kStrip : 0);
@@ -82,9 +90,10 @@ void finish() {
   uint32_t longest_us = 0;
   uint32_t late = 0;
   DeviceImpl::displaySlideReport(pictures, longest_us, late);
-  Serial.printf("[Slide] %s: drawn after %lu ms, let go after %lu ms at %ld px/s, there after %lu ms, %lu pictures, longest %lu us, late %lu\n",
+  Serial.printf("[Slide] %s: drawn after %lu ms, let go after %lu ms at %ld px/s and %ld of %ld px, there after %lu ms, %lu pictures, longest %lu us, late %lu\n",
                 forward ? "turned" : "back", static_cast<unsigned long>(g_slide.drawn_ms - g_slide.begin_ms),
                 static_cast<unsigned long>(g_slide.released_ms - g_slide.begin_ms), static_cast<long>(g_slide.speed),
+                static_cast<long>(g_slide.last_at - g_slide.begin_at), static_cast<long>(g_slide.length),
                 static_cast<unsigned long>(now - g_slide.begin_ms), static_cast<unsigned long>(pictures),
                 static_cast<unsigned long>(longest_us), static_cast<unsigned long>(late));
   if (forward) return;
@@ -120,9 +129,11 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, uint16_t from_f
   g_slide.begin_at = g_slide.last_at = along(way, now.x, now.y);
   g_slide.from_folder = from_folder;
   g_slide.begin_ms = g_slide.polled_ms = millis();
+  g_slide.down_ms = g_slide.begin_ms - down_ms;
+  g_slide.length = way_is_upright(way) ? grid_layout::screen_h() - head : grid_layout::screen_w();
   // A flick may be over with the next reading: its start counts too.
   g_speed.clear();
-  g_speed.add(g_slide.down_at, g_slide.begin_ms - down_ms);
+  g_speed.add(g_slide.down_at, g_slide.down_ms);
   g_speed.add(g_slide.begin_at, g_slide.begin_ms);
   return true;
 }

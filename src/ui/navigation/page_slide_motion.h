@@ -104,6 +104,7 @@ class Speed {
  public:
   void clear() { count_ = 0; }
   void add(int32_t x, uint32_t now_ms) {
+    if (count_ == 0 || x - points_[count_ - 1].x > 1 || points_[count_ - 1].x - x > 1) moved_ms_ = now_ms;
     if (count_ == kPoints) {
       for (uint32_t i = 1; i < kPoints; ++i) points_[i - 1] = points_[i];
       --count_;
@@ -123,6 +124,8 @@ class Speed {
     }
     return 0;
   }
+  // The finger lay still before it was lifted.
+  bool rested(uint32_t now_ms) const { return count_ == 0 || now_ms - moved_ms_ > kRestMs; }
 
  private:
   static constexpr uint32_t kPoints = 8;
@@ -134,14 +137,39 @@ class Speed {
   };
   Point points_[kPoints] = {};
   uint32_t count_ = 0;
+  uint32_t moved_ms_ = 0;
 };
 
-// Whether the page turns when the finger lets go. `moved`: from where it came
-// down towards the new page; `speed`: towards it, in pixels per second. A
-// quick finger needs two thirds of the distance: a tap that slipped is over
-// before that.
-constexpr bool turns(int32_t moved, int32_t speed, int32_t distance) {
-  return (moved * 3 >= distance * 2 && speed > 300) || (moved >= distance && speed > -300);
+// How the finger let go, along the way towards the new page.
+struct Release {
+  int32_t moved = 0;      // from where it came down, in pixels
+  int32_t place = 0;      // how far the new page has come in with it
+  int32_t length = 0;     // how far it goes
+  int32_t speed = 0;      // at the end, in pixels per second
+  uint32_t held_ms = 0;   // the whole touch
+  bool rested = false;    // it lay still before the lift
+};
+
+// The speed that counts: a flick is over after a few points, on the Guition
+// S3 often with the same one twice, so a short touch goes by its whole way.
+constexpr int32_t release_speed(const Release& r) {
+  constexpr uint32_t kFlickMs = 300;
+  const int32_t whole = r.held_ms > 0 && r.held_ms <= kFlickMs && !r.rested
+                            ? static_cast<int32_t>(static_cast<int64_t>(r.moved) * 1000 / static_cast<int64_t>(r.held_ms))
+                            : 0;
+  // One that turned round at the end is no flick any more.
+  return r.speed < 0 || r.speed >= whole ? r.speed : whole;
+}
+
+// Whether the page turns, like on a phone (user 2026-12-23): a quick finger
+// turns it, away from a tap that slipped; one that is let go slowly leaves the
+// page that fills more of the screen.
+constexpr bool turns(const Release& r, int32_t distance) {
+  constexpr int32_t kQuick = 300;
+  const int32_t speed = release_speed(r);
+  if (speed < -kQuick) return false;
+  if (speed > kQuick && r.moved * 3 >= distance * 2) return true;
+  return r.place * 2 >= r.length;
 }
 
 }  // namespace page_slide

@@ -69,9 +69,22 @@ int main() {
   CHECK(v.at(190) == -2000);
   CHECK(v.at(188 + 71) == 0);
   v.clear(); v.add(5, 10); CHECK(v.at(11) == 0);
-  // A short flick turns, a slow move past the distance turns, one that comes
-  // back does not, and neither does a tap that slipped.
-  CHECK(turns(33, 900, 48) && !turns(25, 900, 48) && turns(60, 0, 48) && !turns(40, 0, 48) && !turns(300, -900, 48));
+  // Lies still: the same point again and again (the S3's touch chip).
+  v.clear(); v.add(100, 0); v.add(160, 40); for (int i = 1; i < 6; ++i) v.add(160 + i % 2, 40 + i * 9);
+  CHECK(!v.rested(105) && v.rested(120));
+  // Like on a phone (user 2026-12-23): held and let go, the page springs back
+  // unless it is more than half there; a flick turns it.
+  const auto let_go = [](int32_t moved, int32_t speed, uint32_t held, bool rested) {
+    Release r; r.moved = moved; r.place = moved - 12; r.length = 1280; r.speed = speed; r.held_ms = held; r.rested = rested;
+    return turns(r, 48);
+  };
+  CHECK(!let_go(300, 0, 900, true) && !let_go(600, 0, 900, true) && let_go(660, 0, 900, true));
+  CHECK(!let_go(300, 200, 900, false) && let_go(300, 900, 900, false));
+  CHECK(let_go(60, 900, 120, false) && !let_go(25, 900, 120, false));
+  // A flick whose last points were the same: by its whole way.
+  CHECK(let_go(60, 0, 130, false) && !let_go(60, 0, 130, true) && !let_go(60, 0, 400, false));
+  // Pulled back at the end: back, also from far over.
+  CHECK(!let_go(900, -900, 700, false) && let_go(900, -100, 700, false) && !let_go(60, -100, 130, false));
 
   // The picture: every offset, against both pages in one long one.
   constexpr uint32_t kRow = 1600, kRows = 1280, kBytes = kRow * kRows;

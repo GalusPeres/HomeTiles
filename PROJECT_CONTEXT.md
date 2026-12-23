@@ -14,14 +14,14 @@ Last reviewed: 2026-12-23
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b6` (b6 speed, b4 SD/exFAT HW pending; `firmware_version.h`, GitHub too).
-- Local builds always `-FastOnly`; FULL is often only a newer file date.
+- Test builds: `v0.9.12b10` (b4 SD/exFAT HW pending; `firmware_version.h`, GitHub too).
+- Local builds: `-FastOnly`; FULL is often only a newer file date.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- Open v0.9.12 work is all merged on `perf/frame-list`. Unproven: `experiment/s3-dma-copy` (Guition S3 band by GDMA, b9). I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work is on `perf/frame-list`. Guition S3 b10, HW pending: `turned_copy.h`, slipped picture restarts (`rgb_scanout_watch.h`). I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -39,6 +39,7 @@ Last reviewed: 2026-12-23
 - LVGL drawing into PSRAM (b576): frame 385 vs 170 ms.
 - Page pictures by CPU copy (b579): page turn 350 vs 230 ms.
 - V2 band 100 KB (b588/b589): PPA hung on a 614x71 piece.
+- S3 bands by GDMA (b9): no 180° turn. P4 saver in bands: 400 vs 319 ms.
 - Page turn in tile columns (b587): flush 85 vs 22 ms.
 - S3 GT911 (fw 0x1060) steps slow drags and ignores config writes.
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
@@ -70,7 +71,7 @@ Last reviewed: 2026-12-23
 
 ## Memory, flash, performance
 
-- Speed (b6, V2/S3 HW ok): one object walk per frame, drawn by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
+- Speed (b8, V2/S3 HW ok): one object walk per frame, drawn by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram` (S3 20, P4 10 KB); unused draw formats dropped.
 - LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324): internal free 42 -> ~89 KB, text-heavy steps slower.

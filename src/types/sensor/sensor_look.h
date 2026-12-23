@@ -297,7 +297,12 @@ inline float coverage(const Element& e, const Box& box, float x, float y) {
     }
     case Shape::Polyline: {
       float d = 1e18f;  // squared
-      for (int i = 0; i < e.points; ++i) {
+      // Two points are one line there and back. Closer than this to one line
+      // the pixel is full, whatever the others are.
+      const float inside = e.grow - 0.51f;
+      const float full = inside > 0 ? inside * inside : -1.0f;
+      const int lines = e.points == 2 ? 1 : e.points;
+      for (int i = 0; i < lines && d > full; ++i) {
         const int j = i + 1 == e.points ? 0 : i + 1;
         d = std::min(d, segment_distance_squared(x, y, e.px[i], e.py[i], e.px[j], e.py[j]));
       }

@@ -176,7 +176,7 @@ inline int arrayStart(const char* json, int length, const char* key) {
 // every payload number is. Digits and power of ten are exact as floats, so the
 // one division rounds like strtof(), which works through its general big-number
 // path for each. Anything else (exponent, more digits, "inf") returns false.
-inline bool shortNumber(const char* text, float* out) {
+inline bool shortNumber(const char* text, float* out, const char** stop = nullptr) {
   static constexpr float kPowers[] = {1.0f, 1e1f, 1e2f, 1e3f, 1e4f, 1e5f, 1e6f, 1e7f};
   const bool negative = *text == '-';
   if (negative) ++text;
@@ -196,10 +196,20 @@ inline bool shortNumber(const char* text, float* out) {
       break;
     }
   }
-  if (!count || !(*text == ',' || *text == '}' || *text == ']' || *text == '\0')) return false;
+  if (!count || !(*text == ',' || *text == '}' || *text == ']' || *text == ' ' || *text == '\0')) return false;
   const float value = static_cast<float>(digits) / kPowers[decimals];
   *out = negative ? -value : value;
+  if (stop) *stop = text;
   return true;
+}
+
+// strtof() for the numbers of a payload list: the short ones the quick way.
+inline float listNumber(const char* text, char** end) {
+  float value = 0.0f;
+  const char* stop = nullptr;
+  if (!shortNumber(text, &value, &stop)) return strtof(text, end);
+  if (end) *end = const_cast<char*>(stop);
+  return value;
 }
 
 // Parses a bare number. A quoted number is rejected here; callers that accept

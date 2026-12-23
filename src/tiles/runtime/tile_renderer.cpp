@@ -4898,7 +4898,7 @@ static void apply_tile_graph_history(const char* target_entity, const char* payl
         }
 
         char* end = nullptr;
-        float val = strtof(ptr, &end);
+        float val = hometiles_json::listNumber(ptr, &end);
         if (end == ptr) {
           ++ptr;
           continue;

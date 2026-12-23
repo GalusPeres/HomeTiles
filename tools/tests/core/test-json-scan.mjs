@@ -87,6 +87,9 @@ static void compareNumber(const char* text) {
     printf("number <%s>: %.9g, strtof %.9g\n", text, plain, expected);
     exit(1);
   }
+  char* stop = nullptr;
+  const float listed = listNumber(text, &stop);
+  assert(stop == end && memcmp(&listed, &expected, sizeof(listed)) == 0);
 }
 
 static void compareNumbers() {
@@ -106,7 +109,7 @@ static void compareNumbers() {
   for (int round = 0; round < 1000000; ++round) {
     const int length = 1 + (int)next_random(10);
     for (int i = 0; i < length; ++i) text[i] = kLetters[next_random(sizeof(kLetters) - 1)];
-    text[length] = "},]"[next_random(3)];
+    text[length] = "},] "[next_random(4)];
     text[length + 1] = '\0';
     compareNumber(text);
   }

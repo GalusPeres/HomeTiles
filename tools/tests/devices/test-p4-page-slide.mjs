@@ -23,27 +23,42 @@ for (const check of ['kPanelBufferCount', 'kPanelShownIndex', 'kPanelBuffers', '
   before(init, check, 'dw_gdma_new_link_list(', `${check} is checked first`);
 }
 assert.doesNotMatch(init, /field<volatile/, 'init only reads the driver');
-const begin = body(slide, 'bool begin(const uint16_t* shown');
-before(begin, 'g_active = true;', 'field<volatile AllDone>(g_channel, kChannelAllDone) = picture_done;', 'the interrupt finds everything set');
-before(begin, 'g_used = 1;', 'field<volatile AllDone>(g_channel, kChannelAllDone) = picture_done;', 'also with the cache off');
+const begin = body(slide, 'bool start(const Start& start, bool row_by_row, int32_t strip) {');
+before(begin, 'g_active = true;', 'hook(true);', 'the interrupt finds everything set');
+before(begin, 'g_used = 1;', 'hook(true);', 'also with the cache off');
+before(begin, 'if (row_by_row) prepare_row_list();', 'hook(true);', 'the first picture has its list');
+before(begin, '!= g_driver_done) return false;', 'hook(true);', 'nobody else has the callback');
+assert.match(body(slide, 'void hook(bool on) {'), /field<volatile AllDone>\(g_channel, kChannelAllDone\) = on \? picture_done : g_driver_done;/);
+
+// The row lists: measured in the dark before anybody sees one, and the list
+// the DMA reads is never the one that is written.
+assert.match(body(slide, 'Measured test_rows('), /result\.ok = ran && !result\.dry && result\.late <= 2 && result\.longest_us <= period_us \+ period_us \/ 20;/);
+// Once for a firmware, and one that never ended counts as failed.
+const once = body(slide, 'void test_once(');
+assert.match(once, /if \(!tested\.finished\) tested\.sideways\.ok = tested\.upright\.ok = 0;/);
+assert.match(once, /putBytes\([^;]*;\s*tested\.sideways = test_rows\([\s\S]*tested\.finished = 1;\s*if \(open\) store\.putBytes\(/);
+assert.match(body(slide, 'void prepare_row_list() {'),
+  /if \(g_row_prepared >= 0\) return;[\s\S]*const int index = 1 - g_row_in_use;\s*write_row_list\(g_row_items\[index\], frame\);\s*__sync_synchronize\(\);\s*g_row_prepared = index;/);
+assert.match(slide, /bool ready\(PageWay way\) \{ return g_ready && \(!way_is_upright\(way\) \|\| g_rows_upright\); \}/);
 
 // The interrupt: PSRAM only with the cache on, the marks for every picture,
 // and the board's own refresh callback still runs.
 const done = body(slide, 'bool IRAM_ATTR picture_done(');
-before(done, 'if (spi_flash_cache_enabled()) {', 'compose(', 'no PSRAM without the cache');
+before(done, 'else if (spi_flash_cache_enabled()) {', 'set_short_list(', 'no PSRAM without the cache');
+assert.doesNotMatch(done, /g_row_items\[[^\]]*\](?:\[|->|\.)/, 'the interrupt never reads the row lists in PSRAM');
 before(done, 'dw_gdma_lli_set_block_markers(', 'dw_gdma_channel_enable_ctrl(channel, true);', 'marks before the start');
 assert.match(done, /marks\.is_last = i \+ 1 == g_used;/);
-assert.match(done, /return g_refresh_done \? g_refresh_done\(/);
+assert.match(done, /const bool wants = g_refresh_done \? g_refresh_done\([\s\S]*return wants \|\| /);
 assert.doesNotMatch(done, /Serial|heap_caps|esp_cache_msync/);
 // A panel that stops asking gets its driver back.
-assert.match(body(slide, 'bool settled() {'), /> 200000U\) \{[\s\S]*= g_driver_done;[\s\S]*dw_gdma_channel_abort\(g_channel\);[\s\S]*dw_gdma_channel_enable_ctrl\(g_channel, true\);/);
+assert.match(body(slide, 'bool settled() {'), /> 200000U\) \{[\s\S]*hook\(false\);[\s\S]*dw_gdma_channel_abort\(g_channel\);[\s\S]*dw_gdma_channel_enable_ctrl\(g_channel, true\);/);
 
 const presenter = read('src/devices/common/p4_dsi_camera_presenter.cpp');
 const end = body(presenter, 'void Presenter::endSlide(bool forward) {');
 before(end, 'if (forward) showHiddenUi();', 'p4_dsi_page_slide::end();', 'the driver knows the new framebuffer before it reads by itself');
 before(end, 'sliding_ = false;', 'showHiddenUi();', 'showHiddenUi() refuses while a slide runs');
 assert.match(body(presenter, 'bool Presenter::showHiddenUi() {'), /if \(sliding_\) return false;/, 'a frame drawn during a slide swaps nothing');
-assert.match(body(presenter, 'bool Presenter::beginSlide('), /if \(!cleared \|\| !p4_dsi_page_slide::begin\([^{]*\{\s*active_index_ \^= 1U;\s*hidden_ui_ = false;\s*return false;/);
+assert.match(body(presenter, 'bool Presenter::beginSlide('), /if \(!prepared \|\| !p4_dsi_page_slide::begin\([^{]*\{\s*active_index_ \^= 1U;\s*hidden_ui_ = false;\s*return false;/);
 
 // The loop: a slide that arrived ends before the next switch, the new page is
 // drawn whole, and a touch never reaches a page nobody sees.
@@ -52,11 +67,15 @@ const pending = body(tiles, 'void tiles_process_pending_folder_switch() {');
 before(pending, 'page_slide::service();', 'if (!g_folder_switch_pending) {', 'a page that goes back is switched in the same pass');
 assert.match(pending, /page_slide::before_draw\(\);\s*lv_refr_now\(display\);\s*page_slide::drawn\(\);/);
 const display = read('src/core/display/display_manager.cpp');
-assert.match(display, /page_slide::touch\(true, mapped_x\);\s*data->state = page_slide::holds_touch\(\) \? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;/);
-assert.match(display, /\} else \{\s*page_slide::touch\(false, 0\);/);
+assert.match(display, /page_slide::touch\(true, mapped_x, mapped_y\);\s*data->state = page_slide::holds_touch\(\) \? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;/);
+assert.match(display, /\} else \{\s*page_slide::touch\(false, 0, 0\);/);
 const manager = read('src/ui/ui_manager.cpp');
-const start = body(manager, 'bool UIManager::slidePage(');
-before(start, 'page_slide::begin(', 'turnPage(step);', 'the old page is kept before LVGL gets the new one');
+const start = body(manager, 'bool UIManager::startSlide(');
+before(start, 'page_slide::begin(', 'switchToFolder(target);', 'the old page is kept before LVGL gets the new one');
+before(start, 'isFolderPinEnabled(target)) return false;', 'page_slide::begin(', 'nothing of a folder before its PIN');
+// Home comes from the edge its swipe starts at.
+assert.match(manager, /if \(access_gesture_action == swipe_gestures::kHome && slideHome\(input, released\)\) return;/);
+assert.match(body(manager, 'bool UIManager::slideHome('), /case SettingsRevealEdge::Bottom: way = PageWay::FromBelow; gone = -dy; break;/);
 before(start, 'tiles_folder_ready(target)', 'page_slide::begin(', 'only a prepared page slides');
 
 // Every other board keeps its page turn.

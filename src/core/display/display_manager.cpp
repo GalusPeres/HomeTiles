@@ -945,7 +945,7 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     }
 #endif
 
-    page_slide::touch(true, mapped_x);
+    page_slide::touch(true, mapped_x, mapped_y);
     data->state = page_slide::holds_touch() ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
     data->point.x = mapped_x;
     data->point.y = mapped_y;
@@ -955,7 +955,7 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     last_activity_time = millis();
     powerManager.setHighPerformance(true);
   } else {
-    page_slide::touch(false, 0);
+    page_slide::touch(false, 0, 0);
     data->state = LV_INDEV_STATE_RELEASED;
   }
 }

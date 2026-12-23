@@ -274,21 +274,51 @@ bool Presenter::showHiddenUi() {
   return true;
 }
 
-bool Presenter::slideReady() const {
+bool Presenter::slideReady(PageWay way) const {
   return ready_ && !double_buffer_active_ && !full_frames_ && !hidden_ui_ && !sliding_ && !upright_ &&
-         own_transform_ == Transform::Portrait90Or270 && p4_dsi_page_slide::ready();
+         own_transform_ == Transform::Portrait90Or270 && p4_dsi_page_slide::ready(way);
 }
 
-bool Presenter::beginSlide(bool next, uint8_t rotation, int32_t strip, uint16_t background) {
-  if (!slideReady() || strip < 0 || strip > config_.panel_height || !beginHiddenUi()) return false;
+bool Presenter::beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t strip, uint16_t background) {
+  const int32_t panel_w = config_.panel_width;
+  const int32_t panel_h = config_.panel_height;
+  if (!slideReady(way) || strip < 0 || strip > panel_h || head < 0 || strip + head > panel_w || !beginHiddenUi()) return false;
   uint16_t* incoming = activeFramebuffer();
-  // The UI's left edge is the panel's first row, turned by 180 its last one.
-  const bool after = next != ((rotation & 0x02U) != 0);
-  const int32_t first_row = after ? 0 : config_.panel_height - strip;
-  uint16_t* pixel = incoming + static_cast<size_t>(first_row) * config_.panel_width;
-  for (size_t i = static_cast<size_t>(strip) * config_.panel_width; i > 0; --i) *pixel++ = background;
-  const bool cleared = strip == 0 || syncFramebufferSpan(incoming, 0, first_row, config_.panel_width, strip, false);
-  if (!cleared || !p4_dsi_page_slide::begin(inactiveFramebuffer(), incoming, after, config_.panel_height, strip)) {
+  const bool flipped = (rotation & 0x02U) != 0;
+  // The strip in the panel's own rows: the UI's left edge is its first row and
+  // the UI's top the rows' end, turned by 180 the other way round.
+  int32_t x = 0, y = 0, w = panel_w, h = panel_h;
+  switch (way) {
+    case PageWay::FromRight:
+    case PageWay::FromLeft:
+      h = strip;
+      y = (way == PageWay::FromRight) != flipped ? 0 : panel_h - strip;
+      break;
+    case PageWay::FromBelow:  // its top comes first, right under the head
+      w = strip;
+      x = flipped ? head : panel_w - head - strip;
+      break;
+    case PageWay::FromAbove:
+      w = strip;
+      x = flipped ? panel_w - strip : 0;
+      break;
+  }
+  bool prepared = true;
+  if (strip > 0) {
+    for (int32_t row = 0; row < h; ++row) {
+      uint16_t* pixel = incoming + static_cast<size_t>(y + row) * panel_w + x;
+      for (int32_t i = 0; i < w; ++i) pixel[i] = background;
+    }
+    prepared = syncFramebufferSpan(incoming, x, y, w, h, false);
+  }
+  p4_dsi_page_slide::Start start;
+  start.from = inactiveFramebuffer();
+  start.to = incoming;
+  start.way = way;
+  start.flipped = flipped;
+  start.head = head;
+  start.strip = strip;
+  if (!prepared || !p4_dsi_page_slide::begin(start)) {
     active_index_ ^= 1U;
     hidden_ui_ = false;
     return false;

@@ -766,7 +766,7 @@ void UIManager::processPageSwipeMotion(lv_indev_t* input, bool released) {
   // As soon as the touch is no tap; a finger so quick that nobody saw it move
   // twice, or that is up again, at the swipe's distance.
   if (same_tab && abs_dx > abs_dy && (abs_dx >= kSettingsGestureThreshold || (touch_moved && !released)) &&
-      slidePage(input, current.x, dx < 0 ? 1 : -1, released)) {
+      slidePage(input, dx < 0 ? 1 : -1, released)) {
     return;
   }
 #endif
@@ -982,6 +982,10 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
     return;
   }
 
+#if defined(DEVICE_PAGE_SLIDE)
+  if (access_gesture_action == swipe_gestures::kHome && slideHome(input, released)) return;
+#endif
+
   lv_point_t current{};
   lv_indev_get_point(input, &current);
   const int32_t dx = current.x - access_gesture_start.x;
@@ -1117,25 +1121,22 @@ void UIManager::turnPage(int step) {
 // the overview); the swipe turns the page as before.
 static uint32_t slide_refused_ms = 0;
 
-bool UIManager::slidePage(lv_indev_t* input, int32_t x, int step, bool released) {
+bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
   if (active_tab_index != 0 || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
-  uint16_t pages[tile_layouts::kMaxPages];
-  const int count = static_cast<int>(tile_layouts::pages(pages));
-  const uint16_t shown = tileConfig.getActiveFolderId();
-  const int page = tile_layouts::page_number(shown);
-  const int number = page + step;
-  if (page < 0 || number < 0 || number > count) return false;
-  const uint16_t target = number == 0 ? TileConfig::rootFolderId() : pages[number - 1];
-  if (!tiles_folder_ready(target) || (!page_slide::possible(target) && !page_slide::active())) {
+  // A folder that asks for its PIN shows nothing of itself before.
+  if (tileConfig.isFolderPinEnabled(target)) return false;
+  if (!tiles_folder_ready(target) || (!page_slide::possible(way, target) && !page_slide::active())) {
     // Once per touch, for the log of a page that did not follow the finger.
     if (slide_refused_ms != touch_press_ms) {
       slide_refused_ms = touch_press_ms;
-      Serial.printf("[Slide] Page %d not moved: prepared=%u panel=%u\n", number, tiles_folder_ready(target) ? 1U : 0U,
-                    page_slide::possible(target) ? 1U : 0U);
+      Serial.printf("[Slide] Folder %u not moved: prepared=%u panel=%u\n", static_cast<unsigned>(target),
+                    tiles_folder_ready(target) ? 1U : 0U, page_slide::possible(way, target) ? 1U : 0U);
     }
     return false;
   }
-  const int32_t down_x = access_gesture_start.x;
+  lv_point_t now{};
+  lv_indev_get_point(input, &now);
+  const page_slide::Point down = {access_gesture_start.x, access_gesture_start.y};
   access_gesture_triggered = true;
   access_gesture_eligible = false;
   detachSettingsGesturePressedObject();
@@ -1146,14 +1147,52 @@ bool UIManager::slidePage(lv_indev_t* input, int32_t x, int step, bool released)
   // No tap on the tile the swipe started on.
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);
-  const bool slides = page_slide::begin(step, down_x, lv_tick_elaps(touch_press_ms), x, shown);
+  const bool slides = page_slide::begin(way, down, lv_tick_elaps(touch_press_ms), {now.x, now.y},
+                                        tileConfig.getActiveFolderId());
+  Serial.printf("[Slide] Folder %u -> %u, way %u, moving %u\n", static_cast<unsigned>(tileConfig.getActiveFolderId()),
+                static_cast<unsigned>(target), static_cast<unsigned>(way), slides ? 1U : 0U);
   // A slide that still goes back keeps the pages for itself.
-  if (slides || !page_slide::active()) turnPage(step);
-  if (slides && released) page_slide::touch(false, x);
+  if (slides || !page_slide::active()) switchToFolder(target);
+  if (slides && released) page_slide::touch(false, now.x, now.y);
 #if defined(HOMETILES_POPUP_TIMING)
   popup_timing::swipe_switched();
 #endif
   return true;
+}
+
+bool UIManager::slidePage(lv_indev_t* input, int step, bool released) {
+  uint16_t pages[tile_layouts::kMaxPages];
+  const int count = static_cast<int>(tile_layouts::pages(pages));
+  const int page = tile_layouts::page_number(tileConfig.getActiveFolderId());
+  const int number = page + step;
+  if (page < 0 || number < 0 || number > count) return false;
+  return startSlide(input, step > 0 ? PageWay::FromRight : PageWay::FromLeft,
+                    number == 0 ? TileConfig::rootFolderId() : pages[number - 1], released);
+}
+
+// Home comes from the edge its swipe starts at (user 2026-12-23: also the
+// swipe up from below needs its animation).
+bool UIManager::slideHome(lv_indev_t* input, bool released) {
+  const uint16_t root = tileConfig.rootFolderId();
+  if (tileConfig.getActiveFolderId() == root) return false;
+  lv_point_t now{};
+  lv_indev_get_point(input, &now);
+  const int32_t dx = now.x - access_gesture_start.x;
+  const int32_t dy = now.y - access_gesture_start.y;
+  const int32_t abs_dx = dx < 0 ? -dx : dx;
+  const int32_t abs_dy = dy < 0 ? -dy : dy;
+  PageWay way = PageWay::FromBelow;
+  int32_t gone = 0;  // into the screen
+  switch (static_cast<SettingsRevealEdge>(access_gesture_edge)) {
+    case SettingsRevealEdge::Left: way = PageWay::FromLeft; gone = dx; break;
+    case SettingsRevealEdge::Right: way = PageWay::FromRight; gone = -dx; break;
+    case SettingsRevealEdge::Top: way = PageWay::FromAbove; gone = dy; break;
+    case SettingsRevealEdge::Bottom: way = PageWay::FromBelow; gone = -dy; break;
+    default: return false;
+  }
+  if (gone <= (way_is_upright(way) ? abs_dx : abs_dy)) return false;
+  if (gone < kSettingsGestureThreshold && (!touch_moved || released)) return false;
+  return startSlide(input, way, root, released);
 }
 #endif
 

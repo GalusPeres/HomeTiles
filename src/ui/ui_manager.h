@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <atomic>
 #include "src/ui/shared/ui_theme.h"
+#include "src/ui/navigation/page_way.h"
 
 // Forward Declarations
 typedef void (*scene_publish_cb_t)(const char* scene_name);
@@ -141,8 +142,11 @@ private:
   void updateTouchPress(lv_indev_t *input);
   void runSwipeAction(uint8_t action);
   void turnPage(int step);
-  // Moves the page with the finger (page_slide.h); false: no slide here.
-  bool slidePage(lv_indev_t *input, int32_t x, int step, bool released);
+  // Move the page with the finger (page_slide.h): the next or the one before,
+  // or Home from the edge its swipe starts at. False: no slide here.
+  bool slidePage(lv_indev_t *input, int step, bool released);
+  bool slideHome(lv_indev_t *input, bool released);
+  bool startSlide(lv_indev_t *input, PageWay way, uint16_t target, bool released);
   void openPage(int number);
   static void settings_gesture_indev_event_cb(lv_event_t *e);
   static void settings_gesture_pressed_object_event_cb(lv_event_t *e);

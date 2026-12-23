@@ -12,6 +12,7 @@
 #include <freertos/semphr.h>
 
 #include "src/devices/common/p4_dsi_readout.h"
+#include "src/ui/navigation/page_way.h"
 
 namespace p4_dsi_camera_presenter {
 
@@ -94,14 +95,14 @@ class Presenter {
   bool showHiddenUi();
   bool hiddenUi() const { return hidden_ui_; }
 
-  // A page that comes in sideways (p4_dsi_page_slide.h): the UI draws it into
-  // the hidden framebuffer while the panel moves both. `next`: it comes from
-  // the right; its first `strip` columns are cleared to `background`, they
-  // show before it is drawn. endSlide(true): the new page stays; false: the
-  // panel shows the old framebuffer again and the UI, still hidden, is drawn
-  // anew by the caller.
-  bool slideReady() const;
-  bool beginSlide(bool next, uint8_t rotation, int32_t strip, uint16_t background);
+  // A page that comes in from a side (p4_dsi_page_slide.h): the UI draws it
+  // into the hidden framebuffer while the panel moves both. The first `strip`
+  // pixels that come in are cleared to `background`, they show before the page
+  // is drawn. endSlide(true): the new page stays; false: the panel shows the
+  // old framebuffer again and the UI, still hidden, is drawn anew by the
+  // caller. `head`: the height of the head that stays.
+  bool slideReady(PageWay way) const;
+  bool beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t strip, uint16_t background);
   void endSlide(bool forward);
   bool sliding() const { return sliding_; }
 

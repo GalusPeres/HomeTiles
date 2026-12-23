@@ -1,0 +1,99 @@
+#pragma once
+
+#include <stdint.h>
+
+#include "src/ui/navigation/page_way.h"
+
+// One picture of a page slide in which the head stays where it is (user
+// 2026-12-23: the bar must not go along, and Home comes from below). The panel
+// stands upright inside under a landscape UI, so each of its rows is one
+// column of the screen: the head's few pixels at one end, the page's at the
+// other. Every row is put together from the pieces it needs, each read from
+// the framebuffer that holds it; nothing is copied.
+namespace p4_dsi_slide {
+
+struct Panel {
+  int32_t width = 0;       // pixels in a row: the screen's height
+  int32_t rows = 0;        // the screen's width
+  int32_t head = 0;        // the head's height, 0: no head, everything moves
+  bool flipped = false;    // the screen turned by 180 degrees
+};
+
+// The same piece of every row. Rows from `split` on read from `base[1]`; row j
+// starts at base + j rows.
+struct Column {
+  uintptr_t base[2] = {0, 0};
+  uint32_t bytes = 0;
+};
+
+struct RowFrame {
+  Column columns[3];
+  uint32_t count = 0;
+  int32_t split = 0;
+};
+
+constexpr int32_t kPixelBytes = 2;
+// The DMA reads 64 bit at a time: pieces start and end on four pixels.
+constexpr int32_t kStep = 4;
+
+// How far a page goes until it is there.
+constexpr int32_t way_length(const Panel& panel, PageWay way) {
+  return way_is_upright(way) ? panel.width - panel.head : panel.rows;
+}
+
+// `moved` of way_length() pixels: the new page `to` has come in so far over
+// the old one `from`; `head` holds the head that is shown.
+inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, const void* from, const void* to,
+                             const void* head) {
+  const int32_t length = way_length(panel, way);
+  int32_t d = moved < 0 ? 0 : moved > length ? length : moved;
+  const intptr_t row = static_cast<intptr_t>(panel.width) * kPixelBytes;
+  const uintptr_t old_page = reinterpret_cast<uintptr_t>(from);
+  const uintptr_t new_page = reinterpret_cast<uintptr_t>(to);
+  // The page's pixels in a row, behind the head's when the screen is flipped.
+  const int32_t body = panel.width - panel.head;
+  const int32_t body_x = panel.flipped ? panel.head : 0;
+  const uintptr_t head_at = reinterpret_cast<uintptr_t>(head) + static_cast<uintptr_t>(panel.flipped ? 0 : body) * kPixelBytes;
+
+  RowFrame frame;
+  frame.split = panel.rows;
+  const auto add = [&](uintptr_t base, uintptr_t after_split, int32_t pixels) {
+    if (pixels <= 0) return;
+    Column& column = frame.columns[frame.count++];
+    column.base[0] = base;
+    column.base[1] = after_split;
+    column.bytes = static_cast<uint32_t>(pixels) * kPixelBytes;
+  };
+  if (panel.head > 0 && panel.flipped) add(head_at, head_at, panel.head);
+
+  if (!way_is_upright(way)) {
+    const uintptr_t x = static_cast<uintptr_t>(body_x) * kPixelBytes;
+    // The screen's left edge is the first row, flipped the last one.
+    const bool after = (way == PageWay::FromRight) != panel.flipped;
+    if (after) {
+      frame.split = panel.rows - d;
+      add(old_page + x + d * row, new_page + x + (d - panel.rows) * row, body);
+    } else {
+      frame.split = d;
+      add(new_page + x + (panel.rows - d) * row, old_page + x - d * row, body);
+    }
+  } else {
+    d = d / kStep * kStep;
+    // The screen's top is the row's end, flipped its start.
+    const bool first = (way == PageWay::FromBelow) != panel.flipped;
+    const auto at = [&](uintptr_t page, int32_t pixel) {
+      return page + static_cast<uintptr_t>(body_x + pixel) * kPixelBytes;
+    };
+    if (first) {
+      add(at(new_page, body - d), at(new_page, body - d), d);
+      add(at(old_page, 0), at(old_page, 0), body - d);
+    } else {
+      add(at(old_page, d), at(old_page, d), body - d);
+      add(at(new_page, 0), at(new_page, 0), d);
+    }
+  }
+  if (panel.head > 0 && !panel.flipped) add(head_at, head_at, panel.head);
+  return frame;
+}
+
+}  // namespace p4_dsi_slide

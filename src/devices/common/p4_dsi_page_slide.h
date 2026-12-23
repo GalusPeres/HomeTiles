@@ -9,16 +9,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Two pages side by side on a DSI panel, moved without drawing or copying
-// them: while a slide runs, the panel's DMA gets a list of its own for every
-// picture (p4_dsi_slide_frame.h) that starts as many rows into the shown
-// framebuffer as the finger moved and goes on with the other one.
+#include "src/ui/navigation/page_way.h"
+
+// Two pages on a DSI panel, moved without drawing or copying them: while a
+// slide runs, the panel's DMA gets a list of its own for every picture that
+// says from which framebuffer each piece of it comes.
 //
 // ESP-IDF's DPI driver starts the DMA again in the interrupt at each picture's
 // end. Only that callback is exchanged, and only from begin() to end(); before
 // and after it the driver runs as it always did. The place of the callback is
 // not public, so init() compares every field it uses with what the driver must
 // hold there and leaves the slide off when one differs.
+//
+// Two ways to put a picture together:
+// - whole rows (p4_dsi_slide_frame.h): three pieces a picture. Everything
+//   moves, the head too, and only sideways.
+// - row by row (p4_dsi_slide_rows.h): two or three pieces for every row. The
+//   head stays, and a page can come from below. The DMA has to fetch
+//   thousands of small pieces in time; a firmware's first start lets it do
+//   that while the panel is dark, with the memory busy, and measures whether
+//   it keeps up.
 namespace p4_dsi_page_slide {
 
 struct Config {
@@ -31,14 +41,20 @@ struct Config {
   const char* device_name = "P4";
 };
 
-// After the panel runs. False: this panel cannot slide.
+// After the panel runs, both framebuffers black. False: this panel cannot slide.
 bool init(const Config& config);
-bool ready();
+bool ready(PageWay way);
 
-// From the next picture on: `shown` is on the panel, `other` comes in.
-// `after`: its rows follow the shown ones (else they come before).
-// `strip`: how far it may come in before open() says the page is drawn.
-bool begin(const uint16_t* shown, const uint16_t* other, bool after, int32_t width, int32_t strip);
+struct Start {
+  const uint16_t* from = nullptr;  // on the panel now
+  const uint16_t* to = nullptr;    // comes in
+  PageWay way = PageWay::FromRight;
+  bool flipped = false;            // the screen turned by 180 degrees
+  int32_t head = 0;                // the head's height; whole pixels of four
+  int32_t strip = 0;               // how far it may come in before open()
+};
+// From the next picture on.
+bool begin(const Start& start);
 void open();
 void follow(int32_t distance);
 void settle(bool forward, int32_t speed);
@@ -48,10 +64,13 @@ bool settled();
 void end();
 bool active();
 
-// Pictures shown and the longest time between two since begin().
+// Since begin(): pictures shown, the longest time between two, and how many
+// had to do without a list of their own.
 struct Report {
   uint32_t pictures;
   uint32_t longest_us;
+  uint32_t late;
+  bool row_by_row;
 };
 Report report();
 

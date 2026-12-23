@@ -18,8 +18,8 @@ assert.match(tab, /tiles_process_reload_requests\(\);\s*if \(g_folder_switch_pen
 // The slide starts the panel's movement before the page is switched and drawn,
 // and lets go of the finger never leaves the picture standing.
 const manager = read('src/ui/ui_manager.cpp');
-const slide = manager.slice(manager.indexOf('bool UIManager::slidePage('));
-assert.ok(slide.indexOf('page_slide::begin(') < slide.indexOf('turnPage(step);'), 'the shown page moves first');
+const slide = manager.slice(manager.indexOf('bool UIManager::startSlide('));
+assert.ok(slide.indexOf('page_slide::begin(') < slide.indexOf('switchToFolder(target);'), 'the shown page moves first');
 assert.match(read('src/ui/navigation/page_slide.cpp'),
   /if \(!g_slide\.drawn\) DeviceImpl::displaySlideFollow\(g_slide\.forward \? kStrip : 0\);/,
   'a flick moves on by itself while the new page is drawn');

@@ -8,6 +8,7 @@
 
 #include "src/devices/device_types.h"
 #include "src/devices/guition_jc8012p4a1_v2/hardware_io_profile.h"
+#include "src/ui/navigation/page_way.h"
 
 namespace DeviceGuitionJC8012P4A1V2 {
 
@@ -77,15 +78,15 @@ void displayWaitDisplay();
 // (p4_dsi_camera_presenter beginHiddenUi); the caller redraws the screen.
 bool displayBeginAtomicFrame(const char* reason);
 // The page follows the finger (page_slide.h, p4_dsi_page_slide.h).
-bool displaySlideReady();
-bool displaySlideBegin(bool next, int32_t width, int32_t strip, uint16_t background);
+bool displaySlideReady(PageWay way);
+bool displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background);
 void displaySlideFollow(int32_t distance);
 void displaySlideOpen();
 void displaySlideSettle(bool forward, int32_t speed);
 bool displaySlideSettled();
 void displaySlideEnd(bool forward);
 bool displaySlideActive();
-void displaySlideReport(uint32_t& pictures, uint32_t& longest_us);
+void displaySlideReport(uint32_t& pictures, uint32_t& longest_us, uint32_t& late);
 void prepareForRestart();
 
 bool initSDCard();

@@ -28,10 +28,11 @@ struct Slide {
   bool released = false;
   bool forward = true;
   bool settling = false;
-  int step = 1;
-  int32_t down_x = 0;
-  int32_t begin_x = 0;
-  int32_t last_x = 0;
+  PageWay way = PageWay::FromRight;
+  // The finger's places along the way, growing towards the new page.
+  int32_t down_at = 0;
+  int32_t begin_at = 0;
+  int32_t last_at = 0;
   int32_t speed = 0;
   uint16_t from_folder = 0;
   uint32_t begin_ms = 0, drawn_ms = 0, released_ms = 0, polled_ms = 0;
@@ -44,8 +45,15 @@ Speed g_speed;
 // (hidden_ui_frame.h).
 void redraw_all() { lv_obj_invalidate(lv_layer_top()); }
 
-// Towards the new page: a finger to the left brings the next one.
-int32_t towards(int32_t from, int32_t to) { return g_slide.step > 0 ? from - to : to - from; }
+// The finger goes against the side the new page comes from.
+int32_t along(PageWay way, int32_t x, int32_t y) {
+  switch (way) {
+    case PageWay::FromRight: return -x;
+    case PageWay::FromLeft: return x;
+    case PageWay::FromBelow: return -y;
+    default: return y;
+  }
+}
 
 void settle_if_ready() {
   if (!g_slide.released || !g_slide.drawn || g_slide.settling) return;
@@ -57,9 +65,8 @@ void release() {
   if (g_slide.released) return;
   g_slide.released = true;
   g_slide.released_ms = millis();
-  const int32_t speed = g_speed.at(g_slide.released_ms);
-  g_slide.speed = g_slide.step > 0 ? -speed : speed;
-  g_slide.forward = turns(towards(g_slide.down_x, g_slide.last_x), g_slide.speed, touch_rules::kSwipeDistance);
+  g_slide.speed = g_speed.at(g_slide.released_ms);
+  g_slide.forward = turns(g_slide.last_at - g_slide.down_at, g_slide.speed, touch_rules::kSwipeDistance);
   // A flick is over before the new page is drawn: it goes on by itself as far
   // as it may.
   if (!g_slide.drawn) DeviceImpl::displaySlideFollow(g_slide.forward ? kStrip : 0);
@@ -73,12 +80,13 @@ void finish() {
   DeviceImpl::displaySlideEnd(forward);
   uint32_t pictures = 0;
   uint32_t longest_us = 0;
-  DeviceImpl::displaySlideReport(pictures, longest_us);
-  Serial.printf("[Slide] %s: drawn after %lu ms, let go after %lu ms at %ld px/s, there after %lu ms, %lu pictures, longest %lu us\n",
+  uint32_t late = 0;
+  DeviceImpl::displaySlideReport(pictures, longest_us, late);
+  Serial.printf("[Slide] %s: drawn after %lu ms, let go after %lu ms at %ld px/s, there after %lu ms, %lu pictures, longest %lu us, late %lu\n",
                 forward ? "turned" : "back", static_cast<unsigned long>(g_slide.drawn_ms - g_slide.begin_ms),
                 static_cast<unsigned long>(g_slide.released_ms - g_slide.begin_ms), static_cast<long>(g_slide.speed),
                 static_cast<unsigned long>(now - g_slide.begin_ms), static_cast<unsigned long>(pictures),
-                static_cast<unsigned long>(longest_us));
+                static_cast<unsigned long>(longest_us), static_cast<unsigned long>(late));
   if (forward) return;
   // The panel shows the old page again, LVGL still the new one: it draws the
   // old one out of sight and shows it at the frame's end, the same picture.
@@ -88,53 +96,54 @@ void finish() {
 
 }  // namespace
 
-bool possible(uint16_t to_folder) {
-  return !grid_layout::turned() && tiles_folder_ready(to_folder) && DeviceImpl::displaySlideReady();
+bool possible(PageWay way, uint16_t to_folder) {
+  return !grid_layout::turned() && tiles_folder_ready(to_folder) && DeviceImpl::displaySlideReady(way);
 }
 
 bool active() { return g_slide.active; }
 
 bool holds_touch() { return g_slide.active && !(g_slide.settling && g_slide.forward); }
 
-bool begin(int step, int32_t down_x, uint32_t down_ms, int32_t x, uint16_t from_folder) {
+bool begin(PageWay way, Point down, uint32_t down_ms, Point now, uint16_t from_folder) {
   // A quick second swipe: the page before arrives at once.
   if (g_slide.active) {
     if (!g_slide.settling || !g_slide.forward) return false;
     finish();
   }
   const lv_color_t background = lv_obj_get_style_bg_color(lv_screen_active(), LV_PART_MAIN);
-  if (!DeviceImpl::displaySlideBegin(step > 0, grid_layout::screen_w(), kStrip, lv_color_to_u16(background))) return false;
+  const int32_t head = grid_layout::head_bar() ? GRID_PAD_TOP : 0;
+  if (!DeviceImpl::displaySlideBegin(way, head, kStrip, lv_color_to_u16(background))) return false;
   g_slide = Slide{};
   g_slide.active = true;
-  g_slide.step = step;
-  g_slide.down_x = down_x;
-  g_slide.begin_x = g_slide.last_x = x;
+  g_slide.way = way;
+  g_slide.down_at = along(way, down.x, down.y);
+  g_slide.begin_at = g_slide.last_at = along(way, now.x, now.y);
   g_slide.from_folder = from_folder;
   g_slide.begin_ms = g_slide.polled_ms = millis();
   // A flick may be over with the next reading: its start counts too.
   g_speed.clear();
-  g_speed.add(down_x, g_slide.begin_ms - down_ms);
-  g_speed.add(x, g_slide.begin_ms);
+  g_speed.add(g_slide.down_at, g_slide.begin_ms - down_ms);
+  g_speed.add(g_slide.begin_at, g_slide.begin_ms);
   return true;
 }
 
-void touch(bool pressed, int32_t x) {
+void touch(bool pressed, int32_t x, int32_t y) {
   if (!g_slide.active || g_slide.released) return;
   g_slide.polled_ms = millis();
   if (!pressed) {
     release();
     return;
   }
-  g_slide.last_x = x;
-  g_speed.add(x, g_slide.polled_ms);
-  DeviceImpl::displaySlideFollow(towards(g_slide.begin_x, x));
+  g_slide.last_at = along(g_slide.way, x, y);
+  g_speed.add(g_slide.last_at, g_slide.polled_ms);
+  DeviceImpl::displaySlideFollow(g_slide.last_at - g_slide.begin_at);
 }
 
 void poll() {
   if (!g_slide.active || g_slide.released || millis() - g_slide.polled_ms < kPollMs) return;
   BoardHAL::TouchPoint point;
   const bool pressed = BoardHAL::getTouch(&point);
-  touch(pressed, pressed ? point.x : 0);
+  touch(pressed, pressed ? point.x : 0, pressed ? point.y : 0);
 }
 
 void before_draw() {

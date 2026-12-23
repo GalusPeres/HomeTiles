@@ -13,6 +13,7 @@
 #include <hal/gdma_channel.h>
 #include <soc/gdma_struct.h>
 
+#include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/rgb_slide_lists.h"
 #include "src/ui/navigation/page_slide_motion.h"
 
@@ -32,6 +33,7 @@ Config g_config;
 bool g_ready = false;
 int g_channel = -1;
 uint32_t g_frame_bytes = 0;
+bool g_dry = false;  // since it was asked for
 rgb_slide::Lists g_lists;
 rgb_slide::Panel g_panel;
 rgb_slide::Picture g_picture;
@@ -107,10 +109,10 @@ void task(void*) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     const uint32_t wait_us = g_config.period_us - kPrepareBeforeEndUs;
-    const uint32_t since_us = now_us() - g_frame_us;
-    if (since_us < wait_us) vTaskDelay(pdMS_TO_TICKS((wait_us - since_us) / 1000U));
+    const uint32_t gone_us = since_us(g_frame_us);
+    if (gone_us < wait_us) vTaskDelay(pdMS_TO_TICKS((wait_us - gone_us) / 1000U));
     xSemaphoreTake(g_list_lock, portMAX_DELAY);
-    if (g_active && now_us() - g_frame_us < g_config.period_us - kHandsOffUs) prepare();
+    if (g_active && since_us(g_frame_us) < g_config.period_us - kHandsOffUs) prepare();
     xSemaphoreGive(g_list_lock);
   }
 }
@@ -170,8 +172,7 @@ bool begin(const Start& start) {
   // Near a picture's end the DMA may already hold the way into the list that
   // would be written: past the end it is clear where it is.
   for (const uint32_t started = now_us(); now_us() - started < 2 * kHandsOffUs;) {
-    const uint32_t since_us = now_us() - g_frame_us;
-    if (since_us < g_config.period_us - kHandsOffUs) break;
+    if (since_us(g_frame_us) < g_config.period_us - kHandsOffUs) break;
     delayMicroseconds(50);
   }
   rgb_slide::Loop loop;
@@ -207,7 +208,7 @@ bool begin(const Start& start) {
   g_longest_us = 0;
   g_late = 0;
   g_fresh = true;
-  GDMA.channel[g_channel].out.int_clr.outfifo_udf_l3 = 1;
+  g_dry = take_dry();
   g_lists.begin(loop, current(), g_panel, g_picture);
   g_active = true;
   xSemaphoreGive(g_list_lock);
@@ -236,7 +237,7 @@ void settle(bool forward, int32_t speed) {
 }
 
 bool settled() {
-  if (!g_active || now_us() - g_frame_us > 200000U) return true;
+  if (!g_active || since_us(g_frame_us) > 200000U) return true;
   portENTER_CRITICAL(&g_lock);
   const bool done = g_picture.is_card ? g_run.done() : g_motion.settled();
   portEXIT_CRITICAL(&g_lock);
@@ -251,16 +252,17 @@ void end(bool forward) {
   if (!forward || g_lists.index_of(g_lists.driver_next()) >= 0) g_lists.restore();
   g_lists.finish(g_lists.driver_next());
   const bool dry = GDMA.channel[g_channel].out.int_raw.outfifo_udf_l3;
+  g_dry = g_dry || dry;
   xSemaphoreGive(g_list_lock);
   if (dry) Serial.println("[Slide/S3] The panel's DMA ran dry");
 }
 
 bool IRAM_ATTR frame_done() {
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
-  const uint32_t since_us = now - g_frame_us;
+  const uint32_t period_us = now - g_frame_us;
   g_frame_us = now;
   if (!g_active) return false;
-  if (g_pictures && since_us > g_longest_us) g_longest_us = since_us;
+  if (g_pictures && period_us > g_longest_us) g_longest_us = period_us;
   g_pictures = g_pictures + 1;
   if (!g_fresh) g_late = g_late + 1;
   g_fresh = false;
@@ -270,6 +272,14 @@ bool IRAM_ATTR frame_done() {
 }
 
 Report report() { return {g_pictures, g_longest_us, g_late}; }
+
+bool take_dry() {
+  if (g_channel < 0) return false;
+  const bool dry = g_dry || GDMA.channel[g_channel].out.int_raw.outfifo_udf_l3;
+  GDMA.channel[g_channel].out.int_clr.outfifo_udf_l3 = 1;
+  g_dry = false;
+  return dry;
+}
 
 }  // namespace rgb_page_slide
 

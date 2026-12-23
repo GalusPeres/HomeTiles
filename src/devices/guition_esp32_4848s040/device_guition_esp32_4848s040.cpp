@@ -16,12 +16,14 @@
 #include <SPI.h>
 #include <WiFi.h>
 #include <Wire.h>
+#include <esp_cpu.h>
 #include <esp_err.h>
 #include <esp_heap_caps.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
 #include <esp_phy_init.h>
 #include <esp_private/periph_ctrl.h>
+#include <esp_rom_sys.h>
 #include <esp_timer.h>
 #include <hal/lcd_ll.h>
 
@@ -502,6 +504,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
   void endSlide(bool forward) {
     if (!sliding_) return;
     sliding_ = false;
+    const bool was_card = card_.is_card;
     const bool never_drawn = card_.is_card && !card_drawn_;
     card_.is_card = false;
     if (never_drawn) {
@@ -523,6 +526,19 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     canonical_fb0_valid_ = active_index_ == 0;
     _framebuffer = framebuffers_[active_index_];
     slide_ended_ms_ = millis() | 1U;
+    note(was_card ? "a card" : "a slide");
+  }
+
+  void startPlace() {
+    place_ticks_ = esp_rom_get_cpu_ticks_per_us();
+    const uint32_t per_pixel = place_ticks_ / (pclk_hz_ / 1000000U);
+    place_.restart(kRgbHorizontalTotal * kRgbVerticalTotal * per_pixel, per_pixel);
+  }
+
+  // What the picture's place is told after.
+  void note(const char* event) {
+    event_ = event;
+    event_ms_ = millis();
   }
 
   bool sliding() const { return sliding_; }
@@ -648,6 +664,9 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       watch_.restart(kRgbHorizontalTotal * kRgbVerticalTotal,
                      kRgbHorizontalTotal * (kRgbVerticalTotal - 480U),
                      pclk_hz_ / 1000000U);
+      // The panel's own timing went on: the picture's place is still known.
+      if (!place_.running() && !place_.drifts()) startPlace();
+      note("a restart of the stream");
     }
     wait_ms = millis() - started_ms;
     storage_transition_ = false;
@@ -669,6 +688,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       return pclk_result;
     }
     pclk_hz_ = pclk_hz;
+    place_.stop();
 
     // VSYNC is normally masked because Arduino-ESP32 restarts S3 RGB DMA on
     // every VSYNC. The existing one-shot path lets IDF apply the pending PCLK
@@ -686,10 +706,15 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       const esp_lcd_rgb_panel_event_data_t* event_data, void* user_ctx) {
     (void)panel;
     (void)event_data;
+    // First of all: what runs before it moves the picture's measured place.
+    const uint32_t cycles = esp_cpu_get_cycle_count();
     auto* self = static_cast<GuitionAtomicRgbDisplay*>(user_ctx);
     if (self) {
       ++self->frame_complete_count_;
       self->watch_.frame(static_cast<uint32_t>(esp_timer_get_time()));
+      if (esp_rom_get_cpu_ticks_per_us() != self->place_ticks_) self->place_.stop();
+      self->place_.frame(cycles, self->active_index_,
+                         !self->sliding_ && !self->atomic_pending_ && !self->storage_transition_);
     }
     return rgb_page_slide::frame_done();
   }
@@ -700,6 +725,27 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
   void straightenPicture() {
     if (atomic_pending_ || storage_transition_ || sliding_) return;
     const uint32_t now = millis();
+    // The CPU's clock changed (sleep).
+    if (!place_.running() && !place_.drifts() && place_ticks_) startPlace();
+    // By a pixel or two, too little for watch_: the FIFO ran dry for a moment.
+    // A few times only, in case the measurement and not the picture moved.
+    const int32_t pixels = place_.slipped();
+    const bool restart = place_restarts_ < kMostPlaceRestarts;
+    if (pixels && (!place_told_ms_ || now - place_told_ms_ >= (restart ? kStraightenPauseMs : 60000U))) {
+      place_told_ms_ = now | 1U;
+      Serial.printf("[Display/S3] Picture %ld px too far right (%ld.%ld), %lu ms after %s, FIFO %s%s\n", static_cast<long>(pixels),
+                    static_cast<long>(place_.tenths() / 10), static_cast<long>(place_.tenths() % 10),
+                    static_cast<unsigned long>(now - event_ms_), event_, rgb_page_slide::take_dry() ? "ran dry" : "never dry",
+                    restart ? ", stream restarts" : "");
+      if (restart) {
+        ++place_restarts_;
+        straightened_ms_ = now | 1U;
+        uint32_t wait_ms = 0;
+        if (canonicalizeForStorage()) restartAfterStorage(wait_ms);
+        else storage_transition_ = false;
+        return;
+      }
+    }
     const int32_t slipped = watch_.slipped();
     if (slipped && (!straightened_ms_ || now - straightened_ms_ >= kStraightenPauseMs)) {
       straightened_ms_ = now | 1U;
@@ -718,8 +764,9 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
 #if defined(HOMETILES_TEST_BUILD) || defined(HOMETILES_TEST_BETA)
     if (now - watch_logged_ms_ >= 60000U) {
       watch_logged_ms_ = now;
-      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks\n",
-                    static_cast<long>(watch_.take_spread()));
+      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks, %ld.%ld px from its place%s\n",
+                    static_cast<long>(watch_.take_spread()), static_cast<long>(place_.tenths() / 10),
+                    static_cast<long>(abs(place_.tenths() % 10)), place_.running() ? "" : place_.drifts() ? " (the clocks differ)" : " (not measured)");
     }
 #endif
   }
@@ -784,6 +831,13 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
   volatile bool restart_vsync_seen_ = false;
   volatile uint32_t restart_eof_baseline_ = 0;
   rgb_scanout::Watch watch_;
+  rgb_scanout::Place place_;
+  volatile uint32_t place_ticks_ = 0;  // the CPU's, per microsecond
+  uint8_t place_restarts_ = 0;
+  uint32_t place_told_ms_ = 0;
+  static constexpr uint8_t kMostPlaceRestarts = 5;
+  const char* event_ = "the start";
+  uint32_t event_ms_ = 0;
   uint32_t pclk_hz_ = kRgbPclkHz;
   uint32_t straightened_ms_ = 0;
   bool sliding_ = false;

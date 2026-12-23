@@ -49,9 +49,15 @@ assert.match(body(slide, 'bool IRAM_ATTR timer_tick('), /if \(!g_ring_on\) \{\s*
 // The ring alone is one picture long too.
 assert.match(slide, /g_feed\.rows = g_plain \? static_cast<int32_t>\(g_frame_bytes \/ p4_dsi_slide::kBurstBytes\) : g_panel\.rows;/);
 // The panel never stays blue: the test helps a waiting DMA on, and a panel
-// without pictures restarts once, with the rows switched off.
+// without pictures restarts; the third stop gives the way up.
 assert.match(body(slide, 'Trial try_ring('), /if \(help_on\(\)\) \+\+trial\.rescued;/);
-assert.match(body(slide, 'void start_over(What broken) {'), /if \(broken < What::Card\) g_tested\.sideways = g_tested\.upright = -1;[\s\S]*putBytes\([\s\S]*esp_restart\(\);/);
+assert.match(body(slide, 'void start_over(What broken) {'), /p4_slide_tests::stopped\(g_tested, broken\);[\s\S]*putBytes\([\s\S]*esp_restart\(\);/);
+// Whether the panel stopped is asked with the stamp read before the clock:
+// the other way round a running one looked stopped now and then (b22).
+assert.match(body(slide, 'Trial try_ring('), /since_us\(g_last_us\) < 6 \* period_us/);
+assert.match(body(slide, 'bool settled() {'), /since_us\(g_last_us\) > 200000U/);
+// What the log of a slide without its own way needs to say why.
+assert.match(body(slide, 'void service() {'), /g_slid && \(!g_state_ms \|\| \(fallback && millis\(\) - g_state_ms > 60000U\)\)[\s\S]*log_state\(\);/);
 // Up and down by one pixel: every piece starts on a 64 bit word (read 16 bit
 // at a time the panel ran dry, V2 b19), three copies hold the page one to
 // three pixels further on. They go when no picture needs them any more.
@@ -71,15 +77,16 @@ assert.match(body(slide, 'bool cards_ready() {'), /!g_no_cards && g_copies && g_
 // interrupt's stack.
 assert.doesNotMatch(body(slide, 'bool IRAM_ATTR picture_done('), /RowFrame/);
 assert.match(slide, /p4_dsi_slide::compose_window\(g_feed\.frame, g_panel, window\.at, window\.rounding, g_to, g_from\);/);
-// Several ways to hand the pieces over; the first that keeps up is used. Once
-// for a firmware, each noted before it runs: one that ends the start leaves
-// everything off.
+// Several ways to hand the pieces over; the first that keeps up is used, each
+// noted before it runs (p4_slide_tests.h, test-p4-slide-tests.mjs).
 const once = body(slide, 'void test_once(');
-assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep\(\);\s*trial = try_ring\(/);
+assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep\(\);[^}]*trial = try_ring\(/);
+assert.match(once, /g_by_timer = tested\.by_timer != 0;\s*trial = try_ring\(/, 'a second round starts with the messages again');
+assert.match(once, /if \(p4_slide_tests::rows_due\(tested, kept\)\) \{[\s\S]*p4_slide_tests::test_rows\(/);
 assert.match(once, /if \(!tested\.finished\) tested\.sideways = tested\.upright = -1;/);
-before(once, 'tested.finished = kRowsTested;', 'run(What::Copies, tested.upright)', 'the rows are kept first');
+before(once, 'p4_slide_tests::test_rows(', 'run(What::Copies, tested.upright)', 'the rows are kept first');
 before(once, 'tested.paces_tried++;', 'run(What::Copies, tested.upright)', 'nor to a pace of the copies');
-before(once, 'run(What::Copies, tested.upright)', 'tested.finished = kAllTested;', 'done after the last');
+before(once, 'run(What::Copies, tested.upright)', 'if (tested.finished) tested.finished = p4_slide_tests::kAllTested;', 'done after the last');
 // The pieces are whole requests of the kind, except the driver's own.
 const kinds = [...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_(\d+), (\d+), (?:true|false), "/g)].map(([, items, step]) => [Number(items), Number(step)]);
 assert.ok(kinds.length >= 4);

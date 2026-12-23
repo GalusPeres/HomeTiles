@@ -6,6 +6,7 @@
 
 #include <cstdint>
 
+#include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/p4_dsi_refresh_sync.h"
 
 // Every P4 panel reads its framebuffer row by row, 60 times a second, while
@@ -66,7 +67,7 @@ inline bool narrow(int32_t width, int32_t panel_width) {
 inline void beforeWrite(int32_t first_row, int32_t rows) {
   if (g_large_frame) return;
   const uint32_t period_us = g_refresh_period_us;
-  const uint32_t phase_us = static_cast<uint32_t>(esp_timer_get_time()) - g_last_refresh_us;
+  const uint32_t phase_us = since_us(g_last_refresh_us);
   if (period_us == 0 || g_panel_rows == 0 || phase_us > 2 * period_us || first_row < 0 || rows <= 0) return;
   const uint32_t wait_us = p4_dsi_refresh_sync::wait_before_copy_us(
       phase_us, period_us, g_panel_rows, static_cast<uint32_t>(first_row),

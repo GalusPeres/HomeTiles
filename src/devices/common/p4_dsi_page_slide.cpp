@@ -21,9 +21,11 @@
 #include <cstring>
 
 #include "src/core/firmware/firmware_version.h"
+#include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_frame.h"
 #include "src/devices/common/p4_dsi_slide_rows.h"
+#include "src/devices/common/p4_slide_tests.h"
 #include "src/devices/common/p4_frame_copier.h"
 #include "src/ui/navigation/page_slide_motion.h"
 
@@ -394,8 +396,9 @@ bool panel_runs() {
   return p4_dsi_readout::g_last_refresh_us != before;
 }
 
-// What a trial tests, and what is given up when the panel stops at it.
-enum class What : uint8_t { Ring, Sideways, Upright, Card, Copies };
+using p4_slide_tests::Tested;
+using p4_slide_tests::Trial;
+using p4_slide_tests::What;
 void start_over(What broken);
 
 // The panel stopped asking for pictures: the driver takes over again and the
@@ -538,34 +541,6 @@ bool start(const Start& start, int kind, int32_t strip) {
 constexpr const char* kWhat[] = {"ring alone", "sideways", "up and down", "card", "copies beside it"};
 constexpr uint8_t kWhatCount = sizeof(kWhat) / sizeof(kWhat[0]);
 
-// One test, as it is kept and logged. The second half says where the DMA
-// stood when no picture came any more.
-struct Trial {
-  uint8_t what = 0;
-  uint8_t kind = 0;
-  uint8_t ok = 0;
-  uint8_t dry = 0;
-  uint8_t by_timer = 0;
-  uint16_t lowest = 0;    // what the bridge still had at least, in 8 bytes
-  uint32_t copy_us = 0;   // for one framebuffer
-  uint16_t pictures = 0;
-  uint16_t waits = 0;
-  uint32_t longest_us = 0;
-  uint32_t halves = 0;    // the channel's messages
-  uint32_t ticks = 0;     // the timer's
-  uint32_t signals = 0;   // the channel's events that may interrupt
-  uint16_t rescued = 0;   // how often the test itself had to help the DMA on
-  uint8_t stopped = 0;
-  uint8_t channels_on = 0;
-  uint16_t piece = 0;     // in the ring; 65535: elsewhere
-  uint16_t marked = 0;    // pieces of the ring that may still be sent
-  uint16_t row = 0;       // the next one for the ring
-  uint16_t sent = 0;      // of the piece, in 8 bytes
-  uint16_t left = 0;      // in the DMA's FIFO
-  uint16_t bridge = 0;    // in the bridge's
-  uint32_t events = 0;    // the channel's that nobody took
-};
-
 void note_stop(Trial& trial) {
   constexpr uint32_t kValidMark = 1U << 31;
   const auto& channel = DW_GDMA.ch[g_channel_id];
@@ -638,7 +613,7 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
     // A DMA that waits for nobody is helped on: stopped in the middle of a
     // picture the panel may stay blue (V2 b16).
     size_t at = 0;
-    while (g_pictures < kTestPictures && static_cast<uint32_t>(esp_timer_get_time()) - g_last_us < 6 * period_us) {
+    while (g_pictures < kTestPictures && since_us(g_last_us) < 6 * period_us) {
       constexpr size_t kPiece = 8 * 1024;
       if (load) memcpy(load + at, load + kLoad + at, kPiece);
       at = (at + kPiece) % kLoad;
@@ -681,30 +656,12 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
   return trial;
 }
 
-// The tests run once for a firmware, at its first start: a panel that ran dry
-// may show its picture beside its place until the next start, which then finds
-// the answers here. A test that never came to its end (`count` without
-// `finished`) leaves everything off, one of the last two only its own part.
-constexpr uint32_t kMostTrials = 14;
-constexpr uint32_t kRowsTested = 1;
-constexpr uint32_t kAllTested = 2;
-struct Tested {
-  uint32_t firmware = 0;
-  uint32_t finished = 0;
-  uint32_t period_us = 0;
-  uint32_t count = 0;
-  int32_t sideways = -1;
-  int32_t upright = -1;
-  uint32_t copies = 0;
-  uint32_t no_cards = 0;
-  uint32_t pace = 0;       // of the copies (p4_frame_copier.h)
-  uint32_t paces_tried = 0;
-  uint32_t by_timer = 0;
-  Trial trials[kMostTrials];
-};
 constexpr char kTestedSpace[] = "page_slide";
 constexpr char kTestedKey[] = "ways";
+constexpr char kBeforeKey[] = "before";
 Tested g_tested;
+// What the firmware before this one had found out, for the log.
+char g_before[160] = "";
 
 uint32_t firmware_mark() {
   uint32_t mark = 2166136261U;
@@ -712,47 +669,63 @@ uint32_t firmware_mark() {
   return mark;
 }
 
+const char* name_of(uint8_t what) { return kWhat[what < kWhatCount ? what : 0]; }
+const char* result_of(const Trial& trial) { return trial.ok ? "ok" : trial.stopped ? "stopped" : trial.pictures ? "no" : "ended there"; }
+
+// The tests in one line.
+void summary(const Tested& tested, char* text, size_t size) {
+  int at = snprintf(text, size, "finished %lu, sideways %ld, up and down %ld, copies %lu:", static_cast<unsigned long>(tested.finished),
+                    static_cast<long>(tested.sideways), static_cast<long>(tested.upright), static_cast<unsigned long>(tested.copies));
+  for (uint32_t i = 0; i < tested.count && i < p4_slide_tests::kMostTrials && at > 0 && at < static_cast<int>(size); ++i) {
+    at += snprintf(text + at, size - at, " %s %s,", name_of(tested.trials[i].what), result_of(tested.trials[i]));
+  }
+}
+
 void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   Preferences store;
   const bool open = store.begin(kTestedSpace, false);
-  kept = open && store.getBytesLength(kTestedKey) == sizeof(tested) &&
-         store.getBytes(kTestedKey, &tested, sizeof(tested)) == sizeof(tested) && tested.firmware == firmware_mark() &&
-         tested.count <= kMostTrials;
+  const bool read = open && store.getBytesLength(kTestedKey) == sizeof(tested) &&
+                    store.getBytes(kTestedKey, &tested, sizeof(tested)) == sizeof(tested) && tested.count <= p4_slide_tests::kMostTrials;
+  kept = read && tested.firmware == firmware_mark();
+  if (read && !kept) {
+    summary(tested, g_before, sizeof(g_before));
+    store.putString(kBeforeKey, g_before);
+  } else if (open && store.isKey(kBeforeKey)) {
+    store.getString(kBeforeKey, g_before, sizeof(g_before));
+  }
   const auto keep = [&] {
     if (open) store.putBytes(kTestedKey, &tested, sizeof(tested));
   };
   const auto run = [&](What what, int kind) {
-    if (tested.count >= kMostTrials) return false;
+    if (tested.count >= p4_slide_tests::kMostTrials) return false;
     Trial& trial = tested.trials[tested.count++];
     trial.what = static_cast<uint8_t>(what);
     trial.kind = static_cast<uint8_t>(kind);
     keep();
+    // As far as these tests got: a second round starts with the messages again.
+    g_by_timer = tested.by_timer != 0;
     trial = try_ring(what, kind, period_us);
     return trial.ok != 0;
   };
-  if (!kept) {
-    tested = Tested();
-    tested.firmware = firmware_mark();
-    tested.period_us = period_us;
-    // The ring alone, looked after by the channel's own messages or, where
-    // they do not come, by a timer.
-    g_by_timer = false;
-    bool looked_after = run(What::Ring, 0);
-    if (!looked_after && make_timer()) {
-      g_by_timer = true;
-      looked_after = run(What::Ring, 0);
+  const auto restart = [&] {
+    Serial.printf("[Slide/%s] The panel stopped at a test: restart, the tests go on after it\n", g_config.device_name);
+    delay(100);
+    esp_restart();
+  };
+  if (p4_slide_tests::rows_due(tested, kept)) {
+    int upright_kinds = 0;
+    for (int kind = 0; kind < kKindCount; ++kind) {
+      if (kKinds[kind].step <= kUprightStep) upright_kinds |= 1 << kind;
     }
-    tested.by_timer = g_by_timer;
-    for (int kind = 0; kind < kKindCount && looked_after && tested.sideways < 0; ++kind) {
-      if (run(What::Sideways, kind)) tested.sideways = kind;
-    }
-    for (int kind = 0; kind < kKindCount && tested.sideways >= 0 && tested.upright < 0; ++kind) {
-      if (kKinds[kind].step <= kUprightStep && run(What::Upright, kind)) tested.upright = kind;
-    }
-    if (!panel_runs()) start_over(What::Ring);
-    // What works is kept before the rest is tried.
-    tested.finished = kRowsTested;
-    keep();
+    struct {
+      decltype(run)& run;
+      decltype(keep)& keep;
+      decltype(restart)& restart;
+      bool by_timer() { return make_timer(); }
+      bool panel_runs() { return ::p4_dsi_page_slide::panel_runs(); }
+    } hooks{run, keep, restart};
+    p4_slide_tests::test_rows(tested, kept, firmware_mark(), period_us, kKindCount, upright_kinds, hooks);
+    kept = false;
   }
   g_by_timer = tested.by_timer != 0;
   if (!tested.finished) tested.sideways = tested.upright = -1;
@@ -761,21 +734,21 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   // The rest, each noted before it runs: where the panel or the start ends at
   // one, the next start goes on with the one after it.
   const bool rows = tested.upright >= 0 && kKinds[tested.upright].step == p4_dsi_slide::kStep;
-  const auto go_on = [&] {
-    keep();
-    if (panel_runs()) return;
-    Serial.printf("[Slide/%s] The panel stopped at a test: restart, the tests go on after it\n", g_config.device_name);
-    delay(100);
-    esp_restart();
-  };
-  while (tested.finished == kRowsTested && rows && !tested.copies && tested.paces_tried < p4_frame_copier::kPaces &&
+  if (kept && rows && !tested.copies && tested.finished == p4_slide_tests::kAllTested && tested.copy_starts < p4_slide_tests::kMostStarts &&
+      tested.stops < p4_slide_tests::kMostStops) {
+    tested.finished = p4_slide_tests::kRowsTested;
+    tested.paces_tried = 0;
+  }
+  if (tested.finished == p4_slide_tests::kRowsTested && !tested.paces_tried) ++tested.copy_starts;
+  while (tested.finished == p4_slide_tests::kRowsTested && rows && !tested.copies && tested.paces_tried < p4_frame_copier::kPaces &&
          p4_frame_copier::init()) {
     tested.pace = tested.paces_tried++;
     p4_frame_copier::set_pace(tested.pace);
     tested.copies = run(What::Copies, tested.upright);
-    go_on();
+    keep();
+    if (!panel_runs()) restart();
   }
-  if (tested.finished) tested.finished = kAllTested;
+  if (tested.finished) tested.finished = p4_slide_tests::kAllTested;
   keep();
   if (open) store.end();
   if (tested.copies) {
@@ -784,20 +757,18 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   }
 }
 
-// Nothing but a restart brings the panel's picture back. It finds the rows
-// switched off, so there is only one.
+// The panel stopped at a slide: nothing but a restart brings its picture back.
 void start_over(What broken) {
-  g_tested.finished = kAllTested;
-  if (broken == What::Copies) g_tested.copies = 0;
-  else g_tested.no_cards = 1;
-  if (broken < What::Card) g_tested.sideways = g_tested.upright = -1;
+  const bool given_up = p4_slide_tests::stopped(g_tested, broken);
   Preferences store;
   if (store.begin(kTestedSpace, false)) {
     store.putBytes(kTestedKey, &g_tested, sizeof(g_tested));
     store.end();
   }
-  Serial.printf("[Slide/%s] The panel shows nothing any more: restart, %s from now on\n", g_config.device_name,
-                broken == What::Copies ? "up and down in steps" : broken == What::Card ? "cards without their movement" : "the head moves along");
+  Serial.printf("[Slide/%s] The panel shows nothing any more (%s, stop %u of %u): restart%s\n", g_config.device_name,
+                name_of(static_cast<uint8_t>(broken)), g_tested.stops, p4_slide_tests::kMostStops,
+                !given_up ? "" : broken == What::Copies ? ", up and down in steps from now on"
+                          : broken == What::Card ? ", cards without their movement from now on" : ", the head moves along from now on");
   delay(100);
   esp_restart();
 }
@@ -806,9 +777,9 @@ void start_over(What broken) {
 void log_trials(const Tested& tested) {
   for (uint32_t i = 0; i < tested.count; ++i) {
     const Trial& t = tested.trials[i];
-    const char* what = kWhat[t.what < kWhatCount ? t.what : 0];
+    const char* what = name_of(t.what);
     const char* kind = kKinds[t.kind < kKindCount ? t.kind : 0].name;
-    if (tested.finished < kAllTested && i + 1 == tested.count && !t.pictures) {
+    if (tested.finished < p4_slide_tests::kAllTested && i + 1 == tested.count && !t.pictures) {
       Serial.printf("[Slide/%s] Test %s, %s bytes: the start ended here\n", g_config.device_name, what, kind);
       break;
     }
@@ -825,6 +796,22 @@ void log_trials(const Tested& tested) {
                   static_cast<unsigned long>(t.events));
     delay(12);
   }
+}
+
+// A log that is read from the web has lost the start's lines: said once more
+// after a slide in which the head moved along, and after the first one.
+uint32_t g_state_ms = 0;
+bool g_slid = false;
+void log_state() {
+  Serial.printf("[Slide/%s] Head %s, up and down %s, cards %s (start %u of %u, stops %u)\n", g_config.device_name,
+                g_sideways_kind >= 0 ? "stays" : "moves along", g_upright_kind < 0 ? "no" : g_copies ? "by one pixel" : "in steps",
+                cards_ready() ? "yes" : "no", g_tested.starts, p4_slide_tests::kMostStarts, g_tested.stops);
+  if (g_sideways_kind < 0 || !cards_ready()) {
+    char text[200];
+    summary(g_tested, text, sizeof(text));
+    Serial.printf("[Slide/%s] Tests: %s\n", g_config.device_name, text);
+  }
+  if (g_before[0]) Serial.printf("[Slide/%s] The firmware before: %s\n", g_config.device_name, g_before);
 }
 
 bool refuse(const char* what) {
@@ -948,6 +935,7 @@ bool begin(const Start& wanted) {
   }
   if (upright && kind < 0) return false;
   if (!start(wanted, kind, wanted.strip)) return false;
+  g_slid = true;
   if (upright && g_copies) make_copies();
   return true;
 }
@@ -961,6 +949,12 @@ void service() {
     take_copies();
   } else if (!g_ending && !g_ring_on) {
     drop_copies();
+    const bool fallback = g_sideways_kind < 0 || !cards_ready();
+    if (g_slid && (!g_state_ms || (fallback && millis() - g_state_ms > 60000U))) {
+      g_state_ms = millis() | 1U;
+      log_state();
+    }
+    g_slid = false;
   }
 }
 
@@ -994,7 +988,7 @@ void jump() {
 
 bool settled() {
   if (!g_active) return true;
-  if (static_cast<uint32_t>(esp_timer_get_time()) - g_last_us > 200000U) {
+  if (since_us(g_last_us) > 200000U) {
     give_back();
     return true;
   }

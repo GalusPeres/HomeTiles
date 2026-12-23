@@ -65,6 +65,8 @@ struct Report {
   uint32_t late;
 };
 Report report();
+// The panel's DMA had nothing to send at some moment since the last call.
+bool take_dry();
 
 }  // namespace rgb_page_slide
 

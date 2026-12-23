@@ -13,10 +13,9 @@
 // pixel, at the same place of every frame. After a slip larger than the FIFOs
 // (about 100 pixels) the last pixels wait for the next frame, so the end
 // comes later by the whole vertical blanking. Interrupts that run late do not
-// look like this: only the earliest of several frames counts. Smaller slips
-// stay below what the interrupt can resolve.
-//
-// All places are pixel clocks within one frame, blanking included.
+// look like this: only the earliest of several frames counts. Watch sees
+// these; its places are pixel clocks within one frame, blanking included.
+// Smaller slips move the end by just as many pixels: Place sees those.
 namespace rgb_scanout {
 
 class Watch {
@@ -103,6 +102,134 @@ class Watch {
   uint32_t count_ = 0;
   volatile int32_t slipped_ = 0;
   volatile int32_t spread_ = 0;
+};
+
+// Where the picture stands, to a pixel (Guition S3 2026-12-23: one or two
+// pixels too far right, seen by the user and not by Watch). The pixel clock
+// and the CPU's cycle counter come from the same crystal, a pixel is 20 cycles
+// at 12 MHz: the end of a frame's transfer has one exact place in every
+// period. The interrupt only ever comes later, so the earliest of many frames
+// is that place. A slip moves it for good, over restarts of the stream too:
+// the panel's own timing never stops. The framebuffers may differ a little in
+// how the memory hands over their last pixels, so each has its own place.
+// Clocks that do not match after all would look like a slip that goes on and
+// on: the first windows find that out, and then nothing is measured.
+class Place {
+ public:
+  // The panel's timing changed: everything anew.
+  void restart(uint32_t frame_cycles, uint32_t cycles_per_pixel) {
+    running_ = false;
+    frame_ = static_cast<int32_t>(frame_cycles);
+    pixel_ = static_cast<int32_t>(cycles_per_pixel);
+    seen_ = false;
+    place_ = 0;
+    moved_ = 0;
+    windows_ = 0;
+    drifts_ = false;
+    for (Base& base : bases_) base = Base();
+    begin_window();
+    skip_ = kSkip;
+    running_ = frame_cycles > 0 && cycles_per_pixel > 0;
+  }
+
+  void stop() { running_ = false; }
+  bool running() const { return running_; }
+  bool drifts() const { return drifts_; }
+
+  // From the interrupt at the end of a frame's transfer. `steady`: the driver
+  // sends framebuffer `index` by itself, no slide and no flash write.
+  __attribute__((always_inline)) inline void frame(uint32_t cycles, uint32_t index, bool steady) {
+    if (!running_) return;
+    const uint32_t since = cycles - last_;
+    last_ = cycles;
+    if (!seen_) {
+      seen_ = true;
+      return;
+    }
+    // Whole frames drop out, also those whose interrupt was lost.
+    place_ += static_cast<int32_t>(since % static_cast<uint32_t>(frame_));
+    while (place_ >= frame_ / 2) place_ -= frame_;
+    if (!steady || index != index_) {
+      index_ = index;
+      skip_ = kSkip;
+      begin_window();
+      return;
+    }
+    if (skip_) {
+      --skip_;
+      return;
+    }
+    if (place_ < earliest_) earliest_ = place_;
+    if (++count_ < kFrames) return;
+    const int32_t place = earliest_;
+    begin_window();
+    Base& base = bases_[index_ & 1U];
+    if (base.windows < kFirst) {
+      int32_t& early = base.windows < kFirst / 2 ? base.at : base.later;
+      if (place < early) early = place;
+      if (++base.windows < kFirst) return;
+      if (base.later - base.at >= pixel_ / 5) {
+        drifts_ = true;
+        running_ = false;
+      }
+      if (base.later < base.at) base.at = base.later;
+      return;
+    }
+    const int32_t off = place - base.at;
+    // Never earlier than in step: every interrupt of the first ones was late.
+    // Less than half a pixel: follows a clock that is not exact.
+    if (off <= -pixel_ / 2) base.at = place;
+    else if (off < pixel_ / 2) base.at += off / 4;
+    moved_ = off;
+    windows_ = windows_ + 1U;
+  }
+
+  // So many pixels too far right, seen twice in a row; 0: in its place.
+  // Called again and again, from the loop.
+  int32_t slipped() {
+    const uint32_t windows = windows_;
+    if (windows == asked_) return 0;
+    asked_ = windows;
+    // From seven tenths of a pixel on.
+    const int32_t pixels = pixel_ && moved_ > 0 ? (moved_ + pixel_ * 3 / 10) / pixel_ : 0;
+    const bool again = pixels > 0 && pixels == before_;
+    before_ = pixels;
+    return again ? pixels : 0;
+  }
+  // Tenths of a pixel, for the log.
+  int32_t tenths() const { return pixel_ ? moved_ * 10 / pixel_ : 0; }
+
+ private:
+  static constexpr uint32_t kFrames = 32;
+  static constexpr uint32_t kSkip = 4;
+  static constexpr uint32_t kFirst = 8;
+  struct Base {
+    uint32_t windows = 0;
+    int32_t at = INT32_MAX;
+    int32_t later = INT32_MAX;
+  };
+
+  __attribute__((always_inline)) inline void begin_window() {
+    earliest_ = INT32_MAX;
+    count_ = 0;
+  }
+
+  volatile bool running_ = false;
+  volatile bool drifts_ = false;
+  bool seen_ = false;
+  int32_t frame_ = 0;
+  int32_t pixel_ = 0;
+  uint32_t last_ = 0;
+  uint32_t index_ = 0;
+  uint32_t skip_ = 0;
+  int32_t place_ = 0;
+  int32_t earliest_ = INT32_MAX;
+  uint32_t count_ = 0;
+  Base bases_[2];
+  volatile int32_t moved_ = 0;
+  volatile uint32_t windows_ = 0;
+  uint32_t asked_ = 0;
+  int32_t before_ = 0;
 };
 
 }  // namespace rgb_scanout

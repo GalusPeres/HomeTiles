@@ -219,7 +219,7 @@ assert.match(read('src/devices/common/rgb_page_slide.h'), /#include <sdkconfig\.
 // The lists lie in internal memory, and nothing changes while the DMA already
 // reads where a list leads.
 assert.match(body(slide, 'bool init(const Config& config, uint8_t shown) {'), /heap_caps_malloc\(places \* sizeof\(rgb_slide::Item\), MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\)/);
-assert.match(body(slide, 'void task(void*) {'), /if \(g_active && now_us\(\) - g_frame_us < g_config\.period_us - kHandsOffUs\) prepare\(\);/);
+assert.match(body(slide, 'void task(void*) {'), /if \(g_active && since_us\(g_frame_us\) < g_config\.period_us - kHandsOffUs\) prepare\(\);/);
 const begin = body(slide, 'bool begin(const Start& start) {');
 assert.ok(begin.indexOf('if (since_us < g_config.period_us - kHandsOffUs) break;') < begin.indexOf('find_loop(current()'), 'past the end it is clear where the DMA is');
 assert.doesNotMatch(body(slide, 'bool IRAM_ATTR frame_done() {'), /Serial|heap_caps|xSemaphore|g_lists/);

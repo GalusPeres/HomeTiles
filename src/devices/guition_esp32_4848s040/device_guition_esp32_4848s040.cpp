@@ -1281,22 +1281,15 @@ struct TouchProbeBus {
     }
     return Wire.readBytes(to, bytes) == bytes;
   }
-  bool write(uint16_t reg, uint8_t value) { return writeTouchRegister(reg, value); }
   void line(const char* text) { Serial.println(text); }
   void* memory() { return heap_caps_malloc(TouchRawProbe::kMemory, MALLOC_CAP_SPIRAM); }
 };
 }  // namespace
 
 bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
-  if (g_touch_probe.done()) return readTouch(x, y);
+  const bool down = readTouch(x, y);
+  if (g_touch_probe.done()) return down;
   TouchProbeBus bus;
-  bool down = g_touch_active;
-  if (g_touch_probe.holds_place()) {
-    x = g_touch_last_x;
-    y = g_touch_last_y;
-  } else {
-    down = readTouch(x, y);
-  }
   if (g_touch_ready) g_touch_probe.step(bus, down, down ? x : 0, down ? y : 0, millis());
   if (g_touch_probe.done()) heap_caps_free(g_touch_probe.memory());
   return down;

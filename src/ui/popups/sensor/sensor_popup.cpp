@@ -628,6 +628,14 @@ static void show_hours_button(SensorPopupContext* ctx, bool shown) {
   }
 }
 
+// The entries of a list to read from its end: list[i] walks from the start.
+static std::vector<JsonObjectConst> list_items(JsonArrayConst list) {
+  std::vector<JsonObjectConst> items;
+  items.reserve(list.size());
+  for (JsonObjectConst item : list) items.push_back(item);
+  return items;
+}
+
 static bool extract_numeric(JsonVariant v, float& out) {
   if (v.isNull()) return false;
 
@@ -2887,11 +2895,12 @@ static void apply_binary_history_payload(SensorPopupContext* ctx,
   if (history_available && !activity.isNull()) {
     ctx->binary_activity.reserve(
         std::min(activity.size(), kBinaryMaxActivityEntries));
-    for (int source_index = static_cast<int>(activity.size()) - 1;
-         source_index >= 0 &&
+    const std::vector<JsonObjectConst> items = list_items(activity);
+    for (auto it = items.rbegin();
+         it != items.rend() &&
          ctx->binary_activity.size() < kBinaryMaxActivityEntries;
-         --source_index) {
-      JsonObjectConst item = activity[source_index].as<JsonObjectConst>();
+         ++it) {
+      const JsonObjectConst& item = *it;
       const uint64_t timestamp = extract_epoch(item["timestamp"]);
       String state = String(item["state"] | "unknown");
       if (!timestamp) continue;
@@ -3156,11 +3165,12 @@ static void apply_state_history_payload(SensorPopupContext* ctx,
   if (history_available && !activity.isNull()) {
     ctx->binary_activity.reserve(
         std::min(activity.size(), kBinaryMaxActivityEntries));
-    for (int source_index = static_cast<int>(activity.size()) - 1;
-         source_index >= 0 &&
+    const std::vector<JsonObjectConst> items = list_items(activity);
+    for (auto it = items.rbegin();
+         it != items.rend() &&
          ctx->binary_activity.size() < kBinaryMaxActivityEntries;
-         --source_index) {
-      const JsonObjectConst item = activity[source_index].as<JsonObjectConst>();
+         ++it) {
+      const JsonObjectConst& item = *it;
       const uint64_t timestamp = extract_epoch(item["timestamp"]);
       if (!timestamp) continue;
       SensorPopupContext::BinaryActivityEntry entry;
@@ -3318,13 +3328,13 @@ static void apply_history_payload(SensorPopupContext* ctx, const char* payload) 
 
   uint16_t points = static_cast<uint16_t>(count);
 
-  std::vector<float> plot_values(count, NAN);
-  for (size_t i = 0; i < count; ++i) {
-    JsonVariant v = values[i];
+  // values[i] walks the list from its start: 41,800 steps for 288 values.
+  std::vector<float> plot_values;
+  plot_values.reserve(count);
+  for (JsonVariant v : values) {
     float val = 0.0f;
-    if (extract_numeric(v, val) && (!ctx->editable || fabsf(val) < 100000000.0f)) {
-      plot_values[i] = val;
-    }
+    const bool usable = extract_numeric(v, val) && (!ctx->editable || fabsf(val) < 100000000.0f);
+    plot_values.push_back(usable ? val : NAN);
   }
 
   // Fill gaps as HA does: carry the last valid value into missing buckets,

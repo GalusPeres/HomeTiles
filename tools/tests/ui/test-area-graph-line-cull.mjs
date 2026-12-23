@@ -15,7 +15,7 @@ const start = header.indexOf('template <typename Plot>\ninline void trace_line('
 const end = header.indexOf('\n}\n', start) + 3;
 assert.ok(start >= 0 && end > start, 'trace_line in area_graph.h');
 const traceLine = header.slice(start, end);
-assert.ok(traceLine.includes('if (y >= near_top[n] && y <= near_bottom[n]) measure(near_index[n]);'),
+assert.ok(traceLine.includes('if (y >= near_list[n].top && y <= near_list[n].bottom) measure(near_list[n]);'),
   'a row measures only the segments that reach it');
 
 const harness = String.raw`

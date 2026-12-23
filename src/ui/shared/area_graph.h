@@ -7,6 +7,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <initializer_list>
 
 // The pictures of a Sensor graph (an lv_chart with one line series, mockups
@@ -186,7 +187,19 @@ inline void render_fade(uint16_t* pixels, uint32_t stride_px, int32_t width, int
   const float to[3] = {static_cast<float>(solid >> 11), static_cast<float>((solid >> 5) & 0x3F),
                        static_cast<float>(solid & 0x1F)};
   const float span = static_cast<float>(std::max<int32_t>(1, fade_bottom - fade_top));
+  // Rows above the whole line are card, rows below all of it fade: only the
+  // ones between look at each column.
+  int32_t highest = height, lowest = 0;
+  for (int32_t x = 0; x < width; ++x) {
+    if (tops[x] < 0) lowest = height;
+    else highest = std::min<int32_t>(highest, tops[x]), lowest = std::max<int32_t>(lowest, tops[x]);
+  }
   for (int32_t y = 0; y < height; ++y) {
+    uint16_t* row = pixels + y * stride_px;
+    if (y < highest) {
+      std::fill(row, row + width, plain);
+      continue;
+    }
     const float t = std::min(1.0f, std::max(0.0f, (y - fade_top) / span));
     const float alpha = top_opa / 255.0f * (1.0f - t * t * (3.0f - 2.0f * t));
     float level[3];
@@ -199,7 +212,12 @@ inline void render_fade(uint16_t* pixels, uint32_t stride_px, int32_t width, int
       for (int c = 0; c < 3; ++c) step[c] = std::min(kMax[c], static_cast<int>(level[c] + threshold));
       fade[x] = static_cast<uint16_t>((step[0] << 11) | (step[1] << 5) | step[2]);
     }
-    uint16_t* row = pixels + y * stride_px;
+    if (y >= lowest) {
+      int32_t x = 0;
+      for (; x + 8 <= width; x += 8) memcpy(row + x, fade, sizeof(fade));
+      for (; x < width; ++x) row[x] = fade[x & 7];
+      continue;
+    }
     for (int32_t x = 0; x < width; ++x) row[x] = tops[x] >= 0 && y >= tops[x] ? fade[x & 7] : plain;
   }
 }
@@ -248,8 +266,15 @@ inline void trace_line(const Point* points, int32_t count, int32_t width, int32_
   // segment near the column, and a jumpy line spans many rows: the house
   // load's popup graph took 77 ms on the S3, a temperature's 38 (b611).
   const float cull = half + 1.0f;
+  // Squared distances up to which a pixel is certainly full and from which it
+  // is certainly empty: only the line's edge needs the square root.
+  const float full = half > 0.5f ? (half - 0.5f) * (half - 0.5f) * 0.999f : -1.0f;
+  const float empty = (half + 0.5f) * (half + 0.5f) * 1.001f;
   constexpr int kNear = 32;
-  int32_t near_index[kNear], near_top[kNear], near_bottom[kNear];
+  struct Near {
+    int32_t top, bottom;           // the rows it reaches in this column
+    float px, ay, dx, dy, length;  // the column beside its start, its run, length squared
+  } near_list[kNear];
   int32_t first = 1;
   for (int32_t x = 0; x < width; ++x) {
     // Segments reaching this column: they run left to right.
@@ -277,10 +302,8 @@ inline void trace_line(const Point* points, int32_t count, int32_t width, int32_
       const int32_t to = std::min<int32_t>(height - 1, static_cast<int32_t>(std::ceil(y2 + cull)));
       if (from > to) continue;
       if (near < kNear) {
-        near_index[near] = i;
-        near_top[near] = from;
-        near_bottom[near] = to;
-        ++near;
+        const float dx = static_cast<float>(b.x - a.x), dy = static_cast<float>(b.y - a.y);
+        near_list[near++] = {from, to, static_cast<float>(x - a.x), static_cast<float>(a.y), dx, dy, dx * dx + dy * dy};
       } else {
         crowded = true;
       }
@@ -290,23 +313,29 @@ inline void trace_line(const Point* points, int32_t count, int32_t width, int32_
     if (top > bottom) continue;
     for (int32_t y = top; y <= bottom; ++y) {
       float nearest = 1e9f;
-      auto measure = [&](int32_t i) {
-        const Point a = points[i - 1], b = points[i];
-        const float dx = static_cast<float>(b.x - a.x), dy = static_cast<float>(b.y - a.y);
-        const float px = static_cast<float>(x - a.x), py = static_cast<float>(y - a.y);
-        const float length = dx * dx + dy * dy;
-        const float t = length > 0 ? std::min(1.0f, std::max(0.0f, (px * dx + py * dy) / length)) : 0.0f;
-        const float ex = px - t * dx, ey = py - t * dy;
+      auto measure = [&](const Near& s) {
+        const float py = static_cast<float>(y) - s.ay;
+        const float along = s.px * s.dx + py * s.dy;
+        const float t = along <= 0.0f ? 0.0f : along >= s.length ? 1.0f : along / s.length;
+        const float ex = s.px - t * s.dx, ey = py - t * s.dy;
         nearest = std::min(nearest, ex * ex + ey * ey);
       };
       if (crowded) {
         for (int32_t i = first; i < last; ++i) {
-          if (points[i - 1].y != kGap && points[i].y != kGap) measure(i);
+          const Point a = points[i - 1], b = points[i];
+          if (a.y == kGap || b.y == kGap) continue;
+          const float dx = static_cast<float>(b.x - a.x), dy = static_cast<float>(b.y - a.y);
+          measure({0, 0, static_cast<float>(x - a.x), static_cast<float>(a.y), dx, dy, dx * dx + dy * dy});
         }
       } else {
         for (int n = 0; n < near; ++n) {
-          if (y >= near_top[n] && y <= near_bottom[n]) measure(near_index[n]);
+          if (y >= near_list[n].top && y <= near_list[n].bottom) measure(near_list[n]);
         }
+      }
+      if (nearest >= empty) continue;
+      if (nearest <= full) {
+        plot(x, y, 255u);
+        continue;
       }
       const float coverage = half + 0.5f - std::sqrt(nearest);
       if (coverage <= 0.0f) continue;

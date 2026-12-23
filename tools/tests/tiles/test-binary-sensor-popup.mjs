@@ -88,7 +88,7 @@ assert.match(
 );
 assert.match(
   popup,
-  /static_cast<int>\(activity\.size\(\)\) - 1[\s\S]*--source_index/,
+  /items = list_items\(activity\);\s*for \(auto it = items\.rbegin\(\);/,
   'Activity must be displayed newest-first like Home Assistant',
 );
 for (const timelineField of [

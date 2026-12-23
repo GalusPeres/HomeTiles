@@ -9,7 +9,7 @@ mountSerialStatus(document, baseUrl);
 // wait for esptool's CDN. The page modules retain their controls and sessions.
 const components = [
   { selector: "[data-device-logs]", status: "[data-log-status]", source: "logs",
-    module: "./device-logs.mjs?v=device-logs-6" },
+    module: "./device-logs.mjs?v=device-logs-7" },
   { selector: "[data-hometiles-installer]", status: "#installer-status", source: "installer",
     module: "./installer.mjs?v=installer-ui-19" },
 ];

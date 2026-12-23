@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { SerialLogBuffer, LOG_LIMITS } from "../../../docs/assets/javascripts/serial-log-buffer.mjs";
-import { SerialLogSession, SERIAL_LOG_OPTIONS } from "../../../docs/assets/javascripts/serial-log-session.mjs";
+import { SerialLogSession, SERIAL_LOG_OPTIONS, describeSerialPort } from "../../../docs/assets/javascripts/serial-log-session.mjs";
 import { SerialLogStore, SERIAL_LOG_STORAGE_KEY } from "../../../docs/assets/javascripts/serial-log-store.mjs";
 import { runDomHarness } from "../../lib/headless-dom.mjs";
 
@@ -113,6 +113,7 @@ for (const usbVendorId of [0x303a, 0x1a86, 0x10c4, 0x0403, 0xffff]) {
   assert.equal(requests, 1, "Double Connect must not create a second chooser");
   await tick();
   assert.equal(run.states.at(-1).state, "connected");
+  assert.equal(run.session.portLabel, describeSerialPort(port), "The connected port is described for the status line");
   const bytes = new TextEncoder().encode("Boot: Küche ☀️\r\n");
   for (const byte of bytes) port.controller.enqueue(new Uint8Array([byte]));
   await tick();
@@ -122,6 +123,17 @@ for (const usbVendorId of [0x303a, 0x1a86, 0x10c4, 0x0403, 0xffff]) {
   assert.deepEqual(port.events, ["open", "cancel", "cancelled", "close"]);
   assert.equal(run.session.active, false);
 }
+
+// The port line: the bridge chip by its USB vendor, the IDs in hex; a port
+// without USB IDs (or whose getInfo fails) is still named.
+assert.equal(describeSerialPort({ getInfo: () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 }) }), "ESP32 USB (303A:1001)");
+assert.equal(describeSerialPort({ getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0x7523 }) }), "CH34x USB-UART (1A86:7523)");
+assert.equal(describeSerialPort({ getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea60 }) }), "CP210x USB-UART (10C4:EA60)");
+assert.equal(describeSerialPort({ getInfo: () => ({ usbVendorId: 0x0403 }) }), "FTDI USB-UART (0403)");
+assert.equal(describeSerialPort({ getInfo: () => ({ usbVendorId: 0xffff, usbProductId: 1 }) }), "USB (FFFF:0001)");
+assert.equal(describeSerialPort({ getInfo: () => ({}) }), "Serial port");
+assert.equal(describeSerialPort({ getInfo() { throw new Error("gone"); } }), "Serial port");
+assert.equal(describeSerialPort({}), "Serial port");
 
 {
   const chooser = deferred();
@@ -217,7 +229,7 @@ runDomHarness({
     async requestPort() {
       requests++;
       const readable = new ReadableStream({ start(value) { controller = value; } });
-      port = { readable, async open() {}, async close() {
+      port = { readable, getInfo: () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 }), async open() {}, async close() {
         check(!readable.locked, 'Port lock leaked'); closes++;
       } };
       return port;
@@ -236,6 +248,7 @@ runDomHarness({
     check(requests === 1 && el('connect').disabled && !el('disconnect').disabled, 'Connected controls');
     dispatchEvent(new Event('pageshow'));
     check(!el('disconnect').disabled && el('status').dataset.kind === 'success', 'Initial pageshow reset an active connection');
+    check(el('status').textContent === 'Connected: ESP32 USB (303A:1001) · 115200 baud', 'The status names the connected port: ' + el('status').textContent);
     emit('<img src=x onerror="window.logXss=true">\\n[Mem] free=40 KB\\n');
     await wait();
     check(!el('output').querySelector('img') && !window.logXss, 'Unsafe serial HTML');
@@ -245,6 +258,7 @@ runDomHarness({
     el('copy').click();
     await wait();
     check(clipboard.includes('Newest output'), 'Copy missed pending render data');
+    check(clipboard.includes('(ESP32 USB (303A:1001), 115200 baud) ---'), 'The copied log names the port: ' + clipboard.slice(0, 120));
     check(el('action').textContent === 'Log copied.', 'Copy feedback');
     await wait(1400);
     el('clear').click(); await wait();

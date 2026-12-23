@@ -1,5 +1,5 @@
 import { SerialLogBuffer } from "./serial-log-buffer.mjs?v=device-logs-2";
-import { SerialLogSession } from "./serial-log-session.mjs?v=device-logs-5";
+import { SerialLogSession } from "./serial-log-session.mjs?v=device-logs-6";
 import { SerialLogStore } from "./serial-log-store.mjs?v=device-logs-2";
 import { retainPageComponent } from "./retained-page-component.mjs?v=serial-navigation-2";
 import { serialAccess } from "./serial-access.mjs?v=serial-navigation-2";
@@ -102,9 +102,9 @@ export function mountDeviceLogs(root, { browser = window, platform = navigator }
       else if (state === "connected") {
         captureDetached = false;
         buffer.resetStream();
-        buffer.append(`${buffer.length ? "\n" : ""}--- Serial capture: ${new Date().toISOString()} (115200 baud) ---\n`);
+        buffer.append(`${buffer.length ? "\n" : ""}--- Serial capture: ${new Date().toISOString()} (${session.portLabel}, 115200 baud) ---\n`);
         dirty = true;
-        status("Connected at 115200 baud.", "success");
+        status(`Connected: ${session.portLabel} · 115200 baud`, "success");
       } else if (state === "disconnecting") status("Disconnecting…");
       else if (state === "busy") status("Wait for firmware flashing to finish before connecting.", "warning");
       else if (state === "cancelled") status("No port selected. Connect when ready.");

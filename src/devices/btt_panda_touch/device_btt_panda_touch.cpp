@@ -13,6 +13,8 @@
 
 #include <cstring>
 
+#include "src/devices/common/rgb_bounce_slide.h"
+
 namespace DeviceBTTPandaTouch {
 
 namespace {
@@ -73,6 +75,8 @@ constexpr uint8_t kTouchErrorReleaseThreshold = 16;
 esp_lcd_panel_handle_t g_panel = nullptr;
 uint16_t* g_framebuffer = nullptr;
 uint16_t* g_framebuffers[2] = {nullptr, nullptr};
+bool g_sliding = false;
+bool g_slide_tried = false;
 // The buffer the panel is scanning right now. The UI is drawn into the other
 // one and the panel switches over at the frame boundary, so a redraw never
 // tears: the panel always reads a finished picture.
@@ -168,6 +172,11 @@ void syncRegion(int32_t x, int32_t y, int32_t w, int32_t h) {
 // The start of a new frame: the drawn buffer is brought up to date with the
 // picture on the glass before the first band is written into it.
 void beginFrame() {
+  // A page that follows the finger is drawn whole into the buffer it has.
+  if (g_sliding) {
+    g_frameOpen = true;
+    return;
+  }
   const uint8_t drawn = g_displayedBuffer == 0 ? 1 : 0;
   g_framebuffer = g_framebuffers[drawn];
   if (!g_framebuffer) return;
@@ -240,6 +249,68 @@ bool initTouch() {
   return true;
 }
 
+// The page that follows the finger (rgb_bounce_slide.h): the UI draws the new
+// one into the buffer it always draws into, while the panel gets rows of both.
+bool IRAM_ATTR onBounceEmpty(esp_lcd_panel_handle_t, void* buffer, int first_pixel, int bytes, void*) {
+  return rgb_bounce_slide::fill(buffer, first_pixel, bytes);
+}
+
+bool IRAM_ATTR onFrameComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t*, void*) {
+  return rgb_bounce_slide::frame_done();
+}
+
+bool slideReady(PageWay) { return g_display_ready && !g_sliding && !g_frameOpen && rgb_bounce_slide::ready(); }
+
+bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+  if (!slideReady(way)) return false;
+  rgb_bounce_slide::Start start;
+  start.from = g_displayedBuffer;
+  start.way = way;
+  start.flipped = (g_rotation & 0x02) != 0;
+  start.head = head;
+  start.strip = strip;
+  start.background = background;
+  start.edge = edge;
+  if (!rgb_bounce_slide::begin(start)) return false;
+  g_framebuffer = g_framebuffers[g_displayedBuffer ^ 1U];
+  g_sliding = true;
+  return true;
+}
+
+// forward: the new page stays. Otherwise the old one shows again, and the UI
+// draws it anew.
+void endSlide(bool forward) {
+  if (!g_sliding) return;
+  g_sliding = false;
+  if (forward) g_displayedBuffer ^= 1U;
+  rgb_bounce_slide::end(g_displayedBuffer);
+  g_framebuffer = g_framebuffers[g_displayedBuffer ^ 1U];
+  // What was drawn is shown or gone: the next frame starts from the glass.
+  g_damageX0 = 0;
+  g_damageY0 = 0;
+  g_damageX1 = -1;
+  g_damageY1 = -1;
+  g_frameOpen = false;
+}
+
+void initSlides() {
+#if defined(DEVICE_PAGE_SLIDE_ON)
+  if (g_slide_tried || !g_display_ready) return;
+  g_slide_tried = true;
+  rgb_bounce_slide::Config slide;
+  slide.panel = g_panel;
+  slide.framebuffers[0] = g_framebuffers[0];
+  slide.framebuffers[1] = g_framebuffers[1];
+  slide.width = kScreenWidth;
+  slide.height = kScreenHeight;
+  slide.bounce_bytes = kScreenWidth * 20 * sizeof(uint16_t);
+  slide.burst_bytes = 64;  // the driver's own when none is asked for
+  if (rgb_bounce_slide::init(slide)) {
+    display_slide::use(rgb_bounce_slide::engine(slideReady, beginSlide, endSlide, [] { return g_sliding; }));
+  }
+#endif
+}
+
 bool initDisplay() {
   pinMode(kPanelReset, OUTPUT);
   digitalWrite(kPanelReset, LOW);
@@ -293,6 +364,13 @@ bool initDisplay() {
     Serial.printf("[Device/BTT Panda Touch] RGB panel failed: %s\n",
                   esp_err_to_name(err));
     return false;
+  }
+  esp_lcd_rgb_panel_event_callbacks_t callbacks{};
+  callbacks.on_bounce_empty = onBounceEmpty;
+  callbacks.on_frame_buf_complete = onFrameComplete;
+  if (esp_lcd_rgb_panel_register_event_callbacks(g_panel, &callbacks, nullptr) != ESP_OK) {
+    Serial.println("[Device/BTT Panda Touch] RGB callbacks failed, pages turn at once");
+    g_slide_tried = true;
   }
   err = esp_lcd_panel_reset(g_panel);
   if (err != ESP_OK) return false;
@@ -349,7 +427,7 @@ bool init() {
   return true;
 }
 
-void update() {}
+void update() { initSlides(); }
 
 void displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
                        const uint16_t* data) {
@@ -428,6 +506,11 @@ void displayWaitDMA() {}
 // without copying the whole screen every frame.
 void displayWaitDisplay() {
   if (!g_display_ready || !g_panel) return;
+  // The panel shows both pages; which one stays decides the finger.
+  if (g_sliding) {
+    g_frameOpen = false;
+    return;
+  }
   const uint8_t drawn = g_displayedBuffer == 0 ? 1 : 0;
   if (!g_framebuffers[drawn]) return;
   // A frame that drew nothing must not switch the panel: at boot the first

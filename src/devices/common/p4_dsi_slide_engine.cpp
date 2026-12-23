@@ -10,6 +10,7 @@
 #include "src/devices/common/p4_dsi_page_slide.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_rows.h"
+#include "src/devices/common/slide_start.h"
 #include "src/devices/page_slide_select.h"
 
 namespace p4_dsi_slide_engine {
@@ -23,25 +24,6 @@ bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_d
   BaseType_t woken = pdFALSE;
   if (g_refresh_done) xSemaphoreGiveFromISR(g_refresh_done, &woken);
   return woken == pdTRUE;
-}
-
-// A part of the screen in one color, through the cache into the memory.
-bool fill(const Surface& surface, Turn turn, uint16_t* framebuffer, const card_grow::Rect& screen, uint16_t color) {
-  if (screen.w <= 0 || screen.h <= 0) return true;
-  p4_dsi_slide::Panel panel;
-  panel.width = surface.width;
-  panel.rows = surface.height;
-  panel.flipped = turn.flipped;
-  panel.lies = turn.lies;
-  const card_grow::Rect at = p4_dsi_slide::panel_rect(panel, screen);
-  for (int32_t row = 0; row < at.h; ++row) {
-    uint16_t* pixel = framebuffer + static_cast<size_t>(at.y + row) * surface.width + at.x;
-    for (int32_t i = 0; i < at.w; ++i) pixel[i] = color;
-  }
-  const uint16_t* const first = framebuffer + static_cast<size_t>(at.y) * surface.width + at.x;
-  const uint16_t* const last = framebuffer + static_cast<size_t>(at.y + at.h - 1) * surface.width + at.x + at.w;
-  return esp_cache_msync(const_cast<uint16_t*>(first), static_cast<size_t>(last - first) * sizeof(uint16_t),
-                         ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED) == ESP_OK;
 }
 
 #if defined(DEVICE_PAGE_SLIDE_ON)
@@ -76,27 +58,20 @@ bool ready(PageWay way, Turn turn) { return p4_dsi_page_slide::ready(way, turn.l
 
 bool begin(const Surface& surface, Turn turn, PageWay way, int32_t wanted_head, int32_t strip, uint16_t background, uint16_t edge,
            uint16_t* incoming, uint16_t* shown) {
-  const int32_t ui_w = turn.lies ? surface.width : surface.height;
-  const int32_t ui_h = turn.lies ? surface.height : surface.width;
-  // Where the rows are the screen's columns, pieces are whole words of four
-  // pixels: the rest of the head belongs to the empty gap under it.
-  const int32_t head = turn.lies ? wanted_head : wanted_head / p4_dsi_slide::kStep * p4_dsi_slide::kStep;
-  if (!incoming || !shown || strip < 0 || strip > ui_w || head < 0 || strip + head > ui_h) return false;
-  // From below or above the new page lies still: its lower rim comes first, or
-  // the one right under the head.
-  card_grow::Rect first{0, 0, ui_w, strip};
-  switch (way) {
-    case PageWay::FromRight: first = {0, 0, strip, ui_h}; break;
-    case PageWay::FromLeft: first = {ui_w - strip, 0, strip, ui_h}; break;
-    case PageWay::FromBelow: first.y = ui_h - strip; break;
-    case PageWay::FromAbove: first.y = head; break;
-  }
-  if (!fill(surface, turn, incoming, first, background)) return false;
-  if (way_is_upright(way)) {
-    // The rim of the page that goes: its last rows, or its first ones.
-    constexpr int32_t kLine = 2;
-    if (!fill(surface, turn, shown, {0, way == PageWay::FromBelow ? ui_h - kLine : head, ui_w, kLine}, edge)) return false;
-  }
+  p4_dsi_slide::Panel panel;
+  panel.width = surface.width;
+  panel.rows = surface.height;
+  panel.flipped = turn.flipped;
+  panel.lies = turn.lies;
+  const int32_t head = slide_start::head_of(turn.lies, wanted_head);
+  // Through the cache into the memory the DMA reads.
+  const auto sync = [&](const uint16_t* framebuffer, const card_grow::Rect& at) {
+    const uint16_t* const first = framebuffer + static_cast<size_t>(at.y) * surface.width + at.x;
+    const uint16_t* const last = framebuffer + static_cast<size_t>(at.y + at.h - 1) * surface.width + at.x + at.w;
+    return esp_cache_msync(const_cast<uint16_t*>(first), static_cast<size_t>(last - first) * sizeof(uint16_t),
+                           ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED) == ESP_OK;
+  };
+  if (!slide_start::paint(panel, way, head, strip, background, edge, incoming, shown, sync)) return false;
   p4_dsi_page_slide::Start start;
   start.from = shown;
   start.to = incoming;

@@ -97,10 +97,7 @@ const methodBody = (source, name) => {
 for (const name of ['bool beginAtomicFrame', 'bool commitAtomicFrame', 'void service',
   'bool canonicalizeForStorage']) {
   assert.equal(methodBody(device, name).replaceAll('WaveshareS3Lcd7AtomicDisplay', 'WaveshareAtomicRgbDisplay'),
-    // Its pages follow the finger (rgb_sliding_display.h); here the CPU sends
-    // the picture through the bounce buffers and pages turn at once.
-    methodBody(reference, name).replace(/ (?:endSlide\(true\)|serviceStream\(\)|stopStream\(\));/, ''),
-    `${name} matches the Waveshare S3 4B profile`);
+    methodBody(reference, name), `${name} matches the Waveshare S3 4B profile`);
 }
 assert.match(deviceCode, /config\.num_fbs = 2;/);
 assert.match(deviceCode, /config\.flags\.double_fb = true;/);

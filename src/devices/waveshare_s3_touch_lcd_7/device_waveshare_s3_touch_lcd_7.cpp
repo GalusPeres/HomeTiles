@@ -1,5 +1,6 @@
 #include "src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.h"
 #include "src/devices/device_select.h"
+#include "src/devices/common/rgb_bounce_slide.h"
 
 // Every .cpp of the sketch compiles for every profile: the ESP32-S3-only
 // headers below (Arduino_GFX_Library, esp_phy_init.h) exist only in this
@@ -233,6 +234,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
     // callbacks defined in its body would otherwise be inline functions with
     // external linkage in COMDAT sections, where the Xtensa linker cannot
     // place their literals ("dangerous relocation: l32r").
+    static void useSlides();
+
     namespace {
     class WaveshareS3Lcd7AtomicDisplay final : public Arduino_RGB_Display {
      public:
@@ -327,6 +330,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
           esp_lcd_rgb_panel_event_callbacks_t callbacks{};
           callbacks.on_vsync = onVsync;
           callbacks.on_frame_buf_complete = onFrameComplete;
+          callbacks.on_bounce_empty = onBounceEmpty;
           err = esp_lcd_rgb_panel_register_event_callbacks(
               panel_handle_, &callbacks, this);
         }
@@ -373,6 +377,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
         }
         if (storage_transition_) return false;
         if (atomic_pending_) return true;
+        endSlide(true);
 
         pending_index_ = active_index_ ^ 1U;
         if (pending_index_ == 0) canonical_fb0_valid_ = false;
@@ -409,6 +414,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
       }
 
       void service() {
+        serviceStream();
         // A software JPEG decode on this S3 can legitimately take several
         // seconds before LVGL reaches the first full-screen flush. Keep a generous
         // failsafe for truly abandoned transitions without cancelling valid work.
@@ -427,6 +433,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
 
       bool canonicalizeForStorage() {
         if (!panel_handle_) return false;
+        stopStream();
         storage_transition_ = true;
         if (atomic_pending_) {
           commitAtomicFrame();
@@ -498,6 +505,37 @@ namespace DeviceWaveshareS3TouchLCD7 {
         return err;
       }
 
+      // The page that follows the finger (rgb_bounce_slide.h): the UI draws the
+      // new one into the other framebuffer while the panel gets rows of both.
+      // Before anything else takes the framebuffers the slide ends.
+      bool slideReady() const {
+        return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && rgb_bounce_slide::ready();
+      }
+
+      bool beginSlide(rgb_bounce_slide::Start start) {
+        if (!slideReady()) return false;
+        start.from = active_index_;
+        if (!rgb_bounce_slide::begin(start)) return false;
+        pending_index_ = active_index_ ^ 1U;
+        if (pending_index_ == 0) canonical_fb0_valid_ = false;
+        _framebuffer = framebuffers_[pending_index_];
+        sliding_ = true;
+        return true;
+      }
+
+      // forward: the page that came in stays. Otherwise the panel shows the old
+      // framebuffer again and the UI draws into that one, the same page anew.
+      void endSlide(bool forward) {
+        if (!sliding_) return;
+        sliding_ = false;
+        if (forward) active_index_ = pending_index_;
+        rgb_bounce_slide::end(active_index_);
+        canonical_fb0_valid_ = active_index_ == 0;
+        _framebuffer = framebuffers_[active_index_];
+      }
+
+      bool sliding() const { return sliding_; }
+
       // Copies a row-major block in panel coordinates (end exclusive) into the
       // framebuffer LVGL currently draws to: the visible one, or the hidden one
       // while an atomic frame is open. The software rotation paths call it with
@@ -526,6 +564,29 @@ namespace DeviceWaveshareS3TouchLCD7 {
       }
 
      private:
+      void stopStream() { endSlide(true); }
+
+      void serviceStream() {
+#if defined(DEVICE_PAGE_SLIDE_ON)
+        // Once the LVGL band has its memory (display_manager.cpp).
+        if (slide_tried_ || !panel_handle_ || atomic_pending_ || storage_transition_) return;
+        slide_tried_ = true;
+        rgb_bounce_slide::Config slide;
+        slide.panel = panel_handle_;
+        slide.framebuffers[0] = framebuffers_[0];
+        slide.framebuffers[1] = framebuffers_[1];
+        slide.width = _fb_width;
+        slide.height = _fb_height;
+        slide.bounce_bytes = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE * sizeof(uint16_t);
+        slide.burst_bytes = 64;
+        if (rgb_bounce_slide::init(slide)) useSlides();
+#endif
+      }
+
+      static bool IRAM_ATTR onBounceEmpty(esp_lcd_panel_handle_t, void* buffer, int first_pixel, int bytes, void*) {
+        return rgb_bounce_slide::fill(buffer, first_pixel, bytes);
+      }
+
       static bool IRAM_ATTR onFrameComplete(
           esp_lcd_panel_handle_t panel,
           const esp_lcd_rgb_panel_event_data_t* event_data, void* user_ctx) {
@@ -539,7 +600,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
           noteRefill(esp_timer_get_time() * 1000, !self->storage_transition_);
         }
 #endif
-        return false;
+        return rgb_bounce_slide::frame_done();
       }
 
       static bool IRAM_ATTR onVsync(
@@ -586,6 +647,8 @@ namespace DeviceWaveshareS3TouchLCD7 {
       volatile bool restart_one_shot_armed_ = false;
       volatile bool restart_vsync_seen_ = false;
       volatile uint32_t restart_eof_baseline_ = 0;
+      bool sliding_ = false;
+      bool slide_tried_ = false;
     };
     }  // namespace
 
@@ -749,6 +812,30 @@ namespace DeviceWaveshareS3TouchLCD7 {
         } else {
             releaseRotateBuffer();
         }
+    }
+
+
+    // The UI's connection to the pages that follow the finger. They lie in the
+    // panel as the flush below turns them.
+    static void useSlides()
+    {
+        display_slide::use(rgb_bounce_slide::engine(
+            [](PageWay) { return g_display_ready && g_gfx && g_gfx->slideReady(); },
+            [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+                if (!g_display_ready || !g_gfx) return false;
+                const uint8_t rot = effectiveRotation();
+                rgb_bounce_slide::Start start;
+                start.way = way;
+                start.lies = (rot & 1) == 0;
+                start.flipped = (rot & 2) != 0;
+                start.head = head;
+                start.strip = strip;
+                start.background = background;
+                start.edge = edge;
+                return g_gfx->beginSlide(start);
+            },
+            [](bool forward) { if (g_gfx) g_gfx->endSlide(forward); },
+            [] { return g_gfx && g_gfx->sliding(); }));
     }
 
 

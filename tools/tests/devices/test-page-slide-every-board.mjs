@@ -2,7 +2,8 @@
 // was made on (user 2026-12-24: "Es muss fuer alle Geraete funktionieren").
 // The UI knows one connection (display_slide.h), and whatever drives a panel
 // tells it how: the shared P4 layer for all of its boards, the S3 RGB panels
-// through one class, the Waveshare 4B and the Tab5 out of their own drivers.
+// through one class, those whose picture the CPU sends through another engine,
+// the Waveshare 4B and the Tab5 out of their own drivers.
 // A new device must be connected, or it is named here.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,9 +17,7 @@ const walk = (dir) => fs.readdirSync(dir, {withFileTypes: true}).flatMap((entry)
 
 // Turns its pages at once, and why.
 const without = {
-  btt_panda_touch: /config\.bounce_buffer_size_px = kScreenWidth \* 20;/,        // the CPU sends the picture
-  waveshare_s3_touch_lcd_7: /config\.bounce_buffer_size_px = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE;/,
-  guition_jc1060f570c: /config\.num_fbs = 1;/,                                   // ESP32-S31, no engine yet
+  guition_jc1060f570c: /config\.num_fbs = 1;/,  // ESP32-S31, one framebuffer, no engine yet
 };
 const devices = path.join(repoRoot, 'src/devices');
 const boards = fs.readdirSync(devices, {withFileTypes: true})
@@ -26,11 +25,12 @@ const boards = fs.readdirSync(devices, {withFileTypes: true})
   .map((entry) => ({name: entry.name, code: walk(path.join(devices, entry.name)).filter((file) => /\.(cpp|h)$/.test(file))
     .map((file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).join('\n')}))
   .filter((board) => board.code);
-const ways = {shared: [], s3: [], own: [], none: []};
+const ways = {shared: [], s3: [], bounce: [], own: [], none: []};
 for (const {name, code} of boards) {
   const way = code.includes('p4_dsi_ui_ppa::registerBandCopy(') ? 'shared'
     : code.includes('final : public RgbSlidingDisplay {') ? 's3'
-      : code.includes('display_slide::use(p4_dsi_slide_engine::engine(') ? 'own' : 'none';
+      : code.includes('rgb_bounce_slide::init(slide)') ? 'bounce'
+        : code.includes('display_slide::use(p4_dsi_slide_engine::engine(') ? 'own' : 'none';
   ways[way].push(name);
   if (way === 'none') assert.match(code, without[name] ?? /^$/, `${name}: pages follow the finger on every board`);
   // Nothing of it lives in a board's own interface any more.
@@ -46,6 +46,7 @@ for (const {name, code} of boards) {
 }
 assert.equal(ways.shared.length, 14, ways.shared.join(' '));
 assert.equal(ways.s3.length, 6, ways.s3.join(' '));
+assert.deepEqual(ways.bounce, ['btt_panda_touch', 'waveshare_s3_touch_lcd_7']);  // test-rgb-bounce-slide.mjs
 assert.deepEqual(ways.own, ['m5stacks_tab5', 'waveshare_4b']);
 assert.deepEqual(ways.none.sort(), Object.keys(without).sort());
 
@@ -179,4 +180,4 @@ int main() {
 });
 if (out === null) process.exit(0);
 assert.equal(Number(out), 4 * 3 * 4 * 7);
-console.log(`Page slide on every board: ${ways.shared.length} P4 boards share one layer, ${ways.s3.length} S3 boards one class, ${ways.own.length} have drivers of their own, ${ways.none.length} turn at once; ${out.trim()} first pictures right`);
+console.log(`Page slide on every board: ${ways.shared.length} P4 boards share one layer, ${ways.s3.length} S3 boards one class, ${ways.bounce.length} an engine for the CPU's rows, ${ways.own.length} have drivers of their own, ${ways.none.length} turn at once; ${out.trim()} first pictures right`);

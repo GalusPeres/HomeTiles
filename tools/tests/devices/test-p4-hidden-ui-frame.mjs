@@ -32,8 +32,8 @@ assert.match(show, /if \(swap_err != ESP_OK\) \{[^}]*active_index_ \^= 1U;/);
 assert.match(show, /drainRefreshSignal\(\);\s*refresh_pending_ = true;/);
 
 // A stream or the full screen starting under a hidden frame shows it first.
-assert.match(body(presenter, 'bool Presenter::begin(bool covers_panel) {'), /if \(double_buffer_active_\) return true;[^;]*\s*showHiddenUi\(\);/);
-assert.match(body(presenter, 'bool Presenter::beginFullFrames() {'), /showHiddenUi\(\);\s*finishPendingSwap\(\);/);
+assert.match(body(presenter, 'bool Presenter::begin(bool covers_panel) {'), /if \(double_buffer_active_\) return true;\s*endSlide\(true\);[^;]*\s*showHiddenUi\(\);/);
+assert.match(body(presenter, 'bool Presenter::beginFullFrames() {'), /endSlide\(true\);\s*showHiddenUi\(\);\s*finishPendingSwap\(\);/);
 // A hidden frame is not read by the panel: its writes wait for no read-out.
 assert.match(presenter, /if \(before_write_ && !hidden_ui_\) before_write_\(dst_y, h\);/);
 

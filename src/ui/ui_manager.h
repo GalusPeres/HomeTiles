@@ -141,6 +141,8 @@ private:
   void updateTouchPress(lv_indev_t *input);
   void runSwipeAction(uint8_t action);
   void turnPage(int step);
+  // Moves the page with the finger (page_slide.h); false: no slide here.
+  bool slidePage(lv_indev_t *input, int32_t x, int step, bool released);
   void openPage(int number);
   static void settings_gesture_indev_event_cb(lv_event_t *e);
   static void settings_gesture_pressed_object_event_cb(lv_event_t *e);

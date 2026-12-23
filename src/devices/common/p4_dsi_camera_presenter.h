@@ -94,6 +94,17 @@ class Presenter {
   bool showHiddenUi();
   bool hiddenUi() const { return hidden_ui_; }
 
+  // A page that comes in sideways (p4_dsi_page_slide.h): the UI draws it into
+  // the hidden framebuffer while the panel moves both. `next`: it comes from
+  // the right; its first `strip` columns are cleared to `background`, they
+  // show before it is drawn. endSlide(true): the new page stays; false: the
+  // panel shows the old framebuffer again and the UI, still hidden, is drawn
+  // anew by the caller.
+  bool slideReady() const;
+  bool beginSlide(bool next, uint8_t rotation, int32_t strip, uint16_t background);
+  void endSlide(bool forward);
+  bool sliding() const { return sliding_; }
+
   // Call after a normal UI write into activeFramebuffer(). PPA writers must
   // set ppa_writer so cached CPU lines cannot later overwrite the DMA result.
   bool noteUiWrite(int32_t x, int32_t y, int32_t w, int32_t h,
@@ -177,6 +188,8 @@ class Presenter {
   bool full_frames_ = false;
   // activeFramebuffer() is the one out of sight until showHiddenUi().
   bool hidden_ui_ = false;
+  // showHiddenUi() waits for endSlide().
+  bool sliding_ = false;
   uint16_t* ui_copy_ = nullptr;
 };
 

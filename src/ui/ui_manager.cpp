@@ -1,4 +1,5 @@
 #include "src/ui/navigation/view_navigation.h"
+#include "src/ui/navigation/page_slide.h"
 #include "src/ui/ui_manager.h"
 
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -761,6 +762,14 @@ void UIManager::processPageSwipeMotion(lv_indev_t* input, bool released) {
     processPopupSwipeMotion(input, released);
     return;
   }
+#if defined(DEVICE_PAGE_SLIDE)
+  // As soon as the touch is no tap; a finger so quick that nobody saw it move
+  // twice, or that is up again, at the swipe's distance.
+  if (same_tab && abs_dx > abs_dy && (abs_dx >= kSettingsGestureThreshold || (touch_moved && !released)) &&
+      slidePage(input, current.x, dx < 0 ? 1 : -1, released)) {
+    return;
+  }
+#endif
   // Settings has nothing to the left: only its swipe back counts there.
   const bool wrong_way = access_gesture_tab == kSettingsTab && dx < 0;
   if (!same_tab || wrong_way || abs_dx < kSettingsGestureThreshold || abs_dx <= abs_dy) {
@@ -1100,6 +1109,53 @@ void UIManager::turnPage(int step) {
     switchToFolder(tileConfig.getFolderParent(folder));
   }
 }
+
+#if defined(DEVICE_PAGE_SLIDE)
+// The page goes with the finger (page_slide.h) as soon as a touch is no tap
+// any more, not only at a swipe's distance. False: no slide here (the
+// screensaver before Home, a folder's way back, a page that is not prepared,
+// the overview); the swipe turns the page as before.
+static uint32_t slide_refused_ms = 0;
+
+bool UIManager::slidePage(lv_indev_t* input, int32_t x, int step, bool released) {
+  if (active_tab_index != 0 || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
+  uint16_t pages[tile_layouts::kMaxPages];
+  const int count = static_cast<int>(tile_layouts::pages(pages));
+  const uint16_t shown = tileConfig.getActiveFolderId();
+  const int page = tile_layouts::page_number(shown);
+  const int number = page + step;
+  if (page < 0 || number < 0 || number > count) return false;
+  const uint16_t target = number == 0 ? TileConfig::rootFolderId() : pages[number - 1];
+  if (!tiles_folder_ready(target) || (!page_slide::possible(target) && !page_slide::active())) {
+    // Once per touch, for the log of a page that did not follow the finger.
+    if (slide_refused_ms != touch_press_ms) {
+      slide_refused_ms = touch_press_ms;
+      Serial.printf("[Slide] Page %d not moved: prepared=%u panel=%u\n", number, tiles_folder_ready(target) ? 1U : 0U,
+                    page_slide::possible(target) ? 1U : 0U);
+    }
+    return false;
+  }
+  const int32_t down_x = access_gesture_start.x;
+  access_gesture_triggered = true;
+  access_gesture_eligible = false;
+  detachSettingsGesturePressedObject();
+  home_bar::cancel_press();
+#if defined(HOMETILES_POPUP_TIMING)
+  popup_timing::swipe_recognised();
+#endif
+  // No tap on the tile the swipe started on.
+  if (!released) lv_indev_wait_release(input);
+  lv_indev_reset(input, nullptr);
+  const bool slides = page_slide::begin(step, down_x, lv_tick_elaps(touch_press_ms), x, shown);
+  // A slide that still goes back keeps the pages for itself.
+  if (slides || !page_slide::active()) turnPage(step);
+  if (slides && released) page_slide::touch(false, x);
+#if defined(HOMETILES_POPUP_TIMING)
+  popup_timing::swipe_switched();
+#endif
+  return true;
+}
+#endif
 
 // A page turn shows the new page at once (user 2026-10-13: swiping felt
 // slower than Settings; it waited 120 ms for the head's line to go over

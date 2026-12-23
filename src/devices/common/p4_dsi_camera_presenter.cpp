@@ -1,5 +1,6 @@
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
+#include "src/devices/common/p4_dsi_page_slide.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 
@@ -254,6 +255,7 @@ bool Presenter::beginHiddenUi() {
 
 bool Presenter::showHiddenUi() {
   if (!hidden_ui_) return false;
+  if (sliding_) return false;
   hidden_ui_ = false;
   const esp_err_t swap_err = esp_lcd_panel_draw_bitmap(
       panel_, 0, 0, config_.panel_width, config_.panel_height,
@@ -272,8 +274,41 @@ bool Presenter::showHiddenUi() {
   return true;
 }
 
+bool Presenter::slideReady() const {
+  return ready_ && !double_buffer_active_ && !full_frames_ && !hidden_ui_ && !sliding_ && !upright_ &&
+         own_transform_ == Transform::Portrait90Or270 && p4_dsi_page_slide::ready();
+}
+
+bool Presenter::beginSlide(bool next, uint8_t rotation, int32_t strip, uint16_t background) {
+  if (!slideReady() || strip < 0 || strip > config_.panel_height || !beginHiddenUi()) return false;
+  uint16_t* incoming = activeFramebuffer();
+  // The UI's left edge is the panel's first row, turned by 180 its last one.
+  const bool after = next != ((rotation & 0x02U) != 0);
+  const int32_t first_row = after ? 0 : config_.panel_height - strip;
+  uint16_t* pixel = incoming + static_cast<size_t>(first_row) * config_.panel_width;
+  for (size_t i = static_cast<size_t>(strip) * config_.panel_width; i > 0; --i) *pixel++ = background;
+  const bool cleared = strip == 0 || syncFramebufferSpan(incoming, 0, first_row, config_.panel_width, strip, false);
+  if (!cleared || !p4_dsi_page_slide::begin(inactiveFramebuffer(), incoming, after, config_.panel_height, strip)) {
+    active_index_ ^= 1U;
+    hidden_ui_ = false;
+    return false;
+  }
+  sliding_ = true;
+  return true;
+}
+
+void Presenter::endSlide(bool forward) {
+  if (!sliding_) return;
+  sliding_ = false;
+  // The driver learns the new framebuffer before it reads on by itself, or it
+  // would show the old one for a picture.
+  if (forward) showHiddenUi();
+  p4_dsi_page_slide::end();
+}
+
 bool Presenter::begin(bool covers_panel) {
   if (double_buffer_active_) return true;
+  endSlide(true);
   // A hidden UI frame under way is shown first: the stream starts from it.
   showHiddenUi();
   finishPendingSwap();
@@ -602,6 +637,7 @@ bool Presenter::swapTo(uint16_t* framebuffer) {
 bool Presenter::beginFullFrames() {
   if (!ready_) return false;
   if (full_frames_) return true;
+  endSlide(true);
   showHiddenUi();
   finishPendingSwap();
   uint16_t* active = activeFramebuffer();

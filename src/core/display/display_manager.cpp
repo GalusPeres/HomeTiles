@@ -10,6 +10,7 @@
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include "src/core/diagnostics/popup_timing.h"
 #include "src/tiles/config/grid_layout.h"
+#include "src/ui/navigation/page_slide.h"
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
@@ -686,6 +687,7 @@ uint8_t DisplayManager::getRotation() const {
 // IRAM_ATTR keeps this frequently called per-frame callback in internal
 // RAM, avoiding instruction-cache misses during display updates.
 void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *area, uint8_t *px_map) {
+  page_slide::poll();
   // An area drawn from the frame's list came through here band by band.
   if (frame_list::flushed(px_map)) {
     lv_display_flush_ready(lv_disp);
@@ -943,7 +945,8 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     }
 #endif
 
-    data->state = LV_INDEV_STATE_PRESSED;
+    page_slide::touch(true, mapped_x);
+    data->state = page_slide::holds_touch() ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
     data->point.x = mapped_x;
     data->point.y = mapped_y;
     g_touch_held = true;
@@ -952,6 +955,7 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     last_activity_time = millis();
     powerManager.setHighPerformance(true);
   } else {
+    page_slide::touch(false, 0);
     data->state = LV_INDEV_STATE_RELEASED;
   }
 }

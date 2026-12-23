@@ -779,6 +779,19 @@ bool init_display() {
 
   g_ui_ppa.init();
 
+  // After the panel's init, which builds the DMA lists it reads.
+  if (g_panel_fb_ready) {
+    p4_dsi_page_slide::Config slide;
+    slide.panel = g_panel;
+    slide.framebuffers[0] = g_panel_fbs[0];
+    slide.framebuffers[1] = g_panel_fbs[1];
+    slide.frame_bytes = panel_frame_bytes();
+    slide.row_bytes = static_cast<uint32_t>(display_cfg.width) * sizeof(uint16_t);
+    slide.refresh_done = on_refresh_done;
+    slide.device_name = "GuitionJC8012P4A1V2";
+    p4_dsi_page_slide::init(slide);
+  }
+
   return true;
 }
 
@@ -1141,6 +1154,27 @@ void DeviceGuitionJC8012P4A1V2::displayWaitDisplay() {
 bool DeviceGuitionJC8012P4A1V2::displayBeginAtomicFrame(const char* reason) {
   (void)reason;
   return g_panel_fb_ready && g_camera_presenter.beginHiddenUi();
+}
+
+bool DeviceGuitionJC8012P4A1V2::displaySlideReady() {
+  return g_panel_fb_ready && g_camera_presenter.slideReady();
+}
+
+bool DeviceGuitionJC8012P4A1V2::displaySlideBegin(bool next, int32_t width, int32_t strip, uint16_t background) {
+  return g_panel_fb_ready && width == static_cast<int32_t>(display_cfg.height) &&
+         g_camera_presenter.beginSlide(next, g_rotation, strip, background);
+}
+
+void DeviceGuitionJC8012P4A1V2::displaySlideFollow(int32_t distance) { p4_dsi_page_slide::follow(distance); }
+void DeviceGuitionJC8012P4A1V2::displaySlideOpen() { p4_dsi_page_slide::open(); }
+void DeviceGuitionJC8012P4A1V2::displaySlideSettle(bool forward, int32_t speed) { p4_dsi_page_slide::settle(forward, speed); }
+bool DeviceGuitionJC8012P4A1V2::displaySlideSettled() { return p4_dsi_page_slide::settled(); }
+void DeviceGuitionJC8012P4A1V2::displaySlideEnd(bool forward) { g_camera_presenter.endSlide(forward); }
+bool DeviceGuitionJC8012P4A1V2::displaySlideActive() { return g_camera_presenter.sliding(); }
+void DeviceGuitionJC8012P4A1V2::displaySlideReport(uint32_t& pictures, uint32_t& longest_us) {
+  const auto report = p4_dsi_page_slide::report();
+  pictures = report.pictures;
+  longest_us = report.longest_us;
 }
 
 void DeviceGuitionJC8012P4A1V2::prepareForRestart() {

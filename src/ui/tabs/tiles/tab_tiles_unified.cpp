@@ -1,5 +1,6 @@
 #include "src/types/value/value_control.h"
 #include "src/ui/navigation/view_navigation.h"
+#include "src/ui/navigation/page_slide.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/power/power_manager.h"
@@ -275,6 +276,7 @@ static void switch_steps_begin() {
 }
 
 static void switch_step(const char* name) {
+  page_slide::poll();
   const uint32_t now = micros();
   if (g_switch_steps_used < sizeof(g_switch_steps)) {
     const int used = snprintf(g_switch_steps + g_switch_steps_used, sizeof(g_switch_steps) - g_switch_steps_used,
@@ -2940,6 +2942,7 @@ size_t tiles_page_schematic(uint16_t folder_id, PageTileRect* out, size_t max) {
 }
 
 void tiles_process_pending_folder_switch() {
+  page_slide::service();
   if (!g_folder_switch_pending) {
     // The switch ran in the loop's own reload pass: a tab that waited for it.
     uiManager.showTilesAfterFolderSwitch();
@@ -2959,7 +2962,9 @@ void tiles_process_pending_folder_switch() {
   // exposed between a correct PIN and the requested folder.
   if (lv_display_t* display = displayManager.getDisplay()) {
     yield();
+    page_slide::before_draw();
     lv_refr_now(display);
+    page_slide::drawn();
     yield();
   }
 }
@@ -3329,6 +3334,11 @@ uint16_t tiles_view_id_for_object(lv_obj_t* object) {
 }
 
 bool tiles_folder_switch_pending() { return g_folder_switch_pending; }
+
+bool tiles_folder_ready(uint16_t folder_id) {
+  const FolderCacheEntry* entry = find_folder_cache(folder_id);
+  return entry && entry->grid && entry->loaded && entry->widgets_valid && entry->grid_loaded && !entry->dirty;
+}
 
 bool tiles_open_view_popup(uint16_t view_id) {
   if (!view_id || !g_tiles_loaded[0] || g_folder_switch_pending ||

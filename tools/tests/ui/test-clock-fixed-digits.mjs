@@ -20,7 +20,7 @@ const clock = read('src/types/clock/renderer.cpp');
 assert.match(clock, /const lv_font_t\* font = tabular_digits::font\(ui_font_for_size\(font_size\)\);/);
 assert.match(clock, /lv_text_get_size\(&text_size, text, tabular_digits::font\(ui_font_for_size\(layout_clock_font_size\(size\)\)\)/);
 const bar = read('src/ui/tabs/tiles/home_bar.cpp');
-assert.match(bar, /return tabular_digits::font\(&ui_font_20\);[\s\S]*?return tabular_digits::font\(&ui_font_32\);/);
+assert.match(bar, /const lv_font_t\* time_font\(\) \{ return tabular_digits::font\(popup_layout::font32\(\)\); \}/);
 assert.match(read('src/web/server/render/web_admin_styles.cpp'), /lv_text_get_size\(&sample, "88:88 PM", tabular_digits::font\(font\)/);
 assert.match(read('src/web/server/render/web_admin_html.cpp'), /html \+= "<span class=\\"tnum\\">";/);
 

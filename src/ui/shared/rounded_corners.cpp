@@ -12,7 +12,12 @@ namespace {
 
 // Corner sets kept at once: the card fill and its line, the icon discs of
 // both sizes and a few pressed or fading opacities.
-constexpr int kMaxSets = 24;
+constexpr int kMaxSets = 32;
+// Shapes nobody attached (buttons, sliders, Settings rows, any part) take kept
+// corners too, up to this radius, and never push out a set used lately: a
+// slider's fill near its start has a new radius with every step.
+constexpr int32_t kMaxPlainRadius = 48;
+constexpr uint32_t kPlainKeepFrames = 240;
 // LVGL draws a border's corners together with its straight parts when they
 // are closer than this (lv_draw_sw_border.c SPLIT_LIMIT); those stay with LVGL.
 constexpr int32_t kSplitLimit = 50;
@@ -109,7 +114,7 @@ void release(CornerSet& set) {
 // A kept set, or a new one. When all sets are kept, the one used longest ago
 // is replaced, but never one used in this frame: its corners may still be
 // queued (a frame finishes all its draw tasks before the next one starts).
-const CornerSet* find(Kind kind, int32_t radius, uint8_t level) {
+const CornerSet* find(Kind kind, int32_t radius, uint8_t level, uint32_t keep_frames = 0) {
   if (!g_sets) g_sets = static_cast<CornerSet*>(lv_malloc_zeroed(sizeof(CornerSet) * kMaxSets));
   if (!g_sets) {
     ++g_stats.declined;
@@ -122,7 +127,7 @@ const CornerSet* find(Kind kind, int32_t radius, uint8_t level) {
       set.used_frame = g_frame;
       return &set;
     }
-    if (set.used_frame != g_frame && (!oldest || set.used_frame < oldest->used_frame)) oldest = &set;
+    if (g_frame - set.used_frame > keep_frames && (!oldest || set.used_frame < oldest->used_frame)) oldest = &set;
   }
   CornerSet* slot = nullptr;
   if (g_set_count < kMaxSets) {
@@ -228,6 +233,24 @@ const CornerSet* marked(const lv_draw_task_t* task) {
 
 int32_t (*g_next_dispatch)(lv_draw_unit_t*, lv_layer_t*) = nullptr;
 
+void mark_fill(lv_draw_task_t* task, lv_draw_fill_dsc_t* fill, bool plain);
+void mark_border(lv_draw_task_t* task, lv_draw_border_dsc_t* border, bool plain);
+
+// The kept corners of a task about to be drawn: marked when it was added
+// (attach), or a rounded shape of an object nobody attached, marked here.
+const CornerSet* corners_of(lv_draw_task_t* task) {
+  if (task->type != LV_DRAW_TASK_TYPE_FILL && task->type != LV_DRAW_TASK_TYPE_BORDER) return nullptr;
+  auto* base = static_cast<lv_draw_dsc_base_t*>(task->draw_dsc);
+  if (base && !base->user_data && !base->drop_shadow_opa) {
+    if (task->type == LV_DRAW_TASK_TYPE_FILL) {
+      mark_fill(task, static_cast<lv_draw_fill_dsc_t*>(task->draw_dsc), true);
+    } else {
+      mark_border(task, static_cast<lv_draw_border_dsc_t*>(task->draw_dsc), true);
+    }
+  }
+  return marked(task);
+}
+
 // With one software draw unit and no OS, LVGL hands the unit the layer's first
 // waiting task, which it draws before returning (lv_draw_sw.c dispatch). A
 // marked task and a box shadow with kept corners (kept_shadow.h) are drawn
@@ -243,7 +266,7 @@ int32_t corner_dispatch(lv_draw_unit_t* unit, lv_layer_t* layer) {
     return 0;
   }
   lv_draw_task_t* task = lv_draw_get_available_task(layer, nullptr, 0);
-  const CornerSet* set = task ? marked(task) : nullptr;
+  const CornerSet* set = task ? corners_of(task) : nullptr;
   const kept_shadow::Set* shadow = task && !set ? kept_shadow::find(task) : nullptr;
   if (!set && !shadow) return g_next_dispatch(unit, layer);
   if (!lv_draw_layer_alloc_buf(layer)) {
@@ -275,22 +298,24 @@ void install_dispatch() {
   unit->dispatch_cb = corner_dispatch;
 }
 
-// Marks a main fill whose corners can come from a kept set.
-void mark_fill(lv_draw_task_t* task, lv_draw_fill_dsc_t* fill) {
+// Marks a fill whose corners can come from a kept set; `plain`: of an object
+// nobody attached. A half-transparent one there is mostly fading.
+void mark_fill(lv_draw_task_t* task, lv_draw_fill_dsc_t* fill, bool plain) {
   if (fill->grad.dir != LV_GRAD_DIR_NONE || fill->opa <= LV_OPA_MIN || fill->radius <= 0) return;
   lv_area_t a;
   lv_draw_task_get_area(task, &a);
   const int32_t r = clamped_radius(fill->radius, a);
   if (r < 2) return;
   const lv_opa_t opa = fill->opa >= LV_OPA_MAX ? LV_OPA_COVER : fill->opa;
-  const CornerSet* set = find(kFill, r, opa);
+  if (plain && (r > kMaxPlainRadius || opa != LV_OPA_COVER)) return;
+  const CornerSet* set = find(kFill, r, opa, plain ? kPlainKeepFrames : 0);
   if (!set) return;
   fill->base.user_data = const_cast<CornerSet*>(set);
   ++g_stats.fills;
 }
 
-// Marks a main border that LVGL draws with its corners apart (its own split).
-void mark_border(lv_draw_task_t* task, lv_draw_border_dsc_t* border) {
+// Marks a border that LVGL draws with its corners apart (its own split).
+void mark_border(lv_draw_task_t* task, lv_draw_border_dsc_t* border, bool plain) {
   if (border->side != LV_BORDER_SIDE_FULL || border->opa != LV_OPA_COVER || border->width <= 0 ||
       border->width > 255 || border->radius <= 0) {
     return;
@@ -299,11 +324,11 @@ void mark_border(lv_draw_task_t* task, lv_draw_border_dsc_t* border) {
   lv_draw_task_get_area(task, &a);
   const int32_t rout = clamped_radius(border->radius, a);
   const int32_t width = border->width;
-  if (rout < 2 || rout < width) return;
+  if (rout < 2 || rout < width || (plain && rout > kMaxPlainRadius)) return;
   const lv_area_t inner = {a.x1 + width, a.y1 + width, a.x2 - width, a.y2 - width};
   const int32_t core_w = LV_MIN(a.x2 - rout, inner.x2) - LV_MAX(a.x1 + rout, inner.x1) + 1;
   if (core_w < kSplitLimit || inner.x1 >= inner.x2) return;
-  const CornerSet* set = find(kBorder, rout, static_cast<uint8_t>(width));
+  const CornerSet* set = find(kBorder, rout, static_cast<uint8_t>(width), plain ? kPlainKeepFrames : 0);
   if (!set) return;
   border->base.user_data = const_cast<CornerSet*>(set);
   ++g_stats.borders;
@@ -318,9 +343,9 @@ void draw_task_cb(lv_event_t* e) {
   if (!base || base->part != LV_PART_MAIN || base->drop_shadow_opa || base->user_data) return;
   const lv_draw_task_type_t type = lv_draw_task_get_type(task);
   if (type == LV_DRAW_TASK_TYPE_FILL) {
-    mark_fill(task, static_cast<lv_draw_fill_dsc_t*>(static_cast<void*>(base)));
+    mark_fill(task, static_cast<lv_draw_fill_dsc_t*>(static_cast<void*>(base)), false);
   } else if (type == LV_DRAW_TASK_TYPE_BORDER) {
-    mark_border(task, static_cast<lv_draw_border_dsc_t*>(static_cast<void*>(base)));
+    mark_border(task, static_cast<lv_draw_border_dsc_t*>(static_cast<void*>(base)), false);
   }
 }
 
@@ -328,7 +353,7 @@ void draw_task_cb(lv_event_t* e) {
 
 bool draw_kept(lv_draw_task_t* task) {
   if (!g_next_dispatch) return false;
-  if (const CornerSet* set = marked(task)) {
+  if (const CornerSet* set = corners_of(task)) {
     if (task->type == LV_DRAW_TASK_TYPE_FILL) {
       draw_fill(task, *set);
     } else {

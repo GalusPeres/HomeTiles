@@ -14,7 +14,7 @@ Last reviewed: 2026-12-23
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b5` (b5 speed, b4 SD/exFAT HW pending; `firmware_version.h`, GitHub too).
+- Test builds: `v0.9.12b6` (b6 speed, b4 SD/exFAT HW pending; `firmware_version.h`, GitHub too).
 - Local builds always `-FastOnly`; FULL is often only a newer file date.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
@@ -69,7 +69,7 @@ Last reviewed: 2026-12-23
 
 ## Memory, flash, performance
 
-- Speed (`perf/frame-list`, b5, HW pending): one object walk per frame, drawn by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
+- Speed (`perf/frame-list`, b6, HW pending): one object walk per frame, drawn by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram` (S3 20, P4 10 KB); unused draw formats dropped.
 - LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324): internal free 42 -> ~89 KB, text-heavy steps slower.

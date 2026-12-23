@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23
 
 ## Active work
 
-- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `rgb_scanout_watch.h`, `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page follows the finger, V2 b12 ok; b15 pending: fixed head, Home from below, S3. Next: b16. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `rgb_scanout_watch.h`, `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page follows the finger, V2 b12 ok; b16 (fixed head, Home from below), S3 b15 pending. Next: b17. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -64,7 +64,7 @@ Last reviewed: 2026-12-23
 
 - ESP-Hosted 2.13.1 has the old backports; ours: RX drain wait/empty windows (#181/#168), padding (b828), RPC NULL checks, PSRAM pool, RPC sync. V2/V3 ok (3.3.7), JC4880 open.
 - #30 (v0.6.10): exact V1 keeps 1-bit/40 MHz, large RX split into 512-byte CMD53 reads.
-- Flash-write blue flash: IDF 6.1 DSI/DMA cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
+- Flash-write blue flash: IDF 6.1 DSI cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
 - #38: reporter SKU10153001-V2 vs ours SKU10153002-V2; exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails; any failed mount final until restart (`device.cpp`). Interrupt-WDT unproven.
 - #37: packets up to 65,535 bytes with bounded queues/ACKs; reporter confirmation pending.
 - lwIP TCP buffers in internal RAM (64 KB/socket): Web Admin pauses above 24 KB (`WebSendPacer`), 4 KB per write (b689 V2 ok; 512 B held the loop 1-6 s).

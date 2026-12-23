@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23
 
 ## Active work
 
-- All v0.9.12 work is on `perf/frame-list`. Guition S3 b10, HW pending: `turned_copy.h`, slipped picture restarts (`rgb_scanout_watch.h`). I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work is on `perf/frame-list`. Guition S3, HW pending: slipped picture restarts (`rgb_scanout_watch.h`); b11 `experiment/s3-turn-dma` (SRAM turn + DMA). Next: b12. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -37,9 +37,9 @@ Last reviewed: 2026-12-23
 - Guition S3 XIP/`-O2` (`5279456`): risk, no gain; XIP needs 5.4 of the 8 MB PSRAM.
 - LVGL 2 draw threads: shared font RLE state, glyph artifacts.
 - LVGL drawing into PSRAM (b576): frame 385 vs 170 ms.
-- Page pictures by CPU copy (b579): page turn 350 vs 230 ms.
+- Page pictures by CPU copy (b579): 350 vs 230 ms.
 - V2 band 100 KB (b588/b589): PPA hung on a 614x71 piece.
-- S3 bands by GDMA (b9): no 180° turn. P4 saver in bands: 400 vs 319 ms.
+- S3 copy in fewer steps (b10): still 22 ms (PSRAM). P4 saver in bands: 400 vs 319 ms.
 - Page turn in tile columns (b587): flush 85 vs 22 ms.
 - S3 GT911 (fw 0x1060) steps slow drags and ignores config writes.
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
@@ -51,7 +51,7 @@ Last reviewed: 2026-12-23
 ## Hardware validation
 
 - Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2; PPA/SD confirmed). Other revisions need community validation.
-- P4 code is shared; panel/touch init, timings, revision and images stay profile-specific. A new board never changes another board.
+- P4 code is shared; panel/touch init, timings, revision and images stay profile-specific.
 - LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
 - JC4880P443 (PR #46): portrait 480x800, contributor-tested.
 - JC1060 V2 rotation pair 0/2 (b478, #108).

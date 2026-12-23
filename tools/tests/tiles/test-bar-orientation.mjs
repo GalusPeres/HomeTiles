@@ -36,6 +36,29 @@ int main() {
   const Dimmer up{146, 68, 27, 68};
   std::printf("upright %d %d %d %d %d %d\n", up.min_fill(), up.end_radius(), up.handle_width(), upright_handle_length(182),
               up.fill_width(50), up.value_at(up.handle_x(50)));
+  // Under a finger (user 2026-12-23): the handle line goes with it pixel by
+  // pixel, stays while the place reads as the value (also when the finger is
+  // lifted) and follows the value alone once that is another one.
+  int checked = 0;
+  for (const Dimmer bar : {Dimmer{146, 68, 27, 68}, Dimmer{182, 68, 27, 68}, Dimmer{393, 68, 27, 68}, Dimmer{216, 58, 22, 58}, Dimmer{138, 58, 22, 58}, Dimmer{60, 58, 29, 58}}) {
+    int before = -1;
+    for (int x = 0; x <= bar.width + 20; ++x) {
+      const uint8_t value = bar.value_at(x);
+      const int fill = bar.fill_at(value, x);
+      const int low = bar.handle_low(), high = bar.handle_high();
+      const int handle = high <= low || x < low ? low : x > high ? high : x;
+      if (fill != (handle + bar.handle_margin() > bar.width ? bar.width : handle + bar.handle_margin())) return 1;
+      if (before >= 0 && (fill < before || fill > before + 1)) return 2;
+      const int apart = fill - bar.fill_width(value);
+      const int percent = (high - low + 98) / 99;
+      if (apart > percent || apart < -percent) return 3;
+      const uint8_t other = value > 50 ? value - 7 : value + 7;
+      if (bar.fill_at(other, x) != bar.fill_width(other) || bar.fill_at(value, -1) != bar.fill_width(value) || bar.fill_at(0, x) != 0) return 4;
+      before = fill;
+      ++checked;
+    }
+  }
+  std::printf("finger %d\n", checked);
   return 0;
 }
 `;
@@ -83,7 +106,7 @@ assert.ok(levelBar.includes('box.height = bar_orientation::upright(tile) ? tile_
   'the upright bar fills the tile below the header');
 assert.ok(levelBar.includes('return switch_layout::Dimmer{height, thickness, radius, thickness};') &&
   levelBar.includes('const int32_t line_len = switch_layout::upright_handle_length(lv_area_get_width(&area));') &&
-  levelBar.includes('lv_color_t card, bool upright = false) {') &&
+  levelBar.includes('lv_color_t card, bool upright = false, int32_t finger = -1) {') &&
   levelBar.includes('return upright_geometry(width, height, radius_of(bar, width), base).value_at(area.y2 - point.y);') &&
   levelBar.includes('lv_area_t dirty = {area.x1, area.y2 - to + 1, area.x2, area.y2 - from};'),
   'level bar: upright fill, touch and redraw');
@@ -98,7 +121,7 @@ assert.ok(deviceTile.includes('view->upright = bar_orientation::upright(tile);')
   deviceTile.includes('const bool tall = !view->compact && tile.span_h > 1.0f && !view->upright;') &&
   deviceTile.includes('view->upright ? lv_area_t{area.x1, area.y2 - i * (step + gap) - step + 1, area.x2, area.y2 - i * (step + gap)}') &&
   deviceTile.includes('const int32_t along = view->upright ? bar_up(view->bar, length) : x;') &&
-  deviceTile.includes('level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, card, view->upright);'),
+  deviceTile.includes('level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, card, view->upright, view->finger);'),
   'Fan tile: upright switch, speeds and percentage');
 
 // Web Admin: the row under Layout (Switch) and in the Fan's fields, every language.

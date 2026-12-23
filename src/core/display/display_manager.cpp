@@ -1,3 +1,4 @@
+#include "src/ui/shared/drag_frames.h"
 #include "src/ui/shared/area_join.h"
 #include "src/devices/hidden_ui_frame.h"
 #include "src/core/display/display_manager.h"
@@ -868,6 +869,7 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
   // Bridge configuration. Without the touch check, each Bridge update woke
   // the sleeping display without any physical input.
   if (powerManager.isInSleep()) {
+    drag_frames::released();
     if (powerManager.isTouchWakeEnabled()) {
       BoardHAL::TouchPoint tmp;
       if (BoardHAL::getTouch(&tmp)) {
@@ -881,6 +883,7 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
 
   // Block input while sleeping or explicitly disabled.
   if (!g_input_enabled) {
+    drag_frames::released();
     data->state = LV_INDEV_STATE_RELEASED;
     return;
   }
@@ -949,6 +952,16 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     page_slide::touch(true, mapped_x, mapped_y);
     data->state = page_slide::holds_touch() ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
     g_draw_at_release = true;
+    // A control that is dragged gets the finger's place for the next frame.
+    if (data->state == LV_INDEV_STATE_PRESSED) {
+      int32_t place_x = mapped_x, place_y = mapped_y;
+      if (drag_frames::touched(place_x, place_y)) {
+        mapped_x = static_cast<int16_t>(place_x);
+        mapped_y = static_cast<int16_t>(place_y);
+      }
+    } else {
+      drag_frames::released();
+    }
     data->point.x = mapped_x;
     data->point.y = mapped_y;
     g_touch_held = true;
@@ -956,9 +969,14 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     // Reset the activity timer and wake the power manager.
     last_activity_time = millis();
     powerManager.setHighPerformance(true);
+  } else if (drag_frames::may_be_down()) {
+    // LVGL still has the last place.
+    data->state = LV_INDEV_STATE_PRESSED;
+    g_touch_held = true;
   } else {
     page_slide::touch(false, 0, 0);
     data->state = LV_INDEV_STATE_RELEASED;
+    drag_frames::released();
     // What a tap opens or closes is drawn at once: LVGL's next turn comes up
     // to 10 ms later (user 2026-12-23: opening has to be really quick).
     if (g_draw_at_release) {
@@ -1070,6 +1088,7 @@ bool DisplayManager::init() {
   lv_indev_set_read_cb(indev, touch_cb);
   lv_indev_set_display(indev, disp);
   area_join::attach(disp);
+  drag_frames::init(disp);
 #if defined(HOMETILES_POPUP_TIMING)
   popup_timing::attach(disp, indev);
 #endif

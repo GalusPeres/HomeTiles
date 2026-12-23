@@ -1,3 +1,4 @@
+#include "src/ui/shared/drag_frames.h"
 #include "src/ui/popups/device/device_popup.h"
 #include "src/ui/popups/vacuum/vacuum_popup.h"
 
@@ -100,6 +101,9 @@ struct Popup {
   bool fan_moved = false;
   lv_point_t fan_press = {0, 0};
   uint8_t fan_drag = 0;
+  // Where the finger put the fill's end, in pixels from the bottom, -1
+  // without: shown while it reads as the percentage (fan_percent_at).
+  int32_t fan_finger = -1;
   uint8_t fan_hold = 0;
   uint32_t fan_hold_until = 0;
   // Three tones like the Light popup (user 02.10.): the card, the circle fill
@@ -596,6 +600,11 @@ String fan_value_text(const Detail& d, bool on, int percentage) {
   return device_visual::fan_level_text(device_detail::fan_speed_count(d), percentage);
 }
 
+// The Light popup's brightness logic: 1 % at the bottom, 100 % at the top.
+int fan_percent_at(int32_t up, int32_t height) {
+  return std::max(1, std::min(100, static_cast<int>(lroundf(static_cast<float>(up) / height * 100))));
+}
+
 void set_fan_fill(const Detail& d, int percentage) {
   if (pop.fan_value) {
     lv_label_set_text(pop.fan_value, fan_value_text(d, percentage > 0, percentage).c_str());
@@ -612,6 +621,7 @@ void set_fan_fill(const Detail& d, int percentage) {
   if (!pop.fan_fill || !pop.fan_track) return;
   const int h = lv_obj_get_height(pop.fan_track);
   int fill = h * percentage / 100;
+  if (h > 0 && pop.fan_finger >= 0 && pop.fan_finger <= h && fan_percent_at(pop.fan_finger, h) == percentage) fill = pop.fan_finger;
   if (fill < track_radius() * 2) fill = track_radius() * 2;
   lv_obj_set_size(pop.fan_fill, track_w(), fill);
   lv_obj_set_y(pop.fan_fill, h - fill);
@@ -641,8 +651,8 @@ uint8_t fan_level_at(lv_obj_t* track, const Detail& d) {
     const int speed = std::max(1, std::min(count, static_cast<int>(share * count) + 1));
     return static_cast<uint8_t>(device_detail::fan_percentage_of(d, speed));
   }
-  // The Light popup's brightness logic: 1 % at the bottom, 100 % at the top.
-  return static_cast<uint8_t>(std::max(1, std::min(100, static_cast<int>(lroundf(share * 100)))));
+  pop.fan_finger = LV_CLAMP(0, area.y2 - point.y, h);
+  return static_cast<uint8_t>(fan_percent_at(area.y2 - point.y, h));
 }
 
 void on_fan_track(lv_event_t* e) {
@@ -677,7 +687,9 @@ void on_fan_track(lv_event_t* e) {
       const int dx = point.x - pop.fan_press.x, dy = point.y - pop.fan_press.y;
       pop.fan_moved = dx * dx + dy * dy >= kDragThreshold * kDragThreshold;
     }
+    const int32_t before = pop.fan_finger;
     const uint8_t value = fan_level_at(track, d);
+    if (pop.fan_finger != before && value == pop.fan_drag) set_fan_fill(d, value);
     if (value != pop.fan_drag || code == LV_EVENT_PRESSED) {
       pop.fan_drag = value;
       set_fan_fill(d, value);
@@ -900,6 +912,7 @@ void build_fan(const Detail& d) {
     lv_obj_set_style_opa(pop.fan_track, LV_OPA_30, 0);
   } else {
     lv_obj_add_flag(pop.fan_track, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK));
+    drag_frames::attach(pop.fan_track);
     for (const lv_event_code_t code :
          {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST, LV_EVENT_CLICKED}) {
       lv_obj_add_event_cb(pop.fan_track, on_fan_track, code, nullptr);

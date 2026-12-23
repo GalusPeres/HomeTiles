@@ -27,7 +27,7 @@ for (const marker of [
   'widget.bar = level_bar::create(card, tile);',
   'widget.bar_base = static_cast<int16_t>(level_bar::box(tile).base);',
   'level_bar::draw_fill(lv_event_get_layer(e), widget->bar, widget->level, widget->bar_base,',
-  'lv_color_hex(widget->fill_color), card);',
+  'lv_color_hex(widget->fill_color), card, false, widget->finger);',
   'const uint8_t value = cover_position_at(level_bar::value_at(widget.bar, widget.bar_base, point));',
   // The closed part like Home Assistant (75 % open fills a quarter); fully
   // open keeps the smallest piece with the handle.

@@ -5,6 +5,8 @@
 
 #include <initializer_list>
 
+#include "src/ui/shared/drag_frames.h"
+
 // An lv_slider whose knob follows the finger's way from the first pixel
 // (user 2026-12-11, Media volume: "springt am Anfang", b799: "bewegt sich am
 // Anfang nicht fließend"). LVGL itself sets the value to the finger's place
@@ -110,6 +112,7 @@ inline void on_event(lv_event_t* e) {
 // ui_manager.cpp leaves a press without gesture bubbling to its control).
 inline void attach(lv_obj_t* slider) {
   if (!slider) return;
+  drag_frames::attach(slider);
   lv_obj_remove_flag(slider, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE));
   State* state = new State();
   for (lv_event_code_t code : {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_VALUE_CHANGED, LV_EVENT_RELEASED,

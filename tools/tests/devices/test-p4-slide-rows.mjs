@@ -54,17 +54,20 @@ long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
   return waits;
 }
 int main() {
-  long pictures = 0, waits = 0;
+  long pictures = 0, waits = 0, gaps = 0;
   std::vector<uint16_t> sent(W * H);
   std::vector<uint16_t> from(W * H), to(W * H), out(W * H);
   for (int head : {0, 16}) for (bool flipped : {false, true})
-    for (int step : {4, 16}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
+    for (int step : {4, 16, 1}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
       // A pixel names its page and its place on the screen.
       for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
         from[panel_at(flipped, x, y)] = static_cast<uint16_t>(y * W + x);
         to[panel_at(flipped, x, y)] = static_cast<uint16_t>(0x8000 | (y * W + x));
       }
-      Panel panel; panel.width = H; panel.rows = W; panel.head = head; panel.flipped = flipped; panel.step = step;
+      Panel panel; panel.width = H; panel.rows = W; panel.head = head; panel.flipped = flipped;
+      // step 1: pieces that may start on any pixel, their length stays 64 bit.
+      panel.step = step == 1 ? 4 : step; panel.fine = step == 1;
+      const int moves = step == 1 && !head ? 4 : step;
       const int length = way_length(panel, way);
       if (length != (way_is_upright(way) ? H - head : W)) { std::puts("length"); return 1; }
       for (int moved = -3; moved <= length + 3; ++moved) for (bool new_head : {false, true}) {
@@ -79,13 +82,13 @@ int main() {
           const bool in_a = address >= a && address + column.bytes <= a + W * H * 2;
           const bool in_b = address >= b && address + column.bytes <= b + W * H * 2;
           if (!(in_a || in_b)) { std::printf("outside way=%d moved=%d row=%d\n", int(way), moved, row); return 1; }
-          if (column.bytes % (2 * step) || (address - (in_a ? a : b)) % 8) { std::printf("step way=%d moved=%d\n", int(way), moved); return 1; }
+          if (column.bytes % (2 * panel.step) || (address - (in_a ? a : b)) % (step == 1 ? 2 : 8)) { std::printf("step way=%d moved=%d\n", int(way), moved); return 1; }
           std::memcpy(at, reinterpret_cast<const void*>(address), column.bytes);
           at += column.bytes;
         }
         if (at != reinterpret_cast<uint8_t*>(out.data()) + W * H * 2) { std::puts("size"); return 1; }
         int d = moved < 0 ? 0 : moved > length ? length : moved;
-        if (way_is_upright(way)) d = d / step * step;
+        if (way_is_upright(way)) d = d / moves * moves;
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
           int sx = x, sy = y; bool is_new = false;
           if (y < head) is_new = new_head;
@@ -95,6 +98,12 @@ int main() {
           else { sy = y - d; if (sy < head) { sy += H - head; is_new = true; } }
           const uint16_t want = static_cast<uint16_t>((is_new ? 0x8000 : 0) | (sy * W + sx));
           const uint16_t got = out[panel_at(flipped, x, y)];
+          // The pages' border stands on whole steps: up to three rows beside it
+          // are the empty ones between the head and the tiles.
+          if (got != want && step == 1 && way_is_upright(way) && y >= head) {
+            const int edge = way == PageWay::FromBelow ? H - d : head + d, shown = (got & 0x7FFF) / W;
+            if (std::abs(y - edge) <= 3 && (got & 0x7FFF) % W == x && shown >= head - 3 && shown < head) { ++gaps; continue; }
+          }
           if (got != want) { std::printf("head=%d flipped=%d way=%d moved=%d at %d,%d: %04x not %04x\n", head, flipped, int(way), moved, x, y, got, want); return 1; }
         }
         bool right = true;
@@ -103,11 +112,11 @@ int main() {
         ++pictures;
       }
     }
-  std::printf("%ld %ld\n", pictures, waits);
+  std::printf("%ld %ld %ld\n", pictures, waits, gaps);
 }
 `,
 });
 if (out === null) process.exit(0);
-const [pictures, waits] = out.trim().split(' ').map(Number);
-assert.ok(pictures > 3000 && waits > 100, out);
+const [pictures, waits, gaps] = out.trim().split(' ').map(Number);
+assert.ok(pictures > 3000 && waits > 100 && gaps > 1000, out);
 console.log(`P4 slide rows: ${pictures} pictures equal the screen they stand for, also through the ring (the DMA had to wait ${waits} times)`);

@@ -27,7 +27,8 @@ void paint(Frame& frame, bool flipped, int page) {
 // What the screen shows of a picture.
 uint16_t wanted(const Panel& p, PageWay way, int moved, int x, int y, int from, int to, int head_page) {
   const int length = way_length(p, way);
-  int d = moved < 0 ? 0 : moved > length ? length : moved; d = d / 2 * 2;
+  int d = moved < 0 ? 0 : moved > length ? length : moved;
+  if (!way_is_upright(way)) d = d / 2 * 2;  // up and down by one row
   int sx = x, sy = y, page = from;
   if (y < p.head) page = head_page;
   else if (way == PageWay::FromRight) { sx = x + d; if (sx >= W) { sx -= W; page = to; } }

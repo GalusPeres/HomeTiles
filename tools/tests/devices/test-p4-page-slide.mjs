@@ -23,7 +23,7 @@ for (const check of ['kPanelBufferCount', 'kPanelShownIndex', 'kPanelBuffers', '
   before(init, check, 'dw_gdma_new_link_list(', `${check} is checked first`);
 }
 assert.doesNotMatch(init, /field<volatile/, 'init only reads the driver');
-const begin = body(slide, 'bool start(const Start& start, int kind, int32_t strip) {');
+const begin = body(slide, 'bool start(const Start& start, int kind, int fine, int32_t strip) {');
 before(begin, 'g_active = true;', 'hook(true);', 'the interrupt finds everything set');
 before(begin, 'g_used = 1;', 'hook(true);', 'also with the cache off');
 before(begin, 'hook_ring(true);', '  hook(true);', 'the ring is filled from its first picture on');
@@ -36,7 +36,7 @@ assert.match(body(slide, 'void hook(bool on) {'), /field<volatile AllDone>\(g_ch
 const ring = body(slide, 'bool make_ring(const Item& driver_item) {');
 assert.match(ring, /heap_caps_aligned_calloc\(64, kRing, sizeof\(Item\),\s*MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA/);
 assert.doesNotMatch(slide, /sizeof\(Item\)[^;]*MALLOC_CAP_SPIRAM/);
-assert.match(slide, /item\.block_ts_lo\.val = bytes \/ 8 - 1;\s*__sync_synchronize\(\);\s*item\.ctrl_hi\.val = /, 'the mark goes in last');
+assert.match(slide, /item\.block_ts_lo\.val = \(fine \? bytes \/ 2 : bytes \/ 8\) - 1;\s*__sync_synchronize\(\);\s*item\.ctrl_hi\.val = /, 'the mark goes in last');
 // After end() the ring is filled until its picture is out.
 assert.match(body(slide, 'void end() {'), /if \(g_row_by_row\) \{\s*g_ending = true;\s*\} else \{\s*hook\(false\);/);
 // Measured in the dark before anybody sees one.
@@ -51,14 +51,25 @@ assert.match(slide, /g_feed\.rows = g_plain \? static_cast<int32_t>\(g_frame_byt
 // The panel never stays blue: the test helps a waiting DMA on, and a panel
 // without pictures restarts once, with the rows switched off.
 assert.match(body(slide, 'Trial try_ring('), /if \(help_on\(\)\) \+\+trial\.rescued;/);
-assert.match(slide, /if \(!kept && !panel_runs\(\)\) start_over\(\);/);
-assert.match(body(slide, 'void start_over() {'), /g_tested\.sideways = g_tested\.upright = -1;[\s\S]*putBytes\([\s\S]*esp_restart\(\);/);
+assert.match(slide, /if \(!kept && !panel_runs\(\)\) start_over\(tested\.count && tested\.trials\[tested\.count - 1\]\.what == static_cast<uint8_t>\(What::Fine\)\);/);
+assert.match(body(slide, 'void start_over(bool keep_rows) {'), /if \(!keep_rows\) g_tested\.sideways = g_tested\.upright = -1;[\s\S]*putBytes\([\s\S]*esp_restart\(\);/);
+// Up and down by one pixel: a piece between two 64 bit words is read 16 bit at
+// a time. What already works is kept before that is tried, so a panel that
+// cannot do it goes on in steps.
+const piece = body(slide, 'inline void put_piece(');
+assert.match(piece, /const bool fine = \(from & 7U\) != 0;/);
+assert.match(piece, /item\.block_ts_lo\.val = \(fine \? bytes \/ 2 : bytes \/ 8\) - 1;/);
+before(piece, 'item.ctrl_lo.val', 'item.ctrl_hi.val', 'the mark goes in last');
+assert.match(slide, /control\.src_tr_width = DW_GDMA_TRANS_WIDTH_16;\s*g_fine_control = control\.val;/);
+for (const name of ['g_whole_control', 'g_fine_control', 'g_fine_marks']) assert.match(slide, new RegExp(`DRAM_ATTR uint32_t ${name} = 0;`));
 // Several ways to hand the pieces over; the first that keeps up is used. Once
 // for a firmware, each noted before it runs: one that ends the start leaves
 // everything off.
 const once = body(slide, 'void test_once(');
 assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*putBytes\([^;]*;\s*trial = try_ring\(/);
 assert.match(once, /if \(!tested\.finished\) tested\.sideways = tested\.upright = -1;/);
+before(once, 'tested.finished = kRowsTested;', 'run(What::Fine, tested.upright, fine)', 'the rows are kept first');
+before(once, 'run(What::Fine, tested.upright, fine)', 'tested.finished = kAllTested;', 'the finest steps last');
 // The pieces are whole requests of the kind, except the driver's own.
 const kinds = [...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_(\d+), (\d+), (?:true|false), "/g)].map(([, items, step]) => [Number(items), Number(step)]);
 assert.ok(kinds.length >= 4);

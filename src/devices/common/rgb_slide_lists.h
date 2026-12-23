@@ -72,7 +72,7 @@ void pieces(const Panel& panel, const Picture& picture, Emit emit) {
   };
   const int32_t length = way_length(panel, picture.way);
   int32_t d = picture.moved < 0 ? 0 : picture.moved > length ? length : picture.moved;
-  d = d / kStep * kStep;
+  if (!way_is_upright(picture.way)) d = d / kStep * kStep;  // whole rows go by one
   // Turned by 180 degrees the screen's last row comes first, and each row
   // backwards: every way becomes its opposite, the head stands at the end.
   const int32_t body = panel.rows - panel.head;

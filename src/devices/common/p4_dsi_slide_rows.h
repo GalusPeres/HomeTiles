@@ -18,6 +18,7 @@ struct Panel {
   int32_t head = 0;        // the head's height, 0: no head, everything moves
   bool flipped = false;    // the screen turned by 180 degrees
   int32_t step = 4;        // pieces end on so many pixels (upright ways move by it)
+  bool fine = false;       // pieces may start on any pixel: upright ways move by one
 };
 
 // The same piece of every row. Rows from `split` on read from `base[1]`; row j
@@ -34,7 +35,10 @@ struct RowFrame {
 };
 
 constexpr int32_t kPixelBytes = 2;
-// The DMA reads 64 bit at a time: pieces start and end on four pixels.
+// The DMA reads 64 bit at a time: pieces start and end on four pixels. The
+// panel takes 64 bit at a time, so their length stays that; reading 16 bit at
+// a time a piece may start anywhere (user 2026-12-23: up and down went in
+// steps).
 constexpr int32_t kStep = 4;
 
 // How far a page goes until it is there.
@@ -80,18 +84,27 @@ __attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, 
       add(new_page + x + (panel.rows - d) * row, old_page + x - d * row, body);
     }
   } else {
-    d = d / panel.step * panel.step;
+    // Every pixel: the border between the pages stays on whole steps, and the
+    // page on the head's side goes on for up to three pixels, which are the
+    // empty ones between the head and the tiles.
+    const bool fine = panel.fine && panel.head >= panel.step;
+    if (!fine) d = d / panel.step * panel.step;
+    const auto border = [&](int32_t pixel) __attribute__((always_inline)) {
+      return (panel.flipped ? pixel : pixel + panel.step - 1) / panel.step * panel.step;
+    };
     // The screen's top is the row's end, flipped its start.
     const bool first = (way == PageWay::FromBelow) != panel.flipped;
     const auto at = [&](uintptr_t page, int32_t pixel) __attribute__((always_inline)) {
       return page + static_cast<uintptr_t>(body_x + pixel) * kPixelBytes;
     };
     if (first) {
-      add(at(new_page, body - d), at(new_page, body - d), d);
-      add(at(old_page, 0), at(old_page, 0), body - d);
+      const int32_t b = border(d);
+      add(at(new_page, body - d), at(new_page, body - d), b);
+      add(at(old_page, b - d), at(old_page, b - d), body - b);
     } else {
-      add(at(old_page, d), at(old_page, d), body - d);
-      add(at(new_page, 0), at(new_page, 0), d);
+      const int32_t b = border(body - d);
+      add(at(old_page, d), at(old_page, d), b);
+      add(at(new_page, b + d - body), at(new_page, b + d - body), body - b);
     }
   }
   if (panel.head > 0 && !panel.flipped) add(head_at, head_at, panel.head);

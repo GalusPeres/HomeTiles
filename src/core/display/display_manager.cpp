@@ -178,17 +178,19 @@ static void tab5_note_flush(uint32_t pixels, uint32_t flush_us, uint32_t push_us
 // is too scarce we fall back to the previous PSRAM double buffer, so behaviour
 // is never worse than before.
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-// Every S3 build links about 42 KB of LVGL code into internal RAM
-// (tools/s3-lvgl-iram, b717; a test-build trial until 2026-12-10, now on
-// every S3 board: "the improvements belong on every device"). With the full reserve no SRAM band of 16 rows
-// fitted any more and the UI silently drew into the PSRAM double buffer
+// Every S3 build links LVGL code into internal RAM (tools/s3-lvgl-iram, b717;
+// a test-build trial until 2026-12-10, now on every S3 board: "the
+// improvements belong on every device"), 42 KB until v0.9.12b4. With the full
+// reserve no SRAM band of 16 rows fitted any more and the UI silently drew into the PSRAM double buffer
 // (b720 log: 4 bands per full frame, internal heap 98 KB free instead of the
 // expected 46 KB, PSRAM misses per frame doubled). The smaller reserve gives
 // the band SRAM back: 128 KB gave 33 rows and 15 bands per full frame (b729).
 // Every band costs about 0.6 ms on its own and walks each tile again (b734:
 // cover search 0.2 ms, layers 0.1, setup and waiting 0.2 per band), so 112 KB
-// gives 50 rows and 10 bands; the free internal heap drops by 16 KB.
-static constexpr size_t kInternalDrawReserveBytes = 112 * 1024;
+// gave 50 rows and 10 bands; the free internal heap dropped by 16 KB.
+// Since 2026-12-23 the list holds single functions, 20 KB. The reserve took
+// the 21 KB back, so the band keeps its 50 rows and the heap gets them.
+static constexpr size_t kInternalDrawReserveBytes = 133 * 1024;
 #else
 static constexpr size_t kInternalDrawReserveBytes = 150 * 1024;  // keep free for WiFi/SDIO/lwIP
 #endif

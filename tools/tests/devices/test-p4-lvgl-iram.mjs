@@ -25,7 +25,8 @@ assert.equal(rev3.replace('> sram_seg', '> sram_low'), early, 'both scripts hold
 for (const text of [early, rev3]) {
   assert.match(text, /ASSERT\(_hometiles_lvgl_iram_start >= 0x4FF00000 && _hometiles_lvgl_iram_end > _hometiles_lvgl_iram_start,/);
 }
-assert.ok((early.match(/\.c\.o\(\.text \.text\.\*\)/g) ?? []).length >= 14, 'the list is not empty');
+// What is in the list: tools/tests/build/test-lvgl-iram-lists.mjs.
+assert.ok((early.match(/\.text\.\w+ \.text\.\w+\.\*/g) ?? []).length >= 100, 'the list is not empty');
 
 const local = read('tools/build-firmware-local.ps1');
 assert.doesNotMatch(local, /ChipVariant=prev3'\) \{ 'lvgl-iram/, 'not chosen from the FQBN');

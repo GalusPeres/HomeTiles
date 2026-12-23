@@ -25,8 +25,10 @@ const reserve = (text) => Number(text.match(/kInternalDrawReserveBytes = (\d+) \
 const s3 = reserve(guarded[1]);
 const others = reserve(guarded[2]);
 assert.equal(others, 150, 'every other build keeps the 150 KB reserve');
-// The reserve drops by less than the code that moved (about 42 KB), so the
-// free internal heap stays above what the S3 had before b717 minus that code.
-assert.ok(s3 < others && others - s3 <= 42, `S3 reserve ${s3} KB out of range`);
+// The reserve drops by less than the code that moved (20 KB since 2026-12-23,
+// 42 KB before), so the freed RAM goes to the heap and not to a larger band.
+assert.ok(s3 < others && others - s3 <= 20, `S3 reserve ${s3} KB out of range`);
+
+// Single functions, not whole files (test-lvgl-iram-lists.mjs).
 
 console.log('s3 iram band reserve: ok');

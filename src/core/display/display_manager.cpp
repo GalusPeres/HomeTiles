@@ -188,9 +188,9 @@ static void tab5_note_flush(uint32_t pixels, uint32_t flush_us, uint32_t push_us
 // Every band costs about 0.6 ms on its own and walks each tile again (b734:
 // cover search 0.2 ms, layers 0.1, setup and waiting 0.2 per band), so 112 KB
 // gave 50 rows and 10 bands; the free internal heap dropped by 16 KB.
-// Since 2026-12-23 the list holds single functions, 20 KB. The reserve took
-// the 21 KB back, so the band keeps its 50 rows and the heap gets them.
-static constexpr size_t kInternalDrawReserveBytes = 133 * 1024;
+// Since 2026-12-23 the list holds single functions, 20 KB. The reserve takes
+// 18 KB back, so the band keeps its 50 rows and the heap gets them.
+static constexpr size_t kInternalDrawReserveBytes = 130 * 1024;
 #else
 static constexpr size_t kInternalDrawReserveBytes = 150 * 1024;  // keep free for WiFi/SDIO/lwIP
 #endif

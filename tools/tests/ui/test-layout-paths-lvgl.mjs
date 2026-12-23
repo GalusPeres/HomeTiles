@@ -6,7 +6,8 @@
 // firmware, runs the same 40 random scripts twice, with the noted ways and with
 // its own walk: objects, labels, flex and grid containers are made, deleted,
 // resized, hidden, aligned, scrolled and moved to other parents and between
-// the screen and the top layer. After every layout each object must have the
+// the screens and the top layer; up to six screens are made, changed while they
+// are not shown, loaded and deleted. After every layout each object must have the
 // same place, size and scroll position, and nothing may stay marked.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -58,8 +59,18 @@ static void collect(lv_obj_t* obj, std::vector<lv_obj_t*>& out) {
   for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) collect(lv_obj_get_child(obj, static_cast<int32_t>(i)), out);
 }
 
+// The screens a script may change: all but LVGL's bottom and system layers.
+static std::vector<lv_obj_t*> screens() {
+  std::vector<lv_obj_t*> out;
+  lv_display_t* d = lv_display_get_default();
+  for (uint32_t i = 0; i < d->screen_cnt; ++i) {
+    if (d->screens[i] != lv_layer_sys() && d->screens[i] != lv_layer_bottom()) out.push_back(d->screens[i]);
+  }
+  return out;
+}
+
 static void record(std::vector<int32_t>& log) {
-  for (lv_obj_t* top : {lv_screen_active(), lv_layer_top()}) {
+  for (lv_obj_t* top : screens()) {
     std::vector<lv_obj_t*> all;
     collect(top, all);
     log.push_back(static_cast<int32_t>(all.size()));
@@ -85,8 +96,16 @@ static const int32_t kRows[] = {40, LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST};
 
 static void step() {
   std::vector<lv_obj_t*> all;
-  collect(lv_screen_active(), all);
-  collect(lv_layer_top(), all);
+  for (lv_obj_t* screen : screens()) collect(screen, all);
+  if (rnd(14) == 0) {
+    const std::vector<lv_obj_t*> now = screens();
+    lv_obj_t* screen = now[rnd(static_cast<uint32_t>(now.size()))];
+    if (now.size() < 7 && rnd(2)) lv_obj_create(nullptr);
+    else if (screen == lv_layer_top() || screen == lv_screen_active()) return;
+    else if (rnd(3)) lv_screen_load(screen);
+    else lv_obj_delete(screen);
+    return;
+  }
   lv_obj_t* obj = all[rnd(static_cast<uint32_t>(all.size()))];
   lv_obj_t* other = all[rnd(static_cast<uint32_t>(all.size()))];
   const bool root = lv_obj_get_parent(obj) == nullptr;
@@ -130,14 +149,30 @@ static void step() {
   }
 }
 
+// Every script starts alike: one new screen and an empty top layer.
+static void start_over() {
+  lv_obj_t* screen = lv_obj_create(nullptr);
+  lv_screen_load(screen);
+  for (lv_obj_t* old : screens()) {
+    if (old != screen && old != lv_layer_top()) lv_obj_delete(old);
+  }
+  lv_obj_clean(lv_layer_top());
+  lv_obj_remove_style_all(lv_layer_top());
+  lv_obj_scroll_to(lv_layer_top(), 0, 0, LV_ANIM_OFF);
+  lv_refr_now(nullptr);
+  lv_refr_now(nullptr);
+}
+
 static std::vector<int32_t> script(uint32_t seed) {
   g_random = seed * 7919 + 1;
+  start_over();
   std::vector<int32_t> log;
   for (int i = 0; i < 250; ++i) {
     step();
     if (rnd(4) == 0) {
       std::vector<lv_obj_t*> all;
-      collect(rnd(2) ? lv_screen_active() : lv_layer_top(), all);
+      const std::vector<lv_obj_t*> now = screens();
+      collect(now[rnd(static_cast<uint32_t>(now.size()))], all);
       lv_obj_update_layout(all[rnd(static_cast<uint32_t>(all.size()))]);
       record(log);
     }
@@ -146,14 +181,6 @@ static std::vector<int32_t> script(uint32_t seed) {
       record(log);
     }
   }
-  lv_obj_clean(lv_screen_active());
-  lv_obj_clean(lv_layer_top());
-  lv_obj_set_layout(lv_screen_active(), LV_LAYOUT_NONE);
-  lv_obj_set_layout(lv_layer_top(), LV_LAYOUT_NONE);
-  lv_obj_scroll_to(lv_screen_active(), 0, 0, LV_ANIM_OFF);
-  lv_obj_scroll_to(lv_layer_top(), 0, 0, LV_ANIM_OFF);
-  lv_refr_now(nullptr);
-  lv_refr_now(nullptr);
   return log;
 }
 
@@ -179,6 +206,7 @@ int main() {
   }
   const layout_paths::Stats& s = layout_paths::stats();
   // A page at rest and one new text: the walk takes only its way.
+  start_over();
   lv_obj_t* label = nullptr;
   for (int i = 0; i < 60; ++i) {
     lv_obj_t* card = lv_obj_create(lv_screen_active());

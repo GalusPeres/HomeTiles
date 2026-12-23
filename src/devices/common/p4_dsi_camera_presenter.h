@@ -111,8 +111,8 @@ class Presenter {
   // A card that opens or closes (card_grow.h), in the UI's coordinates. From
   // beginCard() on the UI draws out of sight: `redraw` anew, the rest is
   // copied beside it. A drawing outside `redraw` waits with waitCard() before.
-  // runCard(), once it is drawn, lets the panel show the card in its sizes; it
-  // ends with endSlide(true). Ended before it was drawn, the UI goes on in the
+  // runCard(), once it is drawn, lets the panel uncover the card; it ends with
+  // endSlide(true). Ended before it was drawn, the UI goes on in the
   // shown framebuffer.
   bool cardReady() const;
   bool beginCard(const card_grow::Card& card, uint8_t rotation, card_grow::Rect& redraw);

@@ -1,9 +1,6 @@
 #pragma once
 
-#include <math.h>
 #include <stdint.h>
-
-#include <initializer_list>
 
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
@@ -14,8 +11,8 @@
 // column of the screen: the head's few pixels at one end, the page's at the
 // other. Every row is put together from the pieces it needs, each read from
 // the framebuffer that holds it; nothing is copied. A card that opens or
-// closes (card_grow.h) is put together the same way: the screen under it, and
-// the card from a picture that holds it smaller.
+// closes (card_grow.h) is put together the same way: a part of the screen that
+// has it, the rest from the one without it.
 namespace p4_dsi_slide {
 
 struct Panel {
@@ -37,8 +34,10 @@ struct Band {
   uint32_t count = 0;
   RowPiece pieces[4];
 };
+// A card's round corners need many.
 struct RowFrame {
-  Band bands[4];
+  static constexpr uint32_t kMostBands = 24;
+  Band bands[kMostBands];
   uint32_t count = 0;
 };
 
@@ -78,8 +77,9 @@ __attribute__((always_inline)) constexpr int32_t floor_to(int32_t value, int32_t
 // the old one `from`; `head` holds the head that is shown. From the side the
 // pages lie beside each other. From below or above the new one lies still and
 // the old one is pushed off it.
-__attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, PageWay way, int32_t moved, const void* from, const void* to,
-                             const void* head, const Moving& moving) {
+// `frame` lies where it is used: the interrupt's stack is too small for one.
+__attribute__((always_inline)) inline void compose_rows(RowFrame& frame, const Panel& panel, PageWay way, int32_t moved, const void* from,
+                             const void* to, const void* head, const Moving& moving) {
   const int32_t length = way_length(panel, way);
   int32_t d = moved < 0 ? 0 : moved > length ? length : moved;
   const intptr_t row = static_cast<intptr_t>(panel.width) * kPixelBytes;
@@ -90,7 +90,7 @@ __attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, 
   const int32_t page = panel.flipped ? panel.head : 0;
   const uintptr_t head_at = reinterpret_cast<uintptr_t>(head) + static_cast<uintptr_t>(panel.flipped ? 0 : body) * kPixelBytes;
 
-  RowFrame frame;
+  frame.count = 0;
   if (!way_is_upright(way)) {
     const uintptr_t x = static_cast<uintptr_t>(page) * kPixelBytes;
     // Flipped, the panel's first row is the screen's right edge.
@@ -107,7 +107,7 @@ __attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, 
       add_piece(band, (old_part ? old_page : new_page) + x + shift, body);
       if (panel.head > 0 && !panel.flipped) add_piece(band, head_at, panel.head);
     }
-    return frame;
+    return;
   }
 
   // Upright: pixel p of a row shows the old page's p + shift. Its first and
@@ -138,14 +138,12 @@ __attribute__((always_inline)) inline RowFrame compose_rows(const Panel& panel, 
   else add_piece(band, fresh(a), b - a);
   add_piece(band, fresh(b), page + body - b);
   if (panel.head > 0 && !panel.flipped) add_piece(band, head_at, panel.head);
-  return frame;
 }
 
 // A whole screen from one framebuffer.
-__attribute__((always_inline)) inline RowFrame compose_whole(const Panel& panel, const void* page) {
-  RowFrame frame;
+__attribute__((always_inline)) inline void compose_whole(RowFrame& frame, const Panel& panel, const void* page) {
+  frame.count = 0;
   add_piece(add_band(frame, panel.rows), reinterpret_cast<uintptr_t>(page), panel.width);
-  return frame;
 }
 
 // A part of the screen as the panel has it: x and w along its rows, y and h
@@ -155,53 +153,35 @@ constexpr card_grow::Rect panel_rect(const Panel& panel, const card_grow::Rect& 
           screen.h, screen.w};
 }
 
-// A card of another size over the screen without it, at that place on the
-// panel, whole steps along a row. Its picture is laid out like a framebuffer
-// in which only that place holds something.
-__attribute__((always_inline)) inline RowFrame compose_card(const Panel& panel, const card_grow::Rect& place, uintptr_t picture, const void* without) {
+// The part of the screen with a card that is uncovered, over the one without
+// it: at that place on the panel, whole steps along a row, with round corners.
+__attribute__((always_inline)) inline void compose_window(RowFrame& frame, const Panel& panel, const card_grow::Rect& at,
+                             const card_grow::Rounding& rounding, const void* with, const void* without) {
+  const uintptr_t over = reinterpret_cast<uintptr_t>(with);
   const uintptr_t under = reinterpret_cast<uintptr_t>(without);
-  RowFrame frame;
-  if (place.y > 0) add_piece(add_band(frame, place.y), under, panel.width);
-  Band& band = add_band(frame, place.y + place.h);
-  add_piece(band, under, place.x);
-  add_piece(band, picture + static_cast<uintptr_t>(place.x) * kPixelBytes, place.w);
-  add_piece(band, under + static_cast<uintptr_t>(place.x + place.w) * kPixelBytes, panel.width - place.x - place.w);
-  if (place.y + place.h < panel.rows) add_piece(add_band(frame, panel.rows), under, panel.width);
-  return frame;
-}
-
-// The part of the whole card that becomes `size` pixels at that many
-// sixteenths: the picture engine rounds down what it writes.
-constexpr int32_t source_size(int32_t size, int32_t of16) { return (size * 16 + of16 - 1) / of16; }
-
-__attribute__((always_inline)) inline uint16_t mixed(uint16_t under, uint16_t over, uint32_t part32) {
-  const uint32_t a = (under | static_cast<uint32_t>(under) << 16) & 0x07E0F81FU;
-  const uint32_t b = (over | static_cast<uint32_t>(over) << 16) & 0x07E0F81FU;
-  const uint32_t mix = (a + ((b - a) * part32 >> 5)) & 0x07E0F81FU;
-  return static_cast<uint16_t>(mix | mix >> 16);
-}
-
-// Outside its round corners a smaller card would show the screen around the
-// large one. Both pictures are laid out like a framebuffer of `width` pixels.
-inline void round_corners(uint16_t* card, const uint16_t* under, int32_t width, const card_grow::Rect& at, int32_t radius) {
-  if (radius * 2 > at.w) radius = at.w / 2;
-  if (radius * 2 > at.h) radius = at.h / 2;
-  for (int32_t line = 0; line < radius; ++line) {
-    const float down = static_cast<float>(radius - line) - 0.5f;
-    const float cut = static_cast<float>(radius) - sqrtf(static_cast<float>(radius * radius) - down * down);
-    const int32_t whole = static_cast<int32_t>(cut);
-    const uint32_t part32 = 32U - static_cast<uint32_t>((cut - static_cast<float>(whole)) * 32.0f);
-    for (const int32_t row : {at.y + line, at.y + at.h - 1 - line}) {
-      uint16_t* const to = card + static_cast<intptr_t>(row) * width + at.x;
-      const uint16_t* const from = under + static_cast<intptr_t>(row) * width + at.x;
-      for (int32_t i = 0; i < whole; ++i) {
-        to[i] = from[i];
-        to[at.w - 1 - i] = from[at.w - 1 - i];
-      }
-      to[whole] = mixed(from[whole], to[whole], part32);
-      to[at.w - 1 - whole] = mixed(from[at.w - 1 - whole], to[at.w - 1 - whole], part32);
-    }
+  frame.count = 0;
+  const auto rows = [&](int32_t end, int32_t inset) __attribute__((always_inline)) {
+    const int32_t a = at.x + inset, b = at.x + at.w - inset;
+    Band& band = add_band(frame, end);
+    add_piece(band, under, a);
+    add_piece(band, over + static_cast<uintptr_t>(a) * kPixelBytes, b - a);
+    add_piece(band, under + static_cast<uintptr_t>(b) * kPixelBytes, panel.width - b);
+  };
+  if (at.y > 0) add_piece(add_band(frame, at.y), under, panel.width);
+  // Rows that are cut alike go together.
+  const int32_t radius = rounding.radius;
+  for (int32_t line = 0; line < radius;) {
+    const int32_t inset = rounding.inset[line];
+    while (line < radius && rounding.inset[line] == inset) ++line;
+    if (line < radius || inset) rows(at.y + line, inset);
   }
+  if (at.h > 2 * radius || !radius || !rounding.inset[radius - 1]) rows(at.y + at.h - radius, 0);
+  for (int32_t line = radius; line > 0;) {
+    const int32_t inset = rounding.inset[line - 1];
+    while (line > 0 && rounding.inset[line - 1] == inset) --line;
+    rows(at.y + at.h - line, inset);
+  }
+  if (at.y + at.h < panel.rows) add_piece(add_band(frame, panel.rows), under, panel.width);
 }
 
 // The pieces of a picture on their way into a ring of `kPlaces` that the DMA

@@ -53,31 +53,32 @@ struct Picture {
   const uint8_t* to = nullptr;      // the page that comes in
   const uint8_t* head = nullptr;    // the framebuffer whose head is shown
   // A card that opens or closes instead of a page: `from` holds the screen
-  // without it, `to` the one with the whole card. It is as wide as it is and
-  // flatter, its rows left out evenly.
+  // without it, `to` the one with the card; the part at that place is shown.
   bool is_card = false;
-  card_grow::Rect card;
   card_grow::Rect at;
+  card_grow::Rounding rounding;
+  card_grow::From grow = card_grow::From::Middle;
 };
 
-// A row of a card's picture. Beside the card there is nothing but background up
-// to the side it is nearer to, which comes with it: two pieces are enough.
+// A row of a card's picture. Beside the card both screens are the same, so the
+// part of the one with it reaches to the screen's side where the card is
+// fixed: two pieces are enough, three where a middle card's corners are round.
 template <typename Add>
 void card_row(const Panel& panel, const Picture& picture, int32_t row, uint32_t row_bytes, Add add) {
-  const card_grow::Rect& card = picture.card;
   const card_grow::Rect& at = picture.at;
-  const int32_t y = panel.flipped ? panel.rows - 1 - row : row;
-  const uint8_t* const under = picture.from + static_cast<uint32_t>(row) * row_bytes;
-  const int32_t line = y - at.y;
+  const uint32_t offset = static_cast<uint32_t>(row) * row_bytes;
+  const int32_t line = (panel.flipped ? panel.rows - 1 - row : row) - at.y;
   if (line < 0 || line >= at.h) {
-    add(under, row_bytes);
+    add(picture.from + offset, row_bytes);
     return;
   }
-  const int32_t source = card.y + (line * 2 + 1) * card.h / (at.h * 2);
-  const uint8_t* const over = picture.to + static_cast<uint32_t>(panel.flipped ? panel.rows - 1 - source : source) * row_bytes;
-  // The screen's columns of the card; flipped they lie the other way round.
-  const int32_t left = card.x, right = panel.width - card.x - card.w;
-  int32_t x1 = left > right ? left : 0, x2 = right > left ? panel.width - right : panel.width;
+  const int32_t from_end = line < at.h - 1 - line ? line : at.h - 1 - line;
+  const int32_t inset = from_end < picture.rounding.radius ? picture.rounding.inset[from_end] : 0;
+  // The screen's columns; flipped they lie the other way round.
+  int32_t x1 = at.x <= 0 || picture.grow == card_grow::From::TopLeft ? 0 : at.x;
+  int32_t x2 = at.x + at.w >= panel.width || picture.grow == card_grow::From::TopRight ? panel.width : at.x + at.w;
+  if (picture.grow != card_grow::From::TopLeft) x1 += inset;
+  if (picture.grow != card_grow::From::TopRight) x2 -= inset;
   if (panel.flipped) {
     const int32_t first = panel.width - x2;
     x2 = panel.width - x1;
@@ -85,9 +86,9 @@ void card_row(const Panel& panel, const Picture& picture, int32_t row, uint32_t 
   }
   const uint32_t first = static_cast<uint32_t>(x1 / kStep * kStep * kPixelBytes);
   const uint32_t end = static_cast<uint32_t>((x2 + kStep - 1) / kStep * kStep * kPixelBytes);
-  add(under, first);
-  add(over + first, end - first);
-  add(under + end, row_bytes - end);
+  add(picture.from + offset, first);
+  add(picture.to + offset + first, end - first);
+  add(picture.from + offset + end, row_bytes - end);
 }
 
 // The picture's pieces in the order the panel wants them; neighbours in memory

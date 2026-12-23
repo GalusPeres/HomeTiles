@@ -708,6 +708,7 @@ void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *
   // The previous band's background copy (display_flush_gate.h) completes
   // before anything else reaches the panel.
   display_flush_gate::settle();
+  card_effect::before_write(*area);
   static constexpr uint32_t kMinPixelsForDma = 2048;  // avoid DMA overhead on tiny dirty areas
   static constexpr uint32_t kReverseMinPixels = (SCREEN_WIDTH * SCREEN_HEIGHT) / 8;  // trigger only on large image updates
 #if defined(DEVICE_M5STACKS_TAB5)

@@ -9,7 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
@@ -28,7 +27,7 @@
 //   moves, the head too, and only sideways.
 // - row by row (p4_dsi_slide_rows.h): two to four pieces for every row. The
 //   head stays, Home can lie under the page that is pushed away, and a card
-//   opens and closes in a few sizes. Its list is a short ring in
+//   opens and closes. Its list is a short ring in
 //   internal memory that is filled behind the DMA: that one marks every piece
 //   it has done, and PSRAM refuses such a write (b14: "MSPI PSRAM error").
 //   The DMA has to fetch thousands of small pieces in time; a firmware's
@@ -44,8 +43,6 @@ struct Config {
   // The board's own refresh-done callback, called as the driver would.
   bool (*refresh_done)(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) = nullptr;
   const char* device_name = "P4";
-  // The picture engine as the board uses it now, for cards. Null: none open.
-  p4_dsi_camera_presenter::PpaRuntime (*ppa)() = nullptr;
 };
 
 // After the panel runs, both framebuffers black. False: this panel cannot slide.
@@ -79,8 +76,7 @@ bool active();
 // Cards need the copier beside the UI too (p4_frame_copier.h).
 bool cards_ready();
 // Opens or closes a card, one panel picture for each of its sizes; settled()
-// tells the end. Makes the smaller pictures itself, some 10 ms each; the first
-// is shown while it still makes the others.
+// tells the end.
 bool begin_card(const Start& start);
 // Once per loop pass: copies of a page that are complete, and those that are
 // over.

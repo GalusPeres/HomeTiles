@@ -11,7 +11,7 @@
 // their corner; "es muss wirklich schnell gehen"). LVGL knows nothing of it:
 // the card is shown or hidden at once as before, but its frame is drawn out of
 // sight, and the panel then goes from the screen without it to the one with it
-// by itself, over two or three pictures with a smaller card (card_grow.h). On
+// by itself, over one or two pictures with a part of the card (card_grow.h). On
 // a board that cannot do that nothing changes.
 //
 // Loop task only.
@@ -23,7 +23,9 @@ namespace card_effect {
 // shadow reaches, `rounding`: of its corners. Before LVGL draws it.
 void opening(const lv_area_t& area, int32_t around, int32_t rounding, card_grow::From from);
 void closing(const lv_area_t& area, int32_t around, int32_t rounding, card_grow::From from);
-// The frame's last piece reached the framebuffer (display_manager.cpp).
+// A piece of the frame is about to reach the framebuffer, and the last one did
+// (display_manager.cpp).
+void before_write(const lv_area_t& area);
 void drawn();
 // Once per loop pass: ends a movement that arrived.
 void service();
@@ -34,6 +36,7 @@ void finish();
 
 inline void opening(const lv_area_t&, int32_t, int32_t, card_grow::From) {}
 inline void closing(const lv_area_t&, int32_t, int32_t, card_grow::From) {}
+inline void before_write(const lv_area_t&) {}
 inline void drawn() {}
 inline void service() {}
 inline void finish() {}

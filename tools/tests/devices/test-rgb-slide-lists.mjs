@@ -10,6 +10,7 @@ import {compileAndRun} from '../../lib/cpp-host.mjs';
 const out = compileAndRun({
   label: 'RGB slide lists',
   harness: String.raw`
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -61,13 +62,18 @@ int still() {
           if (out[at(flipped, x, y)] != wanted(p, way, moved, x, y, 1, 2, new_head ? 2 : 1)) return fail("pixel", moved, y * W + x);
         ++pictures;
       }
-    // Cards: the whole screen, and one in each upper corner of it.
+    // Cards: the whole screen, and one in each upper corner of it. The part that
+    // is uncovered shows them in their place. Beside a card both screens are the
+    // same, as on the panel.
     using namespace card_grow;
-    for (const auto& [card, grow] : {std::pair<Rect, From>{{0, 0, W, H}, From::Middle}, {{4, 3, 60, 40}, From::TopLeft}, {{32, 3, 60, 40}, From::TopRight}})
-      for (int of16 : {0, 12, 13, 14, 15, 16}) {
-        Picture picture; picture.is_card = true; picture.card = card;
-        picture.from = reinterpret_cast<uint8_t*>(a.data()); picture.to = reinterpret_cast<uint8_t*>(b.data());
-        picture.at = shrunk(card, grow, of16, 1, true);
+    for (const auto& [card, grow] : {std::pair<Rect, From>{{0, 0, W, H}, From::Middle}, {{4, 3, 60, 40}, From::TopLeft}, {{32, 3, 60, 40}, From::TopRight}}) {
+      Frame with = a;
+      for (int y = card.y; y < card.y + card.h; ++y) for (int x = card.x; x < card.x + card.w; ++x) with[at(flipped, x, y)] = b[at(flipped, x, y)];
+      for (int of16 : {8, 10, 12, 14, 16}) for (int radius : {0, 9, 16}) {
+        Picture picture; picture.is_card = true; picture.grow = grow;
+        picture.from = reinterpret_cast<uint8_t*>(a.data()); picture.to = reinterpret_cast<uint8_t*>(with.data());
+        picture.at = window(card, grow, of16, 2, 1);
+        picture.rounding = rounding_of(radius, picture.at, 2);
         uint8_t* to = reinterpret_cast<uint8_t*>(out.data()); uint32_t total = 0, count = 0; bool ok = true;
         pieces(p, picture, [&](const uint8_t* from, uint32_t bytes) {
           const bool in = (from >= picture.from && from + bytes <= picture.from + kBytes) || (from >= picture.to && from + bytes <= picture.to + kBytes);
@@ -75,21 +81,20 @@ int still() {
           std::memcpy(to + total, from, bytes); total += bytes; ++count;
         });
         if (!ok || total != kBytes || count > most_items(H)) return fail("card pieces", total, count);
-        const Rect& small = picture.at;
-        if (small.x != card.x || small.w != card.w) return fail("card width", of16);
-        int last = -1;
+        const Rect& part = picture.at;
+        const int r = picture.rounding.radius;
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
-          const int line = y - small.y;
-          // Beside the card the background up to the nearer side comes with it.
-          const bool in = line >= 0 && line < small.h && (grow == From::TopLeft ? x < card.x + card.w : x >= card.x);
-          // Rows are left out evenly, never one out of order.
-          const int source = !in ? y : card.y + (2 * line + 1) * card.h / (2 * small.h);
-          if (in) { if (source < last || source - last > 2 || source >= card.y + card.h) return fail("card row", of16, line); last = source; }
-          else if (line < 0) last = card.y - 1;
-          if (out[at(flipped, x, y)] != uint16_t((in ? 2 : 1) << 13 | (source * W + x))) return fail("card pixel", of16, y * W + x);
+          const uint16_t got = out[at(flipped, x, y)], under = a[at(flipped, x, y)], over = with[at(flipped, x, y)];
+          const int cx = x - part.x, cy = y - part.y;
+          if (cx < -1 || cy < 0 || cx > part.w || cy >= part.h) { if (got != under) return fail("beside a card", of16, y * W + x); continue; }
+          const float dx = cx < r ? r - cx - 0.5f : cx >= part.w - r ? cx + 0.5f - (part.w - r) : 0;
+          const float dy = cy < r ? r - cy - 0.5f : cy >= part.h - r ? cy + 0.5f - (part.h - r) : 0;
+          const float beyond = dx > 0 && dy > 0 ? sqrtf(dx * dx + dy * dy) - r : -9;
+          if (cx >= 0 && cx < part.w && beyond < -1 ? got != over : got != over && got != under) return fail("card pixel", of16, y * W + x);
         }
         ++pictures;
       }
+    }
   }
   std::printf("%ld ", pictures);
   return 0;

@@ -791,7 +791,6 @@ bool init_display() {
     slide.row_bytes = static_cast<uint32_t>(display_cfg.width) * sizeof(uint16_t);
     slide.refresh_done = on_refresh_done;
     slide.device_name = "GuitionJC8012P4A1V2";
-    slide.ppa = [] { return g_ui_ppa.runtime(note_ppa_fault); };
     p4_dsi_page_slide::init(slide);
   }
 

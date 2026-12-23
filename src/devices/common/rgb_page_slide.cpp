@@ -61,23 +61,33 @@ rgb_slide::Item* current() { return reinterpret_cast<rgb_slide::Item*>(GDMA.chan
 
 const uint8_t* frame(uint8_t index) { return reinterpret_cast<const uint8_t*>(g_config.framebuffers[index & 1U]); }
 
-const card_grow::Sizes& card_sizes() { return card_grow::sizes_for(g_config.period_us, g_card.rect.w * g_card.rect.h); }
+const card_grow::Sizes& card_sizes() { return card_grow::sizes_for(g_config.period_us); }
 
-// The card in one of its sizes, or the whole screen with it or without it.
+// A part of the card, or the whole screen with it or without it.
 void set_card(int32_t picture) {
   if (picture == card_grow::Run::kWhole || picture == card_grow::Run::kWithout) {
-    const bool whole = picture == card_grow::Run::kWhole;
-    g_picture.card = g_picture.at = {0, 0, g_panel.width, whole ? g_panel.rows : 0};
+    g_picture.at = {0, 0, g_panel.width, picture == card_grow::Run::kWhole ? g_panel.rows : 0};
+    g_picture.rounding = card_grow::Rounding();
     return;
   }
-  g_picture.card = g_card.rect;
-  g_picture.at = card_grow::shrunk(g_card.rect, g_card.from, card_sizes().of16[picture], 1, true);
+  // Out of the middle only up and down: a row has two pieces.
+  card_grow::Rect card = g_card.rect;
+  if (g_card.from == card_grow::From::Middle) {
+    card.x = 0;
+    card.w = g_panel.width;
+  }
+  g_picture.at = card_grow::window(card, g_card.from, card_sizes().of16[picture], rgb_slide::kStep, 1);
+  if (g_card.from == card_grow::From::Middle) {
+    g_picture.at.x = 0;
+    g_picture.at.w = g_panel.width;
+  }
+  g_picture.rounding = card_grow::rounding_of(g_card.radius, g_picture.at, rgb_slide::kStep);
 }
 
 // With g_list_lock held.
 void prepare() {
   portENTER_CRITICAL(&g_lock);
-  const int32_t place = g_picture.is_card ? g_run.next(~0U) : g_motion.next(now_us());
+  const int32_t place = g_picture.is_card ? g_run.next() : g_motion.next(now_us());
   portEXIT_CRITICAL(&g_lock);
   if (g_picture.is_card) {
     set_card(place);
@@ -182,12 +192,16 @@ bool begin(const Start& start) {
   g_picture.head = g_picture.from;
   g_picture.is_card = start.is_card;
   g_card = start.card;
-  if (start.is_card) set_card(closing ? card_grow::Run::kWhole : card_grow::Run::kWithout);
+  // The next picture already uncovers a part of the card.
+  if (start.is_card) {
+    g_picture.grow = start.card.from;
+    g_run.begin(start.card.opening, card_sizes().count);
+    set_card(g_run.next());
+  }
   g_opened = false;
   g_forward = false;
   portENTER_CRITICAL(&g_lock);
-  if (start.is_card) g_run.begin(start.card.opening, card_sizes().count);
-  else g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
+  if (!start.is_card) g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
   portEXIT_CRITICAL(&g_lock);
   g_pictures = 0;
   g_longest_us = 0;

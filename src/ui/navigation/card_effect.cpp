@@ -39,28 +39,12 @@ Request g_request;
 
 void take_up();
 
-// The rest of the screen is copied while the card is drawn: a tile there that
-// changed in the same frame would lie under the copy.
-void drawing_starts(lv_event_t* event) {
-  if (!g_effect.active || g_effect.drawn) return;
-  const auto* display = static_cast<const lv_display_t*>(lv_event_get_target(event));
-  const card_grow::Rect& own = g_effect.redraw;
-  for (uint32_t i = 0; i < display->inv_p; ++i) {
-    const lv_area_t& area = display->inv_areas[i];
-    if (display->inv_area_joined[i]) continue;
-    if (area.x1 >= own.x && area.y1 >= own.y && area.x2 < own.x + own.w && area.y2 < own.y + own.h) continue;
-    DeviceImpl::displayCardWait();
-    return;
-  }
-}
-
 void listen() {
   static bool listening = false;
   if (listening) return;
   lv_display_t* display = lv_display_get_default();
   if (!display) return;
   lv_display_add_event_cb(display, [](lv_event_t*) { take_up(); }, LV_EVENT_REFR_START, nullptr);
-  lv_display_add_event_cb(display, drawing_starts, LV_EVENT_RENDER_START, nullptr);
   listening = true;
 }
 
@@ -89,6 +73,8 @@ void ask(const lv_area_t& area, int32_t around, int32_t radius, card_grow::From 
   g_request.card.from = from;
   g_request.card.radius = radius;
   g_request.card.opening = opening;
+  // Not at the display's next turn: up to 10 ms pass until then.
+  if (lv_display_t* display = lv_display_get_default(); display && display->refr_timer) lv_timer_ready(display->refr_timer);
 }
 
 void take_up() {
@@ -114,6 +100,16 @@ void take_up() {
 
 void opening(const lv_area_t& area, int32_t around, int32_t radius, card_grow::From from) { ask(area, around, radius, from, true); }
 void closing(const lv_area_t& area, int32_t around, int32_t radius, card_grow::From from) { ask(area, around, radius, from, false); }
+
+// The rest of the screen is copied while the card is drawn: a tile there that
+// changed in the same frame would lie under the copy. It is drawn last, by then
+// the copy is done; waiting for it before the first band took 13 ms (V2 b21).
+void before_write(const lv_area_t& area) {
+  if (!g_effect.active || g_effect.drawn) return;
+  const card_grow::Rect& own = g_effect.redraw;
+  if (area.x1 >= own.x && area.y1 >= own.y && area.x2 < own.x + own.w && area.y2 < own.y + own.h) return;
+  DeviceImpl::displayCardWait();
+}
 
 void drawn() {
   if (!g_effect.active || g_effect.drawn) return;

@@ -46,6 +46,8 @@ const cpp = `
 #include "src/ui/popups/popup_first_frame.h"
 #include "src/ui/popups/popup_open.h"
 #include "src/ui/popups/popup_graph_readout.h"
+#include "src/ui/shared/drag_frames.h"
+void drag_frames::attach(lv_obj_t*){}  // test-drag-frames-lvgl.mjs
 #include "src/ui/popups/readout_dot.h"
 #include "src/ui/shared/area_graph.h"
 #include <lvgl_private.h>

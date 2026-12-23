@@ -45,7 +45,7 @@ for (const call of popup.matchAll(/update_preset_group\(([\s\S]*?)\);/g)) {
 assert.match(renderer, /inline uint32_t cover_inactive\(\) \{ return ui_theme::icon_rest\(\); \}/);
 assert.match(body(renderer, 'uint32_t cover_icon_color('),
   /return cover_icon_active\(state\) \? kCoverActive : cover_inactive\(\);/);
-assert.ok(renderer.includes('lv_color_hex(widget->fill_color), card);'));
+assert.ok(renderer.includes('lv_color_hex(widget->fill_color), card, false, widget->finger);'));
 const view = body(renderer, 'void show_view(GridType grid_type, uint8_t index) {');
 assert.ok(view.includes('const uint32_t fill_color = cover_icon_color(state);') &&
   view.includes('widget.fill_color != fill_color') && view.includes('widget.fill_color = fill_color;'));

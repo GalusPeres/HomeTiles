@@ -173,6 +173,8 @@ function harness(p) {
 #include <string>
 #include <vector>
 #include "src/ui/shared/title_label.h"
+#include "src/ui/shared/drag_frames.h"
+void drag_frames::attach(lv_obj_t*){}  // test-drag-frames-lvgl.mjs
 // Arduino stand-ins.
 struct String {
   std::string s;

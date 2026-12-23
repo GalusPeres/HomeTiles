@@ -42,6 +42,8 @@ const cpp = `
 #include <lvgl.h>
 #include "src/types/value/value_colors.h"
 #include "src/ui/shared/title_label.h"
+#include "src/ui/shared/drag_frames.h"
+void drag_frames::attach(lv_obj_t*){}  // test-drag-frames-lvgl.mjs
 #include "src/ui/popups/popup_nav_style.h"
 void popup_shell_control_fill(uint32_t,uint32_t,lv_color_t&c,lv_opa_t&o,bool*t){c=lv_color_white();o=40;if(t)*t=false;}
 void popup_shell_control_raised_fill(uint32_t,uint32_t,lv_color_t&c,lv_opa_t&o){c=lv_color_white();o=80;}

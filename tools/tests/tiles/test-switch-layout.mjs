@@ -175,7 +175,7 @@ const livePreview = readRepoFile('src/web/admin/tiles/live-preview.js');
 assert.ok(livePreview.includes('!switchSensorLook(switchStyle, spanH, switchUpright));'),
           'The editor offers the value sizes of the tile size');
 assert.ok(tallRenderer.includes('switch_layout::Dimmer geometry{width, height, radius, base};') &&
-          tallRenderer.includes('level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, notch, view->upright);') &&
+          tallRenderer.includes('level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, notch, view->upright, view->finger);') &&
           tallRenderer.includes('draw_power_symbol(layer, thumb, symbol_color, view->on, view->bar_base);'),
           'A taller bar keeps its handle width, roundings and symbol size');
 // b148 regression: switching a dimmable light on showed 100 % until Home
@@ -189,7 +189,7 @@ assert.ok(tallRenderer.includes('const uint8_t unreported_level = dimmable ? vie
 const popup = readRepoFile('src/ui/popups/light/light_popup.cpp');
 assert.ok(popup.includes('lv_color_hex(tone_color::notch_on(ctx->brightness_draw_color, lv_color_to_u32(brightness_dash_color(ctx))));') &&
           popup.includes('static lv_color_t brightness_dash_color(const LightPopupContext* ctx) { return popup_surface::card(ctx->card_bg); }'));
-assert.ok(tallRenderer.includes('level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, notch, view->upright);'),
+assert.ok(tallRenderer.includes('level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, notch, view->upright, view->finger);'),
   'The tile handle is the same handle line');
 // b149 regression: the resize preview copied the tile at its old size, so a
 // Switch kept its bar at half height and lost it (icon button look) at one

@@ -13,7 +13,7 @@
 // the time. The graph's cursor is a line 240 rows high: written while the
 // read-out was inside those rows, it stood in two or three pieces at
 // different places for a whole picture (Guition S3, slow motion video
-// 2026-12-23, "stairs"). So the pieces of a paced frame (frame_pace.h) are
+// 2026-12-23, "stairs"). So the pieces of a paced frame (drag_frames.h) are
 // written while the read-out is elsewhere, like the P4 boards' small areas
 // (p4_dsi_readout.h).
 namespace rgb_readout {
@@ -50,6 +50,13 @@ inline Lines g_lines;
 // Measured: rises at once, falls slowly.
 inline uint32_t g_copy_ns_per_px = 160;
 
+// A frame that redraws a quarter of the screen or more is put together over
+// several pictures anyway; its bands go at once (area_join.cpp).
+inline bool g_large_frame = false;
+inline void noteFrame(uint32_t dirty_pixels, uint32_t screen_pixels) {
+  g_large_frame = dirty_pixels >= screen_pixels / 4;
+}
+
 inline void setPanel(Lines lines, uint32_t period_us) {
   g_lines = lines;
   g_period_us = period_us;
@@ -59,7 +66,7 @@ inline void setPanel(Lines lines, uint32_t period_us) {
 inline void IRAM_ATTR noteFrameEnd(uint32_t now_us) { g_frame_end_us = now_us; }
 
 inline void beforeWrite(int32_t first_row, int32_t rows, int32_t px) {
-  if (!frame_pace::g_active || first_row < 0 || rows <= 0 || px <= 0) return;
+  if (!frame_pace::g_active || g_large_frame || first_row < 0 || rows <= 0 || px <= 0) return;
   frame_pace::g_lead.wrote(static_cast<uint32_t>(esp_timer_get_time()));
   const uint32_t phase_us = since_us(g_frame_end_us);
   if (g_frame_end_us == 0 || phase_us > 2 * g_period_us) return;

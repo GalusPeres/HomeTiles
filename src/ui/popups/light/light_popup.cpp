@@ -1,3 +1,4 @@
+#include "src/ui/shared/drag_frames.h"
 #include "src/ui/popups/popup_shell.h"
 #include "src/ui/popups/popup_open.h"
 #include "src/ui/popups/camera/camera_popup.h"
@@ -183,6 +184,10 @@ struct LightPopupContext {
   bool switch_drag_dirty = false;
   bool brightness_draw_active = false;
   int16_t brightness_draw_center_y = -1;
+  // Where the finger put the handle line in the track, -1 without: shown
+  // while it reads as the value, so the fill goes with the finger instead of
+  // from percent to percent (user 2026-12-23).
+  int16_t brightness_finger_y = -1;
   uint32_t brightness_draw_color = kDefaultColor;
   uint8_t* color_field_buf = nullptr;
   uint32_t color_field_stride = 0;
@@ -845,8 +850,12 @@ static void update_brightness_fill(LightPopupContext* ctx) {
 
   const uint8_t value = (ctx->is_on || ctx->val > 0) ? ctx->val : 0;
   const bool new_active = value > 0;
+  const lv_point_t finger = {track_area.x1, track_area.y1 + ctx->brightness_finger_y};
+  const bool at_finger = new_active && ctx->brightness_finger_y >= kVerticalSliderRadius &&
+                         ctx->brightness_finger_y <= track_height - kVerticalSliderRadius &&
+                         brightness_value_from_point(track_area, finger) == value;
   const int new_center_y =
-      new_active ? brightness_center_y_for_value(track_height, value) : -1;
+      !new_active ? -1 : at_finger ? ctx->brightness_finger_y : brightness_center_y_for_value(track_height, value);
   const bool old_active = ctx->brightness_draw_active;
   const int old_center_y = ctx->brightness_draw_center_y;
 
@@ -2072,8 +2081,10 @@ static void apply_brightness_point(LightPopupContext* ctx, const lv_point_t& poi
   lv_area_t area;
   lv_obj_get_coords(ctx->val_slider, &area);
   const uint8_t value = brightness_value_from_point(area, point);
+  ctx->brightness_finger_y = static_cast<int16_t>(LV_CLAMP(-1, point.y - area.y1, INT16_MAX));
   const bool next_is_on = value > 0;
   if (value == ctx->val && next_is_on == ctx->is_on) {
+    update_brightness_fill(ctx);
     mark_user_action(ctx);
     if (commit) commit_brightness(ctx);
     return;
@@ -2619,6 +2630,7 @@ void show_light_popup(const LightPopupInit& init) {
   lv_obj_add_event_cb(ctx->brightness_button, on_mode_brightness_click, LV_EVENT_CLICKED, ctx);
   lv_obj_add_event_cb(ctx->color_button, on_mode_color_click, LV_EVENT_CLICKED, ctx);
   lv_obj_add_event_cb(ctx->temperature_button, on_mode_temperature_click, LV_EVENT_CLICKED, ctx);
+  drag_frames::attach(ctx->val_slider);
   lv_obj_add_event_cb(ctx->val_slider, on_brightness_track_event, LV_EVENT_PRESSED, ctx);
   lv_obj_add_event_cb(ctx->val_slider, on_brightness_track_event, LV_EVENT_PRESSING, ctx);
   lv_obj_add_event_cb(ctx->val_slider, on_brightness_track_event, LV_EVENT_RELEASED, ctx);
@@ -2627,11 +2639,13 @@ void show_light_popup(const LightPopupInit& init) {
   lv_obj_add_event_cb(ctx->val_slider, on_switch_slider_event, LV_EVENT_PRESSING, ctx);
   lv_obj_add_event_cb(ctx->val_slider, on_switch_slider_event, LV_EVENT_RELEASED, ctx);
   lv_obj_add_event_cb(ctx->val_slider, on_switch_slider_event, LV_EVENT_PRESS_LOST, ctx);
+  drag_frames::attach(ctx->temp_slider);
   lv_obj_add_event_cb(ctx->temp_slider, on_temp_track_event, LV_EVENT_PRESSED, ctx);
   lv_obj_add_event_cb(ctx->temp_slider, on_temp_track_event, LV_EVENT_PRESSING, ctx);
   lv_obj_add_event_cb(ctx->temp_slider, on_temp_track_event, LV_EVENT_RELEASED, ctx);
   lv_obj_add_event_cb(ctx->temp_slider, on_temp_track_event, LV_EVENT_PRESS_LOST, ctx);
   if (ctx->color_field_frame) {
+    drag_frames::attach(ctx->color_field_frame);
     lv_obj_add_event_cb(ctx->color_field_frame, on_color_field_event, LV_EVENT_PRESSED, ctx);
     lv_obj_add_event_cb(ctx->color_field_frame, on_color_field_event, LV_EVENT_PRESSING, ctx);
     lv_obj_add_event_cb(ctx->color_field_frame, on_color_field_event, LV_EVENT_RELEASED, ctx);

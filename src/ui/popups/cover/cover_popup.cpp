@@ -1,3 +1,4 @@
+#include "src/ui/shared/drag_frames.h"
 #include "src/ui/popups/popup_shell.h"
 #include "src/ui/popups/popup_open.h"
 #include "src/ui/navigation/view_navigation.h"
@@ -48,6 +49,9 @@ struct CoverSliderView {
   lv_obj_t* handle_dash = nullptr;
   bool fill_active = false;
   int16_t fill_center_y = -1;
+  // Where the finger put the handle line in the track, -1 without
+  // (slider_center_y).
+  int16_t finger_y = -1;
 };
 
 struct CoverPopupContext {
@@ -337,12 +341,24 @@ uint8_t slider_value_from_point(lv_obj_t* track, const lv_point_t& point) {
   return static_cast<uint8_t>(value);
 }
 
+// The handle line's middle for a value: where the finger put it as long as
+// that place reads as the value, so it goes with the finger instead of from
+// percent to percent (user 2026-12-23).
+int slider_center_y(const CoverSliderView& view, uint8_t value) {
+  if (view.finger_y >= kVerticalSliderRadius && view.finger_y <= kVerticalSliderHeight - kVerticalSliderRadius) {
+    lv_area_t area;
+    lv_obj_get_coords(view.track, &area);
+    if (slider_value_from_point(view.track, {area.x1, area.y1 + view.finger_y}) == value) return view.finger_y;
+  }
+  return slider_center_y_for_value(value);
+}
+
 void update_position_fill(CoverPopupContext* ctx) {
   if (!ctx || !ctx->position_slider.track) return;
   CoverSliderView& view = ctx->position_slider;
   const bool active = ctx->state.has_position;
   const int center_y = active
-                           ? slider_center_y_for_value(ctx->state.position)
+                           ? slider_center_y(view, ctx->state.position)
                            : -1;
   if (view.fill_active == active && view.fill_center_y == center_y) return;
   const bool old_active = view.fill_active;
@@ -382,7 +398,7 @@ void update_tilt_handle(CoverPopupContext* ctx) {
   const uint8_t value = ctx->state.has_tilt_position
                             ? ctx->state.tilt_position
                             : 50;
-  const int center_y = slider_center_y_for_value(value);
+  const int center_y = slider_center_y(ctx->tilt_slider, value);
   lv_obj_set_pos(ctx->tilt_slider.handle, 0,
                  center_y - kVerticalSliderRadius);
 }
@@ -801,7 +817,14 @@ void apply_slider_point(CoverPopupContext* ctx, CoverChannel channel,
   const uint8_t value = slider_value_from_point(view->track, point);
   const bool had_value = channel_has_value(ctx, channel);
   const uint8_t old_value = channel_value(ctx, channel);
-  if (had_value && old_value == value) return;
+  lv_area_t track_area;
+  lv_obj_get_coords(view->track, &track_area);
+  view->finger_y = static_cast<int16_t>(LV_CLAMP(-1, point.y - track_area.y1, INT16_MAX));
+  if (had_value && old_value == value) {
+    if (channel == CoverChannel::Position) update_position_fill(ctx);
+    else update_tilt_handle(ctx);
+    return;
+  }
   set_channel_value(ctx, channel, value);
   update_top_value(ctx);
   if (channel == CoverChannel::Position) {
@@ -1375,6 +1398,8 @@ void show_cover_popup(const CoverPopupInit& init) {
   lv_obj_add_event_cb(ctx->tilt_close_button, on_action,
                       LV_EVENT_CLICKED, ctx);
   lv_obj_add_event_cb(ctx->stop_button, on_action, LV_EVENT_CLICKED, ctx);
+  drag_frames::attach(ctx->position_slider.track);
+  drag_frames::attach(ctx->tilt_slider.track);
   for (lv_event_code_t code : {LV_EVENT_PRESSED, LV_EVENT_PRESSING,
                                LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) {
     lv_obj_add_event_cb(ctx->position_slider.track, on_slider_track,

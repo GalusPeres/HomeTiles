@@ -1,3 +1,4 @@
+#include "src/ui/shared/drag_frames.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/types/value/value_control.h"
 #include "src/tiles/runtime/tile_icon_color_rules.h"
@@ -837,6 +838,7 @@ void layout_controls(EditableControl* c) {
 EditableControl* editable_control_create(lv_obj_t* row, lv_obj_t* card, lv_obj_t* icon) {
   auto* c = new EditableControl; c->row = row; c->card = card; c->icon = icon;
   c->slider = lv_slider_create(row); lv_slider_set_range(c->slider, 0, 10000);
+  drag_frames::attach(c->slider);
   ui_control_style::mediaSlider(c->slider);
   c->number_box = lv_obj_create(row); style_panel(c->number_box);
   c->field = lv_label_create(c->number_box);

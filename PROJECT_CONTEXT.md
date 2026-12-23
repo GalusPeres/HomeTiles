@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23
 
 ## Active work
 
-- Open v0.9.12 work is all merged on `perf/frame-list`. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- Open v0.9.12 work is all merged on `perf/frame-list`. Unproven: `experiment/s3-dma-copy` (Guition S3 band by GDMA, b9). I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.

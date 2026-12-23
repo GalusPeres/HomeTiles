@@ -64,10 +64,10 @@ int still() {
     // Cards: the whole screen, and one in each upper corner of it.
     using namespace card_grow;
     for (const auto& [card, grow] : {std::pair<Rect, From>{{0, 0, W, H}, From::Middle}, {{4, 3, 60, 40}, From::TopLeft}, {{32, 3, 60, 40}, From::TopRight}})
-      for (int open = 0; open <= kOpen; open += 8) {
+      for (int of16 : {0, 12, 13, 14, 15, 16}) {
         Picture picture; picture.is_card = true; picture.card = card;
         picture.from = reinterpret_cast<uint8_t*>(a.data()); picture.to = reinterpret_cast<uint8_t*>(b.data());
-        picture.shape = card_grow::shape(card, grow, open, 2, 1, true);
+        picture.at = shrunk(card, grow, of16, 1, true);
         uint8_t* to = reinterpret_cast<uint8_t*>(out.data()); uint32_t total = 0, count = 0; bool ok = true;
         pieces(p, picture, [&](const uint8_t* from, uint32_t bytes) {
           const bool in = (from >= picture.from && from + bytes <= picture.from + kBytes) || (from >= picture.to && from + bytes <= picture.to + kBytes);
@@ -75,14 +75,18 @@ int still() {
           std::memcpy(to + total, from, bytes); total += bytes; ++count;
         });
         if (!ok || total != kBytes || count > most_items(H)) return fail("card pieces", total, count);
-        const Span &sx = picture.shape.x, &sy = picture.shape.y;
+        const Rect& small = picture.at;
+        if (small.x != card.x || small.w != card.w) return fail("card width", of16);
+        int last = -1;
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
-          const int line = y - sy.at;
-          // Beside a card that is whole the row comes from its picture too.
-          const bool row = line >= 0 && line < sy.size();
-          const bool in = row && (sx.size() == card.w || (grow == From::TopLeft ? x < sx.at + sx.size() : x >= sx.at));
-          const int source = !in ? y : card.y + (line < sy.first ? line : card.h - sy.size() + line);
-          if (out[at(flipped, x, y)] != uint16_t((in ? 2 : 1) << 13 | (source * W + x))) return fail("card pixel", open, y * W + x);
+          const int line = y - small.y;
+          // Beside the card the background up to the nearer side comes with it.
+          const bool in = line >= 0 && line < small.h && (grow == From::TopLeft ? x < card.x + card.w : x >= card.x);
+          // Rows are left out evenly, never one out of order.
+          const int source = !in ? y : card.y + (2 * line + 1) * card.h / (2 * small.h);
+          if (in) { if (source < last || source - last > 2 || source >= card.y + card.h) return fail("card row", of16, line); last = source; }
+          else if (line < 0) last = card.y - 1;
+          if (out[at(flipped, x, y)] != uint16_t((in ? 2 : 1) << 13 | (source * W + x))) return fail("card pixel", of16, y * W + x);
         }
         ++pictures;
       }

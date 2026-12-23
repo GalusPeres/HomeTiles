@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
@@ -27,7 +28,7 @@
 //   moves, the head too, and only sideways.
 // - row by row (p4_dsi_slide_rows.h): two to four pieces for every row. The
 //   head stays, Home can lie under the page that is pushed away, and a card
-//   opens and closes. Its list is a short ring in
+//   opens and closes in a few sizes. Its list is a short ring in
 //   internal memory that is filled behind the DMA: that one marks every piece
 //   it has done, and PSRAM refuses such a write (b14: "MSPI PSRAM error").
 //   The DMA has to fetch thousands of small pieces in time; a firmware's
@@ -43,6 +44,8 @@ struct Config {
   // The board's own refresh-done callback, called as the driver would.
   bool (*refresh_done)(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) = nullptr;
   const char* device_name = "P4";
+  // The picture engine as the board uses it now, for cards. Null: none open.
+  p4_dsi_camera_presenter::PpaRuntime (*ppa)() = nullptr;
 };
 
 // After the panel runs, both framebuffers black. False: this panel cannot slide.
@@ -60,15 +63,13 @@ struct Start {
   // one with the whole card. Its upper and lower edge stand on whole pixels of
   // four.
   bool is_card = false;
-  card_grow::Rect card;
-  card_grow::From grow = card_grow::From::Middle;
-  bool opening = true;
-  uint32_t lasts_us = 0;
+  card_grow::Card card;
 };
 // From the next picture on.
 bool begin(const Start& start);
 void open();
-void follow(int32_t distance);
+// Where the finger was at that time. `alone`: there, without a finger.
+void follow(int32_t distance, uint32_t us, bool alone = false);
 void settle(bool forward, int32_t speed);
 void jump();
 bool settled();
@@ -77,7 +78,9 @@ void end();
 bool active();
 // Cards need the copier beside the UI too (p4_frame_copier.h).
 bool cards_ready();
-// Opens or closes a card in Start::lasts_us; settled() tells the end.
+// Opens or closes a card, one panel picture for each of its sizes; settled()
+// tells the end. Makes the smaller pictures itself, some 10 ms each; the first
+// is shown while it still makes the others.
 bool begin_card(const Start& start);
 // Once per loop pass: copies of a page that are complete, and those that are
 // over.

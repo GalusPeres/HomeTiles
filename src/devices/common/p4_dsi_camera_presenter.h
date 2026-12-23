@@ -111,14 +111,13 @@ class Presenter {
   // A card that opens or closes (card_grow.h), in the UI's coordinates. From
   // beginCard() on the UI draws out of sight: `redraw` anew, the rest is
   // copied beside it. A drawing outside `redraw` waits with waitCard() before.
-  // runCard(), once it is drawn, lets the panel move the card; it ends with
-  // endSlide(true). Ended before it was drawn, the UI goes on in the shown
-  // framebuffer. `outer`: the card with its shadow.
+  // runCard(), once it is drawn, lets the panel show the card in its sizes; it
+  // ends with endSlide(true). Ended before it was drawn, the UI goes on in the
+  // shown framebuffer.
   bool cardReady() const;
-  bool beginCard(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from, bool opening,
-                 uint8_t rotation, card_grow::Rect& redraw);
+  bool beginCard(const card_grow::Card& card, uint8_t rotation, card_grow::Rect& redraw);
   void waitCard();
-  bool runCard(uint32_t lasts_us);
+  bool runCard();
 
   // Call after a normal UI write into activeFramebuffer(). PPA writers must
   // set ppa_writer so cached CPU lines cannot later overwrite the DMA result.
@@ -206,10 +205,8 @@ class Presenter {
   struct Card {
     bool active = false;
     bool drawn = false;
-    bool opening = false;
     bool flipped = false;
-    card_grow::Rect rect;
-    card_grow::From from = card_grow::From::Middle;
+    card_grow::Card card;
   } card_;
   // showHiddenUi() waits for endSlide().
   bool sliding_ = false;

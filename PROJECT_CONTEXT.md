@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23
 
 ## Active work
 
-- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page follows finger, S3/V2 ok; b20 pending: V2 1 px by copies, Home as a sheet, cards grow (`card_effect`). Next: b21. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page follows finger, S3/V2 ok; b21 pending: raw finger line, cards scaled (V2 PPA `p4_card_zoom`, S3 flatter). Next: b22. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.

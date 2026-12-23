@@ -6,6 +6,7 @@
 #include <lvgl.h>
 
 #include "src/core/hardware/board_hal.h"
+#include "src/core/hardware/touch_sample.h"
 #include "src/devices/active_device.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
@@ -23,6 +24,7 @@ namespace {
 // background first, the framebuffer still holds an older page.
 constexpr int32_t kStrip = 160;
 constexpr uint32_t kPollMs = 9;
+constexpr uint32_t kRecentUs = 60000;
 
 struct Slide {
   bool active = false;
@@ -35,6 +37,9 @@ struct Slide {
   int32_t down_at = 0;
   int32_t begin_at = 0;
   int32_t last_at = 0;
+  // The page follows the chip's own points where the driver notes them.
+  bool raw = false;
+  int32_t raw_at = 0;
   int32_t speed = 0;
   int32_t length = 0;
   uint16_t from_folder = 0;
@@ -79,7 +84,7 @@ void release() {
   g_slide.forward = turns(release, touch_rules::kSwipeDistance);
   // A flick is over before the new page is drawn: it goes on by itself as far
   // as it may.
-  if (!g_slide.drawn) DeviceImpl::displaySlideFollow(g_slide.forward ? kStrip : 0);
+  if (!g_slide.drawn) DeviceImpl::displaySlideFollow(g_slide.forward ? kStrip : 0, micros(), true);
   settle_if_ready();
 }
 
@@ -131,6 +136,10 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, uint16_t from_f
   g_slide.way = way;
   g_slide.down_at = along(way, down.x, down.y);
   g_slide.begin_at = g_slide.last_at = along(way, now.x, now.y);
+  touch_sample::Sample sample;
+  g_slide.raw = touch_sample::recent(sample, micros(), kRecentUs);
+  g_slide.raw_at = along(way, sample.x, sample.y);
+  DeviceImpl::displaySlideFollow(0, g_slide.raw ? sample.us : micros());
   g_slide.from_folder = from_folder;
   g_slide.begin_ms = g_slide.polled_ms = millis();
   g_slide.down_ms = g_slide.begin_ms - down_ms;
@@ -144,14 +153,20 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, uint16_t from_f
 
 void touch(bool pressed, int32_t x, int32_t y) {
   if (!g_slide.active || g_slide.released) return;
+  const uint32_t gone_ms = millis() - g_slide.polled_ms;
   g_slide.polled_ms = millis();
-  if (!pressed) {
+  if (!pressed || another_touch(g_slide.last_at, along(g_slide.way, x, y), gone_ms, g_slide.length)) {
     release();
     return;
   }
   g_slide.last_at = along(g_slide.way, x, y);
   g_speed.add(g_slide.last_at, g_slide.polled_ms);
-  DeviceImpl::displaySlideFollow(g_slide.last_at - g_slide.begin_at);
+  if (!g_slide.raw) {
+    DeviceImpl::displaySlideFollow(g_slide.last_at - g_slide.begin_at, micros());
+    return;
+  }
+  touch_sample::Sample sample;
+  if (touch_sample::take(sample)) DeviceImpl::displaySlideFollow(along(g_slide.way, sample.x, sample.y) - g_slide.raw_at, sample.us);
 }
 
 void poll() {

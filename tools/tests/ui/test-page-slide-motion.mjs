@@ -11,6 +11,8 @@ const out = compileAndRun({
   harness: String.raw`
 #include <cstdint>
 #include <cstdio>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 #include "src/ui/navigation/page_slide_motion.h"
@@ -23,25 +25,25 @@ int main() {
   Motion m;
   m.begin(1280, 160);
   uint32_t now = 1000;
-  m.follow(700);
+  m.follow(700, now);
   for (int i = 0; i < 20; ++i) { const int32_t at = m.next(now += kPicture); CHECK(at >= 0 && at <= 160); }
   CHECK(m.place() == 160);
   m.open();
-  m.follow(700);
+  m.follow(700, now);
   int32_t before = m.place();
-  for (int i = 0; i < 20; ++i) { const int32_t at = m.next(now += kPicture); CHECK(at >= before && at <= 700); before = at; }
+  for (int i = 0; i < 40; ++i) { const int32_t at = m.next(now += kPicture); CHECK(at >= before - 1 && at <= 702); before = at; }
   CHECK(m.place() == 700);
-  m.follow(-50);
-  for (int i = 0; i < 20; ++i) m.next(now += kPicture);
+  m.go(-50, now);
+  for (int i = 0; i < 40; ++i) m.next(now += kPicture);
   CHECK(m.place() == 0);
   // One pixel is a way too.
-  m.follow(1); m.next(now += kPicture); CHECK(m.place() == 1);
+  m.go(1, now); for (int i = 0; i < 40; ++i) m.next(now += kPicture); CHECK(m.place() == 1);
   // Every start, end and speed: monotonic, exact end, within the longest time.
   for (int32_t start : {0, 1, 60, 400, 1279, 1280}) for (bool forward : {false, true}) for (int32_t speed : {-2000, 0, 200, 1500, 9000}) {
     Motion s;
     s.begin(1280, 1280);
-    s.follow(start);
-    for (int i = 0; i < 40; ++i) s.next(now += kPicture);
+    s.go(start, now);
+    for (int i = 0; i < 80; ++i) s.next(now += kPicture);
     CHECK(s.place() == start);
     s.settle(forward, speed, now);
     const int32_t end = forward ? 1280 : 0;
@@ -54,13 +56,66 @@ int main() {
       CHECK(++pictures <= 16);
     }
     CHECK(s.place() == end);
-    s.follow(33);  // a late point of the finger changes nothing any more
+    s.follow(33, now);  // a late point of the finger changes nothing any more
     CHECK(s.next(now += kPicture) == end);
   }
   // Another touch: at the end with the next picture.
   { Motion j; j.begin(1280, 1280); j.settle(true, 0, now); j.next(now += kPicture); j.jump(); CHECK(j.next(now += kPicture) == 1280 && j.settled()); }
   // The clock wraps every 71 minutes.
   { Motion w; w.begin(1280, 1280); uint32_t t = 0xFFFFF000U; w.settle(true, 0, t); int n = 0; while (!w.settled()) { w.next(t += kPicture); CHECK(++n <= 16); } }
+
+  // The finger as the panels see it: a chip with 60 or 100 points a second that
+  // tremble, read every 9 to 13 ms, and pictures at a pace of their own. The
+  // page moves evenly, stays close behind and hardly shoots over a stop. b20
+  // went most of the way to the newest point: 3.3 pixels of unevenness.
+  const auto drag = [&](int chip_hz, uint32_t picture, int kind, double& uneven, int& over, double& rest) {
+    unsigned seed = 7;
+    const auto random = [&] { seed = seed * 1103515245U + 12345U; return (seed >> 16 & 0x7FFFU) / 32767.0; };
+    const auto finger = [&](double t) {
+      if (kind == 0) return 500.0 + 260.0 * std::sin(2 * 3.14159 * 0.6 * t) + 30.0 * std::sin(2 * 3.14159 * 1.3 * t);
+      if (kind == 1) return 300.0 + 800.0 * (t < 0.3 ? t : 0.3);
+      return 300.0;
+    };
+    Motion f;
+    f.begin(1280, 1280);
+    uint32_t read_at = 5000, shown_at = 9000;
+    std::vector<int32_t> places;
+    std::vector<double> truth;
+    double noise = 0;
+    long sample = -1;
+    f.go(static_cast<int32_t>(finger(0)), 0);
+    for (int i = 0; i < 30; ++i) f.next(shown_at - (30 - i) * 200);
+    for (; shown_at < 2500000U; shown_at += picture) {
+      for (; read_at <= shown_at; read_at += 9000 + static_cast<uint32_t>(random() * 4000)) {
+        const long chip = static_cast<long>(read_at / 1e6 * chip_hz);
+        if (chip != sample) { sample = chip; noise = (random() + random() + random() - 1.5) * 3; }
+        f.follow(static_cast<int32_t>(std::lround(finger(static_cast<double>(chip) / chip_hz) + noise)), read_at);
+      }
+      places.push_back(f.next(shown_at));
+      truth.push_back(finger(shown_at / 1e6));
+    }
+    uneven = rest = 0;
+    over = 0;
+    for (size_t i = 22; i < places.size(); ++i) {
+      uneven += std::fabs((places[i] - 2.0 * places[i - 1] + places[i - 2]) - (truth[i] - 2 * truth[i - 1] + truth[i - 2])) / (places.size() - 22);
+      rest += std::abs(places[i] - places[i - 1]) / static_cast<double>(places.size() - 22);
+      if (places[i] - 540 > over) over = places[i] - 540;
+      CHECK(kind != 0 || std::fabs(places[i] - truth[i]) < 60);
+    }
+    return 0;
+  };
+  for (int chip : {60, 100}) for (uint32_t picture : {14564U, 23655U}) {
+    double uneven, rest; int over;
+    if (drag(chip, picture, 0, uneven, over, rest)) return 1;
+    std::fprintf(stderr, "chip %d picture %u: uneven %.2f", chip, picture, uneven);
+    CHECK(uneven < (picture < 20000U ? 1.6 : 2.4));
+    if (drag(chip, picture, 1, uneven, over, rest)) return 1;
+    std::fprintf(stderr, ", over %d", over);
+    CHECK(over <= 24);
+    if (drag(chip, picture, 2, uneven, over, rest)) return 1;
+    std::fprintf(stderr, ", rest %.2f\n", rest);
+    CHECK(rest < 0.25);
+  }
 
   // The finger's speed: steady, rested before the lift, and one point only.
   Speed v;
@@ -83,6 +138,11 @@ int main() {
   CHECK(let_go(60, 900, 120, false) && !let_go(25, 900, 120, false));
   // A flick whose last points were the same: by its whole way.
   CHECK(let_go(60, 0, 130, false) && !let_go(60, 0, 130, true) && !let_go(60, 0, 400, false));
+  // The whole way of a swipe in a short touch turns the page, however fast (S3
+  // b20: 49 pixels in 204 ms went back).
+  CHECK(let_go(49, 0, 204, false) && !let_go(47, 0, 204, false) && !let_go(49, 0, 320, false));
+  // A finger set down for the next swipe between two readings is a lift.
+  CHECK(another_touch(20, -287, 10, 480) && !another_touch(20, -60, 10, 480) && !another_touch(200, 60, 60, 480));
   // Pulled back at the end: back, also from far over.
   CHECK(!let_go(900, -900, 700, false) && let_go(900, -100, 700, false) && !let_go(60, -100, 130, false));
 

@@ -40,7 +40,7 @@ assert.match(slide, /item\.block_ts_lo\.val = bytes \/ 8 - 1;\s*__sync_synchroni
 // After end() the ring is filled until its picture is out.
 assert.match(body(slide, 'void end() {'), /if \(g_row_by_row\) \{\s*g_ending = true;\s*\} else \{\s*hook\(false\);/);
 // Measured in the dark before anybody sees one.
-assert.match(body(slide, 'Trial try_ring('), /trial\.ok = ran && !trial\.dry && !trial\.rescued && trial\.waits <= 2 && trial\.longest_us <= period_us \+ period_us \/ 20;/);
+assert.match(body(slide, 'Trial try_ring('), /trial\.ok = ran && \(!cards \|\| trial\.copy_us\) && !trial\.dry && !trial\.rescued && trial\.waits <= 2 && trial\.longest_us <= period_us \+ period_us \/ 20;/);
 // The channel's messages are switched on while it rests: done while it ran,
 // none came (V2 b16). A timer is the other way to look after the ring.
 before(body(slide, 'bool IRAM_ATTR picture_done('), 'int_sig_ena0.val | kRingEvents;', 'dw_gdma_channel_enable_ctrl(channel, true);', 'switched on before the picture starts');
@@ -61,14 +61,32 @@ assert.match(body(slide, 'void make_copies() {'), /jobs\[count\]\.from = g_from 
 before(body(slide, 'void drop_copies() {'), 'p4_frame_copier::cancel();', 'heap_caps_free(copy);', 'nothing writes into freed memory');
 before(begin, 'if (!wait_for_driver()) return false;', 'drop_copies();', 'nor is it shown');
 assert.match(body(slide, 'void service() {'), /else if \(!g_ending && !g_ring_on\) \{\s*drop_copies\(\);/);
-// A card: its movement is set before the first picture asks for it.
-before(begin, 'g_motion.run(', '  hook(true);', 'the movement is there first');
+// A card: its first smaller picture is made before the panel asks for it, the
+// others while it shows them; one that is not ready is waited for, one that
+// cannot be made ends the movement at once.
+before(begin, 'g_run.begin(', '  hook(true);', 'the order is there first');
+const card = body(slide, 'bool begin_card(const Start& wanted) {');
+before(card, 'if (make_size(wanted, nth(i))) continue;\n    drop_sizes();\n    return false;', 'if (!start(wanted, g_card_kind, 0)) return false;', 'nothing moves without the first');
+assert.match(card, /const uint32_t first = g_beside \? 1 : count;/);
+assert.match(card, /portENTER_CRITICAL\(&g_lock\);\s*g_run\.jump\(\);/);
+const size = body(slide, 'bool make_size(const Start& start, uint32_t index) {');
+before(size, 'p4_card_zoom::wait()', 'g_sizes_ready = g_sizes_ready | 1U << index;', 'shown when it is complete');
+before(size, 'read_anew(reinterpret_cast<const void*>(under + offset), rim);', 'round_corners(', 'the CPU sees what the DMA wrote');
+assert.match(size, /== p4_card_zoom::State::Hung\) start_over\(What::Card\);/);
+before(body(slide, 'void service() {'), 'drop_copies();', 'drop_sizes();', 'kept until the ring is empty');
+// The picture engine shares the 2D-DMA with the JPEG decoder; one that hangs
+// keeps its lock and its memory until the restart.
+const zoom = read('src/devices/common/p4_card_zoom.cpp');
+before(zoom, 'if (!dma2d_arbiter::lock(kLockMs)) return false;', 'ppa_do_scale_rotate_mirror(', 'never beside a decoder');
+assert.match(zoom, /if \(err != ESP_OK\) \{\s*dma2d_arbiter::unlock\(\);/);
+assert.equal(zoom.split('dma2d_arbiter::unlock();').length, 3, 'given back once done or refused, not when it hangs');
 assert.match(slide, /bool cards_ready\(\) \{ return g_ready && g_card_kind >= 0 && g_copies; \}/);
 // Several ways to hand the pieces over; the first that keeps up is used. Once
 // for a firmware, each noted before it runs: one that ends the start leaves
 // everything off.
 const once = body(slide, 'void test_once(');
 assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep\(\);\s*trial = try_ring\(/);
+before(once, 'run(What::Card, tested.upright)', 'if (p4_card_zoom::state() != p4_card_zoom::State::Hung) tested.card = tested.upright;', 'no cards after an engine that hung');
 assert.match(once, /if \(!tested\.finished\) tested\.sideways = tested\.upright = tested\.card = -1;/);
 before(once, 'tested.finished = kRowsTested;', 'run(What::Card, tested.upright)', 'the rows are kept first');
 before(once, 'tested.card_tried = 1;', 'run(What::Card, tested.upright)', 'a start that ends there does not come back to it');

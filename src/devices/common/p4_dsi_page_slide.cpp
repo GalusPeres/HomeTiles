@@ -10,6 +10,7 @@
 #include <esp_heap_caps.h>
 #include <esp_memory_utils.h>
 #include <esp_private/cache_utils.h>
+#include <esp_private/esp_cache_private.h>
 #include <esp_private/dw_gdma.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -21,6 +22,7 @@
 #include <cstring>
 
 #include "src/core/firmware/firmware_version.h"
+#include "src/devices/common/p4_card_zoom.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_frame.h"
 #include "src/devices/common/p4_dsi_slide_rows.h"
@@ -89,6 +91,7 @@ int g_sideways_kind = -1;
 int g_upright_kind = -1;
 int g_card_kind = -1;
 bool g_copies = false;  // copies made during a slide do not starve the panel
+bool g_beside = false;  // nor does the picture engine that scales a card
 int g_ring_kind = -1;
 uint32_t g_ring_control = 0;
 dw_gdma_channel_handle_t g_channel = nullptr;
@@ -146,10 +149,17 @@ constexpr uint32_t kShifts[p4_frame_copier::kMostJobs] = {2, 1, 3};
 constexpr uint32_t kCopyGuard = 64;  // in front of a copy, a cache line
 uint8_t* g_copy[p4_frame_copier::kMostJobs] = {nullptr, nullptr, nullptr};
 uint32_t g_copies_seen = 0;
-// A card instead of a page.
+// A card instead of a page: the pictures in which it is smaller.
+struct Size {
+  card_grow::Rect at;        // on the panel
+  uintptr_t picture = 0;     // laid out like a framebuffer, only that place is there
+};
 DRAM_ATTR bool g_is_card = false;
-DRAM_ATTR card_grow::Rect g_card;
-DRAM_ATTR card_grow::From g_card_from = card_grow::From::Middle;
+DRAM_ATTR card_grow::Run g_run;
+DRAM_ATTR Size g_sizes[card_grow::kMostSizes];
+DRAM_ATTR volatile uint32_t g_sizes_ready = 0;  // a bit for each
+uint8_t* g_size_memory[card_grow::kMostSizes] = {nullptr, nullptr, nullptr};
+uint32_t g_size_us[card_grow::kMostSizes] = {0, 0, 0};
 
 // Four bytes at a time; both ends are aligned to them.
 __attribute__((always_inline)) inline void copy_words(uint8_t* to, const uint8_t* from, uint32_t bytes) {
@@ -264,15 +274,11 @@ __attribute__((always_inline)) inline void hook_ring(bool on) {
   field<volatile Invalid>(g_channel, kChannelInvalid) = on ? ring_empty : nullptr;
 }
 
-// `open` of card_grow::kOpen: at its end the whole screen with the card, its
-// shadow too, at 0 the one without it.
-__attribute__((always_inline)) inline p4_dsi_slide::RowFrame card_frame(int32_t open) {
-  const card_grow::Rect screen = {0, 0, g_panel.rows, g_panel.width};
-  const bool part = open > 0 && open < card_grow::kOpen;
-  const card_grow::Rect& card = part ? g_card : screen;
-  const card_grow::Shape shape = card_grow::shape(card, part ? g_card_from : card_grow::From::Middle,
-                                                  part ? open : card_grow::kOpen, 1, p4_dsi_slide::kStep, false);
-  return p4_dsi_slide::compose_card(g_panel, card, shape, open > 0 ? g_to : g_from, g_from);
+// The card in one of its sizes, or the whole screen with it or without it.
+__attribute__((always_inline)) inline p4_dsi_slide::RowFrame card_frame(int32_t picture) {
+  if (picture == card_grow::Run::kWhole) return p4_dsi_slide::compose_whole(g_panel, g_to);
+  if (picture == card_grow::Run::kWithout) return p4_dsi_slide::compose_whole(g_panel, g_from);
+  return p4_dsi_slide::compose_card(g_panel, g_sizes[picture].at, g_sizes[picture].picture, g_from);
 }
 
 // The end of a picture: the DMA rests until it gets the next one.
@@ -288,7 +294,7 @@ bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_tran
       return g_driver_done(channel, event, user);
     }
     portENTER_CRITICAL_ISR(&g_lock);
-    const int32_t place = g_motion.next(now);
+    const int32_t place = g_is_card ? g_run.next(g_sizes_ready) : g_motion.next(now);
     portEXIT_CRITICAL_ISR(&g_lock);
     // The head turns to the new page's when that one will stay, or is mostly in.
     const bool new_head = g_opened && (g_forward || place * 2 > g_length);
@@ -465,6 +471,133 @@ void take_copies() {
   }
 }
 
+void set_panel(const Start& start, int kind) {
+  g_panel.width = static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes);
+  g_panel.rows = static_cast<int32_t>(g_rows);
+  g_panel.head = kind >= 0 ? start.head : 0;
+  g_panel.flipped = start.flipped;
+  g_panel.step = kind >= 0 ? kKinds[kind].step : p4_dsi_slide::kStep;
+}
+
+// The longest cache line this chip can be set to, and the one it has.
+constexpr size_t kPictureAlign = 128;
+size_t cache_line() {
+  static size_t line = 0;
+  if (!line && esp_cache_get_alignment(MALLOC_CAP_SPIRAM, &line) != ESP_OK) line = 64;
+  return line ? line : 64;
+}
+
+const card_grow::Sizes& sizes_of(const card_grow::Card& card) {
+  return card_grow::sizes_for(p4_dsi_readout::g_refresh_period_us, card.rect.w * card.rect.h);
+}
+
+void drop_sizes() {
+  uint32_t made = 0;
+  for (uint32_t i = 0; i < card_grow::kMostSizes; ++i) {
+    if (g_size_memory[i]) ++made;
+  }
+  if (!made) return;
+  g_sizes_ready = 0;
+  Serial.printf("[Slide/%s] Card scaled %lu times: %lu, %lu, %lu us\n", g_config.device_name, static_cast<unsigned long>(made),
+                static_cast<unsigned long>(g_size_us[0]), static_cast<unsigned long>(g_size_us[1]),
+                static_cast<unsigned long>(g_size_us[2]));
+  for (uint32_t i = 0; i < card_grow::kMostSizes; ++i) {
+    heap_caps_free(g_size_memory[i]);
+    g_size_memory[i] = nullptr;
+    g_size_us[i] = 0;
+  }
+}
+
+// What the DMA wrote there, not what the cache still holds.
+void read_anew(const void* at, size_t bytes) {
+  const uintptr_t line = cache_line();
+  const uintptr_t from = reinterpret_cast<uintptr_t>(at) & ~(line - 1);
+  const uintptr_t end = (reinterpret_cast<uintptr_t>(at) + bytes + line - 1) & ~(line - 1);
+  esp_cache_msync(reinterpret_cast<void*>(from), end - from, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+}
+
+// The whole card once more in one of its sizes, its round corners over the
+// screen without it. Waits for the engine.
+bool make_size(const Start& start, uint32_t index) {
+  const int32_t of16 = sizes_of(start.card).of16[index];
+  const card_grow::Rect small = card_grow::shrunk(start.card.rect, start.card.from, of16, p4_dsi_slide::kStep, false);
+  const card_grow::Rect at = p4_dsi_slide::panel_rect(g_panel, small);
+  const size_t bytes = (static_cast<size_t>(at.h) * g_row_bytes + kPictureAlign - 1) & ~(kPictureAlign - 1);
+  uint8_t* const memory = static_cast<uint8_t*>(heap_caps_aligned_alloc(kPictureAlign, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (!memory) return false;
+  p4_card_zoom::Job job;
+  job.from = start.to;
+  job.width = g_panel.width;
+  job.rows = g_panel.rows;
+  job.source = p4_dsi_slide::panel_rect(g_panel, start.card.rect);
+  job.to = reinterpret_cast<uint16_t*>(memory);
+  job.first_row = at.y;
+  job.to_rows = at.h;
+  job.to_bytes = bytes;
+  job.at = at;
+  job.of16 = of16;
+  if (!p4_card_zoom::start(job, g_config.ppa())) {
+    heap_caps_free(memory);
+    return false;
+  }
+  if (p4_card_zoom::wait() == p4_card_zoom::State::Hung) start_over(What::Card);
+  g_size_memory[index] = memory;
+  g_size_us[index] = p4_card_zoom::took_us();
+  // Unsigned: the picture's rows before the first one are not there.
+  const uintptr_t picture = reinterpret_cast<uintptr_t>(memory) - static_cast<uintptr_t>(at.y) * g_row_bytes;
+  const int32_t radius = start.card.radius * of16 / 16;
+  if (radius > 0) {
+    const size_t rim = static_cast<size_t>(radius < at.h ? radius : at.h) * g_row_bytes;
+    const uintptr_t under = reinterpret_cast<uintptr_t>(start.from);
+    for (const int32_t row : {at.y, at.y + at.h - static_cast<int32_t>(rim / g_row_bytes)}) {
+      const uintptr_t offset = static_cast<uintptr_t>(row) * g_row_bytes;
+      read_anew(reinterpret_cast<const void*>(under + offset), rim);
+      read_anew(reinterpret_cast<const void*>(picture + offset), rim);
+    }
+    p4_dsi_slide::round_corners(reinterpret_cast<uint16_t*>(picture), reinterpret_cast<const uint16_t*>(under), g_panel.width, at, radius);
+    for (const int32_t row : {at.y, at.y + at.h - static_cast<int32_t>(rim / g_row_bytes)}) {
+      esp_cache_msync(reinterpret_cast<void*>(picture + static_cast<uintptr_t>(row) * g_row_bytes), rim,
+                      ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    }
+  }
+  g_sizes[index].at = at;
+  g_sizes[index].picture = picture;
+  __sync_synchronize();
+  g_sizes_ready = g_sizes_ready | 1U << index;
+  return true;
+}
+
+// For a test: the cards of this panel in all their sizes, one after the other.
+bool scale_black(uint32_t& next, uint8_t* to, uint32_t& longest_us) {
+  const p4_card_zoom::State state = p4_card_zoom::state();
+  if (state == p4_card_zoom::State::Hung) return false;
+  if (state == p4_card_zoom::State::Busy) return true;
+  if (next && p4_card_zoom::took_us() > longest_us) longest_us = p4_card_zoom::took_us();
+  const int32_t w = g_panel.rows, h = g_panel.width;
+  const int32_t side = (w < h ? w : h) / 4 * 4;
+  const card_grow::Card cards[] = {
+      {{(w - side) / 2, 0, side, side}, {}, card_grow::From::Middle, 0, true},
+      {{w / 2, 64, w / 2 - 16, h * 2 / 3 / 4 * 4}, {}, card_grow::From::TopRight, 0, true},
+      {{16, 64, w / 2 + 8, h * 4 / 9 / 4 * 4}, {}, card_grow::From::TopLeft, 0, true},
+      {{0, 0, w, h}, {}, card_grow::From::Middle, 0, true},
+  };
+  const card_grow::Card& card = cards[next / card_grow::kMostSizes % 4];
+  const card_grow::Sizes& sizes = sizes_of(card);
+  const int32_t of16 = sizes.of16[next % card_grow::kMostSizes % sizes.count];
+  p4_card_zoom::Job job;
+  job.from = g_config.framebuffers[0];
+  job.width = h;
+  job.rows = w;
+  job.source = p4_dsi_slide::panel_rect(g_panel, card.rect);
+  job.to = reinterpret_cast<uint16_t*>(to);
+  job.to_rows = w;
+  job.to_bytes = g_frame_bytes;
+  job.at = p4_dsi_slide::panel_rect(g_panel, card_grow::shrunk(card.rect, card.from, of16, p4_dsi_slide::kStep, false));
+  job.of16 = of16;
+  if (p4_card_zoom::start(job, g_config.ppa())) ++next;
+  return true;
+}
+
 bool start(const Start& start, int kind, int32_t strip) {
   const bool row_by_row = kind >= 0;
   if (!wait_for_driver()) return false;
@@ -473,18 +606,13 @@ bool start(const Start& start, int kind, int32_t strip) {
   g_to = reinterpret_cast<const uint8_t*>(start.to);
   g_way = start.way;
   g_after = (start.way == PageWay::FromRight) != start.flipped;
-  g_panel.width = static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes);
-  g_panel.rows = static_cast<int32_t>(g_rows);
-  g_panel.head = row_by_row ? start.head : 0;
-  g_panel.flipped = start.flipped;
-  g_panel.step = row_by_row ? kKinds[kind].step : p4_dsi_slide::kStep;
+  set_panel(start, kind);
   // Nothing reads the last slide's copies: its ring has ended.
   g_moving = p4_dsi_slide::Moving();
   drop_copies();
+  if (!start.is_card) drop_sizes();
   g_is_card = start.is_card;
-  g_card = start.card;
-  g_card_from = start.grow;
-  g_length = start.is_card ? card_grow::kOpen : p4_dsi_slide::way_length(g_panel, start.way);
+  g_length = p4_dsi_slide::way_length(g_panel, start.way);
   // The ring alone sends the same picture in whole bursts.
   g_feed.rows = g_plain ? static_cast<int32_t>(g_frame_bytes / p4_dsi_slide::kBurstBytes) : g_panel.rows;
   g_feed.row_bytes = g_plain ? p4_dsi_slide::kBurstBytes : g_row_bytes;
@@ -497,12 +625,8 @@ bool start(const Start& start, int kind, int32_t strip) {
   g_halves = 0;
   if (row_by_row) use_kind(kind);
   portENTER_CRITICAL(&g_lock);
-  if (start.is_card) {
-    g_motion.run(start.opening ? 0 : card_grow::kOpen, start.opening ? card_grow::kOpen : 0, start.lasts_us,
-                 static_cast<uint32_t>(esp_timer_get_time()));
-  } else {
-    g_motion.begin(g_length, strip);
-  }
+  if (start.is_card) g_run.begin(start.card.opening, sizes_of(start.card).count);
+  else g_motion.begin(g_length, strip);
   portEXIT_CRITICAL(&g_lock);
   // A first picture for an interrupt that finds the cache off.
   g_items[0]->sar_lo.sar0 = reinterpret_cast<uint32_t>(start.from);
@@ -523,7 +647,7 @@ bool start(const Start& start, int kind, int32_t strip) {
   return true;
 }
 
-constexpr const char* kWhat[] = {"ring alone", "sideways", "up and down", "card", "copies beside it"};
+constexpr const char* kWhat[] = {"ring alone", "sideways", "up and down", "cards scaled beside it", "copies beside it"};
 constexpr uint8_t kWhatCount = sizeof(kWhat) / sizeof(kWhat[0]);
 
 // One test, as it is kept and logged. The second half says where the DMA
@@ -535,7 +659,7 @@ struct Trial {
   uint8_t dry = 0;
   uint8_t by_timer = 0;
   uint16_t lowest = 0;    // what the bridge still had at least, in 8 bytes
-  uint32_t copy_us = 0;   // for one framebuffer
+  uint32_t copy_us = 0;   // for one framebuffer, or the longest card
   uint16_t pictures = 0;
   uint16_t waits = 0;
   uint32_t longest_us = 0;
@@ -595,18 +719,16 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
   trial.lowest = 65535;
   constexpr size_t kLoad = 128 * 1024;
   uint8_t* load = static_cast<uint8_t*>(heap_caps_malloc(2 * kLoad, MALLOC_CAP_SPIRAM));
-  uint8_t* copy = what == What::Copies ? static_cast<uint8_t*>(heap_caps_aligned_alloc(64, g_frame_bytes, MALLOC_CAP_SPIRAM)) : nullptr;
-  if (what == What::Copies && !copy) {
+  const bool copies = what == What::Copies, cards = what == What::Card;
+  uint8_t* copy = copies || cards ? static_cast<uint8_t*>(heap_caps_aligned_alloc(kPictureAlign, g_frame_bytes, MALLOC_CAP_SPIRAM)) : nullptr;
+  if ((copies || cards) && !copy) {
     heap_caps_free(load);
     return trial;
   }
   Start black;
   black.from = g_config.framebuffers[0];
   black.to = g_config.framebuffers[1];
-  black.way = what == What::Upright || what == What::Copies ? PageWay::FromBelow : PageWay::FromRight;
-  black.is_card = what == What::Card;
-  black.lasts_us = kTestPictures * period_us;
-  black.card = {static_cast<int32_t>(g_rows) / 8, 0, static_cast<int32_t>(g_rows) * 3 / 4, static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes)};
+  black.way = what == What::Upright || copies || cards ? PageWay::FromBelow : PageWay::FromRight;
   black.head = static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes) / 6 / 32 * 32;
   const bool reported = MIPI_DSI_BRIDGE.int_ena.underrun_int_ena;
   MIPI_DSI_BRIDGE.int_ena.underrun_int_ena = 0;
@@ -624,7 +746,8 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
   bool ran = start(black, kind, 0);
   if (ran) {
     open();
-    follow(g_length / 2 + 20);
+    follow(g_length / 2 + 20, static_cast<uint32_t>(esp_timer_get_time()), true);
+    uint32_t scaled = 0;
     // A DMA that waits for nobody is helped on: stopped in the middle of a
     // picture the panel may stay blue (V2 b16).
     size_t at = 0;
@@ -635,7 +758,8 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
       if (help_on()) ++trial.rescued;
       const uint16_t depth = MIPI_DSI_BRIDGE.fifo_flow_status.raw_buf_depth;
       if (g_pictures > 2 && depth < trial.lowest) trial.lowest = depth;
-      if (copy && !p4_frame_copier::busy()) {
+      if (cards && !scale_black(scaled, copy, trial.copy_us)) break;  // the engine hangs
+      if (copies && !p4_frame_copier::busy()) {
         if (p4_frame_copier::done()) trial.copy_us = p4_frame_copier::took_us();
         const p4_frame_copier::Job job = {copy, reinterpret_cast<const uint8_t*>(black.from) + 2, g_frame_bytes};
         if (!p4_frame_copier::start(&job, 1)) break;
@@ -664,12 +788,11 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
   g_plain = false;
   MIPI_DSI_BRIDGE.int_clr.underrun_int_clr = 1;
   MIPI_DSI_BRIDGE.int_ena.underrun_int_ena = reported;
-  if (copy) {
-    p4_frame_copier::cancel();
-    heap_caps_free(copy);
-  }
+  if (copies) p4_frame_copier::cancel();
+  // An engine that hangs keeps its memory.
+  if (!cards || p4_card_zoom::wait() != p4_card_zoom::State::Hung) heap_caps_free(copy);
   heap_caps_free(load);
-  trial.ok = ran && !trial.dry && !trial.rescued && trial.waits <= 2 && trial.longest_us <= period_us + period_us / 20;
+  trial.ok = ran && (!cards || trial.copy_us) && !trial.dry && !trial.rescued && trial.waits <= 2 && trial.longest_us <= period_us + period_us / 20;
   return trial;
 }
 
@@ -691,6 +814,7 @@ struct Tested {
   uint32_t copies = 0;
   uint32_t pace = 0;       // of the copies (p4_frame_copier.h)
   uint32_t card_tried = 0;
+  uint32_t beside = 0;     // cards are scaled while the panel shows them
   uint32_t paces_tried = 0;
   uint32_t by_timer = 0;
   Trial trials[kMostTrials];
@@ -756,18 +880,19 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   const bool rows = tested.upright >= 0 && kKinds[tested.upright].step == p4_dsi_slide::kStep;
   const auto go_on = [&] {
     keep();
-    if (panel_runs()) return;
+    if (panel_runs() && p4_card_zoom::state() != p4_card_zoom::State::Hung) return;
     Serial.printf("[Slide/%s] The panel stopped at a test: restart, the tests go on after it\n", g_config.device_name);
     delay(100);
     esp_restart();
   };
-  if (tested.finished == kRowsTested && rows && !tested.card_tried) {
-    // A card needs four pieces in a row.
+  if (tested.finished == kRowsTested && rows && !tested.card_tried && g_config.ppa) {
     tested.card_tried = 1;
-    if (run(What::Card, tested.upright)) tested.card = tested.upright;
+    tested.beside = run(What::Card, tested.upright);
+    // A panel that ran dry beside the engine gets the pictures made before.
+    if (p4_card_zoom::state() != p4_card_zoom::State::Hung) tested.card = tested.upright;
     go_on();
   }
-  while (tested.finished == kRowsTested && tested.card >= 0 && !tested.copies && tested.paces_tried < p4_frame_copier::kPaces &&
+  while (tested.finished == kRowsTested && rows && !tested.copies && tested.paces_tried < p4_frame_copier::kPaces &&
          p4_frame_copier::init()) {
     tested.pace = tested.paces_tried++;
     p4_frame_copier::set_pace(tested.pace);
@@ -812,7 +937,7 @@ void log_trials(const Tested& tested) {
       break;
     }
     Serial.printf("[Slide/%s] Test %s, %s bytes, by %s: %s, %u pictures, longest %lu us, messages %lu, ticks %lu, waits %u, "
-                  "helped %u, dry %u, bridge at least %u, a copy %lu us, signals 0x%lx\n",
+                  "helped %u, dry %u, bridge at least %u, a picture %lu us, signals 0x%lx\n",
                   g_config.device_name, what, kind, t.by_timer ? "a timer" : "messages",
                   t.ok ? "ok" : t.stopped ? "stopped" : "no", t.pictures, static_cast<unsigned long>(t.longest_us),
                   static_cast<unsigned long>(t.halves), static_cast<unsigned long>(t.ticks), t.waits, t.rescued, t.dry,
@@ -915,17 +1040,19 @@ bool init(const Config& config) {
     g_upright_kind = tested.upright;
     g_card_kind = tested.card;
     g_copies = tested.copies != 0;
+    g_beside = tested.beside != 0;
   }
   if (g_sideways_kind < 0 && g_ring) {
     heap_caps_free(g_ring);
     g_ring = nullptr;
     g_ring_uncached = nullptr;
   }
-  Serial.printf("[Slide/%s] Ready (%s, by %s): picture every %lu us, head %s%s, up and down %s%s%s, cards %s\n", config.device_name,
+  Serial.printf("[Slide/%s] Ready (%s, by %s): picture every %lu us, head %s%s, up and down %s%s%s, cards %s%s\n", config.device_name,
                 kept ? "known" : "tested", g_by_timer ? "a timer" : "messages", static_cast<unsigned long>(period_us), g_sideways_kind >= 0 ? "stays, bytes " : "moves along",
                 g_sideways_kind >= 0 ? kKinds[g_sideways_kind].name : "", g_upright_kind >= 0 ? "yes, bytes " : "no",
                 g_upright_kind >= 0 ? kKinds[g_upright_kind].name : "",
-                g_upright_kind < 0 ? "" : g_copies ? ", by one pixel" : ", in steps", g_card_kind >= 0 ? "yes" : "no");
+                g_upright_kind < 0 ? "" : g_copies ? ", by one pixel" : ", in steps", g_card_kind >= 0 ? "yes" : "no",
+                g_card_kind < 0 || g_beside ? "" : ", scaled before");
   return true;
 }
 
@@ -949,7 +1076,28 @@ bool begin(const Start& wanted) {
 }
 
 bool begin_card(const Start& wanted) {
-  return cards_ready() && !g_active && wanted.from && wanted.to && wanted.is_card && start(wanted, g_card_kind, 0);
+  if (!cards_ready() || g_active || !wanted.from || !wanted.to || !wanted.is_card || !wait_for_driver()) return false;
+  drop_sizes();
+  set_panel(wanted, g_card_kind);
+  const card_grow::Card& card = wanted.card;
+  const uint32_t count = sizes_of(card).count;
+  // In the order they are shown.
+  const auto nth = [&](uint32_t i) { return card.opening ? i : count - 1 - i; };
+  const uint32_t first = g_beside ? 1 : count;
+  for (uint32_t i = 0; i < first; ++i) {
+    if (make_size(wanted, nth(i))) continue;
+    drop_sizes();
+    return false;
+  }
+  if (!start(wanted, g_card_kind, 0)) return false;
+  for (uint32_t i = first; i < count; ++i) {
+    if (make_size(wanted, nth(i))) continue;
+    portENTER_CRITICAL(&g_lock);
+    g_run.jump();
+    portEXIT_CRITICAL(&g_lock);
+    break;
+  }
+  return true;
 }
 
 void service() {
@@ -957,6 +1105,7 @@ void service() {
     take_copies();
   } else if (!g_ending && !g_ring_on) {
     drop_copies();
+    drop_sizes();
   }
 }
 
@@ -967,9 +1116,10 @@ void open() {
   g_opened = true;
 }
 
-void follow(int32_t distance) {
+void follow(int32_t distance, uint32_t us, bool alone) {
   portENTER_CRITICAL(&g_lock);
-  g_motion.follow(distance);
+  if (alone) g_motion.go(distance, us);
+  else g_motion.follow(distance, us);
   portEXIT_CRITICAL(&g_lock);
   take_copies();
 }
@@ -994,7 +1144,7 @@ bool settled() {
     return true;
   }
   portENTER_CRITICAL(&g_lock);
-  const bool done = g_motion.settled();
+  const bool done = g_is_card ? g_run.done() : g_motion.settled();
   portEXIT_CRITICAL(&g_lock);
   return done;
 }

@@ -32,9 +32,7 @@ Effect g_effect;
 struct Request {
   bool open = false;
   bool closed = false;
-  card_grow::Rect card;
-  card_grow::Rect outer;
-  card_grow::From from = card_grow::From::Middle;
+  card_grow::Card card;
   bool any() const { return open || closed; }
 };
 Request g_request;
@@ -66,7 +64,7 @@ void listen() {
   listening = true;
 }
 
-void ask(const lv_area_t& area, int32_t around, card_grow::From from, bool opening) {
+void ask(const lv_area_t& area, int32_t around, int32_t radius, card_grow::From from, bool opening) {
   if (grid_layout::turned()) return;
   const int32_t screen_w = grid_layout::screen_w(), screen_h = grid_layout::screen_h();
   const auto cut = [&](int32_t more) {
@@ -77,8 +75,8 @@ void ask(const lv_area_t& area, int32_t around, card_grow::From from, bool openi
   const card_grow::Rect card = cut(0);
   if (card.w <= 0 || card.h <= 0) return;
   listen();
-  const card_grow::Rect& last = g_request.card;
-  const bool same = g_request.any() && g_request.from == from && last.x == card.x && last.y == card.y && last.w == card.w &&
+  const card_grow::Rect& last = g_request.card.rect;
+  const bool same = g_request.any() && g_request.card.from == from && last.x == card.x && last.y == card.y && last.w == card.w &&
                     last.h == card.h;
   if (same && (opening ? g_request.closed : g_request.open)) {
     g_request = Request{};
@@ -86,9 +84,11 @@ void ask(const lv_area_t& area, int32_t around, card_grow::From from, bool openi
   }
   g_request.open = opening;
   g_request.closed = !opening;
-  g_request.card = card;
-  g_request.outer = cut(around);
-  g_request.from = from;
+  g_request.card.rect = card;
+  g_request.card.outer = cut(around);
+  g_request.card.from = from;
+  g_request.card.radius = radius;
+  g_request.card.opening = opening;
 }
 
 void take_up() {
@@ -99,7 +99,7 @@ void take_up() {
   finish();
   if (!DeviceImpl::displayCardReady()) return;
   card_grow::Rect redraw;
-  if (!DeviceImpl::displayCardBegin(wanted.card, wanted.outer, wanted.from, wanted.open, redraw)) return;
+  if (!DeviceImpl::displayCardBegin(wanted.card, redraw)) return;
   g_effect = Effect{};
   g_effect.active = true;
   g_effect.opening = wanted.open;
@@ -112,14 +112,14 @@ void take_up() {
 
 }  // namespace
 
-void opening(const lv_area_t& area, int32_t around, card_grow::From from) { ask(area, around, from, true); }
-void closing(const lv_area_t& area, int32_t around, card_grow::From from) { ask(area, around, from, false); }
+void opening(const lv_area_t& area, int32_t around, int32_t radius, card_grow::From from) { ask(area, around, radius, from, true); }
+void closing(const lv_area_t& area, int32_t around, int32_t radius, card_grow::From from) { ask(area, around, radius, from, false); }
 
 void drawn() {
   if (!g_effect.active || g_effect.drawn) return;
   g_effect.drawn = true;
   g_effect.drawn_ms = millis();
-  g_effect.moves = DeviceImpl::displayCardRun(g_effect.opening ? card_grow::kOpenUs : card_grow::kCloseUs);
+  g_effect.moves = DeviceImpl::displayCardRun();
 }
 
 void finish() {

@@ -53,39 +53,38 @@ struct Picture {
   const uint8_t* to = nullptr;      // the page that comes in
   const uint8_t* head = nullptr;    // the framebuffer whose head is shown
   // A card that opens or closes instead of a page: `from` holds the screen
-  // without it, `to` the one with the whole card.
+  // without it, `to` the one with the whole card. It is as wide as it is and
+  // flatter, its rows left out evenly.
   bool is_card = false;
   card_grow::Rect card;
-  card_grow::Shape shape;
+  card_grow::Rect at;
 };
 
-// A row of a card's picture: the part of the card reaches to the side it is
-// fixed at, so two pieces are enough.
+// A row of a card's picture. Beside the card there is nothing but background up
+// to the side it is nearer to, which comes with it: two pieces are enough.
 template <typename Add>
 void card_row(const Panel& panel, const Picture& picture, int32_t row, uint32_t row_bytes, Add add) {
-  const card_grow::Span& down = picture.shape.y;
-  const card_grow::Span& along = picture.shape.x;
+  const card_grow::Rect& card = picture.card;
+  const card_grow::Rect& at = picture.at;
   const int32_t y = panel.flipped ? panel.rows - 1 - row : row;
   const uint8_t* const under = picture.from + static_cast<uint32_t>(row) * row_bytes;
-  const int32_t line = y - down.at;
-  if (line < 0 || line >= down.size()) {
+  const int32_t line = y - at.y;
+  if (line < 0 || line >= at.h) {
     add(under, row_bytes);
     return;
   }
-  const int32_t source = picture.card.y + (line < down.first ? line : picture.card.h - down.size() + line);
+  const int32_t source = card.y + (line * 2 + 1) * card.h / (at.h * 2);
   const uint8_t* const over = picture.to + static_cast<uint32_t>(panel.flipped ? panel.rows - 1 - source : source) * row_bytes;
   // The screen's columns of the card; flipped they lie the other way round.
-  int32_t x1 = 0, x2 = panel.width;
-  if (along.size() < picture.card.w) {
-    if (along.at == picture.card.x) x2 = along.at + along.size();
-    else x1 = along.at;
-  }
+  const int32_t left = card.x, right = panel.width - card.x - card.w;
+  int32_t x1 = left > right ? left : 0, x2 = right > left ? panel.width - right : panel.width;
   if (panel.flipped) {
-    const int32_t left = panel.width - x2;
+    const int32_t first = panel.width - x2;
     x2 = panel.width - x1;
-    x1 = left;
+    x1 = first;
   }
-  const uint32_t first = static_cast<uint32_t>(x1 * kPixelBytes), end = static_cast<uint32_t>(x2 * kPixelBytes);
+  const uint32_t first = static_cast<uint32_t>(x1 / kStep * kStep * kPixelBytes);
+  const uint32_t end = static_cast<uint32_t>((x2 + kStep - 1) / kStep * kStep * kPixelBytes);
   add(under, first);
   add(over + first, end - first);
   add(under + end, row_bytes - end);

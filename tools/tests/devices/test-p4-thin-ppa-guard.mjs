@@ -28,6 +28,13 @@ for (const file of sources) {
   const name = path.relative(repoRoot, file).replace(/\\/g, '/');
   // The camera presenter only turns whole camera frames, never LVGL areas.
   if (name.endsWith('common/p4_dsi_camera_presenter.cpp')) continue;
+  // The scaler of an opening card only gets large pieces.
+  if (name.endsWith('common/p4_card_zoom.cpp')) {
+    assert.match(source, /constexpr int32_t kSmallest = 64;/);
+    assert.ok(source.indexOf('job.at.w < kSmallest || job.at.h < kSmallest ||') > 0 &&
+      source.indexOf('job.at.h < kSmallest') < source.indexOf('ppa_do_scale_rotate_mirror('), `${name} must refuse small pieces first`);
+    continue;
+  }
   const height = source.match(/constexpr int32_t kPpaMinRotateHeight = (\d+);/);
   assert.ok(height, `${name} has no minimum strip height for the PPA`);
   assert.equal(Number(height[1]), 8, `${name} must use the proven limit of 8 rows`);

@@ -11,7 +11,8 @@
 // their corner; "es muss wirklich schnell gehen"). LVGL knows nothing of it:
 // the card is shown or hidden at once as before, but its frame is drawn out of
 // sight, and the panel then goes from the screen without it to the one with it
-// by itself (card_grow.h). On a board that cannot do that nothing changes.
+// by itself, over two or three pictures with a smaller card (card_grow.h). On
+// a board that cannot do that nothing changes.
 //
 // Loop task only.
 namespace card_effect {
@@ -19,9 +20,9 @@ namespace card_effect {
 #if defined(DEVICE_PAGE_SLIDE)
 
 // The card at `area` was just shown, or is just going; `around`: how far its
-// shadow reaches. Before LVGL draws it.
-void opening(const lv_area_t& area, int32_t around, card_grow::From from);
-void closing(const lv_area_t& area, int32_t around, card_grow::From from);
+// shadow reaches, `rounding`: of its corners. Before LVGL draws it.
+void opening(const lv_area_t& area, int32_t around, int32_t rounding, card_grow::From from);
+void closing(const lv_area_t& area, int32_t around, int32_t rounding, card_grow::From from);
 // The frame's last piece reached the framebuffer (display_manager.cpp).
 void drawn();
 // Once per loop pass: ends a movement that arrived.
@@ -31,21 +32,21 @@ void finish();
 
 #else
 
-inline void opening(const lv_area_t&, int32_t, card_grow::From) {}
-inline void closing(const lv_area_t&, int32_t, card_grow::From) {}
+inline void opening(const lv_area_t&, int32_t, int32_t, card_grow::From) {}
+inline void closing(const lv_area_t&, int32_t, int32_t, card_grow::From) {}
 inline void drawn() {}
 inline void service() {}
 inline void finish() {}
 
 #endif
 
-// The same for an object: its place and its shadow.
+// The same for an object: its place, its shadow and its corners.
 inline void opening(lv_obj_t* card, card_grow::From from) {
 #if defined(DEVICE_PAGE_SLIDE)
   if (!card) return;
   lv_area_t area;
   lv_obj_get_coords(card, &area);
-  opening(area, lv_obj_calculate_ext_draw_size(card, LV_PART_MAIN) + 1, from);
+  opening(area, lv_obj_calculate_ext_draw_size(card, LV_PART_MAIN) + 1, lv_obj_get_style_radius(card, LV_PART_MAIN), from);
 #else
   (void)card;
   (void)from;
@@ -56,7 +57,7 @@ inline void closing(lv_obj_t* card, card_grow::From from) {
   if (!card) return;
   lv_area_t area;
   lv_obj_get_coords(card, &area);
-  closing(area, lv_obj_calculate_ext_draw_size(card, LV_PART_MAIN) + 1, from);
+  closing(area, lv_obj_calculate_ext_draw_size(card, LV_PART_MAIN) + 1, lv_obj_get_style_radius(card, LV_PART_MAIN), from);
 #else
   (void)card;
   (void)from;

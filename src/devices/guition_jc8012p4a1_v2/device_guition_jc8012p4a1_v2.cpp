@@ -24,6 +24,7 @@
 #include <driver/ppa.h>
 #include <hal/lcd_types.h>
 
+#include "src/core/hardware/touch_sample.h"
 #include "src/devices/common/p4_dsi_page_slide.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
@@ -790,6 +791,7 @@ bool init_display() {
     slide.row_bytes = static_cast<uint32_t>(display_cfg.width) * sizeof(uint16_t);
     slide.refresh_done = on_refresh_done;
     slide.device_name = "GuitionJC8012P4A1V2";
+    slide.ppa = [] { return g_ui_ppa.runtime(note_ppa_fault); };
     p4_dsi_page_slide::init(slide);
   }
 
@@ -1067,6 +1069,8 @@ bool DeviceGuitionJC8012P4A1V2::getTouch(int16_t& x, int16_t& y) {
   if (mapped_x >= logical_w) mapped_x = logical_w - 1;
   if (mapped_y >= logical_h) mapped_y = logical_h - 1;
 
+  touch_sample::note(mapped_x, mapped_y, micros());
+
   const uint32_t now = millis();
   const bool fresh = !g_touch_active;
   if (!g_touch_active) {
@@ -1167,14 +1171,13 @@ bool DeviceGuitionJC8012P4A1V2::displaySlideBegin(PageWay way, int32_t head, int
 }
 
 bool DeviceGuitionJC8012P4A1V2::displayCardReady() { return g_panel_fb_ready && g_camera_presenter.cardReady(); }
-bool DeviceGuitionJC8012P4A1V2::displayCardBegin(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from,
-                                                 bool opening, card_grow::Rect& redraw) {
-  return g_panel_fb_ready && g_camera_presenter.beginCard(card, outer, from, opening, g_rotation, redraw);
+bool DeviceGuitionJC8012P4A1V2::displayCardBegin(const card_grow::Card& card, card_grow::Rect& redraw) {
+  return g_panel_fb_ready && g_camera_presenter.beginCard(card, g_rotation, redraw);
 }
 void DeviceGuitionJC8012P4A1V2::displayCardWait() { g_camera_presenter.waitCard(); }
-bool DeviceGuitionJC8012P4A1V2::displayCardRun(uint32_t lasts_us) { return g_camera_presenter.runCard(lasts_us); }
+bool DeviceGuitionJC8012P4A1V2::displayCardRun() { return g_camera_presenter.runCard(); }
 
-void DeviceGuitionJC8012P4A1V2::displaySlideFollow(int32_t distance) { p4_dsi_page_slide::follow(distance); }
+void DeviceGuitionJC8012P4A1V2::displaySlideFollow(int32_t distance, uint32_t us, bool alone) { p4_dsi_page_slide::follow(distance, us, alone); }
 void DeviceGuitionJC8012P4A1V2::displaySlideOpen() { p4_dsi_page_slide::open(); }
 void DeviceGuitionJC8012P4A1V2::displaySlideSettle(bool forward, int32_t speed) { p4_dsi_page_slide::settle(forward, speed); }
 bool DeviceGuitionJC8012P4A1V2::displaySlideSettled() { return p4_dsi_page_slide::settled(); }

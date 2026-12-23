@@ -517,7 +517,7 @@ void UIManager::switchToTab(uint8_t index) {
     lv_obj_invalidate(tab_panels[index]);
     const uint32_t cleared_ms = switch_started_ms;
     // Settings opens like a popup (user 2026-12-23).
-    card_effect::opening(whole_screen(), 0, card_grow::From::Middle);
+    card_effect::opening(whole_screen(), 0, tile_radius::kDefault, card_grow::From::Middle);
     const uint32_t child_count = lv_obj_get_child_count(tab_panels[index]);
     lv_refr_now(disp);
 
@@ -535,7 +535,7 @@ void UIManager::switchToTab(uint8_t index) {
   // The camera pill comes back together with the tile grid, not a poll later.
   camera_indicator::refreshNow();
   lv_obj_invalidate(lv_scr_act());
-  if (from_settings) card_effect::closing(whole_screen(), 0, card_grow::From::Middle);
+  if (from_settings) card_effect::closing(whole_screen(), 0, tile_radius::kDefault, card_grow::From::Middle);
   if (disp) {
     lv_refr_now(disp);
   }

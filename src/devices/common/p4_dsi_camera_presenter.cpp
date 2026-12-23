@@ -344,8 +344,9 @@ bool Presenter::cardReady() const {
          own_transform_ == Transform::Portrait90Or270 && p4_dsi_page_slide::cards_ready() && !p4_dsi_page_slide::active();
 }
 
-bool Presenter::beginCard(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from, bool opening,
-                          uint8_t rotation, card_grow::Rect& redraw) {
+bool Presenter::beginCard(const card_grow::Card& wanted, uint8_t rotation, card_grow::Rect& redraw) {
+  const card_grow::Rect& card = wanted.rect;
+  const card_grow::Rect& outer = wanted.outer;
   const int32_t ui_w = config_.panel_height;
   const int32_t ui_h = config_.panel_width;
   if (card.x < 0 || card.y < 0 || card.w <= 0 || card.h <= 0 || card.x + card.w > ui_w || card.y + card.h > ui_h ||
@@ -379,13 +380,11 @@ bool Presenter::beginCard(const card_grow::Rect& card, const card_grow::Rect& ou
 
   card_ = Card();
   card_.active = true;
-  card_.opening = opening;
   card_.flipped = flipped;
-  card_.from = from;
+  card_.card = wanted;
   // Its upper and lower edge on the DMA's whole words.
-  card_.rect = card;
-  card_.rect.y = card.y / 4 * 4;
-  card_.rect.h = (card.y + card.h + 3) / 4 * 4 - card_.rect.y;
+  card_.card.rect.y = card.y / 4 * 4;
+  card_.card.rect.h = (card.y + card.h + 3) / 4 * 4 - card_.card.rect.y;
   sliding_ = true;
   return true;
 }
@@ -394,20 +393,18 @@ void Presenter::waitCard() {
   if (sliding_ && card_.active && !p4_dsi_page_slide::active()) p4_frame_copier::wait(60);
 }
 
-bool Presenter::runCard(uint32_t lasts_us) {
+bool Presenter::runCard() {
   if (!sliding_ || !card_.active) return false;
   waitCard();
   card_.drawn = true;
   p4_dsi_page_slide::Start start;
   start.is_card = true;
-  start.opening = card_.opening;
   start.flipped = card_.flipped;
-  start.card = card_.rect;
-  start.grow = card_.from;
-  start.lasts_us = lasts_us;
+  start.card = card_.card;
   // `from` is the screen without the card.
-  start.from = card_.opening ? inactiveFramebuffer() : activeFramebuffer();
-  start.to = card_.opening ? activeFramebuffer() : inactiveFramebuffer();
+  const bool opening = card_.card.opening;
+  start.from = opening ? inactiveFramebuffer() : activeFramebuffer();
+  start.to = opening ? activeFramebuffer() : inactiveFramebuffer();
   return p4_dsi_page_slide::begin_card(start);
 }
 

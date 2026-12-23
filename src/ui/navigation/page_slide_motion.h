@@ -8,22 +8,123 @@
 // every picture even while the loop draws a page. Whole numbers only.
 namespace page_slide {
 
+// Where the finger is when a picture is shown. Its points come at uneven times
+// and tremble by a few pixels; a page that goes to the newest one moved 0.6
+// pixels in one picture and 3 in the next (V2 b20, 240 pictures a second). A
+// straight line through the last points says where the finger is now and how
+// fast it goes.
+class Finger {
+ public:
+  struct Line {
+    int32_t place16 = 0;  // in 1/16 pixels
+    int32_t speed = 0;    // pixels per second
+    bool turned = false;  // it stopped or turned round just now
+  };
+
+  void clear() { count_ = 0; }
+  void add(int32_t place, uint32_t us) {
+    if (count_ == kPoints) {
+      for (uint32_t i = 1; i < kPoints; ++i) points_[i - 1] = points_[i];
+      --count_;
+    }
+    points_[count_].place16 = place * 16;
+    points_[count_].us = us;
+    count_ = count_ + 1;
+  }
+
+  // False: no point yet.
+  __attribute__((always_inline)) inline bool at(uint32_t now_us, Line& line) const {
+    const uint32_t count = count_;
+    if (!count) return false;
+    const Point& last = points_[count - 1];
+    line.place16 = last.place16;
+    line.speed = 0;
+    line.turned = false;
+    if (!fit(count, now_us, kWindowUs, 3, line)) return true;
+    // Far from the last point: a finger that stopped or turned round. Only the
+    // newest points count then.
+    const int32_t age_us = static_cast<int32_t>(now_us - last.us);
+    const int32_t there16 = line.place16 + static_cast<int32_t>(static_cast<int64_t>(line.speed) * 16 * (kBackUs - age_us) / 1000000);
+    if (last.place16 - there16 > kTurned16 || there16 - last.place16 > kTurned16) {
+      Line fresh = line;
+      if (fit(count, now_us, kShortUs, 2, fresh)) line = fresh;
+      line.turned = true;
+    }
+    // Never far beyond what the chip saw.
+    const int32_t most16 = static_cast<int32_t>(static_cast<int64_t>(line.speed < 0 ? -line.speed : line.speed) * 16 * kBeyondUs / 1000000) + 32;
+    if (line.place16 > last.place16 + most16) line.place16 = last.place16 + most16;
+    if (line.place16 < last.place16 - most16) line.place16 = last.place16 - most16;
+    return true;
+  }
+
+ private:
+  static constexpr uint32_t kPoints = 12;
+  static constexpr uint32_t kWindowUs = 80000;
+  static constexpr uint32_t kShortUs = 35000;
+  // The place this long ago: a little late, but between points that are known.
+  static constexpr int32_t kBackUs = 12000;
+  static constexpr int32_t kBeyondUs = 32000;
+  static constexpr int32_t kTurned16 = 72;
+  static constexpr uint32_t kTickUs = 64;
+
+  struct Point {
+    int32_t place16;
+    uint32_t us;
+  };
+
+  // The line through the points of the last `window_us`, at least `least`.
+  __attribute__((always_inline)) inline bool fit(uint32_t count, uint32_t now_us, uint32_t window_us, uint32_t least, Line& line) const {
+    int32_t n = 0, times = 0, places = 0, squares = 0;
+    int64_t products = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t age_us = now_us - points_[i].us;
+      if (age_us > window_us) continue;
+      const int32_t t = -static_cast<int32_t>(age_us / kTickUs);
+      ++n;
+      times += t;
+      places += points_[i].place16;
+      squares += t * t;
+      products += static_cast<int64_t>(t) * points_[i].place16;
+    }
+    if (n < static_cast<int32_t>(least)) return false;
+    const int64_t below = static_cast<int64_t>(n) * squares - static_cast<int64_t>(times) * times;
+    if (below <= 0) return false;
+    const int64_t above = products * n - static_cast<int64_t>(times) * places;
+    constexpr int32_t kBackTicks = kBackUs / static_cast<int32_t>(kTickUs);
+    line.place16 = static_cast<int32_t>((places + above * (-kBackTicks * n - times) / below) / n);
+    // 1/16 pixels in 64 us are 15625/16 pixels in a second.
+    line.speed = static_cast<int32_t>(above * 15625 / (below * 16));
+    return true;
+  }
+
+  Point points_[kPoints] = {};
+  volatile uint32_t count_ = 0;
+};
+
 class Motion {
  public:
   // `limit`: how far it may come in before the new page is drawn (open()).
   void begin(int32_t width, int32_t limit) {
     width_ = width;
     limit_ = limit;
-    target_ = 0;
+    finger_.clear();
     place_ = 0;
+    place256_ = 0;
+    speed65536_ = 0;
     settling_ = false;
     settled_ = false;
   }
   void open() { limit_ = width_; }
 
-  void follow(int32_t distance) {
+  // The finger was there at that time.
+  void follow(int32_t distance, uint32_t us) {
+    if (!settling_) finger_.add(distance, us);
+  }
+  // There, without a finger.
+  void go(int32_t distance, uint32_t us) {
     if (settling_) return;
-    target_ = distance < 0 ? 0 : distance > limit_ ? limit_ : distance;
+    finger_.clear();
+    finger_.add(distance, us);
   }
 
   // Lets go: on to the new page (forward) or back. `speed` is the finger's, in
@@ -34,27 +135,18 @@ class Motion {
     const int32_t way = to_ > from_ ? to_ - from_ : from_ - to_;
     // The curve starts three times as fast as an even one: this long, it goes
     // on at the finger's own speed.
-    uint32_t us = kLongestUs;
+    const uint32_t longest_us = kSettleUs + static_cast<uint32_t>(width_) * kSettlePerPixelUs;
+    uint32_t us = longest_us;
     if (speed > 0) {
       const uint64_t own = static_cast<uint64_t>(way) * 3000000U / static_cast<uint32_t>(speed);
       if (own < us) us = static_cast<uint32_t>(own);
     }
     // A short way takes less time than the whole width.
     const uint32_t by_way = kShortestUs + static_cast<uint32_t>(
-        static_cast<uint64_t>(kLongestUs - kShortestUs) * static_cast<uint32_t>(way) / static_cast<uint32_t>(width_ > 0 ? width_ : 1));
+        static_cast<uint64_t>(longest_us - kShortestUs) * static_cast<uint32_t>(way) / static_cast<uint32_t>(width_ > 0 ? width_ : 1));
     if (us > by_way) us = by_way;
     if (us < kShortestUs) us = kShortestUs;
     lasts_us_ = us;
-    since_us_ = now_us;
-    settled_ = false;
-    settling_ = true;
-  }
-
-  // Without a finger, in a given time: a card that opens or closes.
-  void run(int32_t from, int32_t to, uint32_t lasts_us, uint32_t now_us) {
-    from_ = place_ = from;
-    to_ = to;
-    lasts_us_ = lasts_us;
     since_us_ = now_us;
     settled_ = false;
     settling_ = true;
@@ -80,11 +172,7 @@ class Motion {
       place_ = to_ - static_cast<int32_t>((static_cast<int64_t>(to_ - from_) * left * left * left) >> 30);
       return place_;
     }
-    // Most of the way to the finger in every picture: its points come at
-    // uneven times, which the picture would show as a tremble.
-    const int32_t gap = target_ - place_;
-    const int32_t step = gap * 5 / 8;
-    place_ = step != 0 ? place_ + step : target_;
+    follow_finger(now_us);
     return place_;
   }
 
@@ -94,12 +182,60 @@ class Motion {
   bool settled() const { return settled_; }
 
  private:
-  static constexpr uint32_t kShortestUs = 90000;
-  static constexpr uint32_t kLongestUs = 210000;
+  static constexpr uint32_t kShortestUs = 80000;
+  // The longest way: 210 ms over the V2's 1280 pixels, 150 over the S3's 480,
+  // where 210 felt slow (user 2026-12-23).
+  static constexpr uint32_t kSettleUs = 114000;
+  static constexpr uint32_t kSettlePerPixelUs = 75;
 
+  // The page has a speed of its own and takes over the finger's bit by bit,
+  // so it moves evenly from picture to picture: a slow one more calmly, a
+  // fast one with less delay.
+  __attribute__((always_inline)) inline void follow_finger(uint32_t now_us) {
+    const uint32_t gone_us = now_us - last_us_;
+    last_us_ = now_us;
+    Finger::Line finger;
+    if (!finger_.at(now_us, finger)) return;
+    const int32_t picture_us = gone_us > 50000U ? 50000 : static_cast<int32_t>(gone_us);
+    const int32_t quick = finger.speed < 0 ? -finger.speed : finger.speed;
+    // The finger's way in one picture, in 1/65536 pixels.
+    const int32_t own = static_cast<int32_t>(static_cast<int64_t>(finger.speed) * picture_us * 4096 / 62500);
+    const int32_t slow_down = speed65536_ < 0 ? -speed65536_ : speed65536_;
+    if (finger.turned && (own < 0 ? -own : own) < slow_down) speed65536_ = own;
+    int32_t gap = finger.place16 * 16 - place256_ - speed65536_ / 256;
+    const int32_t wide = gap < 0 ? -gap : gap;
+    if (wide > kCatchUp256) {
+      // Far behind, as when the new page has just been drawn: most of the way
+      // in every picture, then along with the finger.
+      speed65536_ = own;
+      place256_ += own / 256 + gap * 5 / 8;
+    } else {
+      int32_t part = kCalm + (kQuick - kCalm) * (quick < 500 ? quick : 500) / 500;
+      const int32_t by_gap = wide / 60;
+      if (by_gap > part) part = by_gap > kQuick ? kQuick : by_gap;
+      place256_ += speed65536_ / 256 + gap * part / 256;
+      speed65536_ += gap * (part * part * 141 / 256) / 256;
+      // Where the finger rests, the page comes to rest.
+      if (quick < 20) speed65536_ -= speed65536_ / 4;
+    }
+    const int32_t most256 = limit_ * 256;
+    if (place256_ < 0 || place256_ > most256) {
+      place256_ = place256_ < 0 ? 0 : most256;
+      speed65536_ = 0;
+    }
+    place_ = (place256_ + 128) / 256;
+  }
+
+  static constexpr int32_t kCalm = 15;    // of 256
+  static constexpr int32_t kQuick = 102;
+  static constexpr int32_t kCatchUp256 = 40 * 256;
+
+  Finger finger_;
+  uint32_t last_us_ = 0;
+  int32_t place256_ = 0;     // in 1/256 pixels
+  int32_t speed65536_ = 0;   // of the page, in 1/65536 pixels per picture
   int32_t width_ = 0;
   volatile int32_t limit_ = 0;
-  volatile int32_t target_ = 0;
   volatile int32_t place_ = 0;
   int32_t from_ = 0;
   int32_t to_ = 0;
@@ -176,10 +312,21 @@ constexpr int32_t release_speed(const Release& r) {
 // page that fills more of the screen.
 constexpr bool turns(const Release& r, int32_t distance) {
   constexpr int32_t kQuick = 300;
+  // A short touch that went the whole way of a swipe is one, however fast: 49
+  // pixels in 204 ms went back on the S3 (b20).
+  constexpr uint32_t kShortMs = 300;
+  if (r.held_ms <= kShortMs && !r.rested && r.moved >= distance && r.speed >= 0) return true;
   const int32_t speed = release_speed(r);
   if (speed < -kQuick) return false;
   if (speed > kQuick && r.moved * 3 >= distance * 2) return true;
   return r.place * 2 >= r.length;
+}
+
+// A point that far back within a moment is another touch: the finger was
+// lifted and set down for the next swipe between two readings (S3 b20: 287
+// pixels in 10 ms).
+constexpr bool another_touch(int32_t last, int32_t now, uint32_t gone_ms, int32_t length) {
+  return last - now > length / 4 && gone_ms < 40;
 }
 
 }  // namespace page_slide

@@ -1,5 +1,6 @@
 #include "src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.h"
 #include "src/devices/device_select.h"
+#include "src/core/hardware/touch_sample.h"
 #include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_scanout_watch.h"
 #include "src/devices/common/turned_copy.h"
@@ -454,9 +455,10 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
 
   // A card that opens or closes (card_grow.h): the UI draws out of sight,
   // `redraw` anew; the rows above and below it are copied here. runCard() then
-  // lets the panel move it, endSlide(true) ends it. `outer`: with its shadow.
-  bool beginCard(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from, bool opening,
-                 card_grow::Rect& redraw) {
+  // lets the panel show it in its sizes, endSlide(true) ends it.
+  bool beginCard(const card_grow::Card& wanted, card_grow::Rect& redraw) {
+    const card_grow::Rect& card = wanted.rect;
+    const card_grow::Rect& outer = wanted.outer;
     if (!slideReady() || card.x < 0 || card.y < 0 || card.w <= 0 || card.h <= 0 || card.x + card.w > _fb_width ||
         card.y + card.h > _fb_height) {
       return false;
@@ -479,9 +481,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     card_.from = active_index_;
     card_.flipped = flipped;
     card_.is_card = true;
-    card_.opening = opening;
-    card_.card = card;
-    card_.grow = from;
+    card_.card = wanted;
     card_drawn_ = false;
     pending_index_ = incoming;
     if (pending_index_ == 0) canonical_fb0_valid_ = false;
@@ -490,9 +490,8 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     return true;
   }
 
-  bool runCard(uint32_t lasts_us) {
+  bool runCard() {
     if (!sliding_ || !card_.is_card) return false;
-    card_.lasts_us = lasts_us;
     card_drawn_ = true;
     flush(true);
     return rgb_page_slide::begin(card_);
@@ -1179,14 +1178,13 @@ bool DeviceGuitionESP324848S040::displaySlideBegin(PageWay way, int32_t head, in
 }
 
 bool DeviceGuitionESP324848S040::displayCardReady() { return g_display_ready && g_gfx && g_gfx->slideReady(); }
-bool DeviceGuitionESP324848S040::displayCardBegin(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from,
-                                                  bool opening, card_grow::Rect& redraw) {
-  return g_display_ready && g_gfx && g_gfx->beginCard(card, outer, from, opening, redraw);
+bool DeviceGuitionESP324848S040::displayCardBegin(const card_grow::Card& card, card_grow::Rect& redraw) {
+  return g_display_ready && g_gfx && g_gfx->beginCard(card, redraw);
 }
 void DeviceGuitionESP324848S040::displayCardWait() {}  // copied at once
-bool DeviceGuitionESP324848S040::displayCardRun(uint32_t lasts_us) { return g_gfx && g_gfx->runCard(lasts_us); }
+bool DeviceGuitionESP324848S040::displayCardRun() { return g_gfx && g_gfx->runCard(); }
 
-void DeviceGuitionESP324848S040::displaySlideFollow(int32_t distance) { rgb_page_slide::follow(distance); }
+void DeviceGuitionESP324848S040::displaySlideFollow(int32_t distance, uint32_t us, bool alone) { rgb_page_slide::follow(distance, us, alone); }
 void DeviceGuitionESP324848S040::displaySlideOpen() { rgb_page_slide::open(); }
 void DeviceGuitionESP324848S040::displaySlideSettle(bool forward, int32_t speed) { rgb_page_slide::settle(forward, speed); }
 bool DeviceGuitionESP324848S040::displaySlideSettled() { return rgb_page_slide::settled(); }
@@ -1352,6 +1350,7 @@ bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
 
   g_touch_point_error_streak = 0;
   mapTouch(raw_x, raw_y, x, y);
+  touch_sample::note(x, y, micros());
   g_touch_last_x = x;
   g_touch_last_y = y;
   if (!g_touch_active) {

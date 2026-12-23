@@ -1,7 +1,7 @@
 // The head stays while a page slides, Home lies still under the page that is
 // pushed away, and a card grows out of its middle or its corner (user
-// 2026-12-23): every picture is put together row by row from the two
-// framebuffers. Checked against what the screen should show, pixel by pixel,
+// 2026-12-23) with its text whole: every picture is put together row by row
+// from the two framebuffers and, for a card, a smaller picture of it. Checked against what the screen should show, pixel by pixel,
 // for all four ways, both mountings, with and without a head.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
@@ -133,37 +133,53 @@ int main() {
       }
     }
   }
-  // Cards: the whole screen, a popup of the screen's height, one in each corner.
+  // Cards: the whole screen, a popup of the screen's height, one in each
+  // corner, in every size, over the screen without them.
   using namespace card_grow;
   for (bool flipped : {false, true}) {
     paint(flipped);
     Panel panel; panel.width = H; panel.rows = W; panel.head = 16; panel.flipped = flipped;
     for (const Rect card : {Rect{0, 0, W, H}, Rect{24, 0, 80, H}, Rect{23, 8, 81, 64}, Rect{4, 4, 61, 60}, Rect{60, 4, 64, 60}})
-      for (From grow : {From::Middle, From::TopLeft, From::TopRight}) for (int open = 0; open <= kOpen; open += 8) {
-        const Shape shape = card_grow::shape(card, grow, open, 1, 4, false);
-        const Span spans[2] = {shape.x, shape.y};
-        const int size[2] = {card.w, card.h}, at[2] = {card.x, card.y};
-        for (int k = 0; k < 2; ++k) {
-          if (spans[k].first < 0 || spans[k].last < 0 || spans[k].at < at[k] || spans[k].at + spans[k].size() > at[k] + size[k]) { std::puts("shape"); return 1; }
-          if (open == kOpen && (spans[k].at != at[k] || spans[k].size() != size[k])) { std::puts("not whole"); return 1; }
+      for (From grow : {From::Middle, From::TopLeft, From::TopRight}) for (int of16 : {12, 13, 14, 15}) for (int radius : {0, 12}) {
+        const Rect small = shrunk(card, grow, of16, 4, false);
+        if (small.x < card.x || small.y < card.y || small.x + small.w > card.x + card.w || small.y + small.h > card.y + card.h || small.h % 4 || small.y % 4) { std::puts("shrunk"); return 1; }
+        const Rect at = panel_rect(panel, small), whole = panel_rect(panel, card);
+        // The engine: a part of the whole card that becomes exactly this size.
+        const int w = source_size(at.w, of16), h = source_size(at.h, of16);
+        if (w > whole.w || h > whole.h || w * of16 / 16 != at.w || h * of16 / 16 != at.h) { std::printf("size %d %d\n", w, h); return 1; }
+        std::vector<uint16_t> made(at.h * H + 4, 0x7FFF);
+        uint16_t* const memory = made.data();
+        const uintptr_t picture = reinterpret_cast<uintptr_t>(memory) - static_cast<uintptr_t>(at.y) * H * 2;
+        for (int row = 0; row < at.h; ++row) for (int i = 0; i < at.w; ++i)
+          memory[row * H + at.x + i] = to[(whole.y + row * 16 / of16) * H + whole.x + i * 16 / of16];
+        const std::vector<uint16_t> plain = made;
+        round_corners(reinterpret_cast<uint16_t*>(picture), old_page(), H, at, radius);
+        copies[1].assign(made.begin(), made.end());  // one of the buffers a piece may come from
+        const uintptr_t shown = reinterpret_cast<uintptr_t>(copies[1].data()) - static_cast<uintptr_t>(at.y) * H * 2;
+        const RowFrame frame = compose_card(panel, at, shown, old_page());
+        if (!read(frame, 4, "card", of16)) return 1;
+        int mixed_pixels = 0;
+        for (int row = 0; row < W; ++row) for (int i = 0; i < H; ++i) {
+          const uint16_t under = old_page()[row * H + i], got = out[row * H + i];
+          const int cx = i - at.x, cy = row - at.y;
+          if (cx < 0 || cy < 0 || cx >= at.w || cy >= at.h) { if (got != under) { std::puts("beside a card"); return 1; } continue; }
+          const uint16_t over = plain[cy * H + i];
+          // How far beyond the corner's circle the pixel lies.
+          const float dx = cx < radius ? radius - cx - 0.5f : cx >= at.w - radius ? cx + 0.5f - (at.w - radius) : 0;
+          const float dy = cy < radius ? radius - cy - 0.5f : cy >= at.h - radius ? cy + 0.5f - (at.h - radius) : 0;
+          const float beyond = dx > 0 && dy > 0 ? sqrtf(dx * dx + dy * dy) - radius : -9;
+          if (beyond > 1 ? got != under : beyond < -1.5f ? got != over : false) { std::printf("corner %d %d of %d: %f\n", cx, cy, of16, beyond); return 1; }
+          if (got != under && got != over) ++mixed_pixels;
         }
-        if (!read(compose_card(panel, card, shape, to.data(), old_page()), 4, "card", open)) return 1;
-        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
-          const int cx = x - shape.x.at, cy = y - shape.y.at;
-          uint16_t want = static_cast<uint16_t>(y * W + x);
-          if (cx >= 0 && cx < shape.x.size() && cy >= 0 && cy < shape.y.size()) {
-            const int sx = card.x + (cx < shape.x.first ? cx : card.w - shape.x.size() + cx);
-            const int sy = card.y + (cy < shape.y.first ? cy : card.h - shape.y.size() + cy);
-            want = static_cast<uint16_t>(0x8000 | (sy * W + sx));
-          }
-          const uint16_t got = out[panel_at(flipped, x, y)];
-          if (got != want) { std::printf("card flipped=%d from=%d open=%d at %d,%d: %04x not %04x\n", flipped, int(grow), open, x, y, got, want); return 1; }
-        }
+        if ((mixed_pixels > 0) != (radius > 0)) { std::printf("smooth %d\n", mixed_pixels); return 1; }
         bool right = true;
-        waits += send(compose_card(panel, card, shape, to.data(), old_page()), open % 40, sent.data(), right);
-        if (!right || sent != out) { std::printf("card ring open=%d\n", open); return 1; }
+        waits += send(frame, cards % 40, sent.data(), right);
+        if (!right || sent != out) { std::puts("card ring"); return 1; }
         ++cards;
       }
+    for (const uint16_t* page : {static_cast<const uint16_t*>(to.data()), old_page()}) {
+      if (!read(compose_whole(panel, page), 4, "whole", 0) || std::memcmp(out.data(), page, W * H * 2)) { std::puts("whole"); return 1; }
+    }
   }
   std::printf("%ld %ld %ld %ld\n", pictures, waits, gaps, cards);
 }
@@ -171,5 +187,5 @@ int main() {
 });
 if (out === null) process.exit(0);
 const [pictures, waits, gaps, cards] = out.trim().split(' ').map(Number);
-assert.ok(pictures > 8000 && waits > 100 && gaps > 1000 && cards > 3000, out);
+assert.ok(pictures > 8000 && waits > 100 && gaps > 1000 && cards === 240, out);
 console.log(`P4 slide rows: ${pictures} pictures of pages and ${cards} of cards equal the screen they stand for, also through the ring (the DMA had to wait ${waits} times)`);

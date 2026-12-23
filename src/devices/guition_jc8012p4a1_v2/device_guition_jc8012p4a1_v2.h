@@ -81,7 +81,7 @@ bool displayBeginAtomicFrame(const char* reason);
 // The page follows the finger (page_slide.h, p4_dsi_page_slide.h).
 bool displaySlideReady(PageWay way);
 bool displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge);
-void displaySlideFollow(int32_t distance);
+void displaySlideFollow(int32_t distance, uint32_t us, bool alone = false);
 void displaySlideOpen();
 void displaySlideSettle(bool forward, int32_t speed);
 bool displaySlideSettled();
@@ -90,10 +90,9 @@ bool displaySlideActive();
 void displaySlideReport(uint32_t& pictures, uint32_t& longest_us, uint32_t& late);
 // A card that opens or closes (card_effect.h); it runs and ends as a slide.
 bool displayCardReady();
-bool displayCardBegin(const card_grow::Rect& card, const card_grow::Rect& outer, card_grow::From from, bool opening,
-                      card_grow::Rect& redraw);
+bool displayCardBegin(const card_grow::Card& card, card_grow::Rect& redraw);
 void displayCardWait();
-bool displayCardRun(uint32_t lasts_us);
+bool displayCardRun();
 void prepareForRestart();
 
 bool initSDCard();

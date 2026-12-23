@@ -42,15 +42,13 @@ struct Start {
   // A card instead of a page: opening, the other framebuffer holds the screen
   // with it, closing the one without it. settled() tells the end.
   bool is_card = false;
-  bool opening = true;
-  card_grow::Rect card;
-  card_grow::From grow = card_grow::From::Middle;
-  uint32_t lasts_us = 0;
+  card_grow::Card card;
 };
 // From the next picture on.
 bool begin(const Start& start);
 void open();
-void follow(int32_t distance);
+// Where the finger was at that time. `alone`: there, without a finger.
+void follow(int32_t distance, uint32_t us, bool alone = false);
 void settle(bool forward, int32_t speed);
 bool settled();
 // `forward`: after the driver was told to show the page that came in.

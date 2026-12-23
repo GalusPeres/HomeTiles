@@ -70,9 +70,11 @@ uint8_t g_touch_release_reads=0, g_touch_active_track_id=kInvalidTouchTrackId, g
 bool g_upright=false;  // landscape UI (the upright mapping: test-upright-layout.mjs)
 int32_t g_touch_stable_x=0, g_touch_stable_y=0, g_touch_next_x=0, g_touch_next_y=0;
 #include "src/devices/common/touch_one_euro.h"
+#include "src/core/hardware/touch_sample.h"
 TouchOneEuro g_touch_filter_x, g_touch_filter_y;
 uint32_t g_touch_last_ms=0;
 uint32_t millis(){static uint32_t now=0;return now+=9;}  // the panel polls about every 9 ms
+uint32_t micros(){static uint32_t now=0;return now+=9000;}
 ${fn(board, `${target.cls}::getTouch`).replace(`${target.cls}::getTouch`, 'read_board_touch')}
 void contact(int index, uint16_t x, uint16_t y, uint8_t id=1) {
   const int offset=4+index*4;
@@ -206,6 +208,18 @@ int main() {
   esp_lcd_touch_read_data(g_touch);
   assert(!esp_lcd_touch_get_coordinates(g_touch,x,y,nullptr,nullptr,&count,5));
   lv_deinit();
+  // The page that follows the finger gets every point as the chip has it, in
+  // the UI's coordinates and once (the V1 has no such page).
+  if (${board.includes('touch_sample::note(')}) for (uint8_t turned : {0, 2}) {
+    read_error=ESP_OK; g_touch_active=false; g_rotation=turned; sample(700,300);
+    int16_t x=0,y=0; touch_sample::Sample raw;
+    assert(read_board_touch(x,y));
+    assert(touch_sample::take(raw) && raw.x>=0 && raw.x<1280 && raw.y>=0 && raw.y<800 && raw.us!=0);
+    static int32_t before=-1;
+    assert(turned==0 || raw.x==1279-before);
+    before=raw.x;
+    assert(!touch_sample::take(raw));
+  }
   std::cout<<"Repeated taps, both rotations, LVGL slider endpoints, release coordinates, raw boundaries and atomic contacts: PASS"<<std::endl;
 }
 `);

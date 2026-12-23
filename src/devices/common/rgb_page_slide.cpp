@@ -38,8 +38,8 @@ rgb_slide::Picture g_picture;
 page_slide::Motion g_motion;
 bool g_opened = false;
 bool g_forward = false;
-card_grow::From g_card_from = card_grow::From::Middle;
-card_grow::Rect g_card;
+card_grow::Card g_card;
+card_grow::Run g_run;
 portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 SemaphoreHandle_t g_list_lock = nullptr;
 
@@ -61,19 +61,23 @@ rgb_slide::Item* current() { return reinterpret_cast<rgb_slide::Item*>(GDMA.chan
 
 const uint8_t* frame(uint8_t index) { return reinterpret_cast<const uint8_t*>(g_config.framebuffers[index & 1U]); }
 
-// `open` of card_grow::kOpen: at its end the whole screen with the card, its
-// shadow too, at 0 the one without it.
-void set_card(int32_t open) {
-  const bool part = open > 0 && open < card_grow::kOpen;
-  g_picture.card = part ? g_card : card_grow::Rect{0, 0, g_panel.width, open > 0 ? g_panel.rows : 0};
-  g_picture.shape = card_grow::shape(g_picture.card, part ? g_card_from : card_grow::From::Middle, part ? open : card_grow::kOpen,
-                                     rgb_slide::kStep, 1, true);
+const card_grow::Sizes& card_sizes() { return card_grow::sizes_for(g_config.period_us, g_card.rect.w * g_card.rect.h); }
+
+// The card in one of its sizes, or the whole screen with it or without it.
+void set_card(int32_t picture) {
+  if (picture == card_grow::Run::kWhole || picture == card_grow::Run::kWithout) {
+    const bool whole = picture == card_grow::Run::kWhole;
+    g_picture.card = g_picture.at = {0, 0, g_panel.width, whole ? g_panel.rows : 0};
+    return;
+  }
+  g_picture.card = g_card.rect;
+  g_picture.at = card_grow::shrunk(g_card.rect, g_card.from, card_sizes().of16[picture], 1, true);
 }
 
 // With g_list_lock held.
 void prepare() {
   portENTER_CRITICAL(&g_lock);
-  const int32_t place = g_motion.next(now_us());
+  const int32_t place = g_picture.is_card ? g_run.next(~0U) : g_motion.next(now_us());
   portEXIT_CRITICAL(&g_lock);
   if (g_picture.is_card) {
     set_card(place);
@@ -172,21 +176,18 @@ bool begin(const Start& start) {
   g_panel.flipped = start.flipped;
   g_picture.way = start.way;
   g_picture.moved = 0;
-  g_picture.from = frame(start.is_card && !start.opening ? start.from ^ 1U : start.from);
-  g_picture.to = frame(start.is_card && !start.opening ? start.from : start.from ^ 1U);
+  const bool closing = start.is_card && !start.card.opening;
+  g_picture.from = frame(closing ? start.from ^ 1U : start.from);
+  g_picture.to = frame(closing ? start.from : start.from ^ 1U);
   g_picture.head = g_picture.from;
   g_picture.is_card = start.is_card;
   g_card = start.card;
-  g_card_from = start.grow;
-  if (start.is_card) set_card(start.opening ? 0 : card_grow::kOpen);
+  if (start.is_card) set_card(closing ? card_grow::Run::kWhole : card_grow::Run::kWithout);
   g_opened = false;
   g_forward = false;
   portENTER_CRITICAL(&g_lock);
-  if (start.is_card) {
-    g_motion.run(start.opening ? 0 : card_grow::kOpen, start.opening ? card_grow::kOpen : 0, start.lasts_us, now_us());
-  } else {
-    g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
-  }
+  if (start.is_card) g_run.begin(start.card.opening, card_sizes().count);
+  else g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
   portEXIT_CRITICAL(&g_lock);
   g_pictures = 0;
   g_longest_us = 0;
@@ -206,9 +207,10 @@ void open() {
   g_opened = true;
 }
 
-void follow(int32_t distance) {
+void follow(int32_t distance, uint32_t us, bool alone) {
   portENTER_CRITICAL(&g_lock);
-  g_motion.follow(distance);
+  if (alone) g_motion.go(distance, us);
+  else g_motion.follow(distance, us);
   portEXIT_CRITICAL(&g_lock);
 }
 
@@ -222,7 +224,7 @@ void settle(bool forward, int32_t speed) {
 bool settled() {
   if (!g_active || now_us() - g_frame_us > 200000U) return true;
   portENTER_CRITICAL(&g_lock);
-  const bool done = g_motion.settled();
+  const bool done = g_picture.is_card ? g_run.done() : g_motion.settled();
   portEXIT_CRITICAL(&g_lock);
   return done;
 }

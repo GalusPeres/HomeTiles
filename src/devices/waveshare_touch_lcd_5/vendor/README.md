@@ -11,7 +11,9 @@ no table of its own.
 HomeTiles changes: the build guard `DEVICE_WAVESHARE_TOUCH_LCD_5`, a version
 fallback for the Arduino build, and the standalone I2C sequence (a write to
 address 0x45 on GPIO7/GPIO8) removed, as the LCD-5 BSP selects
-`ESP_LCD_HX8394_SKIP_I2C_INIT`: HomeTiles owns the board I2C bus.
+`ESP_LCD_HX8394_SKIP_I2C_INIT`: HomeTiles owns the board I2C bus. The call that
+switches DMA2D copies on is removed too: the board driver makes it, and ESP-IDF
+6 refuses a second one for the same panel (#199).
 
 The component is distributed under the MIT License; `LICENSE-MIT.txt` is the
 component's `license.txt` as published (with its unfilled copyright line).

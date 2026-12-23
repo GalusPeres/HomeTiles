@@ -5,6 +5,7 @@
 #include "src/devices/common/rgb_scanout_watch.h"
 #include "src/devices/common/turned_copy.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
+#include "src/devices/guition_esp32_4848s040/touch_raw_probe.h"
 
 #if defined(DEVICE_GUITION_ESP32_4848S040)
 
@@ -1262,7 +1263,51 @@ uint8_t DeviceGuitionESP324848S040::getBrightness() {
   return g_brightness;
 }
 
+static bool readTouch(int16_t& x, int16_t& y);
+
+#if defined(HOMETILES_TEST_BETA)
+namespace {
+TouchRawProbe g_touch_probe;
+uint32_t g_touch_reports = 0;
+
+struct TouchProbeBus {
+  bool read(uint16_t reg, uint8_t* to, uint32_t bytes) {
+    Wire.beginTransmission(g_touch_address);
+    Wire.write(static_cast<uint8_t>(reg >> 8));
+    Wire.write(static_cast<uint8_t>(reg & 0xFF));
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom(static_cast<int>(g_touch_address), static_cast<int>(bytes)) != bytes) {
+      while (Wire.available()) Wire.read();
+      return false;
+    }
+    return Wire.readBytes(to, bytes) == bytes;
+  }
+  bool write(uint16_t reg, uint8_t value) { return writeTouchRegister(reg, value); }
+  void line(const char* text) { Serial.println(text); }
+  void* memory() { return heap_caps_malloc(TouchRawProbe::kMemory, MALLOC_CAP_SPIRAM); }
+};
+}  // namespace
+
 bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
+  if (g_touch_probe.done()) return readTouch(x, y);
+  TouchProbeBus bus;
+  const uint32_t reports = g_touch_reports;
+  bool down = g_touch_active;
+  if (g_touch_probe.holds_place()) {
+    x = g_touch_last_x;
+    y = g_touch_last_y;
+  } else {
+    down = readTouch(x, y);
+  }
+  if (g_touch_ready) g_touch_probe.step(bus, down, reports != g_touch_reports, down ? x : 0, down ? y : 0, millis());
+  if (g_touch_probe.done()) heap_caps_free(g_touch_probe.memory());
+  return down;
+}
+#else
+bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) { return readTouch(x, y); }
+#endif
+
+static bool readTouch(int16_t& x, int16_t& y) {
   if (!g_touch_ready && !initTouch()) return false;
 
   const auto return_held_point = [&]() {
@@ -1351,6 +1396,9 @@ bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
   g_touch_point_error_streak = 0;
   mapTouch(raw_x, raw_y, x, y);
   touch_sample::note(x, y, micros());
+#if defined(HOMETILES_TEST_BETA)
+  ++g_touch_reports;
+#endif
   g_touch_last_x = x;
   g_touch_last_y = y;
   if (!g_touch_active) {

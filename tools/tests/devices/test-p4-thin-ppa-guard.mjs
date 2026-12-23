@@ -41,7 +41,7 @@ for (const file of sources) {
 // go missing in one of them again.
 assert.ok(checked >= 2, `only ${checked} PPA rotation paths were found`);
 const shared = ['waveshare_touch_lcd_8', 'waveshare_touch_lcd_10_1', 'waveshare_touch_lcd_7', 'waveshare_touch_lcd_4_3',
-  'waveshare_touch_lcd_7b', 'elecrow_crowpanel_10_1', 'guition_jc1060p470c', 'guition_jc1060p470c_v2',
+  'waveshare_touch_lcd_7b', 'elecrow_crowpanel_10_1', 'elecrow_crowpanel_10_1_v10', 'guition_jc1060p470c', 'guition_jc1060p470c_v2',
   'guition_jc1060p470c_v3', 'guition_jc4880p443_portrait', 'guition_jc8012p4a1', 'guition_jc8012p4a1_v2'];
 for (const key of shared) {
   const source = fs.readFileSync(path.join(devices, key, `device_${key}.cpp`), 'utf8');

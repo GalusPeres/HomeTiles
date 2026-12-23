@@ -743,6 +743,29 @@
       }
     },
     {
+      "buildProfile": "elecrow_crowpanel_10_1_v10",
+      "key": "elecrow_crowpanel_10_1_v10",
+      "metadataDeviceKey": "elecrow_crowpanel_10_1_v10",
+      "define": "DEVICE_ELECROW_CROWPANEL_10_1_V10",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "rxVariant": "repo-a8204",
+      "elfFlags": "-Wl,--wrap=esp_hosted_get_default_sdio_config",
+      "publish": true,
+      "ciOrder": 34,
+      "ciLabel": "Elecrow CrowPanel Advanced 10.1 V1.0 (experimental)",
+      "legacySlug": "elecrow-crowpanel-10-1-v10",
+      "installer": {
+        "label": "Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0, experimental)",
+        "status": "validation-pending",
+        "hardwareCheck": "The circuit board of the Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600, model DHE04310D) is printed \"ESP32 P4-Advance HMI Display 10.1 V1.0\" and its ESP32-P4 is below revision v3.0. Boards from V1.1 on have their own firmware.",
+        "acceptsLegacyDescriptor": true
+      }
+    },
+    {
       "buildProfile": "btt_panda_touch",
       "key": "btt_panda_touch",
       "metadataDeviceKey": "btt_panda_touch",

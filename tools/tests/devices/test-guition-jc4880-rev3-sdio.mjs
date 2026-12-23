@@ -25,7 +25,8 @@ assert.equal(getBuildProfile('guition_jc4880p443_portrait_rev3').elfFlags, flag)
 assert.equal(getBuildProfile('guition_jc4880p443_portrait').elfFlags, '', 'the JC4880 before v3.0 keeps 40 MHz');
 const withWrapper = releaseProfiles.filter((profile) => profile.elfFlags.includes('esp_hosted_get_default_sdio_config'))
   .map((profile) => profile.key).sort();
-assert.deepEqual(withWrapper, ['guition_jc4880p443_portrait_rev3', 'guition_jc8012p4a1', 'waveshare_touch_lcd_7b_rev3']);
+assert.deepEqual(withWrapper, ['elecrow_crowpanel_10_1_v10', 'guition_jc4880p443_portrait_rev3', 'guition_jc8012p4a1',
+  'waveshare_touch_lcd_7b_rev3']);
 
 // The release workflow and the local build link and check the same.
 const workflow = read('.github/workflows/firmware.yml');

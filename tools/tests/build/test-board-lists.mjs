@@ -45,6 +45,7 @@ const DOCS_ROWS = {
   golden_security_gs_t3e_v24: 'Golden Security GS-T3E v2.4',
   elecrow_crowpanel_10_1: 'Elecrow CrowPanel Advanced 10.1',
   elecrow_crowpanel_10_1_rev3: 'Elecrow CrowPanel Advanced 10.1 (P4 v3.x)',
+  elecrow_crowpanel_10_1_v10: 'Elecrow CrowPanel Advanced 10.1 V1.0',
   btt_panda_touch: 'BIGTREETECH Panda Touch',
   panlee_zx3d95ce01s: 'Panlee ZX3D95CE01S'
 };

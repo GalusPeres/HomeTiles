@@ -401,6 +401,19 @@ export const DEVICE_PROFILES = Object.freeze([
     "acceptsLegacyDescriptor": false
   }),
   Object.freeze({
+    "key": "elecrow_crowpanel_10_1_v10",
+    "buildProfile": "elecrow_crowpanel_10_1_v10",
+    "label": "Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0, experimental)",
+    "chipFamily": "ESP32-P4",
+    "flashSize": 16777216,
+    "status": "validation-pending",
+    "hardwareCheck": "The circuit board of the Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600, model DHE04310D) is printed \"ESP32 P4-Advance HMI Display 10.1 V1.0\" and its ESP32-P4 is below revision v3.0. Boards from V1.1 on have their own firmware.",
+    "siliconVariant": "pre_v3",
+    "minimumRevision": 1,
+    "maximumRevision": 199,
+    "acceptsLegacyDescriptor": true
+  }),
+  Object.freeze({
     "key": "btt_panda_touch",
     "buildProfile": "btt_panda_touch",
     "label": "BIGTREETECH Panda Touch (5 inch)",

@@ -210,6 +210,7 @@ for (const dir of ['guition_jc1060p470c', 'guition_esp32_4848s040', 'waveshare_s
 // The Tab5 (SC202CS) and the CrowPanel 10.1 (SC2336, test-crowpanel-local-camera)
 // bring their own sensor driver and SCCB transport.
 const cameraBoards = ['DEVICE_WAVESHARE_TOUCH_LCD_8', 'DEVICE_M5STACKS_TAB5', 'DEVICE_ELECROW_CROWPANEL_10_1',
+  'DEVICE_ELECROW_CROWPANEL_10_1_V10',
   ...boards.map(board => board.define)];
 const targets = [...deviceSelect.slice(0, deviceSelect.indexOf('#error "Select only one device target."'))
   .matchAll(/defined\((DEVICE_\w+)\)/g)].map(match => match[1]).filter(name => name.startsWith('DEVICE_'));

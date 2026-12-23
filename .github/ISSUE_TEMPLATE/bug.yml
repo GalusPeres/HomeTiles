@@ -43,6 +43,7 @@ body:
         - BIGTREETECH Panda Touch (5 inch)
         - Elecrow CrowPanel Advanced 10.1 (ESP32-P4 before v3.0)
         - Elecrow CrowPanel Advanced 10.1 (ESP32-P4 v3.1 or newer, experimental)
+        - Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0, experimental)
         - Golden Security GS-T3E v2 (PCB v2.3)
         - Golden Security GS-T3E v2.4 (PCB v2.4)
         - Panlee ZX3D95CE01S (V12)

@@ -1,0 +1,148 @@
+// The Guition S3's touch chip trails the finger as if on a string, on every
+// slider ("immer schon"). What it measured before its filter is in its memory:
+// the weight over its grid, and the weight times column and row. Real values
+// of the b32 and b33 logs, then a made-up chip with that string.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {compileAndRun} from '../../lib/cpp-host.mjs';
+
+const out = compileAndRun({
+  label: 'touch direct',
+  harness: String.raw`
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <initializer_list>
+#include "src/devices/guition_esp32_4848s040/touch_direct.h"
+#define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\n", __LINE__, #x); return 1; } } while (0)
+struct Chip {
+  double x = 0, y = 0, sx = 0, sy = 0, press = 1, wander = 0;
+  int32_t words[3] = {};
+  unsigned seed = 9;
+  int torn = 0, reads = 0;
+  bool other = false;
+  double noise() { seed = seed * 1103515245U + 12345U; return (seed >> 16 & 0x7FFF) / 32767.0 - 0.5; }
+  // Measures; the place it reports trails by up to 28 pixels an axis.
+  void scan(bool first) {
+    double w = 0, a = 0, b = 0;
+    for (int r = 0; r < 12; ++r) for (int c = 0; c < 14; ++c) {
+      const double u = (c + 0.5) * 480 / 14 - x - wander, v = (r + 0.5) * 40 - y;
+      const double s = std::floor(press * 260 * std::exp(-(u * u + v * v) / (2 * 26 * 26)) + noise() * 6);
+      if (s < 12) continue;
+      w += s; a += s * c; b += s * r;
+    }
+    words[0] = static_cast<int32_t>(w); words[1] = static_cast<int32_t>(a); words[2] = static_cast<int32_t>(b);
+    if (first) { sx = x; sy = y; }
+    sx = std::fmin(std::fmax(sx, x - 28), x + 28);
+    sy = std::fmin(std::fmax(sy, y - 28), y + 28);
+  }
+  bool operator()(uint16_t reg, uint8_t* to, uint32_t bytes) {
+    ++reads;
+    if (reg != 0x8A04 || bytes != 12) return false;
+    int32_t give[3] = {words[0], words[1], words[2]};
+    if (other) { give[0] = 0x1708; give[1] = 0x25A5; give[2] = 0x700; }
+    if (torn > 0) { --torn; give[1] += 900 * torn; }
+    std::memcpy(to, give, 12);
+    return true;
+  }
+};
+struct Real { int chip_x, chip_y, weight, columns, rows, own_x, own_y; };
+int main() {
+  // At the start of a touch the chip does not filter: the same place.
+  const Real starts[] = {{413, 313, 288, 3329, 2115, 414, 314}, {374, 110, 533, 5525, 1201, 373, 110}, {447, 387, 466, 5827, 4283, 446, 388}, {257, 331, 193, 1350, 1481, 257, 327}};
+  for (const Real& r : starts) {
+    DirectTouch touch; DirectTouch::Place place;
+    const auto read = [&](uint16_t, uint8_t* to, uint32_t) { const int32_t w[3] = {r.weight, r.columns, r.rows}; std::memcpy(to, w, 12); return true; };
+    CHECK(!touch.report(read, true, 1, r.chip_x, r.chip_y, place));
+    CHECK(std::abs(touch.touch().own_x - r.own_x) <= 1 && std::abs(touch.touch().own_y - r.own_y) <= 1);
+    CHECK(std::abs(touch.touch().own_x - r.chip_x) <= 5 && std::abs(touch.touch().own_y - r.chip_y) <= 5);
+    if (r.chip_x > 420) continue;  // so near the rim it does not count
+    CHECK(touch.report(read, true, 1, r.chip_x, r.chip_y, place) && place.x == r.chip_x && place.y == r.chip_y);  // the second that agrees
+  }
+  // A real slow pull upwards (b33): the finger went from 334 to 166, the chip
+  // stayed 25 to 52 pixels behind it.
+  {
+    DirectTouch touch; DirectTouch::Place place; Real now{158, 334, 483, 1977, 4110, 0, 0};
+    const auto read = [&](uint16_t, uint8_t* to, uint32_t) { const int32_t w[3] = {now.weight, now.columns, now.rows}; std::memcpy(to, w, 12); return true; };
+    touch.report(read, true, 1, 158, 360, place); touch.report(read, true, 1, 158, 360, place);
+    CHECK(touch.used());
+    const Real way[] = {{158, 334, 483, 1977, 3162, 0, 282}, {158, 266, 492, 1941, 2418, 0, 217}, {154, 210, 500, 2003, 1936, 0, 175}, {154, 191, 522, 2101, 1889, 0, 165}, {154, 190, 553, 2226, 2015, 0, 166}};
+    for (const Real& step : way) {
+      now = step;
+      for (int i = 0; i < 20; ++i) CHECK(touch.report(read, false, 1, step.chip_x, step.chip_y, place));
+      CHECK(std::abs(place.y - step.own_y) <= 2);
+    }
+    CHECK(touch.touch().behind_most >= 45);
+  }
+  Chip chip; DirectTouch touch; DirectTouch::Place place;
+  const auto down = [&](double x, double y) { chip.x = x; chip.y = y; chip.press = 1; chip.wander = 0; chip.scan(true); return touch.report(chip, true, 1, std::lround(chip.sx), std::lround(chip.sy), place); };
+  const auto go = [&](double x, double y) { chip.x = x; chip.y = y; chip.scan(false); return touch.report(chip, false, 1, std::lround(chip.sx), std::lround(chip.sy), place); };
+  // Only once it agreed twice.
+  CHECK(!down(200, 200) && !go(210, 200) && !touch.trusted());
+  CHECK(down(300, 150) && touch.trusted());
+  // A slow drag, 65 pixels a second, there and back: with the finger, evenly.
+  CHECK(down(150, 240));
+  double worst = 0, chip_worst = 0; int still = 0, last = 150, flips = 0;
+  for (int i = 1; i <= 400; ++i) {
+    const double x = i <= 200 ? 150 + i * 0.65 : 280 - (i - 200) * 0.65;
+    CHECK(go(x, 240));
+    if (i > 12) { worst = std::fmax(worst, std::fabs(place.x - x)); chip_worst = std::fmax(chip_worst, std::fabs(chip.sx - x)); }
+    CHECK(std::abs(place.x - last) <= 3);
+    still += place.x == last;
+    last = place.x;
+  }
+  std::fprintf(stderr, "slow drag: own %.1f px off, chip %.1f, %d of 400 reports without a step\n", worst, chip_worst, still);
+  CHECK(worst < 4 && chip_worst > 27 && still < 240);
+  // At rest: no trembling.
+  for (int i = 0; i < 20; ++i) go(150, 240);
+  last = place.x;
+  for (int i = 0; i < 300; ++i) { go(150, 240); flips += place.x != last; last = place.x; }
+  std::fprintf(stderr, "at rest: %d changes in 3 s\n", flips);
+  CHECK(flips <= 6 && std::abs(place.x - 150) <= 2);
+  // Lifting: less weight, and the middle wanders off; the place stays.
+  last = place.x;
+  for (int i = 1; i <= 5; ++i) { chip.press = 1 - i * 0.17; chip.wander = i * i; go(150, 240); }
+  CHECK(std::abs(place.x - last) <= 6);
+  // A quick flick, 2000 pixels a second.
+  CHECK(down(80, 300));
+  for (int i = 1; i <= 15; ++i) go(80 + i * 20, 300);
+  CHECK(place.x > 350 && place.now_x >= place.x);
+  // To the rim and beyond: a slider reaches its end.
+  for (const bool low : {true, false}) {
+    CHECK(down(240, 240));
+    for (int i = 0; i <= 240; ++i) go(low ? 240 - i : 240 + i, 240);
+    for (int i = 0; i < 10; ++i) go(low ? 0 : 479, 240);
+    std::fprintf(stderr, "rim: %ld\n", static_cast<long>(place.x));
+    CHECK(low ? place.x <= 8 : place.x >= 471);
+  }
+  // A tap at the rim is where the chip says.
+  { const bool direct = down(12, 470); CHECK(!direct || (place.x == 12 && place.y == 470)); }
+  // A second finger: no jump, on with the chip's steps.
+  CHECK(down(200, 240)); for (int i = 0; i < 60; ++i) go(200 + i, 240);
+  last = place.x;
+  const int before = std::lround(chip.sx);
+  CHECK(touch.report(chip, false, 2, before, 240, place) && place.x == last);
+  CHECK(touch.report(chip, false, 2, before + 10, 240, place) && place.x == last + 10);
+  CHECK(touch.report(chip, false, 1, before + 12, 240, place) && place.x == last + 12);
+  // Half a new picture is read again, a chip that never holds still is left out.
+  CHECK(down(200, 240)); chip.torn = 2; chip.reads = 0; CHECK(go(203, 240) && chip.reads >= 3 && std::abs(place.x - 202) <= 3);
+  chip.torn = 9; last = place.x; CHECK(go(260, 240) && place.x == last); chip.torn = 0;
+  // Another chip in the panel: its own places, always.
+  { Chip strange; strange.other = true; DirectTouch t;
+    for (int i = 0; i < 50; ++i) { strange.x = 80 + i * 6; strange.y = 100 + i * 5; strange.scan(true); CHECK(!t.report(strange, true, 1, static_cast<int32_t>(strange.x), static_cast<int32_t>(strange.y), place)); CHECK(!t.report(strange, false, 1, 100, 100, place)); }
+    CHECK(!t.trusted()); }
+  std::printf("ok\n");
+}
+`,
+});
+if (out === null) process.exit(0);
+assert.equal(out.trim(), 'ok', out);
+const read = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const driver = read('src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp');
+assert.match(driver, /g_touch_direct\.report\(readTouchRegisters, !g_touch_active, points, raw_x, raw_y, place\);\s*if \(direct\) \{\s*mapTouch\(/);
+assert.match(driver, /touch_sample::note\(now_x, now_y, micros\(\), direct\);/, 'a page goes by the place as measured');
+const manager = read('src/ui/ui_manager.cpp');
+assert.match(manager, /const bool direct = known && sample\.direct;\s*touch_pull\.begin\(down\.x, down\.y, touch_pull_us, direct \? touch_rules::kPullTapSlop : touch_rules::kHeldPullTapSlop,/);
+console.log('S3 touch direct: with the finger, calm at rest, the chip\'s place where they disagree');

@@ -107,7 +107,7 @@ assert.match(body(manager, 'void UIManager::processPageSwipeMotion('), /if \(sam
 assert.match(body(manager, 'bool UIManager::slideHome('), /if \(released \|\| touch_pull\.way\(\) != pull\) \{/);
 // Only the chip's new points count, and only of a touch that is watched.
 assert.match(body(manager, 'void UIManager::noteTouchPull('), /if \(!touch_pulls \|\| !touch_sample::recent\(sample, micros\(\), 60000\) \|\| sample\.us == touch_pull_us\) return;/);
-assert.match(read('src/ui/shared/touch_rules.h'), /#if defined\(DEVICE_GUITION_ESP32_4848S040\)[\s\S]*?constexpr int kPullTapSlop = 6;\s*constexpr int kPullSlop = 5;\s*#else\s*constexpr int kPullTapSlop = kTapSlop;\s*constexpr int kPullSlop = popup_layout::scale\(12\);\s*#endif/);
+assert.match(read('src/ui/shared/touch_rules.h'), /constexpr int kPullTapSlop = kTapSlop;\s*constexpr int kPullSlop = popup_layout::scale\(12\);\s*#if defined\(DEVICE_GUITION_ESP32_4848S040\)[\s\S]*?constexpr int kHeldPullTapSlop = 6;\s*constexpr int kHeldPullSlop = 5;\s*#else/);
 // The page starts with the way the finger came, from where it came down.
 assert.match(body(slide, 'bool begin(PageWay way,'), /for \(uint32_t i = 0; i < pull\.places\(\); \+\+i\) \{[\s\S]*?displaySlideFollow\(along\(way, place\.dx, place\.dy\), place\.us\);[\s\S]*?touch_sample::take\(sample\);/);
 assert.doesNotMatch(slide, /begin_at|raw_at/);

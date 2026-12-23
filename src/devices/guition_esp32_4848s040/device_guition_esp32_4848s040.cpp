@@ -5,7 +5,7 @@
 #include "src/devices/common/rgb_scanout_watch.h"
 #include "src/devices/common/turned_copy.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
-#include "src/devices/guition_esp32_4848s040/touch_raw_probe.h"
+#include "src/devices/guition_esp32_4848s040/touch_direct.h"
 
 #if defined(DEVICE_GUITION_ESP32_4848S040)
 
@@ -820,6 +820,8 @@ bool g_update_check_display_guard_active = false;
 uint8_t g_storage_restore_brightness = 0;
 uint32_t g_storage_guard_started_ms = 0;
 bool g_touch_active = false;
+// Ahead of the chip's own filter.
+DirectTouch g_touch_direct;
 int16_t g_touch_last_x = 0;
 int16_t g_touch_last_y = 0;
 uint8_t g_touch_status_error_streak = 0;
@@ -1263,42 +1265,25 @@ uint8_t DeviceGuitionESP324848S040::getBrightness() {
   return g_brightness;
 }
 
-static bool readTouch(int16_t& x, int16_t& y);
-
-#if defined(HOMETILES_TEST_BETA)
 namespace {
-TouchRawProbe g_touch_probe;
-
-struct TouchProbeBus {
-  bool read(uint16_t reg, uint8_t* to, uint32_t bytes) {
-    Wire.beginTransmission(g_touch_address);
-    Wire.write(static_cast<uint8_t>(reg >> 8));
-    Wire.write(static_cast<uint8_t>(reg & 0xFF));
-    if (Wire.endTransmission(false) != 0) return false;
-    if (Wire.requestFrom(static_cast<int>(g_touch_address), static_cast<int>(bytes)) != bytes) {
-      while (Wire.available()) Wire.read();
-      return false;
-    }
-    return Wire.readBytes(to, bytes) == bytes;
+// Test builds: how far the chip's place was behind the finger, once per touch
+// that lasted or that went by the chip's place.
+void logDirectTouch() {
+#if defined(HOMETILES_TEST_BETA)
+  const DirectTouch::Touch& t = g_touch_direct.touch();
+  if (t.used && t.reports < 12) return;
+  Serial.printf("[Touch/S3] %s: start chip %ld,%ld own %ld,%ld weight %ld", t.used ? "Direct" : "Chip's place", static_cast<long>(t.chip_x),
+                static_cast<long>(t.chip_y), static_cast<long>(t.own_x), static_cast<long>(t.own_y), static_cast<long>(t.weight));
+  if (t.used) {
+    Serial.printf(", chip behind by %ld px on average, %ld at most, %lu reports, %lu skipped", static_cast<long>(t.behind_sum / static_cast<int32_t>(t.reports)),
+                  static_cast<long>(t.behind_most), static_cast<unsigned long>(t.reports), static_cast<unsigned long>(t.skipped));
   }
-  void line(const char* text) { Serial.println(text); }
-  void* memory() { return heap_caps_malloc(TouchRawProbe::kMemory, MALLOC_CAP_SPIRAM); }
-};
+  Serial.println();
+#endif
+}
 }  // namespace
 
 bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
-  const bool down = readTouch(x, y);
-  if (g_touch_probe.done()) return down;
-  TouchProbeBus bus;
-  if (g_touch_ready) g_touch_probe.step(bus, down, down ? x : 0, down ? y : 0, millis());
-  if (g_touch_probe.done()) heap_caps_free(g_touch_probe.memory());
-  return down;
-}
-#else
-bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) { return readTouch(x, y); }
-#endif
-
-static bool readTouch(int16_t& x, int16_t& y) {
   if (!g_touch_ready && !initTouch()) return false;
 
   const auto return_held_point = [&]() {
@@ -1346,6 +1331,7 @@ static bool readTouch(int16_t& x, int16_t& y) {
     if (g_touch_active) {
       GuitionS3Diagnostics::noteTouchRelease(
           millis(), g_touch_last_x, g_touch_last_y, status);
+      logDirectTouch();
     }
     g_touch_active = false;
     g_touch_point_error_streak = 0;
@@ -1386,7 +1372,14 @@ static bool readTouch(int16_t& x, int16_t& y) {
 
   g_touch_point_error_streak = 0;
   mapTouch(raw_x, raw_y, x, y);
-  touch_sample::note(x, y, micros());
+  int16_t now_x = x, now_y = y;
+  DirectTouch::Place place;
+  const bool direct = g_touch_direct.report(readTouchRegisters, !g_touch_active, points, raw_x, raw_y, place);
+  if (direct) {
+    mapTouch(static_cast<uint16_t>(place.x), static_cast<uint16_t>(place.y), x, y);
+    mapTouch(static_cast<uint16_t>(place.now_x), static_cast<uint16_t>(place.now_y), now_x, now_y);
+  }
+  touch_sample::note(now_x, now_y, micros(), direct);
   g_touch_last_x = x;
   g_touch_last_y = y;
   if (!g_touch_active) {

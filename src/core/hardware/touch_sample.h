@@ -14,6 +14,9 @@ struct Sample {
   int32_t x = 0;
   int32_t y = 0;
   uint32_t us = 0;
+  // Goes with the finger from its first pixel on, no filter of the chip before
+  // it. Only the Guition S3 asks (touch_rules.h).
+  bool direct = false;
 };
 
 namespace detail {
@@ -21,8 +24,8 @@ inline Sample g_last;
 inline bool g_new = false;
 }  // namespace detail
 
-inline void note(int32_t x, int32_t y, uint32_t us) {
-  detail::g_last = {x, y, us};
+inline void note(int32_t x, int32_t y, uint32_t us, bool direct = false) {
+  detail::g_last = {x, y, us, direct};
   detail::g_new = true;
 }
 

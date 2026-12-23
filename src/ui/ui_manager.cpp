@@ -1139,7 +1139,9 @@ void UIManager::beginTouchPull(lv_indev_t* input) {
   touch_sample::Sample sample;
   const bool known = touch_sample::recent(sample, micros(), 60000);
   touch_pull_us = known ? sample.us : micros();
-  touch_pull.begin(down.x, down.y, touch_pull_us, touch_rules::kPullTapSlop, touch_rules::kPullSlop);
+  const bool direct = known && sample.direct;
+  touch_pull.begin(down.x, down.y, touch_pull_us, direct ? touch_rules::kPullTapSlop : touch_rules::kHeldPullTapSlop,
+                   direct ? touch_rules::kPullSlop : touch_rules::kHeldPullSlop);
 }
 
 void UIManager::noteTouchPull() {

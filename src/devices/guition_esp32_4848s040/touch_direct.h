@@ -12,9 +12,9 @@
 // the first report of a touch, which the chip does not filter, both places are
 // the same within 2 pixels.
 //
-// No documented registers, and other units may have another chip: used only
-// while they agree with the chip's report at the start of touches. No Arduino,
-// no LVGL: test-s3-touch-direct.mjs.
+// No documented registers, and other units may have another chip: used from the
+// first touch on that starts at the same place in both, and no more when they
+// disagree. No Arduino, no LVGL: test-s3-touch-direct.mjs.
 class DirectTouch {
  public:
   static constexpr uint16_t kRegister = 0x8A04;
@@ -55,11 +55,30 @@ class DirectTouch {
       }
     }
     if (apart_) return show(place, limit(chip_x + apart_x_), limit(chip_y + apart_y_));
-    if (!first && !used_) return false;
+    // Without an answer at the start it tries again with the next report.
+    if (!first && !used_ && !trusted()) return false;
     int32_t weight = 0, x16 = 0, y16 = 0;
     const bool known = measure(read, weight, x16, y16);
-    if (first) return start(known, weight, x16, y16, chip_x, chip_y, place);
+    if (first || !used_) return start(first, known, weight, x16, y16, chip_x, chip_y, place);
     ++touch_.reports;
+    // A finger's weight is never twice the same for long: one that stands still
+    // while the chip's place goes on is none.
+    if (known && weight == same_weight_ && x16 == same_x16_ && y16 == same_y16_) {
+      if (++same_ >= 8 && most(away(chip_x - same_chip_x_), away(chip_y - same_chip_y_)) >= 12) {
+        trust_ = 0;
+        apart_ = true;
+        apart_x_ = shown_x_ - chip_x;
+        apart_y_ = shown_y_ - chip_y;
+        return show(place, shown_x_, shown_y_);
+      }
+    } else {
+      same_ = 0;
+      same_weight_ = weight;
+      same_x16_ = x16;
+      same_y16_ = y16;
+      same_chip_x_ = chip_x;
+      same_chip_y_ = chip_y;
+    }
     // A finger that lifts leaves less and less weight, and its middle wanders.
     // One that only goes lighter counts again after a quarter of a second.
     most_weight_ -= most_weight_ / 32;
@@ -98,7 +117,11 @@ class DirectTouch {
   bool used() const { return used_; }
 
  private:
-  static constexpr int32_t kTrusted = 2, kMostTrust = 6;
+  static constexpr int32_t kTrusted = 1, kMostTrust = 6;
+  // How far both may be from each other at the start: the same place, or a
+  // finger that already went on when it came down (b34: 10 to 16 pixels in one
+  // of four touches, the panel was still drawing), or a flick.
+  static constexpr int32_t kSame16 = 10 * 16, kFlick16 = 80 * 16;
   static constexpr int32_t kFade16 = 48 * 16, kJump16 = 160 * 16;
 
   static int32_t away(int32_t d) { return d < 0 ? -d : d; }
@@ -143,38 +166,40 @@ class DirectTouch {
     return static_cast<int32_t>(static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 | static_cast<uint32_t>(p[2]) << 16 | static_cast<uint32_t>(p[3]) << 24);
   }
 
-  // The chip's first report is not filtered: both have to be the same place.
-  bool start(bool known, int32_t weight, int32_t x16, int32_t y16, int32_t chip_x, int32_t chip_y, Place& place) {
+  // The chip's first report is not filtered.
+  bool start(bool first, bool known, int32_t weight, int32_t x16, int32_t y16, int32_t chip_x, int32_t chip_y, Place& place) {
     touch_.chip_x = chip_x;
     touch_.chip_y = chip_y;
     touch_.weight = weight;
     touch_.own_x = known ? (x16 + 8) >> 4 : -1;
     touch_.own_y = known ? (y16 + 8) >> 4 : -1;
-    // At the rim the two may differ and say nothing about each other.
     constexpr int32_t kRim = 60;
     const bool inside = chip_x >= kRim && chip_y >= kRim && chip_x < kSize - kRim && chip_y < kSize - kRim;
     const int32_t apart = known ? most(away(x16 - chip_x * 16), away(y16 - chip_y * 16)) : kSize * 16;
-    if (inside) {
-      if (apart <= 10 * 16) {
+    if (first && inside && known) {
+      if (apart <= kSame16) {
         if (trust_ < kMostTrust) ++trust_;
-      } else {
-        trust_ = trust_ > 0 ? trust_ - 1 : 0;
+      } else if (apart > kFlick16 && trust_ > 0) {
+        --trust_;
       }
     }
-    used_ = touch_.used = trusted() && apart <= (inside ? 10 : 30) * 16;
+    used_ = touch_.used = trusted() && apart <= kFlick16;
     if (!used_) return false;
+    // At the rim both may differ a little; there, and where the UI had the
+    // chip's place already, it starts at that one.
+    const bool from_chip = !first || (!inside && apart <= 30 * 16);
     start_x16_ = x16;
     start_y16_ = y16;
-    off_x16_ = chip_x * 16 - x16;
-    off_y16_ = chip_y * 16 - y16;
-    x16_ = chip_x * 16;
-    y16_ = chip_y * 16;
+    off_x16_ = from_chip ? chip_x * 16 - x16 : 0;
+    off_y16_ = from_chip ? chip_y * 16 - y16 : 0;
+    x16_ = x16 + off_x16_;
+    y16_ = y16 + off_y16_;
     way16_ = 0;
-    jumps_ = 0;
+    jumps_ = same_ = 0;
     most_weight_ = weight;
-    shown_x_ = chip_x;
-    shown_y_ = chip_y;
-    return show(place, chip_x, chip_y);
+    shown_x_ = limit((x16_ + 8) >> 4);
+    shown_y_ = limit((y16_ + 8) >> 4);
+    return show(place, shown_x_, shown_y_);
   }
 
   bool show(Place& place, int32_t x, int32_t y) {
@@ -201,4 +226,5 @@ class DirectTouch {
   int32_t x16_ = 0, y16_ = 0, shown_x_ = 0, shown_y_ = 0;
   int32_t apart_x_ = 0, apart_y_ = 0;
   int32_t most_weight_ = 0, jumps_ = 0;
+  int32_t same_ = 0, same_weight_ = 0, same_x16_ = 0, same_y16_ = 0, same_chip_x_ = 0, same_chip_y_ = 0;
 };

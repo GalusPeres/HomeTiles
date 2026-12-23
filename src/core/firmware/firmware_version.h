@@ -9,7 +9,7 @@ inline constexpr char kHomeTilesReleaseTag[] = FW_VERSION;
 // The name of the test builds: the coming release and a number that restarts
 // at b1 for each release, like the Bridge betas. Count it up before every test
 // build. System Update treats it as older than its release (version_order.h).
-#define HOMETILES_BETA_VERSION "v0.9.12b34"
+#define HOMETILES_BETA_VERSION "v0.9.12b35"
 
 #if defined(DEVICE_GUITION_JC8012P4A1) && \
     defined(HOMETILES_ISSUE30_SAFE_BETA)

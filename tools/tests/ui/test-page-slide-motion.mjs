@@ -4,6 +4,7 @@
 // and never overshoot; and the picture put together from two framebuffers has
 // to be exactly what both pages side by side would show.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 
 const out = compileAndRun({
@@ -85,7 +86,7 @@ int main() {
   // tremble, read every 9 to 13 ms, and pictures at a pace of their own. The
   // page moves evenly, stays close behind and hardly shoots over a stop. b20
   // went most of the way to the newest point: 3.3 pixels of unevenness.
-  const auto drag = [&](int chip_hz, uint32_t picture, int kind, double& uneven, int& over, double& rest) {
+  const auto drag = [&](int chip_hz, uint32_t picture, int kind, double& uneven, int& over, double& rest, bool direct = false) {
     unsigned seed = 7;
     const auto random = [&] { seed = seed * 1103515245U + 12345U; return (seed >> 16 & 0x7FFFU) / 32767.0; };
     const auto finger = [&](double t) {
@@ -94,7 +95,7 @@ int main() {
       return 300.0;
     };
     Motion f;
-    f.begin(1280, 1280);
+    f.begin(1280, 1280, direct ? kAtTheFinger : Follow{});
     uint32_t read_at = 5000, shown_at = 9000;
     std::vector<int32_t> places;
     std::vector<double> truth;
@@ -105,7 +106,7 @@ int main() {
     for (; shown_at < 2500000U; shown_at += picture) {
       for (; read_at <= shown_at; read_at += 9000 + static_cast<uint32_t>(random() * 4000)) {
         const long chip = static_cast<long>(read_at / 1e6 * chip_hz);
-        if (chip != sample) { sample = chip; noise = (random() + random() + random() - 1.5) * 3; }
+        if (chip != sample) { sample = chip; noise = (random() + random() + random() - 1.5) * (direct ? 0.7 : 3); }
         f.follow(static_cast<int32_t>(std::lround(finger(static_cast<double>(chip) / chip_hz) + noise)), read_at);
       }
       places.push_back(f.next(shown_at));
@@ -117,7 +118,7 @@ int main() {
       uneven += std::fabs((places[i] - 2.0 * places[i - 1] + places[i - 2]) - (truth[i] - 2 * truth[i - 1] + truth[i - 2])) / (places.size() - 22);
       rest += std::abs(places[i] - places[i - 1]) / static_cast<double>(places.size() - 22);
       if (places[i] - 540 > over) over = places[i] - 540;
-      CHECK(kind != 0 || std::fabs(places[i] - truth[i]) < 60);
+      CHECK(kind != 0 || std::fabs(places[i] - truth[i]) < (direct ? 32 : 60));
     }
     return 0;
   };
@@ -132,6 +133,32 @@ int main() {
     if (drag(chip, picture, 2, uneven, over, rest)) return 1;
     std::fprintf(stderr, ", rest %.2f\n", rest);
     CHECK(rest < 0.25);
+  }
+
+  // The Guition S3 since b35: its points are at the finger and tremble by a
+  // third of a pixel (touch_direct.h), so its page follows directly.
+  { double uneven, rest; int over;
+    if (drag(100, 23655U, 0, uneven, over, rest, true)) return 1;
+    CHECK(uneven < 2.4);
+    if (drag(100, 23655U, 1, uneven, over, rest, true)) return 1;
+    CHECK(over <= 24);
+    if (drag(100, 23655U, 2, uneven, over, rest, true)) return 1;
+    CHECK(rest < 0.25);
+    // A finger that rested and then goes slowly, 60 pixels a second: how far
+    // the page is behind it, 120 to 220 ms later.
+    const auto behind = [&](const Follow& follow) {
+      Motion p; p.begin(480, 480, follow);
+      const auto finger = [](uint32_t us) { return us < 600000U ? 100.0 : 100 + 60 * (us - 600000U) / 1e6; };
+      uint32_t read = 1000, shown = 2000; double sum = 0; int n = 0;
+      for (; shown < 820000U; shown += 23655U) {
+        for (; read <= shown; read += 9500U) p.follow(static_cast<int32_t>(std::lround(finger(read))), read);
+        const int32_t at = p.next(shown);
+        if (shown > 720000U) { sum += finger(shown) - at; ++n; }
+      }
+      return sum / n / 60 * 1000;
+    };
+    std::fprintf(stderr, "slow finger: page %.0f ms behind, calm page %.0f\n", behind(kAtTheFinger), behind(Follow{}));
+    CHECK(behind(kAtTheFinger) < 35 && behind(Follow{}) > 80);
   }
 
   // The finger's speed: steady, rested before the lift, and one point only.
@@ -220,4 +247,6 @@ int main() {
 });
 if (out === null) process.exit(0);
 assert.equal(out.trim(), 'ok 1280', out);
+assert.match(fs.readFileSync('src/devices/common/rgb_page_slide.cpp', 'utf8'), /g_motion\.begin\([^;]*page_slide::kAtTheFinger\);/);
+assert.doesNotMatch(fs.readFileSync('src/devices/common/p4_dsi_page_slide.cpp', 'utf8'), /kAtTheFinger/, "the V2's points tremble");
 console.log('page slide: motion, speed and 1280 pictures put together exactly');

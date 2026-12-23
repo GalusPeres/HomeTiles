@@ -13,6 +13,17 @@ namespace page_slide {
 // pixels in one picture and 3 in the next (V2 b20, 240 pictures a second). A
 // straight line through the last points says where the finger is now and how
 // fast it goes.
+// How a page follows. A chip whose points tremble or come late needs a calm
+// page; one that is at the finger with every point does not: 16 instead of 110
+// ms behind a slow finger on the Guition S3, as even as before.
+struct Follow {
+  int32_t calm = 15;  // of 256, for a slow finger
+  int32_t quick = 102;
+  uint32_t window_us = 80000;
+  uint32_t short_us = 35000;
+};
+constexpr Follow kAtTheFinger{150, 150, 50000, 30000};
+
 class Finger {
  public:
   struct Line {
@@ -21,6 +32,11 @@ class Finger {
     bool turned = false;  // it stopped or turned round just now
   };
 
+  void begin(const Follow& follow) {
+    count_ = 0;
+    window_us_ = follow.window_us;
+    short_us_ = follow.short_us;
+  }
   void clear() { count_ = 0; }
   void add(int32_t place, uint32_t us) {
     if (count_ == kPoints) {
@@ -40,14 +56,14 @@ class Finger {
     line.place16 = last.place16;
     line.speed = 0;
     line.turned = false;
-    if (!fit(count, now_us, kWindowUs, 3, line)) return true;
+    if (!fit(count, now_us, window_us_, 3, line)) return true;
     // Far from the last point: a finger that stopped or turned round. Only the
     // newest points count then.
     const int32_t age_us = static_cast<int32_t>(now_us - last.us);
     const int32_t there16 = line.place16 + static_cast<int32_t>(static_cast<int64_t>(line.speed) * 16 * (kBackUs - age_us) / 1000000);
     if (last.place16 - there16 > kTurned16 || there16 - last.place16 > kTurned16) {
       Line fresh = line;
-      if (fit(count, now_us, kShortUs, 2, fresh)) line = fresh;
+      if (fit(count, now_us, short_us_, 2, fresh)) line = fresh;
       line.turned = true;
     }
     // Never far beyond what the chip saw.
@@ -59,8 +75,6 @@ class Finger {
 
  private:
   static constexpr uint32_t kPoints = 12;
-  static constexpr uint32_t kWindowUs = 80000;
-  static constexpr uint32_t kShortUs = 35000;
   // The place this long ago: a little late, but between points that are known.
   static constexpr int32_t kBackUs = 12000;
   static constexpr int32_t kBeyondUs = 32000;
@@ -99,15 +113,18 @@ class Finger {
 
   Point points_[kPoints] = {};
   volatile uint32_t count_ = 0;
+  uint32_t window_us_ = Follow{}.window_us;
+  uint32_t short_us_ = Follow{}.short_us;
 };
 
 class Motion {
  public:
   // `limit`: how far it may come in before the new page is drawn (open()).
-  void begin(int32_t width, int32_t limit) {
+  void begin(int32_t width, int32_t limit, const Follow& follow = Follow{}) {
     width_ = width;
     limit_ = limit;
-    finger_.clear();
+    follow_ = follow;
+    finger_.begin(follow);
     fresh_ = true;
     place_ = 0;
     place256_ = 0;
@@ -213,9 +230,9 @@ class Motion {
       speed65536_ = own;
       place256_ += own / 256 + gap * 5 / 8;
     } else {
-      int32_t part = kCalm + (kQuick - kCalm) * (quick < 500 ? quick : 500) / 500;
+      int32_t part = follow_.calm + (follow_.quick - follow_.calm) * (quick < 500 ? quick : 500) / 500;
       const int32_t by_gap = wide / 60;
-      if (by_gap > part) part = by_gap > kQuick ? kQuick : by_gap;
+      if (by_gap > part) part = by_gap > follow_.quick ? follow_.quick : by_gap;
       place256_ += speed65536_ / 256 + gap * part / 256;
       speed65536_ += gap * (part * part * 141 / 256) / 256;
       // Where the finger rests, the page comes to rest.
@@ -229,11 +246,10 @@ class Motion {
     place_ = (place256_ + 128) / 256;
   }
 
-  static constexpr int32_t kCalm = 15;    // of 256
-  static constexpr int32_t kQuick = 102;
   static constexpr int32_t kCatchUp256 = 40 * 256;
 
   Finger finger_;
+  Follow follow_;
   bool fresh_ = true;  // no picture yet
   uint32_t last_us_ = 0;
   int32_t place256_ = 0;     // in 1/256 pixels

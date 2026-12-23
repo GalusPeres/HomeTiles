@@ -55,16 +55,16 @@ int main() {
   for (const Real& r : starts) {
     DirectTouch touch; DirectTouch::Place place;
     const auto read = [&](uint16_t, uint8_t* to, uint32_t) { const int32_t w[3] = {r.weight, r.columns, r.rows}; std::memcpy(to, w, 12); return true; };
-    CHECK(!touch.report(read, true, 1, r.chip_x, r.chip_y, place));
+    // So near the rim it does not count; elsewhere it is used at once.
+    CHECK(touch.report(read, true, 1, r.chip_x, r.chip_y, place) == (r.chip_x <= 420));
     CHECK(std::abs(touch.touch().own_x - r.own_x) <= 1 && std::abs(touch.touch().own_y - r.own_y) <= 1);
     CHECK(std::abs(touch.touch().own_x - r.chip_x) <= 5 && std::abs(touch.touch().own_y - r.chip_y) <= 5);
-    if (r.chip_x > 420) continue;  // so near the rim it does not count
-    CHECK(touch.report(read, true, 1, r.chip_x, r.chip_y, place) && place.x == r.chip_x && place.y == r.chip_y);  // the second that agrees
+    if (r.chip_x <= 420) CHECK(std::abs(place.x - r.own_x) <= 1 && std::abs(place.y - r.own_y) <= 1);
   }
   // A real slow pull upwards (b33): the finger went from 334 to 166, the chip
   // stayed 25 to 52 pixels behind it.
   {
-    DirectTouch touch; DirectTouch::Place place; Real now{158, 334, 483, 1977, 4110, 0, 0};
+    DirectTouch touch; DirectTouch::Place place; Real now{158, 360, 483, 1977, 4110, 0, 0};
     const auto read = [&](uint16_t, uint8_t* to, uint32_t) { const int32_t w[3] = {now.weight, now.columns, now.rows}; std::memcpy(to, w, 12); return true; };
     touch.report(read, true, 1, 158, 360, place); touch.report(read, true, 1, 158, 360, place);
     CHECK(touch.used());
@@ -79,9 +79,17 @@ int main() {
   Chip chip; DirectTouch touch; DirectTouch::Place place;
   const auto down = [&](double x, double y) { chip.x = x; chip.y = y; chip.press = 1; chip.wander = 0; chip.scan(true); return touch.report(chip, true, 1, std::lround(chip.sx), std::lround(chip.sy), place); };
   const auto go = [&](double x, double y) { chip.x = x; chip.y = y; chip.scan(false); return touch.report(chip, false, 1, std::lround(chip.sx), std::lround(chip.sy), place); };
-  // Only once it agreed twice.
-  CHECK(!down(200, 200) && !go(210, 200) && !touch.trusted());
-  CHECK(down(300, 150) && touch.trusted());
+  CHECK(down(200, 200) && go(210, 200) && touch.trusted());
+  // A finger that is already on its way when it comes down: b34 went back to
+  // the chip's place for these five (user: "manchmal nimmt er wieder den alten
+  // Touch her"), and a flick.
+  { const int late[][4] = {{243, 292, 228, 289}, {268, 199, 264, 209}, {260, 336, 255, 326}, {233, 298, 217, 300}, {328, 101, 317, 105}, {363, 300, 293, 300}};
+    for (const auto& l : late) { chip.x = l[2]; chip.y = l[3]; chip.press = 1; chip.wander = 0; chip.scan(true); CHECK(touch.report(chip, true, 1, l[0], l[1], place)); CHECK(std::abs(place.x - l[2]) <= 3 && std::abs(place.y - l[3]) <= 3 && touch.trusted()); } }
+  // No answer at the start: from the next report on, without a jump.
+  chip.torn = 9; CHECK(!down(200, 240)); chip.torn = 0;
+  chip.x = 215; chip.scan(false); CHECK(touch.report(chip, false, 1, 203, 240, place) && std::abs(place.x - 203) <= 1);
+  for (int i = 0; i < 70; ++i) go(215 + i, 240);
+  CHECK(std::abs(place.x - 284) <= 3);
   // A slow drag, 65 pixels a second, there and back: with the finger, evenly.
   CHECK(down(150, 240));
   double worst = 0, chip_worst = 0; int still = 0, last = 150, flips = 0;
@@ -133,6 +141,14 @@ int main() {
   { Chip strange; strange.other = true; DirectTouch t;
     for (int i = 0; i < 50; ++i) { strange.x = 80 + i * 6; strange.y = 100 + i * 5; strange.scan(true); CHECK(!t.report(strange, true, 1, static_cast<int32_t>(strange.x), static_cast<int32_t>(strange.y), place)); CHECK(!t.report(strange, false, 1, 100, 100, place)); }
     CHECK(!t.trusted()); }
+  // The same, and a finger that comes down just where its memory seems to say:
+  // the place goes on with the chip's within a tenth of a second.
+  { DirectTouch t; const int32_t same[3] = {500, 3500, 2750};
+    const auto read = [&](uint16_t, uint8_t* to, uint32_t) { std::memcpy(to, same, 12); return true; };
+    CHECK(t.report(read, true, 1, 257, 240, place));
+    for (int i = 1; i <= 60; ++i) CHECK(t.report(read, false, 1, 257 + 2 * i, 240, place));
+    CHECK(place.x > 330 && !t.trusted());
+    CHECK(!t.report(read, true, 1, 100, 100, place)); }
   std::printf("ok\n");
 }
 `,

@@ -201,7 +201,7 @@ bool begin(const Start& start) {
   g_opened = false;
   g_forward = false;
   portENTER_CRITICAL(&g_lock);
-  if (!start.is_card) g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip);
+  if (!start.is_card) g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip, page_slide::kAtTheFinger);
   portEXIT_CRITICAL(&g_lock);
   g_pictures = 0;
   g_longest_us = 0;

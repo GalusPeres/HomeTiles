@@ -32,6 +32,7 @@
 #include "src/core/display/display_manager.h"
 #include "src/core/power/power_manager.h"
 #include "src/devices/device.h"
+#include "src/devices/hidden_ui_frame.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include "src/network/bridge/bridge_images.h"
 #include "src/network/bridge/ha_bridge_config.h"
@@ -352,6 +353,12 @@ void set_image_src_without_invalidation(lv_obj_t* image, const void* src) {
   if (display) lv_display_enable_invalidation(display, true);
 }
 
+// Test builds measure a second way to show the screensaver's frame.
+#if defined(CONFIG_IDF_TARGET_ESP32P4) && defined(DEVICE_HIDDEN_UI_FRAME) && \
+    (defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA) || defined(HOMETILES_CAMERA_BETA))
+#define SCREENSAVER_TRIES_BANDS
+#endif
+
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 // The frame goes into the spare picture slot: between two pictures it holds
 // nothing (the next picture is decoded into it later), so the frame takes no
@@ -440,6 +447,35 @@ bool present_composited_screensaver_frame(ScreensaverState* st) {
     lv_inv_area(display, nullptr);
   }
   return preview_ok;
+}
+
+#if defined(SCREENSAVER_TRIES_BANDS)
+// The other way to the same picture: LVGL draws the whole top layer in its
+// SRAM bands into the framebuffer the panel does not read, which is shown
+// with the last band (hidden_ui_frame.h, like a popup's new color). The
+// composite above draws in PSRAM: 168 ms for the tiles and the clock and 60
+// for the turned copy, of 297 on the V2 (b6). Test builds take turns between
+// the two, so one log says which is faster on a panel.
+bool present_drawn_screensaver_frame(ScreensaverState* st) {
+  static bool g_drawn_next = false;
+  g_drawn_next = !g_drawn_next;
+  if (!g_drawn_next || !st || !st->overlay) return false;
+  lv_display_t* display = lv_obj_get_display(st->overlay);
+  if (!display || !DeviceImpl::displayBeginAtomicFrame("screensaver")) return false;
+  const uint32_t started = millis();
+  hidden_ui_frame_redraw_all();
+  lv_refr_now(display);
+  Serial.printf("[Screensaver] Drawn in bands and shown at once in %u ms\n",
+                static_cast<unsigned>(millis() - started));
+  return true;
+}
+#endif
+
+bool present_screensaver_frame(ScreensaverState* st) {
+#if defined(SCREENSAVER_TRIES_BANDS)
+  if (present_drawn_screensaver_frame(st)) return true;
+#endif
+  return present_composited_screensaver_frame(st);
 }
 #endif
 
@@ -1603,7 +1639,7 @@ void present_picture(ScreensaverState* st, lv_image_dsc_t* dsc, const String& na
   const uint32_t started = millis();
   bool preview_ok = false;
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
-  preview_ok = present_composited_screensaver_frame(st);
+  preview_ok = present_screensaver_frame(st);
 #endif
   Serial.printf("[Screensaver] Hardware-Preview %s (%s) in %u ms\n",
                 preview_ok ? "OK" : "skipped",
@@ -2223,7 +2259,7 @@ void global_screensaver_timer_cb(lv_timer_t* timer) {
 #endif
     advance_pixel_shift(st);
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
-    present_composited_screensaver_frame(st);
+    present_screensaver_frame(st);
 #elif defined(DEVICE_ESP32_S3_RGB_480)
     if (atomic_redraw) lv_obj_invalidate(lv_screen_active());
 #endif
@@ -2496,7 +2532,7 @@ void show_image_screensaver() {
   // The wallpaper path already presents the complete overlay through the
   // fast full-frame path. Do the same for the black fallback so a missing SD
   // card never leaves the first clock/tile frame to a slower banded redraw.
-  if (!wallpaper_visible) present_composited_screensaver_frame(st);
+  if (!wallpaper_visible) present_screensaver_frame(st);
 #endif
   st->next_slot_refresh_ms = millis() + 1000U;
   st->timer = lv_timer_create(global_screensaver_timer_cb, 1000, st);

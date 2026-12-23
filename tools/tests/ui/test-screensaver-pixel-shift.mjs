@@ -55,7 +55,7 @@ assert.match(src, /lv_obj_get_width\(st->clock_box\) \/ 2 \+ g_shift\.dx/,
   'the clock takes the shift');
 const present = src.slice(src.indexOf('void present_picture('), src.indexOf('bool apply_wallpaper('));
 assert.ok(present.indexOf('advance_pixel_shift(st)') > 0 &&
-  present.indexOf('advance_pixel_shift(st)') < present.indexOf('present_composited_screensaver_frame(st)'),
+  present.indexOf('advance_pixel_shift(st)') < present.indexOf('present_screensaver_frame(st)'),
   'a new picture shifts before its frame is composited');
 const timer = src.slice(src.indexOf('void global_screensaver_timer_cb('), src.indexOf('void on_global_screensaver_clicked('));
 assert.match(timer, /pixel_shift_due\(st, screensaver_pixel_shift::kMaxIntervalMs\)/,

@@ -1,8 +1,8 @@
 // Every slider on the Guition S3 trails a slow finger: its touch chip repeats
 // the same point and then steps (2026-10-07: 83 % of its reports), and its
-// settings are fixed. A test build looks whether the chip's own measurements
-// can be read past that filter. Here against a chip made up of a matrix that
-// is live in normal use, and one that only answers command 1.
+// settings are fixed. A test build prints the part of the chip's memory that
+// changes with a finger down. Here against a made-up chip whose measurements
+// lie right before Goodix' address, and one that shows them by command 1 only.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
@@ -13,38 +13,30 @@ const out = compileAndRun({
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 #include "src/devices/guition_esp32_4848s040/touch_raw_probe.h"
 #define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\n", __LINE__, #x); return 1; } } while (0)
+using P = TouchRawProbe;
 struct Chip {
-  bool live = true, command = false, down = false;
-  uint32_t end = 0xC000;
+  bool live = true, command = false, down = false, broken = false;
   double x = 0, y = 0;
-  uint32_t reads = 0, writes = 0, most = 0;
-  unsigned seed = 3;
+  uint32_t writes = 0, most = 0, lines_in_step = 0;
   std::vector<std::string> lines;
-  std::vector<uint8_t> heap = std::vector<uint8_t>(TouchRawProbe::kMemory);
+  std::vector<uint8_t> heap = std::vector<uint8_t>(P::kMemory + 16, 0xA5);
   bool read(uint16_t reg, uint8_t* to, uint32_t bytes) {
-    ++reads;
     if (bytes > most) most = bytes;
-    if (reg == 0x814E) { *to = command ? 0x80 : 0; return true; }
-    if (reg + bytes > end) return false;
+    if (reg == 0x814E) { *to = 0x80; return true; }
+    if (broken || reg < P::kFrom || reg + bytes > 0xC000) return false;
     for (uint32_t i = 0; i < bytes; ++i) {
       const uint32_t at = reg + i;
       to[i] = static_cast<uint8_t>(at * 31 >> 3);
-      if (at < TouchRawProbe::kMatrix || at >= TouchRawProbe::kMatrix + TouchRawProbe::kMatrixBytes) continue;
-      const uint32_t n = (at - TouchRawProbe::kMatrix) / 2;
-      if (at % 2 == 0) seed = seed * 1103515245U + 12345U;
-      int v = 2000 + n % 40;
-      if (live || command) v += static_cast<int>(seed >> 16 & 3);
-      if (down && (live || command)) {
-        const double a = n / 14 - y / 20.0, b = (n % 14 - x / 34.3) * 1.7;
-        v -= static_cast<int>(400 * std::exp(-(a * a + b * b) / 3));
-      }
-      to[i] = static_cast<uint8_t>((at - TouchRawProbe::kMatrix) % 2 ? v >> 8 : v);
+      if (at < P::kArea || at >= P::kArea + P::kAreaBytes) continue;
+      const uint32_t n = (at - P::kArea) / 2;
+      const double a = n / 14 - y / 20.0, b = (n % 14 - x / 34.3) * 1.7;
+      const int v = down && (live || command) ? static_cast<int>(224 * std::exp(-(a * a + b * b) / 3)) : 0;
+      to[i] = static_cast<uint8_t>((at - P::kArea) % 2 ? v : v >> 8);
     }
     return true;
   }
@@ -53,59 +45,54 @@ struct Chip {
     if (reg == 0x8040) command = value == 1;
     return reg == 0x8040 || reg == 0x814E;
   }
-  void line(const char* text) { lines.push_back(text); }
+  void line(const char* text) { lines.push_back(text); ++lines_in_step; }
   void* memory() { return heap.data(); }
-  bool said(const char* text) const { for (const auto& l : lines) if (l.find(text) != std::string::npos) return true; return false; }
+  int said(const char* text) const { int n = 0; for (const auto& l : lines) n += l.find(text) != std::string::npos; return n; }
 };
 int main() {
-  // Live: waits, scans, finds the finger, and follows a slow one more finely
-  // than the chip's place, which stays and then steps by ten.
-  {
-    Chip chip; TouchRawProbe probe; uint32_t now = 0;
+  for (const bool live : {true, false}) {
+    Chip chip; chip.live = live;
+    P probe; uint32_t now = 0, held = 0; bool one = true;
     const auto run = [&](uint32_t ms, bool down, double x, double y, double speed) {
       chip.down = down;
       for (uint32_t t = 0; t < ms; t += 9, now += 9) {
-        chip.x = x + speed * t / 1000; chip.y = y;
-        probe.step(chip, down, true, down ? static_cast<int>(chip.x) / 10 * 10 : 0, down ? static_cast<int>(y) : 0, now);
+        chip.x = x + speed * t / 1000; chip.y = y; chip.lines_in_step = 0;
+        probe.step(chip, down, down ? static_cast<int>(chip.x) : 0, down ? static_cast<int>(y) : 0, now);
+        held += probe.holds_place();
+        one = one && chip.lines_in_step <= 3;
       }
     };
-    run(19000, false, 0, 0, 0); CHECK(chip.reads == 0);
-    run(8000, false, 0, 0, 0); CHECK(chip.said("No finger") && chip.said("low byte first"));
-    run(500, true, 240, 240, 0); run(500, false, 0, 0, 0); CHECK(!chip.said("Finger held"));
-    run(3000, true, 240, 240, 0); CHECK(chip.said("Finger held at 240,240") && chip.said("live in normal use") && chip.said("driver 12, sensor 7"));
-    run(500, false, 0, 0, 0);
-    for (int i = 0; i < 8; ++i) { run(4000, true, 200, 240, 35); run(300, false, 0, 0, 0); }
-    CHECK(probe.done() && chip.writes == 0 && chip.most <= 96);
-    // The own place in the last drag: moves nearly every time, within a third of a pixel per step.
-    std::vector<double> own; int same_chip = 0, last_chip = -1;
-    size_t from = 0;
-    for (size_t i = 0; i < chip.lines.size(); ++i) if (chip.lines[i].find("Drag 8") != std::string::npos) from = i + 1;
-    for (size_t i = from; i < chip.lines.size(); ++i) {
-      CHECK(chip.lines[i].size() < 250);
-      const char* p = chip.lines[i].c_str() + 11;
-      long ms; int cx, cy, d, s; long sum; int used;
-      while (std::sscanf(p, "%ld %d,%d %d,%d %ld|%n", &ms, &cx, &cy, &d, &s, &sum, &used) == 6) { own.push_back(s / 100.0 * 34.3); same_chip += cx == last_chip; last_chip = cx; p += used; }
+    run(19000, false, 0, 0, 0); CHECK(chip.most == 0);
+    run(8000, false, 0, 0, 0); CHECK(chip.said("1. Hold a finger"));
+    // A drag is no held finger.
+    run(1200, true, 100, 240, 150); run(300, false, 0, 0, 0); CHECK(!chip.said("finger held at"));
+    run(5000, true, 171, 190, 0); CHECK(chip.said("Normal use, finger held at 171,190") && chip.said("2. Lift for 5 s") && chip.writes == 0);
+    const int normal = chip.said("|");
+    CHECK(live ? normal >= 4 && normal <= 12 : chip.said("0 lines changed") == 1);
+    run(5000, false, 0, 0, 0); CHECK(!chip.command && held > 0);
+    run(5000, true, 171, 190, 0); CHECK(!chip.command && chip.said("By command 1, finger held at 171,190") && chip.said("3. Drag slowly"));
+    CHECK(chip.said("|") - normal >= 4);
+    held = 0;
+    for (int i = 0; i < 4; ++i) { run(3000, true, 120, 190, 35); run(2500, false, 0, 0, 0); }
+    CHECK(probe.done() && held == 0 && chip.said("Picture ") == 36 && chip.most <= 96 && one);
+    for (const auto& l : chip.lines) CHECK(l.size() < 150);
+    for (size_t i = P::kMemory; i < chip.heap.size(); ++i) CHECK(chip.heap[i] == 0xA5);
+    if (!live) continue;
+    // What it printed is what the chip had: the largest value of a picture is
+    // under the finger, high byte first.
+    double worst = 0; int x = 0, y = 0, best = -1, at = 0, pictures = 0;
+    const auto close = [&] { if (best > 0) { worst = std::fmax(worst, std::fabs(at / 14 - y / 20.0)); worst = std::fmax(worst, std::fabs(at % 14 - x / 34.3)); ++pictures; } best = -1; };
+    for (const auto& l : chip.lines) {
+      unsigned long n, ms; unsigned from; char bytes[80];
+      if (l.find("Picture ") != std::string::npos) close();
+      if (std::sscanf(l.c_str(), "[TouchRaw] Picture %lu at %lu ms, chip %d,%d", &n, &ms, &x, &y) == 4) { best = 0; continue; }
+      if (best < 0 || std::sscanf(l.c_str(), "[TouchRaw] %4X %56s", &from, bytes) != 2 || std::strlen(bytes) != 56) continue;
+      for (int i = 0; i < 14; ++i) { unsigned v; std::sscanf(bytes + 4 * i, "%4X", &v); if (static_cast<int>(v) > best) { best = static_cast<int>(v); at = static_cast<int>((from - P::kArea) / 2) + i; } }
     }
-    CHECK(own.size() > 100 && same_chip > static_cast<int>(own.size()) * 7 / 10);
-    CHECK(own.back() - own.front() > 80);
-    double step = 0; for (size_t i = 1; i < own.size(); ++i) step = std::max(step, std::fabs(own[i] - own[i - 1]));
-    CHECK(step < 5);
+    close();
+    CHECK(pictures == 36 && worst <= 0.55);
   }
-  // Only by command: asks for it without a finger and with one, gives the
-  // places back at once, and ends.
-  {
-    Chip chip; chip.live = false; TouchRawProbe probe; uint32_t now = 0, held = 0;
-    const auto run = [&](uint32_t ms, bool down) {
-      chip.down = down; chip.x = 240; chip.y = 240;
-      for (uint32_t t = 0; t < ms; t += 9, now += 9) { probe.step(chip, down, true, down ? 240 : 0, down ? 240 : 0, now); held += probe.holds_place(); }
-    };
-    run(28000, false); run(3000, true); CHECK(chip.said("does not move in normal use") && held == 0);
-    run(2500, false); CHECK(chip.said("Command 1, no finger") && !chip.command);
-    run(2000, true); CHECK(chip.said("Command 1, finger held") && chip.said("driver 12, sensor 7") && !chip.command && probe.done());
-    CHECK(held > 0 && held < 60);
-  }
-  // Memory that ends early, and none at all.
-  { Chip chip; chip.end = 0x8A00; TouchRawProbe probe; for (uint32_t t = 0; t < 40000; t += 9) probe.step(chip, false, true, 0, 0, t); CHECK(probe.done() && chip.said("cannot be read")); }
+  { Chip chip; chip.broken = true; P probe; for (uint32_t t = 0; t < 40000; t += 9) probe.step(chip, false, 0, 0, t); CHECK(probe.done() && chip.said("cannot be read") && !chip.writes); }
   std::printf("ok\n");
 }
 `,
@@ -115,4 +102,4 @@ assert.equal(out.trim(), 'ok', out);
 const driver = fs.readFileSync('src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp', 'utf8');
 assert.match(driver, /#if defined\(HOMETILES_TEST_BETA\)\nnamespace \{\nTouchRawProbe g_touch_probe;/, 'the measurement is in test builds only');
 assert.match(driver, /#else\nbool DeviceGuitionESP324848S040::getTouch\(int16_t& x, int16_t& y\) \{ return readTouch\(x, y\); \}\n#endif/);
-console.log('S3 touch raw probe: finds the matrix, follows a slow finger, gives the chip back');
+console.log('S3 touch raw probe: prints the memory under the finger, one line a step, and gives the chip back');

@@ -1268,7 +1268,6 @@ static bool readTouch(int16_t& x, int16_t& y);
 #if defined(HOMETILES_TEST_BETA)
 namespace {
 TouchRawProbe g_touch_probe;
-uint32_t g_touch_reports = 0;
 
 struct TouchProbeBus {
   bool read(uint16_t reg, uint8_t* to, uint32_t bytes) {
@@ -1291,7 +1290,6 @@ struct TouchProbeBus {
 bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
   if (g_touch_probe.done()) return readTouch(x, y);
   TouchProbeBus bus;
-  const uint32_t reports = g_touch_reports;
   bool down = g_touch_active;
   if (g_touch_probe.holds_place()) {
     x = g_touch_last_x;
@@ -1299,7 +1297,7 @@ bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
   } else {
     down = readTouch(x, y);
   }
-  if (g_touch_ready) g_touch_probe.step(bus, down, reports != g_touch_reports, down ? x : 0, down ? y : 0, millis());
+  if (g_touch_ready) g_touch_probe.step(bus, down, down ? x : 0, down ? y : 0, millis());
   if (g_touch_probe.done()) heap_caps_free(g_touch_probe.memory());
   return down;
 }
@@ -1396,9 +1394,6 @@ static bool readTouch(int16_t& x, int16_t& y) {
   g_touch_point_error_streak = 0;
   mapTouch(raw_x, raw_y, x, y);
   touch_sample::note(x, y, micros());
-#if defined(HOMETILES_TEST_BETA)
-  ++g_touch_reports;
-#endif
   g_touch_last_x = x;
   g_touch_last_y = y;
   if (!g_touch_active) {

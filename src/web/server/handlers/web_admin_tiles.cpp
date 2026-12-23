@@ -1469,19 +1469,20 @@ void WebAdminServer::handleGetEntityOptions() {
     }
     ids.push_back(id);
   };
-  auto appendLocalIds = [&](std::vector<String>& ids, HardwareIoType wanted) {
+  auto appendLocalIds = [&](std::vector<String>& ids, std::initializer_list<HardwareIoType> wanted) {
     for (uint8_t i = 0; i < hardwareIo.channelCount(); ++i) {
       String entity_id;
       String name;
       HardwareIoType type = HardwareIoType::Relay;
-      if (hardwareIo.localEntityInfo(i, entity_id, name, type) && type == wanted) {
+      if (hardwareIo.localEntityInfo(i, entity_id, name, type) &&
+          std::find(wanted.begin(), wanted.end(), type) != wanted.end()) {
         addUnique(ids, entity_id);
       }
     }
   };
 
   auto sensor_ids = parseSensorList(ha.sensors_text);
-  appendLocalIds(sensor_ids, HardwareIoType::Temperature);
+  appendLocalIds(sensor_ids, {HardwareIoType::Temperature, HardwareIoType::Dht, HardwareIoType::Humidity});
   appendList("sensors", sensor_ids);
   appendList("binary_sensors", parseSensorList(ha.binary_sensors_text));
   appendList("numbers", parseSensorList(ha.numbers_text));
@@ -1510,7 +1511,7 @@ void WebAdminServer::handleGetEntityOptions() {
   addUnique(switch_ids, kEntityScreensaverBrightness);
   addUnique(switch_ids, kEntityDisplayRotate);
   addUnique(switch_ids, kEntityDisplaySleep);
-  appendLocalIds(switch_ids, HardwareIoType::Relay);
+  appendLocalIds(switch_ids, {HardwareIoType::Relay, HardwareIoType::LedStrip});
   appendList("switches", switch_ids);
 
   // The panel's own energy sources: the released categories and its Energy

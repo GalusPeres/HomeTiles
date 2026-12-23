@@ -42,7 +42,8 @@ assert.ok(applyAt >= 0 && applyAt < finish.indexOf('g_sensor_first_frame.begin()
 const queue = fn('queue_sensor_popup_history');
 assert.ok(queue.includes('if (g_sensor_open_pending && !g_sensor_early_history) return;'),
   'while opening only the early answer is kept');
-assert.ok(queue.includes('const String& shown_entity = g_sensor_open_pending ? g_pending_sensor_init.entity_id : g_sensor_popup_ctx->entity_id;'),
+assert.ok(queue.includes('!shown_entity().equalsIgnoreCase(incoming_entity)') &&
+  fn('shown_entity').includes('return g_sensor_open_pending ? g_pending_sensor_init.entity_id : g_sensor_popup_ctx->entity_id;'),
   'for the entity the popup opens with');
 
 for (const name of ['hide_sensor_popup', 'set_sensor_popup_visible']) {

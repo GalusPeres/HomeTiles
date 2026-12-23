@@ -124,7 +124,7 @@ Displays paired over MQTT with firmware v0.8.0 keep their encrypted commands unt
 
 ## Local Hardware Entities { data-toc-label="Local I/O" }
 
-Configure GPIO switches, onboard relays, and DS18B20 inputs on the display's [I/O tab](hardware-io.md). The Bridge adds them to that display's Home Assistant device automatically; they do not belong in the shared entity selection.
+Configure GPIO switches, onboard relays, push buttons, rotary encoders, sensors, and LED strips on the display's [I/O tab](hardware-io.md). The Bridge adds them to that display's Home Assistant device automatically; they do not belong in the shared entity selection.
 
 Saving an assignment announces it again. Deleting it makes the old Home Assistant entity unavailable. Names you changed manually in Home Assistant are preserved.
 
@@ -275,5 +275,5 @@ Entity states use `<HA prefix>/<entity>/...`. The Bridge publishes them itself; 
     | `<base>/stat/display_theme` | Display → HA | Current theme setting |
     | `<base>/cmnd/display_rotation` | HA → Display | Rotation in degrees (one of the display's steps) |
     | `<base>/stat/display_rotation` | Display → HA | Rotation and steps, `{"degrees":90,"options":[0,90,180,270]}` |
-    | `<base>/cmnd/io/{channel_id}` | HA → Display | Local Switch command (`ON` / `OFF`) |
-    | `<base>/stat/io/{channel_id}` | Display → HA | Local Switch or temperature state |
+    | `<base>/cmnd/io/{channel_id}` | HA → Display | Local Switch command (`ON` / `OFF`), or an LED strip's, `{"state":"on","rgb_color":[255,0,0],"effect":"rainbow"}` |
+    | `<base>/stat/io/{channel_id}` | Display → HA | Local Switch, temperature, humidity, or LED strip state, or an event of a push button or encoder, `{"event_type":"turn_right","steps":3}` |

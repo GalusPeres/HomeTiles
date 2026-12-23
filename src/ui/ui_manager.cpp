@@ -1184,7 +1184,7 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
 #if defined(HOMETILES_POPUP_TIMING)
   popup_timing::swipe_switched();
 #endif
-#if defined(HOMETILES_TEST_BETA)
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
   // How long the chip kept a finger that was already moving in its place.
   char places[12 * 14 + 1];
   int at = 0;

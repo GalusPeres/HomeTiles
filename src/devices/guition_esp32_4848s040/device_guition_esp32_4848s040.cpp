@@ -1,5 +1,7 @@
 #include "src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.h"
 #include "src/devices/device_select.h"
+#include "src/devices/common/rgb_scanout_watch.h"
+#include "src/devices/common/turned_copy.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 
 #if defined(DEVICE_GUITION_ESP32_4848S040)
@@ -18,6 +20,7 @@
 #include <esp_lcd_panel_rgb.h>
 #include <esp_phy_init.h>
 #include <esp_private/periph_ctrl.h>
+#include <esp_timer.h>
 #include <hal/lcd_ll.h>
 
 #include <algorithm>
@@ -175,6 +178,8 @@ constexpr size_t kRgbBounceBufferPixels =
     480 * HOMETILES_GUITION_S3_RGB_BOUNCE_ROWS;
 constexpr uint32_t kRgbHorizontalTotal = 480 + 10 + 8 + 50;
 constexpr uint32_t kRgbVerticalTotal = 480 + 10 + 8 + 20;
+// Between two restarts for a slipped picture.
+constexpr uint32_t kStraightenPauseMs = 10000;
 constexpr uint32_t kRgbFramePeriodMs =
     ((kRgbHorizontalTotal * kRgbVerticalTotal * 1000U) + kRgbPclkHz - 1U) /
     kRgbPclkHz;
@@ -390,7 +395,17 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     return err == ESP_OK && presented;
   }
 
+  // The band turned for the default mounting; false leaves it to the library.
+  bool pushTurned180(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
+    if (_rotation != 2 || !_framebuffer || x < 0 || y < 0 || x + w > _fb_width || y + h > _fb_height) return false;
+    uint16_t* const top = _framebuffer + static_cast<size_t>(_fb_height - y - h) * _fb_width;
+    turned_copy::copy_180(top + static_cast<size_t>(h) * _fb_width - 1 - x, _fb_width, data, w, h);
+    Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(top), static_cast<uint32_t>(_fb_width * h * 2));
+    return true;
+  }
+
   void service() {
+    straightenPicture();
     // A software JPEG decode on this S3 can legitimately take several
     // seconds before LVGL reaches the first full-screen flush. Keep a generous
     // failsafe for truly abandoned transitions without cancelling valid work.
@@ -409,6 +424,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
 
   bool canonicalizeForStorage() {
     if (!panel_handle_) return false;
+    watch_.stop();
     storage_transition_ = true;
     if (atomic_pending_) {
       commitAtomicFrame();
@@ -485,6 +501,9 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       // times out.
       active_index_ = 0;
       _framebuffer = framebuffers_[0];
+      watch_.restart(kRgbHorizontalTotal * kRgbVerticalTotal,
+                     kRgbHorizontalTotal * (kRgbVerticalTotal - 480U),
+                     pclk_hz_ / 1000000U);
     }
     wait_ms = millis() - started_ms;
     storage_transition_ = false;
@@ -505,6 +524,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       storage_transition_ = false;
       return pclk_result;
     }
+    pclk_hz_ = pclk_hz;
 
     // VSYNC is normally masked because Arduino-ESP32 restarts S3 RGB DMA on
     // every VSYNC. The existing one-shot path lets IDF apply the pending PCLK
@@ -523,8 +543,36 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     (void)panel;
     (void)event_data;
     auto* self = static_cast<GuitionAtomicRgbDisplay*>(user_ctx);
-    if (self) ++self->frame_complete_count_;
+    if (self) {
+      ++self->frame_complete_count_;
+      self->watch_.frame(static_cast<uint32_t>(esp_timer_get_time()));
+    }
     return false;
+  }
+
+  // A picture that slipped (rgb_scanout_watch.h) stays shifted until the
+  // stream starts again: the same one-shot restart as after a flash write and
+  // after the update check. Never while a hidden frame is drawn.
+  void straightenPicture() {
+    if (atomic_pending_ || storage_transition_) return;
+    const uint32_t now = millis();
+    const int32_t slipped = watch_.slipped();
+    if (slipped && (!straightened_ms_ || now - straightened_ms_ >= kStraightenPauseMs)) {
+      straightened_ms_ = now | 1U;
+      uint32_t wait_ms = 0;
+      const bool copied = canonicalizeForStorage();
+      if (!copied) storage_transition_ = false;
+      const esp_err_t err = copied ? restartAfterStorage(wait_ms) : ESP_ERR_INVALID_STATE;
+      Serial.printf("[Display/S3] Picture had slipped: frames ended %ld pixel clocks late, stream restarted (%s) in %lu ms\n",
+                    static_cast<long>(slipped), esp_err_to_name(err), static_cast<unsigned long>(wait_ms));
+    }
+#if defined(HOMETILES_TEST_BUILD) || defined(HOMETILES_TEST_BETA)
+    if (now - watch_logged_ms_ >= 60000U) {
+      watch_logged_ms_ = now;
+      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks\n",
+                    static_cast<long>(watch_.take_spread()));
+    }
+#endif
   }
 
   static bool IRAM_ATTR onVsync(
@@ -586,6 +634,10 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
   volatile bool restart_one_shot_armed_ = false;
   volatile bool restart_vsync_seen_ = false;
   volatile uint32_t restart_eof_baseline_ = 0;
+  rgb_scanout::Watch watch_;
+  uint32_t pclk_hz_ = kRgbPclkHz;
+  uint32_t straightened_ms_ = 0;
+  uint32_t watch_logged_ms_ = 0;
 };
 
 Arduino_DataBus* g_panel_bus = nullptr;
@@ -931,6 +983,7 @@ void DeviceGuitionESP324848S040::update() {
 void DeviceGuitionESP324848S040::displayPushPixels(
     int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
   if (!g_display_ready || !g_gfx || !data || w <= 0 || h <= 0) return;
+  if (g_gfx->pushTurned180(x, y, w, h, data)) return;
   g_gfx->draw16bitRGBBitmap(
       static_cast<int16_t>(x), static_cast<int16_t>(y),
       const_cast<uint16_t*>(data), static_cast<int16_t>(w),

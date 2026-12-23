@@ -5,12 +5,6 @@
 
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 #include "src/devices/common/p4_dsi_readout.h"
-namespace panel_readout = p4_dsi_readout;
-#define AREA_JOIN_NOTES_FRAME
-#elif defined(CONFIG_IDF_TARGET_ESP32S3)
-#include "src/devices/common/rgb_readout.h"
-namespace panel_readout = rgb_readout;
-#define AREA_JOIN_NOTES_FRAME
 #endif
 
 namespace area_join {
@@ -68,9 +62,9 @@ void join(lv_event_t* event) {
   }
 }
 
-#if defined(AREA_JOIN_NOTES_FRAME)
-// How much of the screen this frame redraws (p4_dsi_readout.h, rgb_readout.h:
-// the pieces of a large frame do not wait for the panel's read-out).
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+// How much of the screen this frame redraws (p4_dsi_readout.h: the narrow
+// pieces of a large frame do not wait for the panel's read-out).
 void note_frame_size(lv_event_t* event) {
   lv_display_t* display = static_cast<lv_display_t*>(lv_event_get_target(event));
   if (!display) return;
@@ -78,8 +72,8 @@ void note_frame_size(lv_event_t* event) {
   for (uint32_t i = 0; i < display->inv_p; ++i) {
     if (!display->inv_area_joined[i]) pixels += lv_area_get_size(&display->inv_areas[i]);
   }
-  panel_readout::noteFrame(pixels, static_cast<uint32_t>(lv_display_get_horizontal_resolution(display)) *
-                                       static_cast<uint32_t>(lv_display_get_vertical_resolution(display)));
+  p4_dsi_readout::noteFrame(pixels, static_cast<uint32_t>(lv_display_get_horizontal_resolution(display)) *
+                                        static_cast<uint32_t>(lv_display_get_vertical_resolution(display)));
 }
 #endif
 
@@ -87,7 +81,7 @@ void note_frame_size(lv_event_t* event) {
 
 void attach(lv_display_t* display) {
   if (!display) return;
-#if defined(AREA_JOIN_NOTES_FRAME)
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
   lv_display_add_event_cb(display, note_frame_size, LV_EVENT_REFR_START, nullptr);
 #endif
   lv_display_add_event_cb(display, join, LV_EVENT_REFR_START, nullptr);

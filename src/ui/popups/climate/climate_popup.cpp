@@ -1,4 +1,3 @@
-#include "src/ui/shared/drag_frames.h"
 #include "src/ui/popups/popup_shell.h"
 #include "src/ui/popups/popup_open.h"
 #include "src/ui/popups/camera/camera_popup.h"
@@ -2563,7 +2562,6 @@ void show_climate_popup(const ClimatePopupInit& init) {
   ctx->active_arc = create_visual_arc(ctx->body, lv_color_hex(0xFF6F22));
 
   ctx->input_arc = lv_arc_create(ctx->body);
-  drag_frames::attach(ctx->input_arc);
   lv_obj_set_size(ctx->input_arc, kGaugeSize, kGaugeSize);
   lv_obj_align(
       ctx->input_arc, LV_ALIGN_CENTER, 0, kGaugeOffsetY);

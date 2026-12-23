@@ -12,7 +12,6 @@
 #include "src/tiles/runtime/tile_icon_source.h"
 #include "src/types/climate/layout.h"
 #include "src/types/switch/layout.h"
-#include "src/ui/shared/drag_frames.h"
 #include "src/ui/shared/ui_surface_style.h"
 
 // The level bar below a tile's Sensor header (the Switch dimmer, the Cover
@@ -104,7 +103,6 @@ inline lv_obj_t* create(lv_obj_t* card, const Tile& tile) {
   // just beside the bar still reaches the bar, never the card's toggle or
   // popup.
   lv_obj_set_ext_click_area(bar, climate_layout::kOuterInset);
-  drag_frames::attach(bar);
   lv_obj_add_event_cb(bar, press_cb, static_cast<lv_event_code_t>(LV_EVENT_PRESSED | LV_EVENT_PREPROCESS), nullptr);
   lv_obj_add_event_cb(bar, release_cb, LV_EVENT_RELEASED, nullptr);
   lv_obj_add_event_cb(bar, release_cb, LV_EVENT_PRESS_LOST, nullptr);
@@ -150,10 +148,10 @@ inline switch_layout::Dimmer upright_geometry(int32_t width, int32_t height, int
 // draw_fill of an upright bar: the fill rises from the bottom; the handle
 // line lies across it.
 inline void draw_fill_upright(lv_layer_t* layer, const lv_area_t& area, int32_t radius, uint8_t level, int16_t base,
-                              lv_color_t accent, lv_color_t card, int32_t finger = -1) {
+                              lv_color_t accent, lv_color_t card) {
   const switch_layout::Dimmer geometry = upright_geometry(lv_area_get_width(&area), lv_area_get_height(&area), radius,
                                                           base);
-  const int32_t fill = geometry.fill_at(level, finger);
+  const int32_t fill = geometry.fill_width(level);
   const int32_t end = geometry.end_radius_for(fill);
   const lv_area_t clip_ori = layer->_clip_area;
   const lv_area_t start_range = {area.x1, area.y2 - fill + end + 1, area.x2, area.y2};
@@ -172,7 +170,7 @@ inline void draw_fill_upright(lv_layer_t* layer, const lv_area_t& area, int32_t 
   const int32_t line_len = switch_layout::upright_handle_length(lv_area_get_width(&area));
   const int32_t line_w = geometry.handle_width();
   const int32_t line_x = area.x1 + (lv_area_get_width(&area) - line_len) / 2;
-  const int32_t line_y = area.y2 - (fill - geometry.handle_margin()) - line_w / 2;
+  const int32_t line_y = area.y2 - geometry.handle_x(level) - line_w / 2;
   const lv_area_t handle = {line_x, line_y, line_x + line_len - 1, line_y + line_w - 1};
   draw_rect(layer, handle, card, LV_RADIUS_CIRCLE);
 }
@@ -181,7 +179,7 @@ inline void draw_fill_upright(lv_layer_t* layer, const lv_area_t& area, int32_t 
 // handle line in `card`. `base`: the one-row bar height (a taller bar keeps
 // its end rounding and handle width). `upright`: the bar stands (bottom 0).
 inline void draw_fill(lv_layer_t* layer, lv_obj_t* bar, uint8_t level, int16_t base, lv_color_t accent,
-                      lv_color_t card, bool upright = false, int32_t finger = -1) {
+                      lv_color_t card, bool upright = false) {
   if (!layer || !bar || level == 0) return;
   lv_area_t area;
   lv_obj_get_coords(bar, &area);
@@ -189,12 +187,12 @@ inline void draw_fill(lv_layer_t* layer, lv_obj_t* bar, uint8_t level, int16_t b
   const int32_t height = lv_area_get_height(&area);
   if (width < 4 || height < 4) return;
   if (upright) {
-    draw_fill_upright(layer, area, radius_of(bar, width), level, base, accent, card, finger);
+    draw_fill_upright(layer, area, radius_of(bar, width), level, base, accent, card);
     return;
   }
   const int32_t radius = radius_of(bar, height);
   switch_layout::Dimmer geometry{width, height, radius, base};
-  const int32_t fill = geometry.fill_at(level, finger);
+  const int32_t fill = geometry.fill_width(level);
   const int32_t end = geometry.end_radius_for(fill);
   // The fill stays inside the bar's shape without a clip layer: up to where
   // its end rounding starts it is the bar's own rounded rect, clipped to
@@ -217,7 +215,7 @@ inline void draw_fill(lv_layer_t* layer, lv_obj_t* bar, uint8_t level, int16_t b
   layer->_clip_area = clip_ori;
   const int32_t handle_w = geometry.handle_width();
   const int32_t handle_h = geometry.handle_height();
-  const int32_t handle_x = area.x1 + fill - geometry.handle_margin() - handle_w / 2;
+  const int32_t handle_x = area.x1 + geometry.handle_x(level) - handle_w / 2;
   const int32_t handle_y = area.y1 + (height - handle_h) / 2;
   const lv_area_t handle = {handle_x, handle_y, handle_x + handle_w - 1, handle_y + handle_h - 1};
   draw_rect(layer, handle, card, LV_RADIUS_CIRCLE);
@@ -237,19 +235,11 @@ inline uint8_t value_at(lv_obj_t* bar, int16_t base, const lv_point_t& point, bo
   return geometry.value_at(point.x - area.x1);
 }
 
-// A touch point's place along the bar (value_at's), 0 at its start.
-inline int32_t along(lv_obj_t* bar, const lv_point_t& point, bool upright = false) {
-  lv_area_t area;
-  lv_obj_get_coords(bar, &area);
-  return std::max<int32_t>(0, upright ? area.y2 - point.y : point.x - area.x1);
-}
-
 // Redraws only the columns a level change touches, like the Light popup's
 // invalidate_brightness_change: between the old and new fill end, plus the
 // end rounding and the handle line before it. The card corners, the tile
 // border and the bar's round start stay untouched while dragging.
-inline void invalidate_change(lv_obj_t* bar, int16_t base, uint8_t old_level, uint8_t new_level, bool upright = false,
-                              int32_t old_finger = -1, int32_t new_finger = -1) {
+inline void invalidate_change(lv_obj_t* bar, int16_t base, uint8_t old_level, uint8_t new_level, bool upright = false) {
   lv_area_t area;
   lv_obj_get_coords(bar, &area);
   const int32_t width = lv_area_get_width(&area);
@@ -259,8 +249,8 @@ inline void invalidate_change(lv_obj_t* bar, int16_t base, uint8_t old_level, ui
     // the handle line below it.
     const int32_t radius = radius_of(bar, width);
     const switch_layout::Dimmer geometry = upright_geometry(width, height, radius, base);
-    const int32_t old_fill = geometry.fill_at(old_level, old_finger);
-    const int32_t new_fill = geometry.fill_at(new_level, new_finger);
+    const int32_t old_fill = geometry.fill_width(old_level);
+    const int32_t new_fill = geometry.fill_width(new_level);
     const int32_t reach = std::max<int32_t>(radius, geometry.handle_margin() + geometry.handle_width()) + 1;
     const int32_t from = std::max<int32_t>(0, std::min(old_fill, new_fill) - reach);
     const int32_t to = std::min<int32_t>(height, std::max(old_fill, new_fill) + 1);
@@ -270,8 +260,8 @@ inline void invalidate_change(lv_obj_t* bar, int16_t base, uint8_t old_level, ui
   }
   const int32_t radius = radius_of(bar, height);
   const switch_layout::Dimmer geometry{width, height, radius, base};
-  const int32_t old_fill = geometry.fill_at(old_level, old_finger);
-  const int32_t new_fill = geometry.fill_at(new_level, new_finger);
+  const int32_t old_fill = geometry.fill_width(old_level);
+  const int32_t new_fill = geometry.fill_width(new_level);
   const int32_t reach = std::max<int32_t>(radius, geometry.handle_margin() + geometry.handle_width()) + 1;
   const int32_t from = std::max<int32_t>(0, std::min(old_fill, new_fill) - reach);
   const int32_t to = std::min<int32_t>(width, std::max(old_fill, new_fill) + 1);

@@ -53,7 +53,6 @@ struct CoverTileWidgets {
   // level it draws, its one-row height and whether the Cover is available.
   lv_obj_t* bar = nullptr;
   int16_t bar_base = 0;
-  int16_t finger = -1;  // where a finger holds the handle line (switch_layout::Dimmer::fill_at)
   uint8_t level = 0;
   bool available = false;
   // The fill's state color (cover_icon_color): the cover color, or the

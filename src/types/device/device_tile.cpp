@@ -55,7 +55,6 @@ struct View {
   bool upright = false;
   int16_t bar_base = 0;
   int16_t bar_width = 0;
-  int16_t finger = -1;  // where a finger holds the handle line (switch_layout::Dimmer::fill_at)
   // What the bar draws.
   bool available = false;
   BarKind kind = BarKind::None;
@@ -279,7 +278,7 @@ void bar_draw_cb(lv_event_t* e) {
       return;
     }
     case BarKind::Dimmer:
-      level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, card, view->upright, view->finger);
+      level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, card, view->upright);
       return;
     case BarKind::None:
       return;
@@ -426,13 +425,7 @@ void dimmer_event(View* view, lv_event_code_t code) {
   const uint8_t value = level_bar::value_at(view->bar, view->bar_base, point, view->upright);
   const bool changed = value != g_hold.value || code == LV_EVENT_PRESSED;
   g_hold.value = value;
-  const uint8_t old_level = view->level;
-  const int16_t old_finger = view->finger;
-  view->finger = static_cast<int16_t>(level_bar::along(view->bar, point, view->upright));
   if (changed) show_drag_level(view, value);
-  if (view->finger != old_finger) {
-    level_bar::invalidate_change(view->bar, view->bar_base, old_level, view->level, view->upright, old_finger, view->finger);
-  }
   if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
     start_hold(view, value);
     commit_level(view->entity, value);

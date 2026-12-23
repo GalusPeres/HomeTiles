@@ -328,7 +328,7 @@ void bar_draw_cb(lv_event_t* e) {
   if (view->bar_kind == static_cast<uint8_t>(Bar::Dimmer)) {
     // The handle line: the card's color (tone_color::notch_on).
     const lv_color_t notch = lv_color_hex(tone_color::notch_on(accent_rgb, lv_color_to_u32(card) & 0xFFFFFF));
-    level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, notch, view->upright, view->finger);
+    level_bar::draw_fill(layer, view->bar, view->level, view->bar_base, accent, notch, view->upright);
     return;
   }
 
@@ -426,13 +426,7 @@ void dimmer_event(SwitchEventData* data, lv_event_code_t code) {
   const uint8_t value = level_at(view, point);
   const bool changed = value != g_drag.value || code == LV_EVENT_PRESSED;
   g_drag.value = value;
-  const uint8_t old_level = view->level;
-  const int16_t old_finger = view->finger;
-  view->finger = static_cast<int16_t>(level_bar::along(view->bar, point, view->upright));
   if (changed) show_local_level(data, value);
-  if (view->finger != old_finger) {
-    level_bar::invalidate_change(view->bar, view->bar_base, old_level, view->level, view->upright, old_finger, view->finger);
-  }
   if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
     start_hold();
     // Keep the tile state, other duplicates and an open popup in step, like

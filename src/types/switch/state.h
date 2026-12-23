@@ -16,8 +16,6 @@ struct SwitchBarView {
   uint8_t bar_kind = 0;  // switch_layout::Bar
   // Dimmer level drawn (0 = no fill); toggle position drawn.
   uint8_t level = 0;
-  // Where a finger holds the handle line (switch_layout::Dimmer::fill_at).
-  int16_t finger = -1;
   bool on = false;
   bool available = true;
   // Half-height tile: the Sensor compact layout sets the state font.

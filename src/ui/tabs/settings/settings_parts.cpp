@@ -1,4 +1,3 @@
-#include "src/ui/shared/drag_frames.h"
 #include "src/ui/tabs/settings/settings_parts.h"
 
 #include <cstring>
@@ -39,16 +38,7 @@ struct SliderState {
   uint32_t accent;
   uint32_t thumb;
   SliderCallback on_change;
-  // Where the finger put the fill's end, in pixels along the travel, -1
-  // without: shown while it reads as the value (slider_value_at), so the fill
-  // goes with the finger instead of from step to step (user 2026-12-23).
-  int32_t finger = -1;
 };
-
-int32_t slider_value_at(const SliderState& s, int32_t x, int32_t travel) {
-  const int64_t span = s.max - s.min;
-  return s.min + static_cast<int32_t>((static_cast<int64_t>(x) * span + travel / 2) / travel);
-}
 
 SliderState* slider_state(lv_obj_t* slider) {
   return slider ? static_cast<SliderState*>(lv_obj_get_user_data(slider)) : nullptr;
@@ -69,7 +59,6 @@ void draw_rect(lv_layer_t* layer, const lv_area_t& area, uint32_t color, int32_t
 // at the maximum (mockup .sl .f).
 int32_t fill_width(const SliderState& s, int32_t width, int32_t height) {
   if (s.max <= s.min || width <= height) return width < height ? width : height;
-  if (s.finger >= 0 && s.finger <= width - height && slider_value_at(s, s.finger, width - height) == s.value) return height + s.finger;
   const int64_t span = s.max - s.min;
   const int64_t step = static_cast<int64_t>(s.value - s.min) * (width - height);
   return height + static_cast<int32_t>((step + span / 2) / span);
@@ -99,7 +88,7 @@ void slider_draw_cb(lv_event_t* e) {
   draw_rect(layer, thumb, s->thumb, 2);
 }
 
-int32_t value_at_point(lv_obj_t* slider, SliderState& s) {
+int32_t value_at_point(lv_obj_t* slider, const SliderState& s) {
   lv_indev_t* indev = lv_indev_active();
   if (!indev) return s.value;
   lv_point_t point;
@@ -114,8 +103,8 @@ int32_t value_at_point(lv_obj_t* slider, SliderState& s) {
   int32_t x = point.x - area.x1 - height / 2;
   if (x < 0) x = 0;
   if (x > travel) x = travel;
-  s.finger = x;
-  return slider_value_at(s, x, travel);
+  const int64_t span = s.max - s.min;
+  return s.min + static_cast<int32_t>((static_cast<int64_t>(x) * span + travel / 2) / travel);
 }
 
 void slider_event_cb(lv_event_t* e) {
@@ -129,9 +118,7 @@ void slider_event_cb(lv_event_t* e) {
     return;
   }
   if (code == LV_EVENT_PRESSED || code == LV_EVENT_PRESSING) {
-    const int32_t before = s->finger;
     const int32_t value = value_at_point(slider, *s);
-    if (s->finger != before) lv_obj_invalidate(slider);
     // A press always reports once, so a tap on the current value still
     // previews it (the screensaver brightness).
     if (value == s->value && code == LV_EVENT_PRESSING) return;
@@ -843,7 +830,6 @@ lv_obj_t* slider(lv_obj_t* row, int width, int32_t min, int32_t max, int32_t val
   lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
   // Touch over the row's whole height.
   lv_obj_set_ext_click_area(s, (kRowHeight - kSliderHeight) / 2);
-  drag_frames::attach(s);
   lv_obj_add_event_cb(s, slider_draw_cb, LV_EVENT_DRAW_MAIN_END, nullptr);
   lv_obj_add_event_cb(s, slider_event_cb, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(s, slider_event_cb, LV_EVENT_PRESSING, nullptr);

@@ -28,8 +28,6 @@ const cpp = String.raw`
 #include <cstdio>
 #include <vector>
 #include "src/ui/shared/slider_follow.h"
-#include "src/ui/shared/drag_frames.h"
-void drag_frames::attach(lv_obj_t*){}  // test-drag-frames-lvgl.mjs
 struct Touch { lv_point_t point{0, 0}; lv_indev_state_t state = LV_INDEV_STATE_RELEASED; } touch;
 std::vector<int32_t> seen;  // what the handler after slider_follow saw
 static void handler(lv_event_t* e) {

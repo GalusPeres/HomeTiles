@@ -145,20 +145,6 @@ struct Dimmer {
     return fill > width ? width : fill;
   }
 
-  // The fill for a value under a finger that holds the handle line at `finger`
-  // (value_at's x, -1 without). It stays there as long as that place reads as
-  // the value, so the bar goes with the finger instead of from percent to
-  // percent (2 to 4 pixels, user 2026-12-23) and does not move when the finger
-  // is lifted.
-  int fill_at(uint8_t value, int finger) const {
-    if (value == 0 || finger < 0 || value_at(finger) != value) return fill_width(value);
-    const int low = handle_low();
-    const int high = handle_high();
-    const int handle = high <= low || finger < low ? low : finger > high ? high : finger;
-    const int fill = handle + handle_margin();
-    return fill > width ? width : fill;
-  }
-
   // The end rounding for a fill width: the fixed rounding, larger only where
   // its corners would leave the bar's round right end; the bar radius at the
   // full width. Checked per pixel column against both circles.

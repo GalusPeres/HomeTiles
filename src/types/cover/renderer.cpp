@@ -404,7 +404,7 @@ void bar_draw_cb(lv_event_t* e) {
   if (!widget || !widget->bar || !widget->available) return;
   const lv_color_t card = lv_obj_get_style_bg_color(lv_obj_get_parent(widget->bar), LV_PART_MAIN);
   level_bar::draw_fill(lv_event_get_layer(e), widget->bar, widget->level, widget->bar_base,
-                       lv_color_hex(widget->fill_color), card, false, widget->finger);
+                       lv_color_hex(widget->fill_color), card);
 }
 
 // A drag step: the bar and the state line follow the finger; only the
@@ -444,13 +444,7 @@ void bar_event_cb(lv_event_t* e) {
   const uint8_t value = cover_position_at(level_bar::value_at(widget.bar, widget.bar_base, point));
   const bool changed = value != g_drag.value || code == LV_EVENT_PRESSED;
   g_drag.value = value;
-  const uint8_t old_level = widget.level;
-  const int16_t old_finger = widget.finger;
-  widget.finger = static_cast<int16_t>(level_bar::along(widget.bar, point));
   if (changed) show_local_position(data, widget, value);
-  if (widget.finger != old_finger) {
-    level_bar::invalidate_change(widget.bar, widget.bar_base, old_level, widget.level, false, old_finger, widget.finger);
-  }
   if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
     start_hold();
     commit_position(data->entity_id, value);

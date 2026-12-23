@@ -21,7 +21,7 @@ Last reviewed: 2026-12-23
 
 ## Active work
 
-- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page with finger, b29 ok; b30 (Settings slides), b35 (S3, `touch_direct.h`) ok; b41 (`drag_frames`) pending. Next: b42. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page with finger, b29 ok; b30 (Settings slides), b35 (S3, `touch_direct.h`) ok; b42 = sliders as b38. Next: b43. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -36,11 +36,11 @@ Last reviewed: 2026-12-23
 
 - Guition S3 XIP/`-O2` (`5279456`): no gain; XIP needs 5.4 of 8 MB PSRAM.
 - LVGL 2 draw threads: glyph artifacts.
-- LVGL drawing in PSRAM (b576): 385 vs 170 ms.
+- LVGL drawing in PSRAM (b576).
 - Page pictures by CPU copy (b579), S3 wipe (b13), page turn in tile columns (b587): slow.
 - V2 band 100 KB (b588/b589): PPA hung.
 - S3 bands by GDMA (b9, b11): the picture slips. P4 saver in bands. P4 DMA lists in PSRAM (b14), 16-bit reads (b19), popup/menu effects (b20-b23 slower, b29).
-- S3 GT911 config writes: fixed (version 250).
+- S3 GT911 config writes: fixed (version 250). Sliders without filter (b39-b41).
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
 - Issue #30: a8204 markers, 20 MHz, 1-bit alone, 2.9.3 rollback. Never flash `JC-C6-slave_v2.3.2.bin` alone (packet mode).
 - Camera: `-skip_loop_filter` (drift), key-frame-only fallback (1 FPS), H.264 on the panel (no HW decoder), `-flags low_delay` (one thread).
@@ -49,7 +49,7 @@ Last reviewed: 2026-12-23
 
 ## Hardware validation
 
-- Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2; PPA/SD confirmed). 
+- Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2).
 - P4 code is shared; panel/touch init, timings, revision and images stay profile-specific.
 - LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
 - JC4880P443 (PR #46): portrait 480x800, contributor-tested.

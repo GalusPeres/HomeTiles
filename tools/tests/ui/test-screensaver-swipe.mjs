@@ -1,11 +1,13 @@
-// The screensaver beside Home (user 2026-10-22): on Home, the first page, a
-// swipe from left to right opens the screensaver like its edge swipe; over
-// the screensaver a swipe from right to left goes back to Home. A tap on its
-// free background still closes it and its tiles keep their taps.
+// The screensaver behind Home's own swipe (user 2026-12-23: paging back one
+// too many ended in it): Home's edge swipe once more, on Home, opens it, up
+// from the bottom edge on a new panel. The swipe back the way it came in goes
+// to Home, also one from right to left as before (user 2026-10-22). A tap on
+// its free background still closes it and its tiles keep their taps.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {compileAndRun} from '../../lib/cpp-host.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
@@ -20,13 +22,20 @@ const slice = (text, start, end) => {
 const manager = read('src/ui/ui_manager.cpp');
 const saver = read('src/ui/screensaver/image_screensaver.cpp');
 
-// The way in: only on Home (page 0) and only towards before it; the overview
-// closes under the screensaver, other pages turn as before.
+// Paging back ends on Home, however often.
 const turn = slice(manager, 'void UIManager::turnPage(int step) {', '\n}\n');
-assert.match(turn, /if \(page == 0 && step < 0\) \{\s*page_preview::close\(\);\s*Serial\.println\("\[Swipe\] Home -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}\s*if \(page >= 0\) \{\s*showPage\(page \+ step\);\s*return;\s*\}/);
-// Like the edge swipe it opens the screensaver also when it never starts on
-// its own (the auto start is no condition).
-assert.doesNotMatch(turn, /auto_screensaver/);
+assert.doesNotMatch(turn, /screensaver\(/);
+assert.match(turn, /if \(page >= 0\) \{\s*showPage\(page \+ step\);\s*return;\s*\}/);
+assert.match(slice(manager, 'void UIManager::showPage(int number) {', '\n}\n'), /if \(number < 0 \|\| number > count \|\| number == current\) return;/);
+// The way in: Home's edge swipe while Home alone stood on the screen as the
+// finger came down, so neither the end of a swipe to Home nor one over a popup,
+// the overview or a card. Like the edge swipe of its own it opens the
+// screensaver also when it never starts on its own.
+const edge = slice(manager, 'void UIManager::processSettingsGestureMotion(', '\n}\n');
+assert.match(edge, /lv_indev_reset\(input, nullptr\);[\s\S]*?if \(access_gesture_action == swipe_gestures::kHome && home_stood && !access_over_popup\) \{\s*Serial\.println\("\[Swipe\] Home again -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}[\s\S]*?page_preview::close\(\);\s*runSwipeAction\(access_gesture_action\);/);
+assert.match(manager, /self->home_stood = self->active_tab_index == 0 && tileConfig\.getActiveFolderId\(\) == tileConfig\.rootFolderId\(\) &&\s*!tiles_folder_switch_pending\(\) && !page_slide::active\(\) && !page_preview::is_open\(\) &&\s*!status_menu::is_open\(\) && !popup_shell_active\(\);/);
+assert.ok(manager.indexOf('self->home_stood =') < manager.indexOf('self->armPopupGesture(input, pressed_object);'));
+assert.doesNotMatch(edge, /auto_screensaver/);
 const action = slice(manager, 'void UIManager::runSwipeAction(uint8_t action) {', '\n}\n');
 assert.match(action, /case swipe_gestures::kScreensaver:\s*show_image_screensaver\(\);/);
 
@@ -53,13 +62,14 @@ assert.match(manager, /static constexpr uint8_t kPageSwipe = 0xFE;\s*\/\/[^\n]*\
 const motion = slice(manager, 'void UIManager::processSettingsGestureMotion(', '\n}\n');
 assert.match(motion, /if \(access_gesture_action == kScreensaverSwipe\) \{\s*processScreensaverSwipeMotion\(input, released\);\s*return;\s*\}/);
 
-// Right to left past the swipe distance, more sideways than up or down; the
-// touch is let go of first (no tap on a tile or the background), then the
+// Past the swipe distance (swipe_gestures::leaves_screensaver); the touch is
+// let go of first (no tap on a tile or the background), then the
 // screensaver closes and Home shows (from Settings too).
 const back = slice(manager, 'void UIManager::processScreensaverSwipeMotion(lv_indev_t* input, bool released) {', '\n}\n');
-assert.match(back, /if \(-dx < kSettingsGestureThreshold \|\| -dx <= abs_dy \|\| !is_image_screensaver_visible\(\)\) \{\s*if \(released\) \{\s*access_gesture_eligible = false;\s*detachSettingsGesturePressedObject\(\);\s*\}\s*return;\s*\}/);
+assert.match(back, /if \(!swipe_gestures::leaves_screensaver\(configManager\.getConfig\(\)\.home_swipe_edge, dx, dy, kSettingsGestureThreshold\) \|\|\s*!is_image_screensaver_visible\(\)\) \{\s*if \(released\) \{\s*access_gesture_eligible = false;\s*detachSettingsGesturePressedObject\(\);\s*\}\s*return;\s*\}/);
 assert.match(back, /if \(!released\) lv_indev_wait_release\(input\);\s*lv_indev_reset\(input, nullptr\);\s*Serial\.println\("\[Swipe\] screensaver -> Home"\);\s*hide_image_screensaver\(\);\s*runSwipeAction\(swipe_gestures::kHome\);/);
 assert.match(action, /if \(active_tab_index == kSettingsTab && \(action == swipe_gestures::kHome \|\| action == swipe_gestures::kBack\)\) \{\s*settings_screen::close_overlays\(\);\s*if \(action == swipe_gestures::kHome\) switchToFolder\(root\);/);
+// Leaving the screensaver runs this one too: it must not open it again.
 assert.match(action, /case swipe_gestures::kHome:\s*if \(folder != root\) switchToFolder\(root\);/);
 
 // A tap on the free background still closes it.
@@ -67,4 +77,29 @@ assert.match(slice(saver, 'void on_global_screensaver_clicked(lv_event_t* e) {',
   /if \(g_state && lv_event_get_target\(e\) == g_state->overlay\) \{\s*hide_image_screensaver\(\);/);
 assert.match(saver, /lv_obj_add_event_cb\(st->overlay, on_global_screensaver_clicked,\s*LV_EVENT_CLICKED, nullptr\);/);
 
-console.log('Screensaver swipe: Home opens it to the right, it goes back to Home to the left, a tap still closes it');
+const out = compileAndRun({label: 'leaves screensaver', harness: `
+#include <cstdint>
+#include <cstdio>
+#include <initializer_list>
+#include "src/core/config/swipe_gestures.h"
+using swipe_gestures::leaves_screensaver;
+#define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\\n", __LINE__, #x); return 1; } } while (0)
+int main() {
+  constexpr int32_t least = 48;
+  // Home from the bottom edge, or none: down goes out, up stays.
+  for (uint8_t home : {uint8_t(3), uint8_t(4)}) {
+    CHECK(leaves_screensaver(home, 10, 60, least) && !leaves_screensaver(home, 10, -60, least) && !leaves_screensaver(home, 60, 10, least));
+  }
+  CHECK(leaves_screensaver(2, 0, -60, least) && !leaves_screensaver(2, 0, 60, least));
+  CHECK(leaves_screensaver(1, 60, 0, least) && leaves_screensaver(1, 0, 60, least) && !leaves_screensaver(0, 60, 0, least));
+  // From right to left always, never short of the distance nor aslant.
+  for (uint8_t home = 0; home < 5; ++home) {
+    CHECK(leaves_screensaver(home, -60, 20, least));
+    CHECK(!leaves_screensaver(home, -47, 0, least) && !leaves_screensaver(home, 0, 47, least) && !leaves_screensaver(home, 0, 0, least) && !leaves_screensaver(home, 60, 60, least));
+  }
+  std::puts("ok");
+  return 0;
+}
+`});
+assert.ok(out === null || out.trim() === 'ok', out);
+console.log('Screensaver swipe: Home again opens it, the way back or a tap closes it, paging back ends on Home');

@@ -83,6 +83,8 @@ private:
   // The swipe started where a sideways move turns the page (the head
   // beside its buttons, a tile or the grid, a side edge, the overview).
   bool access_page_swipe = false;
+  // Home alone was on the screen when the finger came down.
+  bool home_stood = false;
   // The touch came down on an open popup (armPopupGesture): a swipe to the
   // right closes it, an edge's action closes it first.
   bool access_over_popup = false;

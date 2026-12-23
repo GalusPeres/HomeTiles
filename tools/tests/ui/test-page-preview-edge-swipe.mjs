@@ -32,7 +32,7 @@ assert.doesNotMatch(pressed.replace('!over_preview && !over_status) return;', ''
 // A swipe that counts closes it before its action or page turn, after the
 // touch was let go of (no tap on the card).
 const edge = slice(manager, 'void UIManager::processSettingsGestureMotion(', '\n}\n');
-assert.match(edge, /lv_indev_reset\(input, nullptr\);\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*page_preview::close\(\);\s*runSwipeAction\(access_gesture_action\);/);
+assert.match(edge, /lv_indev_reset\(input, nullptr\);[\s\S]*?\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*page_preview::close\(\);\s*runSwipeAction\(access_gesture_action\);/);
 // A sideways swipe turns the page and the overview stays open, marking the
 // new one (user 2026-10-13: swiping turns, tapping decides).
 const turn = slice(manager, 'void UIManager::processPageSwipeMotion(', '\n}\n');

@@ -15,7 +15,7 @@ The head shows Home's icon and title on the left, the page dots in the middle, a
 
 Up to five folders can be **pages** beside Home; choose them in the [Web Admin](web-admin.md#pages). The dots show which page is open:
 
-- **Swipe** sideways anywhere on a page to turn it. Sliders and bars keep their own touch. On Home, a swipe from left to right opens the screensaver; over the screensaver, a swipe from right to left goes back to Home.
+- **Swipe** sideways anywhere on a page to turn it. Sliders and bars keep their own touch. On Home, the swipe that goes Home (up from the bottom edge) opens the screensaver; a swipe down or a tap on a free place closes it.
 - **Tap beside the dots** to turn one page to that side.
 - **Tap the dots** to open the overview with a picture of every page, then tap a picture. Or hold the dots, slide onto a picture and let go. The overview closes after 10 seconds.
 

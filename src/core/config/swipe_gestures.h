@@ -90,4 +90,14 @@ inline void apply(Config& cfg, const uint8_t wanted_in[kEdgeCount]) {
   }
 }
 
+// The way out of the screensaver (user 2026-12-23): against the swipe that
+// opened it, so down when Home comes from the bottom edge (also without an edge
+// for Home); from right to left as before.
+inline bool leaves_screensaver(uint8_t home_edge, int32_t dx, int32_t dy, int32_t least) {
+  const int32_t wide = dx < 0 ? -dx : dx, high = dy < 0 ? -dy : dy;
+  if (wide > high) return wide >= least && (dx < 0 || home_edge == 1);
+  if (high <= wide || high < least) return false;
+  return home_edge == 2 ? dy < 0 : dy > 0;
+}
+
 }  // namespace swipe_gestures

@@ -926,17 +926,17 @@ void UIManager::processHeadPullMotion(lv_indev_t* input, bool released) {
   }
 }
 
-// Over the screensaver a swipe from right to left closes it and shows Home
-// (user 2026-10-22: back the way the Home swipe went in). Every other touch
-// keeps what it did: a tap on the free background closes the screensaver,
-// one on a tile works the tile.
+// Over the screensaver a swipe back the way it came in closes it and shows
+// Home, also one from right to left (swipe_gestures::leaves_screensaver). Every
+// other touch keeps what it did: a tap on the free background closes the
+// screensaver, one on a tile works the tile.
 void UIManager::processScreensaverSwipeMotion(lv_indev_t* input, bool released) {
   lv_point_t current{};
   lv_indev_get_point(input, &current);
   const int32_t dx = current.x - access_gesture_start.x;
   const int32_t dy = current.y - access_gesture_start.y;
-  const int32_t abs_dy = dy < 0 ? -dy : dy;
-  if (-dx < kSettingsGestureThreshold || -dx <= abs_dy || !is_image_screensaver_visible()) {
+  if (!swipe_gestures::leaves_screensaver(configManager.getConfig().home_swipe_edge, dx, dy, kSettingsGestureThreshold) ||
+      !is_image_screensaver_visible()) {
     if (released) {
       access_gesture_eligible = false;
       detachSettingsGesturePressedObject();
@@ -1045,6 +1045,15 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
   // swipe cannot turn into a click on the newly opened popup.
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);
+  // Home's swipe once more, on Home itself, opens the screensaver (user
+  // 2026-12-23: paging back one too many ended in it). Only here: leaving the
+  // screensaver runs Home's action too. A quick second swipe while Home still
+  // comes in is no second one (home_stood).
+  if (access_gesture_action == swipe_gestures::kHome && home_stood && !access_over_popup) {
+    Serial.println("[Swipe] Home again -> screensaver");
+    show_image_screensaver();
+    return;
+  }
   // Started over the pages' overview: it closes, the edge's action runs
   // (user 2026-10-12).
   page_preview::close();
@@ -1096,9 +1105,9 @@ void UIManager::runSwipeAction(uint8_t action) {
                 static_cast<unsigned>(access_gesture_edge));
 }
 
-// Home is the first page: a swipe towards before it opens the screensaver
-// (user 2026-10-22) as the screensaver's edge swipe does, also when it never
-// starts on its own; the overview closes under it.
+// Home is the first page: a swipe towards before it does nothing (user
+// 2026-12-23), the screensaver opens with Home's own swipe
+// (processSettingsGestureMotion).
 void UIManager::turnPage(int step) {
   // From Settings the swipe to the right goes back like its head's way back.
   if (active_tab_index == kSettingsTab) {
@@ -1110,12 +1119,6 @@ void UIManager::turnPage(int step) {
     return;
   }
   const int page = tile_layouts::page_number(tileConfig.getActiveFolderId());
-  if (page == 0 && step < 0) {
-    page_preview::close();
-    Serial.println("[Swipe] Home -> screensaver");
-    show_image_screensaver();
-    return;
-  }
   if (page >= 0) {
     showPage(page + step);
     return;
@@ -1152,9 +1155,9 @@ void UIManager::noteTouchPull() {
 }
 
 // The page goes with the finger (page_slide.h) as soon as a touch is no tap
-// any more, not only at a swipe's distance. False: no slide here (the
-// screensaver before Home, a page that is not prepared, the overview); the
-// swipe turns the page as before.
+// any more, not only at a swipe's distance. False: no slide here (nothing
+// before Home, a page that is not prepared, the overview); the swipe turns the
+// page as before.
 static uint32_t slide_refused_ms = 0;
 
 bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
@@ -1477,6 +1480,9 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
     self->touch_press_shown = false;
     self->touch_press_late = false;
     self->access_over_popup = false;
+    self->home_stood = self->active_tab_index == 0 && tileConfig.getActiveFolderId() == tileConfig.rootFolderId() &&
+                       !tiles_folder_switch_pending() && !page_slide::active() && !page_preview::is_open() &&
+                       !status_menu::is_open() && !popup_shell_active();
     end_tap_flash();
     lv_obj_t* pressed_object =
         static_cast<lv_obj_t*>(lv_event_get_param(event));

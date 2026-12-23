@@ -1,7 +1,6 @@
 #include "src/types/value/value_control.h"
 #include "src/ui/navigation/view_navigation.h"
 #include "src/ui/navigation/page_slide.h"
-#include "src/ui/navigation/page_wipe.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/power/power_manager.h"
@@ -2964,7 +2963,7 @@ void tiles_process_pending_folder_switch() {
   if (lv_display_t* display = displayManager.getDisplay()) {
     yield();
     page_slide::before_draw();
-    if (!page_wipe::draw(display)) lv_refr_now(display);
+    lv_refr_now(display);
     page_slide::drawn();
     yield();
   }

@@ -11,7 +11,6 @@
 #include "src/core/diagnostics/popup_timing.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/ui/navigation/page_slide.h"
-#include "src/ui/navigation/page_wipe.h"
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_X) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
@@ -862,10 +861,6 @@ void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *
 // IRAM_ATTR keeps frequent touch polling in internal RAM for responsive input.
 void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *data) {
   g_touch_held = false;
-  if (page_wipe::take_release()) {
-    data->state = LV_INDEV_STATE_RELEASED;
-    return;
-  }
   // Wake from display sleep only on real touch. The normal loop does not
   // drive this callback during sleep, but lvglServiceDuringBlockingWork()
   // can call lv_timer_handler(), for example while logList() prints a large

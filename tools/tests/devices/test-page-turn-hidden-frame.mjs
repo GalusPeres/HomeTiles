@@ -13,7 +13,7 @@ const read = file => readRepoFile(file).replace(/\r\n?/g, '\n');
 const tab = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');
 assert.ok(!tab.includes('displayBeginHiddenFrame') && !tab.includes('displayEndHiddenFrame'),
   'page turns never draw out of sight');
-assert.match(tab, /tiles_process_reload_requests\(\);\s*if \(g_folder_switch_pending\) return;[\s\S]*?yield\(\);\s*page_slide::before_draw\(\);\s*if \(!page_wipe::draw\(display\)\) lv_refr_now\(display\);\s*page_slide::drawn\(\);\s*yield\(\);/,
+assert.match(tab, /tiles_process_reload_requests\(\);\s*if \(g_folder_switch_pending\) return;[\s\S]*?yield\(\);\s*page_slide::before_draw\(\);\s*lv_refr_now\(display\);\s*page_slide::drawn\(\);\s*yield\(\);/,
   'the page turn is drawn at once where it shows');
 // The slide starts the panel's movement before the page is switched and drawn,
 // and lets go of the finger never leaves the picture standing.

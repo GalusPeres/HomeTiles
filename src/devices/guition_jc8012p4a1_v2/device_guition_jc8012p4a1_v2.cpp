@@ -24,6 +24,7 @@
 #include <driver/ppa.h>
 #include <hal/lcd_types.h>
 
+#include "src/devices/common/p4_dsi_page_slide.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"

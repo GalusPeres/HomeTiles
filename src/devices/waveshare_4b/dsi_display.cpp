@@ -179,7 +179,7 @@ bool DsiDisplay::beginHiddenFrame() {
 }
 
 bool DsiDisplay::showHiddenFrame() {
-  if (!hidden_) return false;
+  if (!hidden_ || sliding_) return false;
   hidden_ = false;
   const uint8_t drawn = shown_ ^ 1U;
   // Signals from before the switch say nothing about it.
@@ -198,6 +198,37 @@ bool DsiDisplay::showHiddenFrame() {
   shown_ = drawn;
   swap_pending_ = true;
   return true;
+}
+
+p4_dsi_slide_engine::Surface DsiDisplay::slideSurface() const {
+  return {panel_, {framebuffers_[0], framebuffers_[1]}, _fb_width, _fb_height, refresh_done_, "Waveshare4B"};
+}
+
+bool DsiDisplay::initSlides() { return panel_ && p4_dsi_slide_engine::init(slideSurface()); }
+
+bool DsiDisplay::slideReady(PageWay way) const {
+  return panel_ && !hidden_ && !sliding_ && p4_dsi_slide_engine::ready(way, p4_dsi_slide_engine::turn_of(_rotation));
+}
+
+bool DsiDisplay::beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+  if (!slideReady(way) || !beginHiddenFrame()) return false;
+  if (!p4_dsi_slide_engine::begin(slideSurface(), p4_dsi_slide_engine::turn_of(_rotation), way, head, strip, background, edge,
+                                  _framebuffer, framebuffers_[shown_])) {
+    _framebuffer = framebuffers_[shown_];
+    hidden_ = false;
+    return false;
+  }
+  sliding_ = true;
+  return true;
+}
+
+void DsiDisplay::endSlide(bool forward) {
+  if (!sliding_) return;
+  sliding_ = false;
+  // The driver learns the new framebuffer before it reads on by itself, or it
+  // would show the old one for a picture.
+  if (forward) showHiddenFrame();
+  p4_dsi_slide_engine::end();
 }
 
 }  // namespace DeviceWaveshare4B

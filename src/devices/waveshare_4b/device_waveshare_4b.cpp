@@ -15,7 +15,9 @@
 #include <string.h>
 
 #include "src/devices/common/p4_dsi_readout.h"
+#include "src/devices/common/p4_dsi_slide_engine.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
+#include "src/devices/page_slide_select.h"
 #include "src/devices/waveshare_4b/dsi_display.h"
 #include "src/devices/waveshare_4b/panel_probe.h"
 #include "src/devices/waveshare_4b/waveshare_sdmmc.h"
@@ -323,6 +325,16 @@ bool init_display() {
   p4_dsi_ui_ppa::registerFramebufferCopy({&g_ui_ppa,
       static_cast<int32_t>(display_cfg.width), static_cast<int32_t>(display_cfg.height),
       band_framebuffer, band_quarter_turns, band_written});
+#if defined(DEVICE_PAGE_SLIDE_ON)
+  if (g_gfx->initSlides()) {
+    display_slide::use(p4_dsi_slide_engine::engine(
+        [](PageWay way) { return !g_full_active && g_gfx->slideReady(way); },
+        [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+          return !g_full_active && g_gfx->beginSlide(way, head, strip, background, edge);
+        },
+        [](bool forward) { g_gfx->endSlide(forward); }, [] { return g_gfx->sliding(); }));
+  }
+#endif
   return true;
 }
 
@@ -426,6 +438,7 @@ bool DeviceWaveshare4B::displayTryFullFramePreview(
     return false;
   }
 
+  g_gfx->endSlide(true);
   uint16_t* framebuffer = g_gfx->getFramebuffer();
   if (!framebuffer) return false;
 
@@ -504,9 +517,14 @@ bool DeviceWaveshare4B::displayFullFrameInfo(uint16_t& width, uint16_t& height,
 }
 
 bool DeviceWaveshare4B::displayBeginFullFrames() {
-  uint16_t* framebuffer = g_gfx ? g_gfx->getFramebuffer() : nullptr;
-  if (!framebuffer) return false;
+  if (!g_gfx) return false;
   if (g_full_active) return true;
+  // Pages under way and a frame drawn out of sight are shown first: the camera
+  // writes into the framebuffer the panel reads.
+  g_gfx->endSlide(true);
+  g_gfx->showHiddenFrame();
+  uint16_t* framebuffer = g_gfx->getFramebuffer();
+  if (!framebuffer) return false;
   const size_t bytes = static_cast<size_t>(display_cfg.width) *
                        static_cast<size_t>(display_cfg.height) * sizeof(uint16_t);
   if (!g_full_ui_copy) {

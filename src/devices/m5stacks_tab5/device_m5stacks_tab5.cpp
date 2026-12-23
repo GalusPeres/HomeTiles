@@ -16,6 +16,8 @@
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_readout.h"
+#include "src/devices/common/p4_dsi_slide_engine.h"
+#include "src/devices/page_slide_select.h"
 #include <LittleFS.h>
 #include <M5Unified.h>
 #include <SD.h>
@@ -94,6 +96,9 @@ bool g_hidden_active = false;
 // (a cover waits for the next LVGL refresh) is never shown: its buffer still
 // holds an older frame, or nothing at all on its first use.
 bool g_hidden_drawn = false;
+// A page follows the finger (display_slide.h): the UI draws the new one into
+// the hidden framebuffer while the panel shows parts of both.
+bool g_sliding = false;
 // Where the UI writes: the panel's framebuffer, or the hidden one.
 uint16_t* ui_fb() { return g_hidden_active ? g_hidden_fb : g_panel_fb; }
 uint8_t g_ppa_consecutive_faults = 0;
@@ -353,6 +358,7 @@ bool init_tab5_ppa() {
 // Defined with the camera full screen below; registered at start for the
 // read-out waits too.
 void ensure_full_refresh_signal();
+void init_slides();
 // The background band copy (below ppa_rotate_begin()).
 bool band_begin(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data);
 bool ppa_rotate_done();
@@ -394,6 +400,7 @@ bool init_display() {
   ensure_full_refresh_signal();
   // The display manager puts the gate into LVGL's draw dispatch.
   display_flush_gate::set_backend({band_begin, ppa_rotate_done, ppa_rotate_finish});
+  init_slides();
 
   Serial.printf("[Device/M5StacksTab5] Display ready: %dx%d rot=%u\n",
                 M5.Display.width(), M5.Display.height(),
@@ -777,13 +784,24 @@ bool ppa_copy_hidden_frame() {
   return true;
 }
 
+// The PPA's or the CPU's copy of the whole frame.
+void copy_hidden_frame() {
+  if (ppa_copy_hidden_frame()) return;
+  // The CPU reads what the PPA wrote to memory, and writes it back at once.
+  esp_cache_msync(g_hidden_fb, kPanelFrameBytes,
+                  ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE |
+                      ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
+  std::memcpy(g_panel_fb, g_hidden_fb, kPanelFrameBytes);
+  sync_panel_fb(false);
+}
+
 // The last flush of a hidden frame: the whole buffer goes into the panel's
 // framebuffer right after a refresh, so the copy runs ahead of the panel's
 // read-out from the top and the scan shows the old frame or the new one, as
 // the camera full screen's decoder does (displayAcquireFullFrame). The
 // following frames draw into the panel's framebuffer again.
 void show_hidden_frame() {
-  if (!g_hidden_active) return;
+  if (!g_hidden_active || g_sliding) return;
   g_hidden_active = false;
   const bool drawn = g_hidden_drawn;
   g_hidden_drawn = false;
@@ -794,13 +812,79 @@ void show_hidden_frame() {
     xSemaphoreTake(g_full_refresh, 0);
     xSemaphoreTake(g_full_refresh, pdMS_TO_TICKS(40));
   }
-  if (ppa_copy_hidden_frame()) return;
-  // The CPU reads what the PPA wrote to memory, and writes it back at once.
+  copy_hidden_frame();
+}
+
+bool ensure_hidden_fb() {
+  if (g_hidden_fb) return true;
+  g_hidden_fb = static_cast<uint16_t*>(
+      heap_caps_aligned_calloc(kCacheLineSize, 1, kPanelFrameBytes, MALLOC_CAP_SPIRAM));
+  if (g_hidden_fb) {
+    esp_cache_msync(g_hidden_fb, kPanelFrameBytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
+    return true;
+  }
+  static bool logged = false;
+  if (!logged) Serial.println("[Device/M5StacksTab5] Hidden frame: no memory, drawn in sight");
+  logged = true;
+  return false;
+}
+
+bool begin_hidden_frame() {
+  if (!g_display_ready || !g_panel_fb || g_full_active) return false;
+  if (g_hidden_active) return true;
+  ensure_full_refresh_signal();
+  if (!ensure_hidden_fb()) return false;
+  // No stale CPU line of it may be written back over the PPA's pixels.
   esp_cache_msync(g_hidden_fb, kPanelFrameBytes,
                   ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE |
                       ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
-  std::memcpy(g_panel_fb, g_hidden_fb, kPanelFrameBytes);
-  sync_panel_fb(false);
+  g_hidden_active = true;
+  return true;
+}
+
+// The page that follows the finger (p4_dsi_slide_engine.h). M5GFX's panel
+// reads one framebuffer only; the slide reads the new page out of the hidden
+// one, and at its end the page is copied under it while it still shows.
+p4_dsi_slide_engine::Surface slide_surface() {
+  auto* panel = static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel());
+  return {PanelDsiAccess::handle(panel), {g_panel_fb, g_hidden_fb}, kPanelWidth, kPanelHeight, g_full_refresh, "M5StacksTab5"};
+}
+
+p4_dsi_slide_engine::Turn slide_turn() { return {g_upright, (g_rotation & 0x02) != 0}; }
+
+bool slide_ready(PageWay way) {
+  return g_display_ready && !g_full_active && !g_hidden_active && !g_sliding && p4_dsi_slide_engine::ready(way, slide_turn());
+}
+
+bool begin_slide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+  if (!slide_ready(way) || !begin_hidden_frame()) return false;
+  if (!p4_dsi_slide_engine::begin(slide_surface(), slide_turn(), way, head, strip, background, edge, g_hidden_fb, g_panel_fb)) {
+    g_hidden_active = false;
+    return false;
+  }
+  g_sliding = true;
+  return true;
+}
+
+// forward: the new page stays. Otherwise the panel shows the old one again,
+// and the UI, still out of sight, is drawn anew by the caller.
+void end_slide(bool forward) {
+  if (!g_sliding) return;
+  ppa_rotate_finish();
+  g_sliding = false;
+  g_hidden_drawn = false;
+  if (forward) {
+    g_hidden_active = false;
+    copy_hidden_frame();
+  }
+  p4_dsi_slide_engine::end();
+}
+
+void init_slides() {
+#if defined(DEVICE_PAGE_SLIDE_ON)
+  if (!g_panel_fb || !g_full_refresh || !ensure_hidden_fb() || !p4_dsi_slide_engine::init(slide_surface())) return;
+  display_slide::use(p4_dsi_slide_engine::engine(slide_ready, begin_slide, end_slide, [] { return g_sliding; }));
+#endif
 }
 
 }  // namespace
@@ -865,6 +949,7 @@ bool DeviceM5StacksTab5::displayTryFullFramePreview(
        static_cast<size_t>(w)) * sizeof(uint16_t);
   if (data_size < required_bytes) return false;
 
+  end_slide(true);
   return ppa_rotate_to_panel(
       x, y, w, h, source_stride, data, byte_swap);
 }
@@ -886,7 +971,9 @@ bool DeviceM5StacksTab5::displayFullFrameInfo(uint16_t& width, uint16_t& height,
 bool DeviceM5StacksTab5::displayBeginFullFrames() {
   if (!g_display_ready || !g_panel_fb) return false;
   if (g_full_active) return true;
-  // A hidden frame under way is shown first: the UI copy starts from it.
+  // Pages under way and a hidden frame are shown first: the UI copy starts
+  // from them.
+  end_slide(true);
   show_hidden_frame();
   ensure_full_refresh_signal();
   if (!g_full_ui_copy) {
@@ -1075,25 +1162,7 @@ void DeviceM5StacksTab5::displayWaitDisplay() {
 // owns the framebuffer.
 bool DeviceM5StacksTab5::displayBeginAtomicFrame(const char* reason) {
   (void)reason;
-  if (!g_display_ready || !g_panel_fb || g_full_active) return false;
-  if (g_hidden_active) return true;
-  ensure_full_refresh_signal();
-  if (!g_hidden_fb) {
-    g_hidden_fb = static_cast<uint16_t*>(
-        heap_caps_aligned_alloc(kCacheLineSize, kPanelFrameBytes, MALLOC_CAP_SPIRAM));
-    if (!g_hidden_fb) {
-      static bool logged = false;
-      if (!logged) Serial.println("[Device/M5StacksTab5] Hidden frame: no memory, drawn in sight");
-      logged = true;
-      return false;
-    }
-  }
-  // No stale CPU line of it may be written back over the PPA's pixels.
-  esp_cache_msync(g_hidden_fb, kPanelFrameBytes,
-                  ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE |
-                      ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
-  g_hidden_active = true;
-  return true;
+  return begin_hidden_frame();
 }
 
 void DeviceM5StacksTab5::prepareForRestart() {

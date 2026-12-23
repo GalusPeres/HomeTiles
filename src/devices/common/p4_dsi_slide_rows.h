@@ -6,18 +6,20 @@
 #include "src/ui/navigation/page_way.h"
 
 // One picture of a page slide in which the head stays where it is (user
-// 2026-12-23: the bar must not go along, and Home comes from below). The panel
-// stands upright inside under a landscape UI, so each of its rows is one
-// column of the screen: the head's few pixels at one end, the page's at the
-// other. Every row is put together from the pieces it needs, each read from
+// 2026-12-23: the bar must not go along, and Home comes from below). A panel
+// that stands upright inside under a landscape UI has one column of the screen
+// in each of its rows: the head's few pixels at one end, the page's at the
+// other. A panel that lies as the screen does has the screen's own rows, the
+// head's first. Every row is put together from the pieces it needs, each read from
 // the framebuffer that holds it; nothing is copied. A card that opens or
 // closes (card_grow.h) is put together the same way: a part of the screen that
 // has it, the rest from the one without it.
 namespace p4_dsi_slide {
 
 struct Panel {
-  int32_t width = 0;       // pixels in a row: the screen's height
-  int32_t rows = 0;        // the screen's width
+  int32_t width = 0;       // pixels in a row: the screen's height, or its width
+  int32_t rows = 0;        // the screen's width, or its height
+  bool lies = false;       // the panel's rows are the screen's
   int32_t head = 0;        // the head's height, 0: no head, everything moves
   bool flipped = false;    // the screen turned by 180 degrees
   int32_t step = 4;        // pieces start and end on so many pixels
@@ -55,6 +57,7 @@ struct Moving {
 
 // How far a page goes until it is there.
 __attribute__((always_inline)) constexpr int32_t way_length(const Panel& panel, PageWay way) {
+  if (panel.lies) return way_is_upright(way) ? panel.rows - panel.head : panel.width;
   return way_is_upright(way) ? panel.width - panel.head : panel.rows;
 }
 
@@ -73,6 +76,42 @@ __attribute__((always_inline)) inline Band& add_band(RowFrame& frame, int32_t en
 }
 __attribute__((always_inline)) constexpr int32_t floor_to(int32_t value, int32_t step) { return (value >= 0 ? value : value - step + 1) / step * step; }
 
+// The same on a panel whose rows are the screen's. Up and down a page moves by
+// whole rows, to the side by the pieces' step.
+__attribute__((always_inline)) inline void compose_lying(RowFrame& frame, const Panel& panel, PageWay way, int32_t moved, const void* from,
+                             const void* to, const void* head) {
+  const int32_t length = way_length(panel, way);
+  int32_t d = moved < 0 ? 0 : moved > length ? length : moved;
+  const uintptr_t row = static_cast<uintptr_t>(panel.width) * kPixelBytes;
+  const uintptr_t old_page = reinterpret_cast<uintptr_t>(from);
+  const uintptr_t new_page = reinterpret_cast<uintptr_t>(to);
+  // The page's rows; the head's lie in front of them, behind them when the
+  // screen is flipped.
+  const int32_t first = panel.flipped ? 0 : panel.head;
+  const int32_t end = panel.flipped ? panel.rows - panel.head : panel.rows;
+  frame.count = 0;
+  if (panel.head > 0 && !panel.flipped) add_piece(add_band(frame, first), reinterpret_cast<uintptr_t>(head), panel.width);
+  if (way_is_upright(way)) {
+    // The new page lies still, the old one is pushed off it, towards the
+    // panel's first row or away from it.
+    const bool up = (way == PageWay::FromBelow) != panel.flipped;
+    const int32_t split = up ? end - d : first + d;
+    const uintptr_t old_at = up ? old_page + static_cast<uintptr_t>(d) * row : old_page - static_cast<uintptr_t>(d) * row;
+    if (split > first) add_piece(add_band(frame, split), up ? old_at : new_page, panel.width);
+    if (split < end) add_piece(add_band(frame, end), up ? new_page : old_at, panel.width);
+  } else {
+    if (d < length) d = d / panel.step * panel.step;
+    // The new page after the old one in a row, or before it.
+    const bool after = (way == PageWay::FromRight) != panel.flipped;
+    const int32_t split = after ? panel.width - d : d;
+    const uintptr_t shift = static_cast<uintptr_t>(after ? d : panel.width - d) * kPixelBytes;
+    Band& band = add_band(frame, end);
+    add_piece(band, (after ? old_page : new_page) + shift, split);
+    add_piece(band, after ? new_page : old_page, panel.width - split);
+  }
+  if (panel.head > 0 && panel.flipped) add_piece(add_band(frame, panel.rows), reinterpret_cast<uintptr_t>(head), panel.width);
+}
+
 // `moved` of way_length() pixels: the new page `to` has come in so far over
 // the old one `from`; `head` holds the head that is shown. From the side the
 // pages lie beside each other. From below or above the new one lies still and
@@ -80,6 +119,10 @@ __attribute__((always_inline)) constexpr int32_t floor_to(int32_t value, int32_t
 // `frame` lies where it is used: the interrupt's stack is too small for one.
 __attribute__((always_inline)) inline void compose_rows(RowFrame& frame, const Panel& panel, PageWay way, int32_t moved, const void* from,
                              const void* to, const void* head, const Moving& moving) {
+  if (panel.lies) {
+    compose_lying(frame, panel, way, moved, from, to, head);
+    return;
+  }
   const int32_t length = way_length(panel, way);
   int32_t d = moved < 0 ? 0 : moved > length ? length : moved;
   const intptr_t row = static_cast<intptr_t>(panel.width) * kPixelBytes;
@@ -149,6 +192,10 @@ __attribute__((always_inline)) inline void compose_whole(RowFrame& frame, const 
 // A part of the screen as the panel has it: x and w along its rows, y and h
 // down them.
 constexpr card_grow::Rect panel_rect(const Panel& panel, const card_grow::Rect& screen) {
+  if (panel.lies) {
+    return {panel.flipped ? panel.width - screen.x - screen.w : screen.x, panel.flipped ? panel.rows - screen.y - screen.h : screen.y,
+            screen.w, screen.h};
+  }
   return {panel.flipped ? screen.y : panel.width - screen.y - screen.h, panel.flipped ? panel.rows - screen.x - screen.w : screen.x,
           screen.h, screen.w};
 }

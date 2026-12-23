@@ -506,9 +506,12 @@ int main() {
 `;
 const file = path.join(out, 'test.cpp');
 fs.writeFileSync(file, cpp);
+// The pages that slide are another test's (test-page-slide-every-board.mjs).
+const noSlide = path.join(out, 'no-slide.cpp');
+fs.writeFileSync(noSlide, '#include "src/devices/common/p4_dsi_slide_engine.h"\nvoid p4_dsi_slide_engine::start(p4_dsi_camera_presenter::Presenter&, Turn (*)()) {}\n');
 const binary = path.join(out, process.platform === 'win32' ? 'test.exe' : 'test');
 let result = spawnSync(cxx, ['-std=c++17', '-O1', '-Wall', '-Wextra', '-I', out, '-I', root,
-  file, path.join(root, 'src/devices/common/p4_dsi_ui_ppa.cpp'), '-o', binary], {encoding: 'utf8'});
+  file, path.join(root, 'src/devices/common/p4_dsi_ui_ppa.cpp'), noSlide, '-o', binary], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);
 result = spawnSync(binary, [], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);

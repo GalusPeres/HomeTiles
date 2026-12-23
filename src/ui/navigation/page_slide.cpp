@@ -5,9 +5,9 @@
 #include <Arduino.h>
 #include <lvgl.h>
 
-#include "src/core/hardware/board_hal.h"
+#include "src/core/display/display_manager.h"
 #include "src/core/hardware/touch_sample.h"
-#include "src/devices/active_device.h"
+#include "src/devices/common/display_slide.h"
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/ui/navigation/page_slide_motion.h"
@@ -68,7 +68,7 @@ int32_t along(PageWay way, int32_t x, int32_t y) {
 void settle_if_ready() {
   if (!g_slide.released || !g_slide.drawn || g_slide.settling) return;
   g_slide.settling = true;
-  DeviceImpl::displaySlideSettle(g_slide.forward, g_slide.forward ? g_slide.speed : -g_slide.speed);
+  display_slide::settle(g_slide.forward, g_slide.forward ? g_slide.speed : -g_slide.speed);
 }
 
 void release() {
@@ -89,7 +89,7 @@ void release() {
   g_slide.forward = turns(release, touch_rules::kSwipeDistance);
   // A flick is over before the new page is drawn: it goes on by itself as far
   // as it may.
-  if (!g_slide.drawn) DeviceImpl::displaySlideFollow(g_slide.forward ? kStrip : 0, micros(), true);
+  if (!g_slide.drawn) display_slide::follow(g_slide.forward ? kStrip : 0, micros(), true);
   settle_if_ready();
 }
 
@@ -103,11 +103,11 @@ void finish() {
   const bool forward = g_slide.forward;
   const uint32_t now = millis();
   g_slide.active = false;
-  DeviceImpl::displaySlideEnd(forward);
+  display_slide::end(forward);
   uint32_t pictures = 0;
   uint32_t longest_us = 0;
   uint32_t late = 0;
-  DeviceImpl::displaySlideReport(pictures, longest_us, late);
+  display_slide::report(pictures, longest_us, late);
   Serial.printf("[Slide] %s: drawn after %lu ms, let go after %lu ms at %ld px/s%s and %ld of %ld px, there after %lu ms, %lu pictures, longest %lu us, late %lu\n",
                 forward ? "turned" : "back", static_cast<unsigned long>(g_slide.drawn_ms - g_slide.begin_ms),
                 static_cast<unsigned long>(g_slide.released_ms - g_slide.begin_ms), static_cast<long>(g_slide.speed), g_slide.held ? ", held," : "",
@@ -128,7 +128,7 @@ void finish() {
 }  // namespace
 
 bool possible(PageWay way, uint16_t to_folder) {
-  return !grid_layout::turned() && tiles_folder_ready(to_folder) && DeviceImpl::displaySlideReady(way);
+  return tiles_folder_ready(to_folder) && display_slide::ready(way);
 }
 
 bool active() { return g_slide.active; }
@@ -147,7 +147,7 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   const int32_t head = grid_layout::head_bar() && !head_goes ? GRID_PAD_TOP : 0;
   // The rim of a page that is pushed off Home: on black nothing else shows it.
   const lv_color_t edge = ui_surface_style::frame_line_for(ui_theme::card());
-  if (!DeviceImpl::displaySlideBegin(way, head, kStrip, lv_color_to_u16(background), lv_color_to_u16(edge))) return false;
+  if (!display_slide::begin(way, head, kStrip, lv_color_to_u16(background), lv_color_to_u16(edge))) return false;
   g_slide = Slide{};
   g_slide.active = true;
   g_slide.way = way;
@@ -163,11 +163,11 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   if (g_slide.raw && pull.places()) {
     for (uint32_t i = 0; i < pull.places(); ++i) {
       const Pull::Place place = pull.place(i);
-      DeviceImpl::displaySlideFollow(along(way, place.dx, place.dy), place.us);
+      display_slide::follow(along(way, place.dx, place.dy), place.us);
     }
     touch_sample::take(sample);
   } else {
-    DeviceImpl::displaySlideFollow(g_slide.last_at - g_slide.down_at, micros());
+    display_slide::follow(g_slide.last_at - g_slide.down_at, micros());
   }
   g_slide.from_folder = from_folder;
   g_slide.begin_ms = g_slide.polled_ms = millis();
@@ -191,18 +191,18 @@ void touch(bool pressed, int32_t x, int32_t y) {
   g_slide.last_at = along(g_slide.way, x, y);
   g_speed.add(g_slide.last_at, g_slide.polled_ms);
   if (!g_slide.raw) {
-    DeviceImpl::displaySlideFollow(g_slide.last_at - g_slide.down_at, micros());
+    display_slide::follow(g_slide.last_at - g_slide.down_at, micros());
     return;
   }
   touch_sample::Sample sample;
-  if (touch_sample::take(sample)) DeviceImpl::displaySlideFollow(along(g_slide.way, sample.x, sample.y) - g_slide.down_at, sample.us);
+  if (touch_sample::take(sample)) display_slide::follow(along(g_slide.way, sample.x, sample.y) - g_slide.down_at, sample.us);
 }
 
 void poll() {
   if (!g_slide.active || g_slide.released || millis() - g_slide.polled_ms < kPollMs) return;
-  BoardHAL::TouchPoint point;
-  const bool pressed = BoardHAL::getTouch(&point);
-  touch(pressed, pressed ? point.x : 0, pressed ? point.y : 0);
+  int16_t x = 0, y = 0;
+  const bool pressed = DisplayManager::readTouch(x, y);
+  touch(pressed, x, y);
 }
 
 void before_draw() {
@@ -213,14 +213,15 @@ void drawn() {
   if (!g_slide.active || g_slide.drawn) return;
   g_slide.drawn = true;
   g_slide.drawn_ms = millis();
-  DeviceImpl::displaySlideOpen();
+  display_slide::open();
   settle_if_ready();
 }
 
 void service() {
+  display_slide::service();
   if (!g_slide.active) return;
   // Something else ended it (a camera's full screen).
-  if (!DeviceImpl::displaySlideActive()) {
+  if (!display_slide::active()) {
     g_slide.active = false;
     tell(true);
     return;
@@ -235,7 +236,7 @@ void service() {
     g_slide.forward = tileConfig.getActiveFolderId() != g_slide.from_folder;
     settle_if_ready();
   }
-  if (g_slide.settling && DeviceImpl::displaySlideSettled()) finish();
+  if (g_slide.settling && display_slide::settled()) finish();
 }
 
 }  // namespace page_slide

@@ -10,6 +10,8 @@
 #include <freertos/semphr.h>
 #include <stdint.h>
 
+#include "src/devices/common/p4_dsi_slide_engine.h"
+
 namespace DeviceWaveshare4B {
 
 // The MIPI DSI PHY clock for this build. Pre-v3 ESP32-P4 builds accept
@@ -51,7 +53,18 @@ class DsiDisplay : public Arduino_DSI_Display {
   bool showHiddenFrame();
   bool hiddenFrame() const { return hidden_; }
 
+  // The page that follows the finger (display_slide.h): the new one is drawn
+  // out of sight while the panel shows parts of both. initSlides(): once, after
+  // the panel runs. endSlide(true): the new page stays; false: the panel shows
+  // the old one again, and the UI, still out of sight, is drawn anew.
+  bool initSlides();
+  bool slideReady(PageWay way) const;
+  bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge);
+  void endSlide(bool forward);
+  bool sliding() const { return sliding_; }
+
  private:
+  p4_dsi_slide_engine::Surface slideSurface() const;
   DsiTimings timings_;
   esp_lcd_panel_handle_t panel_ = nullptr;
   // The panel's two framebuffers; shown_ is the one it scans.
@@ -61,6 +74,7 @@ class DsiDisplay : public Arduino_DSI_Display {
   // A switch asked for and not yet confirmed by a refresh: the other
   // framebuffer may still be scanned until then.
   bool swap_pending_ = false;
+  bool sliding_ = false;
   SemaphoreHandle_t refresh_done_ = nullptr;
 };
 

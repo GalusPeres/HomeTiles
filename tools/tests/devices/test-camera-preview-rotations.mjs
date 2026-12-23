@@ -164,6 +164,7 @@ class Arduino_DSI_Display {
   int16_t height() const { return (rotation & 1) ? W : H; }
   uint16_t* getFramebuffer() { return fb.data(); }
   void flush(bool = false) { ++flushes; }
+  void endSlide(bool) {}  // a page under way is another test's
   void draw16bitRGBBitmap(int16_t x, int16_t y, uint16_t* bitmap, int16_t w, int16_t h) {
     for (int j = 0; j < h; ++j)
       for (int i = 0; i < w; ++i) put(rotation, x + i, y + j, bitmap[j * w + i]);

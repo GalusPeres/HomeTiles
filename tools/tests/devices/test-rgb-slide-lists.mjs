@@ -221,15 +221,15 @@ assert.match(read('src/devices/common/rgb_page_slide.h'), /#include <sdkconfig\.
 assert.match(body(slide, 'bool init(const Config& config, uint8_t shown) {'), /heap_caps_malloc\(places \* sizeof\(rgb_slide::Item\), MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\)/);
 assert.match(body(slide, 'void task(void*) {'), /if \(g_active && since_us\(g_frame_us\) < g_config\.period_us - kHandsOffUs\) prepare\(\);/);
 const begin = body(slide, 'bool begin(const Start& start) {');
-assert.ok(begin.indexOf('if (since_us < g_config.period_us - kHandsOffUs) break;') < begin.indexOf('find_loop(current()'), 'past the end it is clear where the DMA is');
+const past = begin.indexOf('if (since_us(g_frame_us) < g_config.period_us - kHandsOffUs) break;');
+assert.ok(past > 0 && past < begin.indexOf('find_loop(current()'), 'past the end it is clear where the DMA is');
 assert.doesNotMatch(body(slide, 'bool IRAM_ATTR frame_done() {'), /Serial|heap_caps|xSemaphore|g_lists/);
-const device = read('src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp');
-const end = device.slice(device.indexOf('void endSlide(bool forward) {'), device.indexOf('bool sliding() const'));
+const device = read('src/devices/common/rgb_sliding_display.h');
+const end = device.slice(device.indexOf('void endSlide(bool forward) {'), device.indexOf('bool sliding() const', device.indexOf('void endSlide(bool forward) {')));
 assert.ok(end.indexOf('esp_lcd_panel_draw_bitmap(') < end.indexOf('rgb_page_slide::end(forward);'), 'the driver knows the new framebuffer first');
 // A flash write, the update check and the screensaver end a slide before they
 // touch the stream.
-assert.match(device, /bool canonicalizeForStorage\(\) \{\s*if \(!panel_handle_\) return false;\s*endSlide\(true\);/);
-assert.match(device, /if \(atomic_pending_\) return true;\s*\/\/[^\n]*\n\s*if \(sliding_ && card_\.is_card && !card_drawn_\) return true;\s*endSlide\(true\);/);
+assert.match(device, /void stopStream\(\) \{\s*endSlide\(true\);\s*watch_\.stop\(\);/);
 assert.match(device, /if \(atomic_pending_ \|\| storage_transition_ \|\| sliding_\) return;/);
 assert.match(device, /slide_off_ = true;/);
 console.log('RGB page slide: ok');

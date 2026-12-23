@@ -1,3 +1,4 @@
+#include "src/core/hardware/touch_sample.h"
 #include "src/ui/shared/drag_frames.h"
 #include "src/ui/shared/area_join.h"
 #include "src/devices/hidden_ui_frame.h"
@@ -667,6 +668,9 @@ void DisplayManager::applyShownScreen() {
   // (grid_layout::switchable); the driver first, then LVGL's screen.
   BoardHAL::displaySetUpright(grid_layout::turned());
   lv_display_set_resolution(disp, w, h);
+#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)  // its points are turned already
+  touch_sample::set_upright(grid_layout::turned() ? grid_layout::screen_w() : 0);
+#endif
   // The bands keep their lines at the new width.
   allocDrawBuffers(static_cast<size_t>(h) / Device::kDisplayFlushBands, g_render_mode);
   Serial.printf("[Display] Screen %ldx%ld (%s)\n", static_cast<long>(w), static_cast<long>(h),
@@ -860,6 +864,68 @@ void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *
 }
 
 // ========== Touch Callback ==========
+// The point the UI sees. The page that follows the finger asks here too, while
+// a page is drawn (page_slide::poll).
+bool IRAM_ATTR DisplayManager::readTouch(int16_t& x, int16_t& y) {
+  const uint32_t noted_us = touch_sample::last_us();
+  BoardHAL::TouchPoint tp;
+  if (!BoardHAL::getTouch(&tp)) return false;
+  int16_t mapped_x = tp.x;
+  int16_t mapped_y = tp.y;
+// The S3 7-inch driver owns both its software rotation and its touch
+// mapping, so a saved rotation must not turn the touch point here again;
+// its getTouch() already returns the final UI point (see below). Turning an
+// already-rotated point makes taps land on the wrong side (wake works,
+// no tile is hit).
+#if !defined(DEVICE_M5STACKS_TAB5) && \
+  !defined(DEVICE_WAVESHARE_TOUCH_LCD_X) && \
+  !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
+  !defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) && \
+  !defined(DEVICE_GUITION_JC8012P4A1_FAMILY) && \
+  !defined(DEVICE_GUITION_JC1060P470C_FAMILY) && \
+  !defined(DEVICE_GUITION_JC4880P443_PORTRAIT) && \
+  !defined(DEVICE_ESP32_S3_RGB_480) && \
+  !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+  switch (rotation & 0x03) {
+    case 1:
+      mapped_x = tp.y;
+      mapped_y = SCREEN_WIDTH - 1 - tp.x;
+      break;
+    case 2:
+      mapped_x = SCREEN_WIDTH - 1 - tp.x;
+      mapped_y = SCREEN_HEIGHT - 1 - tp.y;
+      break;
+    case 3:
+      mapped_x = SCREEN_HEIGHT - 1 - tp.y;
+      mapped_y = tp.x;
+      break;
+    default:
+      break;
+  }
+#endif
+
+  if (touch_sample::last_us() == noted_us) touch_sample::note(mapped_x, mapped_y, micros());
+
+  // The upright layout (grid_layout::turned()): the drivers report the
+  // landscape UI's point; every P4 driver turns the landscape UI into its
+  // upright panel the same way (landscape (x, y) at panel (w - 1 - y, x),
+  // with 180 the mirrored place in both), and the upright UI is the panel
+  // itself, so the upright point is the same turn for every rotation.
+  // The S3 7-inch driver owns both its software rotation and its touch
+  // mapping, so its getTouch() already returns the final UI point.
+#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+  if (grid_layout::turned()) {
+    const int16_t landscape_x = mapped_x;
+    mapped_x = static_cast<int16_t>(grid_layout::screen_w() - 1 - mapped_y);
+    mapped_y = landscape_x;
+  }
+#endif
+
+  x = mapped_x;
+  y = mapped_y;
+  return true;
+}
+
 // IRAM_ATTR keeps frequent touch polling in internal RAM for responsive input.
 void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *data) {
   g_touch_held = false;
@@ -898,57 +964,8 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     g_ignore_touch_until_release = false;
   }
 
-  BoardHAL::TouchPoint tp;
-  if (BoardHAL::getTouch(&tp)) {
-    int16_t mapped_x = tp.x;
-    int16_t mapped_y = tp.y;
-// The S3 7-inch driver owns both its software rotation and its touch
-// mapping, so a saved rotation must not turn the touch point here again;
-// its getTouch() already returns the final UI point (see below). Turning an
-// already-rotated point makes taps land on the wrong side (wake works,
-// no tile is hit).
-#if !defined(DEVICE_M5STACKS_TAB5) && \
-    !defined(DEVICE_WAVESHARE_TOUCH_LCD_X) && \
-    !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
-    !defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) && \
-    !defined(DEVICE_GUITION_JC8012P4A1_FAMILY) && \
-    !defined(DEVICE_GUITION_JC1060P470C_FAMILY) && \
-    !defined(DEVICE_GUITION_JC4880P443_PORTRAIT) && \
-    !defined(DEVICE_ESP32_S3_RGB_480) && \
-    !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
-    switch (rotation & 0x03) {
-      case 1:
-        mapped_x = tp.y;
-        mapped_y = SCREEN_WIDTH - 1 - tp.x;
-        break;
-      case 2:
-        mapped_x = SCREEN_WIDTH - 1 - tp.x;
-        mapped_y = SCREEN_HEIGHT - 1 - tp.y;
-        break;
-      case 3:
-        mapped_x = SCREEN_HEIGHT - 1 - tp.y;
-        mapped_y = tp.x;
-        break;
-      default:
-        break;
-    }
-#endif
-
-    // The upright layout (grid_layout::turned()): the drivers report the
-    // landscape UI's point; every P4 driver turns the landscape UI into its
-    // upright panel the same way (landscape (x, y) at panel (w - 1 - y, x),
-    // with 180 the mirrored place in both), and the upright UI is the panel
-    // itself, so the upright point is the same turn for every rotation.
-    // The S3 7-inch driver owns both its software rotation and its touch
-    // mapping, so its getTouch() already returns the final UI point.
-#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
-    if (grid_layout::turned()) {
-      const int16_t landscape_x = mapped_x;
-      mapped_x = static_cast<int16_t>(grid_layout::screen_w() - 1 - mapped_y);
-      mapped_y = landscape_x;
-    }
-#endif
-
+  int16_t mapped_x = 0, mapped_y = 0;
+  if (readTouch(mapped_x, mapped_y)) {
     page_slide::touch(true, mapped_x, mapped_y);
     data->state = page_slide::holds_touch() ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
     g_draw_at_release = true;

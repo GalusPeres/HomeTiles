@@ -92,13 +92,11 @@ int main() {
 if (out === null) process.exit(0);
 assert.equal(out.trim(), 'ok');
 
-const driver = fs.readFileSync(new URL('../../../src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp', import.meta.url), 'utf8');
-const straighten = driver.slice(driver.indexOf('void straightenPicture()'), driver.indexOf('static bool IRAM_ATTR onVsync('));
+const driver = fs.readFileSync(new URL('../../../src/devices/common/rgb_sliding_display.h', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const straighten = driver.slice(driver.indexOf('void straightenPicture() {'), driver.indexOf('  Stream stream_;'));
 assert.match(straighten, /if \(atomic_pending_ \|\| storage_transition_ \|\| sliding_\) return;/, 'never while a hidden frame is drawn or storage writes');
 assert.match(straighten, /canonicalizeForStorage\(\)[\s\S]*restartAfterStorage\(wait_ms\)/, 'the proven one-shot restart');
-assert.match(driver, /const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);\s*self->watch_\.frame\(now_us\);\s*rgb_readout::noteFrameEnd\(now_us\);/);
-const canonical = driver.slice(driver.indexOf('bool canonicalizeForStorage()'), driver.indexOf('esp_err_t restartAfterStorage('));
-assert.match(canonical, /watch_\.stop\(\);/, 'a flash write is no slip');
-const restart = driver.slice(driver.indexOf('esp_err_t restartAfterStorage('), driver.indexOf('esp_err_t setPixelClockAndResynchronize('));
-assert.match(restart, /if \(restart_vsync_seen_\) \{[\s\S]*watch_\.restart\(/, 'the watch starts over with the stream');
+assert.match(driver, /const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);\s*watch_\.frame\(now_us\);\s*rgb_readout::noteFrameEnd\(now_us\);/);
+assert.match(driver, /void stopStream\(\) \{\s*endSlide\(true\);\s*watch_\.stop\(\);/, 'a flash write is no slip');
+assert.match(driver, /void streamRestarted\(\) \{\s*#if defined\(DEVICE_PAGE_SLIDE_ON\)\s*watch_\.restart\(/, 'the watch starts over with the stream');
 console.log('S3 scanout watch: slips seen, late and lost interrupts are none');

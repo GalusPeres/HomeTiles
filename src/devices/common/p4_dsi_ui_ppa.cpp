@@ -6,6 +6,7 @@
 #include <esp_cache.h>
 #include "src/core/display/display_flush_gate.h"
 #include "src/core/display/dma2d_arbiter.h"
+#include "src/devices/common/p4_dsi_slide_engine.h"
 
 namespace p4_dsi_ui_ppa {
 namespace {
@@ -353,6 +354,11 @@ void registerBandCopy(const BandCopy& copy) {
   g_band = copy;
   // The display manager puts the gate into LVGL's draw dispatch.
   display_flush_gate::set_backend({band_begin, band_done, band_finish});
+  // Every board with this layer: pages that follow the finger.
+  p4_dsi_slide_engine::start(*copy.presenter, [] {
+    const Placement p = placement();
+    return p4_dsi_slide_engine::Turn{p.straight, (p.rotation & 0x02) != 0};
+  });
 }
 
 namespace {

@@ -25,7 +25,6 @@
 #include <hal/lcd_types.h>
 
 #include "src/core/hardware/touch_sample.h"
-#include "src/devices/common/p4_dsi_page_slide.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
@@ -781,19 +780,6 @@ bool init_display() {
 
   g_ui_ppa.init();
 
-  // After the panel's init, which builds the DMA lists it reads.
-  if (g_panel_fb_ready) {
-    p4_dsi_page_slide::Config slide;
-    slide.panel = g_panel;
-    slide.framebuffers[0] = g_panel_fbs[0];
-    slide.framebuffers[1] = g_panel_fbs[1];
-    slide.frame_bytes = panel_frame_bytes();
-    slide.row_bytes = static_cast<uint32_t>(display_cfg.width) * sizeof(uint16_t);
-    slide.refresh_done = on_refresh_done;
-    slide.device_name = "GuitionJC8012P4A1V2";
-    p4_dsi_page_slide::init(slide);
-  }
-
   return true;
 }
 
@@ -865,7 +851,6 @@ bool DeviceGuitionJC8012P4A1V2::init() {
 }
 
 void DeviceGuitionJC8012P4A1V2::update() {
-  p4_dsi_page_slide::service();
 }
 
 bool DeviceGuitionJC8012P4A1V2::ppaCooldownActive() {
@@ -1159,34 +1144,6 @@ void DeviceGuitionJC8012P4A1V2::displayWaitDisplay() {
 bool DeviceGuitionJC8012P4A1V2::displayBeginAtomicFrame(const char* reason) {
   (void)reason;
   return g_panel_fb_ready && g_camera_presenter.beginHiddenUi();
-}
-
-bool DeviceGuitionJC8012P4A1V2::displaySlideReady(PageWay way) {
-  return g_panel_fb_ready && g_camera_presenter.slideReady(way);
-}
-
-bool DeviceGuitionJC8012P4A1V2::displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
-  return g_panel_fb_ready && g_camera_presenter.beginSlide(way, g_rotation, head, strip, background, edge);
-}
-
-bool DeviceGuitionJC8012P4A1V2::displayCardReady() { return g_panel_fb_ready && g_camera_presenter.cardReady(); }
-bool DeviceGuitionJC8012P4A1V2::displayCardBegin(const card_grow::Card& card, card_grow::Rect& redraw) {
-  return g_panel_fb_ready && g_camera_presenter.beginCard(card, g_rotation, redraw);
-}
-void DeviceGuitionJC8012P4A1V2::displayCardWait() { g_camera_presenter.waitCard(); }
-bool DeviceGuitionJC8012P4A1V2::displayCardRun() { return g_camera_presenter.runCard(); }
-
-void DeviceGuitionJC8012P4A1V2::displaySlideFollow(int32_t distance, uint32_t us, bool alone) { p4_dsi_page_slide::follow(distance, us, alone); }
-void DeviceGuitionJC8012P4A1V2::displaySlideOpen() { p4_dsi_page_slide::open(); }
-void DeviceGuitionJC8012P4A1V2::displaySlideSettle(bool forward, int32_t speed) { p4_dsi_page_slide::settle(forward, speed); }
-bool DeviceGuitionJC8012P4A1V2::displaySlideSettled() { return p4_dsi_page_slide::settled(); }
-void DeviceGuitionJC8012P4A1V2::displaySlideEnd(bool forward) { g_camera_presenter.endSlide(forward); }
-bool DeviceGuitionJC8012P4A1V2::displaySlideActive() { return g_camera_presenter.sliding(); }
-void DeviceGuitionJC8012P4A1V2::displaySlideReport(uint32_t& pictures, uint32_t& longest_us, uint32_t& late) {
-  const auto report = p4_dsi_page_slide::report();
-  pictures = report.pictures;
-  longest_us = report.longest_us;
-  late = report.late;
 }
 
 void DeviceGuitionJC8012P4A1V2::prepareForRestart() {

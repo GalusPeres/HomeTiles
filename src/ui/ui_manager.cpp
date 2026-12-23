@@ -24,6 +24,7 @@
 #include "src/ui/popups/camera/camera_popup.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/config/config_manager.h"
+#include "src/devices/common/display_slide.h"
 #include "src/core/config/swipe_gestures.h"
 #include "src/core/i18n/i18n.h"
 #include "src/devices/device_select.h"
@@ -1161,6 +1162,7 @@ void UIManager::noteTouchPull() {
 static uint32_t slide_refused_ms = 0;
 
 bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
+  if (!display_slide::available()) return false;  // this panel turns its pages at once
   const bool from_settings = active_tab_index == kSettingsTab && !settings_screen::overlay_open();
   if ((active_tab_index != 0 && !from_settings) || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
   const uint16_t active = tileConfig.getActiveFolderId();

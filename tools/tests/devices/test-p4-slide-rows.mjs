@@ -2,7 +2,8 @@
 // pushed away, and a card grows out of its middle or its corner (user
 // 2026-12-23), lying in its place from the first picture on: every picture is
 // put together row by row from the two framebuffers. Checked against what the screen should show, pixel by pixel,
-// for all four ways, both mountings, with and without a head.
+// for all four ways, all mountings (a panel that stands upright inside and one
+// that lies as the screen does), with and without a head.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 
@@ -19,7 +20,12 @@ const out = compileAndRun({
 using namespace p4_dsi_slide;
 // The screen is W x H, the panel H x W (a small one with the V2's shape).
 constexpr int W = 128, H = 80;
+// Or it lies as the screen: its rows are the screen's.
+bool lies = false;
+int row_pixels() { return lies ? W : H; }
+int rows_there() { return lies ? H : W; }
 int panel_at(bool flipped, int x, int y) {
+  if (lies) return flipped ? (H - 1 - y) * W + (W - 1 - x) : y * W + x;
   // display: (x, y) lies in row x at H-1-y, flipped in row W-1-x at y.
   return flipped ? (W - 1 - x) * H + y : x * H + (H - 1 - y);
 }
@@ -37,7 +43,7 @@ long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
     ring[place] = {from, bytes, tell, last, true};
   };
   const auto marked = [&](uint32_t place) { return ring[place].marked; };
-  feed.frame = frame; feed.rows = W; feed.row_bytes = H * 2;
+  feed.frame = frame; feed.rows = rows_there(); feed.row_bytes = row_pixels() * 2;
   feed.start(put);
   uint8_t* to = reinterpret_cast<uint8_t*>(out);
   uint32_t at = 0; int told = -1; long waits = 0;
@@ -69,12 +75,12 @@ const uint16_t* old_page() { return from.data() + 4; }
 bool read(const RowFrame& frame, int step, const char* what, int moved) {
   uint8_t* at = reinterpret_cast<uint8_t*>(out.data());
   uint32_t band = 0;
-  for (int row = 0; row < W; ++row) {
+  for (int row = 0; row < rows_there(); ++row) {
     while (band < frame.count && row >= frame.bands[band].end) ++band;
     if (band >= frame.count || frame.count > RowFrame::kMostBands || frame.bands[band].count < 1 || frame.bands[band].count > 4) { std::printf("%s bands moved=%d row=%d\n", what, moved, row); return false; }
     for (uint32_t i = 0; i < frame.bands[band].count; ++i) {
       const RowPiece& piece = frame.bands[band].pieces[i];
-      const uintptr_t address = piece.base + static_cast<uintptr_t>(row) * H * 2;
+      const uintptr_t address = piece.base + static_cast<uintptr_t>(row) * row_pixels() * 2;
       const auto inside = [&](const uint16_t* buffer, size_t pixels) {
         const uintptr_t a = reinterpret_cast<uintptr_t>(buffer);
         return address >= a && address + piece.bytes <= a + pixels * 2 && (address - a) % 8 == 0;
@@ -92,7 +98,10 @@ bool read(const RowFrame& frame, int step, const char* what, int moved) {
 int main() {
   long pictures = 0, waits = 0, gaps = 0, cards = 0;
   // ready: which of the three copies are there.
-  for (int head : {0, 16}) for (bool flipped : {false, true}) for (int ready : {0, 2, 7}) {
+  for (bool lying : {false, true}) for (int head : {0, 16, 17}) for (bool flipped : {false, true}) for (int ready : {0, 2, 7}) {
+    lies = lying;
+    // A head of any height where it is whole rows; copies are for upright panels.
+    if (lies ? ready != 0 : head == 17) continue;
     paint(flipped);
     Moving moving;
     for (int k = 1; k < 4; ++k) {
@@ -103,7 +112,7 @@ int main() {
       moving.at[k] = reinterpret_cast<uintptr_t>(copies[k].data() + 4);
     }
     for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
-      Panel panel; panel.width = H; panel.rows = W; panel.head = head; panel.flipped = flipped;
+      Panel panel; panel.width = row_pixels(); panel.rows = rows_there(); panel.head = head; panel.flipped = flipped; panel.lies = lies;
       const int length = way_length(panel, way);
       if (length != (way_is_upright(way) ? H - head : W)) { std::puts("length"); return 1; }
       for (int moved = -3; moved <= length + 3; ++moved) for (bool new_head : {false, true}) {
@@ -111,7 +120,9 @@ int main() {
         if (!read(frame, 4, "page", moved)) return 1;
         int d = moved < 0 ? 0 : moved > length ? length : moved;
         // One pixel at a time with all three copies, two with the middle one.
-        if (way_is_upright(way) && d < length) d = ready == 7 ? d : ready == 2 ? d / 2 * 2 : d / 4 * 4;
+        if (!lies && way_is_upright(way) && d < length) d = ready == 7 ? d : ready == 2 ? d / 2 * 2 : d / 4 * 4;
+        // Lying, up and down goes by single rows, to the side in fours.
+        if (lies && !way_is_upright(way) && d < length) d = d / 4 * 4;
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
           int sx = x, sy = y; bool is_new = false;
           if (y < head) is_new = new_head;
@@ -124,8 +135,8 @@ int main() {
           if (got == want) continue;
           // Up to three rows beside the moving page's edge are empty ones.
           const int edge = way == PageWay::FromBelow ? H - d : head + d;
-          if (way_is_upright(way) && is_new && std::abs(y - edge) <= 3 && !(got & 0x8000)) { ++gaps; continue; }
-          std::printf("head=%d flipped=%d ready=%d way=%d moved=%d at %d,%d: %04x not %04x\n", head, flipped, ready, int(way), moved, x, y, got, want); return 1;
+          if (!lies && way_is_upright(way) && is_new && std::abs(y - edge) <= 3 && !(got & 0x8000)) { ++gaps; continue; }
+          std::printf("lies=%d head=%d flipped=%d ready=%d way=%d moved=%d at %d,%d: %04x not %04x\n", lies, head, flipped, ready, int(way), moved, x, y, got, want); return 1;
         }
         bool right = true;
         waits += send(frame, moved % 3 == 0 ? 0 : moved % 3 == 1 ? 12 : 40, sent.data(), right);
@@ -138,6 +149,7 @@ int main() {
   // corner. The part that is uncovered shows them in their place, the rest is
   // the screen without them.
   using namespace card_grow;
+  lies = false;
   for (bool flipped : {false, true}) {
     paint(flipped);
     Panel panel; panel.width = H; panel.rows = W; panel.head = 16; panel.flipped = flipped;
@@ -180,5 +192,5 @@ int main() {
 });
 if (out === null) process.exit(0);
 const [pictures, waits, gaps, cards] = out.trim().split(' ').map(Number);
-assert.ok(pictures > 8000 && waits > 100 && gaps > 1000 && cards === 600, out);
+assert.ok(pictures > 13000 && waits > 100 && gaps > 1000 && cards === 600, out);
 console.log(`P4 slide rows: ${pictures} pictures of pages and ${cards} of cards equal the screen they stand for, also through the ring (the DMA had to wait ${waits} times)`);

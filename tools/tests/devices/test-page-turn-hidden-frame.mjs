@@ -21,6 +21,6 @@ const manager = read('src/ui/ui_manager.cpp');
 const slide = manager.slice(manager.indexOf('bool UIManager::startSlide('));
 assert.ok(slide.indexOf('page_slide::begin(') < slide.indexOf('switchToFolder(target);'), 'the shown page moves first');
 assert.match(read('src/ui/navigation/page_slide.cpp'),
-  /if \(!g_slide\.drawn\) DeviceImpl::displaySlideFollow\(g_slide\.forward \? kStrip : 0, micros\(\), true\);/,
+  /if \(!g_slide\.drawn\) display_slide::follow\(g_slide\.forward \? kStrip : 0, micros\(\), true\);/,
   'a flick moves on by itself while the new page is drawn');
 console.log('Page turn: drawn where it shows (the hidden frame of b582 felt unresponsive)');

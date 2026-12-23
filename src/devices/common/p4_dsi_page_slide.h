@@ -24,7 +24,8 @@
 //
 // Two ways to put a picture together:
 // - whole rows (p4_dsi_slide_frame.h): three pieces a picture. Everything
-//   moves, the head too, and only sideways.
+//   moves, the head too, and only sideways; only on a panel that stands upright
+//   inside, whose rows are the screen's columns.
 // - row by row (p4_dsi_slide_rows.h): two to four pieces for every row. The
 //   head stays, Home can lie under the page that is pushed away, and a card
 //   opens and closes. Its list is a short ring in
@@ -47,14 +48,16 @@ struct Config {
 
 // After the panel runs, both framebuffers black. False: this panel cannot slide.
 bool init(const Config& config);
-bool ready(PageWay way);
+// `lies`: the screen's rows are the panel's (p4_dsi_slide_rows.h).
+bool ready(PageWay way, bool lies);
 
 struct Start {
   const uint16_t* from = nullptr;  // on the panel now
   const uint16_t* to = nullptr;    // comes in
   PageWay way = PageWay::FromRight;
+  bool lies = false;               // its rows are the screen's, not its columns
   bool flipped = false;            // the screen turned by 180 degrees
-  int32_t head = 0;                // the head's height; whole pixels of four
+  int32_t head = 0;                // the head's height; whole pixels of four unless it lies
   int32_t strip = 0;               // how far it may come in before open()
   // A card instead of a page: `from` holds the screen without it, `to` the
   // one with the whole card. Its upper and lower edge stand on whole pixels of

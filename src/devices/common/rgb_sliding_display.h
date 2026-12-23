@@ -1,0 +1,233 @@
+#pragma once
+
+#include "src/devices/device_select.h"
+#include "src/devices/page_slide_select.h"
+
+#if defined(DEVICE_ESP32_S3_RGB_480)
+
+#include <Arduino_GFX_Library.h>
+#include <esp_lcd_panel_ops.h>
+#include <esp_lcd_panel_rgb.h>
+#include <esp_timer.h>
+#include <rom/cache.h>
+
+#include "src/devices/common/display_slide.h"
+#include "src/devices/common/rgb_page_slide.h"
+#include "src/devices/common/rgb_readout.h"
+#include "src/devices/common/rgb_scanout_watch.h"
+
+// What every ESP32-S3 RGB panel with two framebuffers in PSRAM has in common:
+// the page that follows the finger (rgb_page_slide.h) and the watch over the
+// picture (rgb_scanout_watch.h). A board's display class derives from it, says
+// how its stream runs (streamIs) and calls frameEnded(), serviceStream() and
+// stopStream() at the places below; everything else is here, once.
+class RgbSlidingDisplay : public Arduino_RGB_Display {
+ public:
+  using Arduino_RGB_Display::Arduino_RGB_Display;
+
+  bool slideReady() const {
+    return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && !slide_off_ &&
+           (_rotation == 0 || _rotation == 2) && rgb_page_slide::ready();
+  }
+
+  // The UI draws the page into the other framebuffer while the panel moves
+  // both. The first `strip` pixels that come in show before it is drawn.
+  // A page that is pushed off Home gets a line of `edge` at its rim.
+  bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+    if (!slideReady() || strip < 0 || head < 0 || strip > _fb_width || strip + head > _fb_height) return false;
+    int32_t x = 0, y = head, w = _fb_width, h = _fb_height - head;
+    switch (way) {
+      case PageWay::FromRight: w = strip; break;
+      case PageWay::FromLeft: w = strip; x = _fb_width - strip; break;
+      // It lies still under the page that is pushed away.
+      case PageWay::FromBelow: h = strip; y = _fb_height - strip; break;
+      case PageWay::FromAbove: h = strip; break;
+    }
+    const bool flipped = _rotation == 2;
+    if (flipped) {
+      x = _fb_width - x - w;
+      y = _fb_height - y - h;
+    }
+    const uint8_t incoming = active_index_ ^ 1U;
+    if (w > 0 && h > 0) {
+      uint16_t* const first = framebuffers_[incoming] + static_cast<size_t>(y) * _fb_width;
+      for (int32_t row = 0; row < h; ++row) {
+        uint16_t* const pixel = first + static_cast<size_t>(row) * _fb_width + x;
+        for (int32_t i = 0; i < w; ++i) pixel[i] = background;
+      }
+      Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(first), static_cast<uint32_t>(_fb_width * h * 2));
+    }
+    if (way_is_upright(way)) {
+      constexpr int32_t kLine = 2;
+      const int32_t rim = way == PageWay::FromBelow ? _fb_height - kLine : head;
+      uint16_t* const line = framebuffers_[active_index_] + static_cast<size_t>(flipped ? _fb_height - rim - kLine : rim) * _fb_width;
+      for (int32_t i = 0; i < kLine * _fb_width; ++i) line[i] = edge;
+      Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(line), static_cast<uint32_t>(kLine * _fb_width * 2));
+    }
+    rgb_page_slide::Start start;
+    start.from = active_index_;
+    start.way = way;
+    start.flipped = flipped;
+    start.head = head;
+    start.strip = strip;
+    if (!rgb_page_slide::begin(start)) return false;
+    pending_index_ = incoming;
+    if (pending_index_ == 0) canonical_fb0_valid_ = false;
+    _framebuffer = framebuffers_[pending_index_];
+    sliding_ = true;
+    return true;
+  }
+
+  // forward: the page that came in stays. Otherwise the panel shows the old
+  // framebuffer again and the UI draws into that one, the same page anew.
+  // Before anything else gets the framebuffers: a frame drawn out of sight, a
+  // flash write.
+  void endSlide(bool forward) {
+    if (!sliding_) return;
+    sliding_ = false;
+    if (forward) {
+      flush(true);
+      const esp_err_t err = esp_lcd_panel_draw_bitmap(panel_handle_, 0, 0, _fb_width, _fb_height, framebuffers_[pending_index_]);
+      if (err != ESP_OK) {
+        Serial.printf("[Slide/S3] The driver kept its framebuffer: %s\n", esp_err_to_name(err));
+        forward = false;
+      }
+    }
+    rgb_page_slide::end(forward);
+    if (forward) active_index_ = pending_index_;
+    canonical_fb0_valid_ = active_index_ == 0;
+    _framebuffer = framebuffers_[active_index_];
+    slide_ended_ms_ = millis() | 1U;
+  }
+
+  bool sliding() const { return sliding_; }
+
+  // Framebuffer 0 holds the picture and is shown, and the stream starts again
+  // from it: before and after a flash write.
+  virtual bool canonicalizeForStorage() = 0;
+  virtual esp_err_t restartAfterStorage(uint32_t& wait_ms) = 0;
+
+ protected:
+  // The panel's stream in pixel clocks, blanking included.
+  struct Stream {
+    uint32_t line_clocks = 0;
+    uint32_t lines = 0;
+    uint32_t pclk_hz = 0;
+  };
+  void streamIs(const Stream& stream) { stream_ = stream; }
+  void pixelClockIs(uint32_t pclk_hz) { stream_.pclk_hz = pclk_hz; }
+
+  // From the interrupt at the end of every picture. True: a task woke up.
+  __attribute__((always_inline)) inline bool frameEnded() {
+    const uint32_t now_us = static_cast<uint32_t>(esp_timer_get_time());
+    watch_.frame(now_us);
+    rgb_readout::noteFrameEnd(now_us);
+    return rgb_page_slide::frame_done();
+  }
+
+  // Before a flash write takes the framebuffers.
+  void stopStream() {
+    endSlide(true);
+    watch_.stop();
+  }
+
+  // The stream started again, in step with the panel.
+  void streamRestarted() {
+#if defined(DEVICE_PAGE_SLIDE_ON)
+    watch_.restart(stream_.line_clocks * stream_.lines, stream_.line_clocks * (stream_.lines - static_cast<uint32_t>(_fb_height)),
+                   stream_.pclk_hz / 1000000U);
+#endif
+  }
+
+  // Once per loop pass.
+  void serviceStream() {
+#if defined(DEVICE_PAGE_SLIDE_ON)
+    // Once the LVGL band has its memory (display_manager.cpp).
+    if (!slide_tried_ && panel_handle_ && stream_.pclk_hz && !atomic_pending_ && !storage_transition_) {
+      slide_tried_ = true;
+      rgb_page_slide::Config slide;
+      slide.framebuffers[0] = framebuffers_[0];
+      slide.framebuffers[1] = framebuffers_[1];
+      slide.width = _fb_width;
+      slide.height = _fb_height;
+      slide.period_us = stream_.line_clocks * stream_.lines / (stream_.pclk_hz / 1000000U);
+      if (rgb_page_slide::init(slide, active_index_)) useSlides();
+      rgb_readout::setPanel({static_cast<int32_t>(stream_.lines), static_cast<int32_t>(stream_.lines) - _fb_height}, slide.period_us);
+    }
+    straightenPicture();
+#endif
+  }
+
+  esp_lcd_panel_handle_t panel_handle_ = nullptr;
+  uint16_t* framebuffers_[2] = {nullptr, nullptr};
+  uint8_t active_index_ = 0;   // the one the panel shows
+  uint8_t pending_index_ = 0;  // the one that is drawn out of sight
+  bool atomic_pending_ = false;
+  bool storage_transition_ = false;
+  bool canonical_fb0_valid_ = true;
+
+ private:
+  // At most one restart in that time: a cure that does not help must not blink.
+  static constexpr uint32_t kStraightenPauseMs = 10000;
+
+  // The UI's connection (display_slide.h).
+  void useSlides() {
+    static RgbSlidingDisplay* display = nullptr;
+    display = this;
+    display_slide::use({[](PageWay) { return display->slideReady(); },
+                        [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+                          return display->beginSlide(way, head, strip, background, edge);
+                        },
+                        rgb_page_slide::follow, rgb_page_slide::open, rgb_page_slide::settle, rgb_page_slide::settled,
+                        [](bool forward) { display->endSlide(forward); }, [] { return display->sliding(); },
+                        [](uint32_t& pictures, uint32_t& longest_us, uint32_t& late) {
+                          const rgb_page_slide::Report report = rgb_page_slide::report();
+                          pictures = report.pictures;
+                          longest_us = report.longest_us;
+                          late = report.late;
+                        },
+                        nullptr});
+  }
+
+  // A picture that slipped (rgb_scanout_watch.h) stays shifted until the
+  // stream starts again: the same one-shot restart as after a flash write and
+  // after the update check. Never while a hidden frame is drawn.
+  void straightenPicture() {
+    if (atomic_pending_ || storage_transition_ || sliding_) return;
+    const uint32_t now = millis();
+    const int32_t slipped = watch_.slipped();
+    if (slipped && (!straightened_ms_ || now - straightened_ms_ >= kStraightenPauseMs)) {
+      straightened_ms_ = now | 1U;
+      // A picture that slips with the sliding page twice is worse than none.
+      if (slide_ended_ms_ && now - slide_ended_ms_ < 2000U && ++slide_slips_ >= 2 && !slide_off_) {
+        slide_off_ = true;
+        Serial.println("[Slide/S3] Off until the restart: the picture slipped twice");
+      }
+      uint32_t wait_ms = 0;
+      const bool copied = canonicalizeForStorage();
+      if (!copied) storage_transition_ = false;
+      const esp_err_t err = copied ? restartAfterStorage(wait_ms) : ESP_ERR_INVALID_STATE;
+      Serial.printf("[Display/S3] Picture had slipped: frames ended %ld pixel clocks late, stream restarted (%s) in %lu ms\n",
+                    static_cast<long>(slipped), esp_err_to_name(err), static_cast<unsigned long>(wait_ms));
+    }
+#if defined(HOMETILES_TEST_BUILD) || defined(HOMETILES_TEST_BETA)
+    if (now - watch_logged_ms_ >= 60000U) {
+      watch_logged_ms_ = now;
+      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks\n",
+                    static_cast<long>(watch_.take_spread()));
+    }
+#endif
+  }
+
+  Stream stream_;
+  rgb_scanout::Watch watch_;
+  uint32_t straightened_ms_ = 0;
+  bool sliding_ = false;
+  bool slide_tried_ = false;
+  bool slide_off_ = false;
+  uint8_t slide_slips_ = 0;
+  uint32_t slide_ended_ms_ = 0;
+  uint32_t watch_logged_ms_ = 0;
+};
+
+#endif  // DEVICE_ESP32_S3_RGB_480

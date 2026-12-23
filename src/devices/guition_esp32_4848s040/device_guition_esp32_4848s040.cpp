@@ -1,9 +1,8 @@
 #include "src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.h"
 #include "src/devices/device_select.h"
 #include "src/core/hardware/touch_sample.h"
-#include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_readout.h"
-#include "src/devices/common/rgb_scanout_watch.h"
+#include "src/devices/common/rgb_sliding_display.h"
 #include "src/devices/common/turned_copy.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include "src/devices/guition_esp32_4848s040/touch_direct.h"
@@ -182,8 +181,6 @@ constexpr size_t kRgbBounceBufferPixels =
     480 * HOMETILES_GUITION_S3_RGB_BOUNCE_ROWS;
 constexpr uint32_t kRgbHorizontalTotal = 480 + 10 + 8 + 50;
 constexpr uint32_t kRgbVerticalTotal = 480 + 10 + 8 + 20;
-// Between two restarts for a slipped picture.
-constexpr uint32_t kStraightenPauseMs = 10000;
 constexpr uint32_t kRgbFramePeriodMs =
     ((kRgbHorizontalTotal * kRgbVerticalTotal * 1000U) + kRgbPclkHz - 1U) /
     kRgbPclkHz;
@@ -217,10 +214,10 @@ constexpr bool kRestartInVsync = true;
 constexpr bool kRestartInVsync = false;
 #endif
 
-class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
+class GuitionAtomicRgbDisplay final : public RgbSlidingDisplay {
  public:
   GuitionAtomicRgbDisplay(uint8_t rotation, Arduino_DataBus* bus)
-      : Arduino_RGB_Display(
+      : RgbSlidingDisplay(
             480, 480, nullptr, rotation, true, bus, GFX_NOT_DEFINED,
             st7701_type9_init_operations,
             sizeof(st7701_type9_init_operations)) {}
@@ -327,6 +324,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       return false;
     }
 
+    streamIs({kRgbHorizontalTotal, kRgbVerticalTotal, kRgbPclkHz});
     active_index_ = 0;
     pending_index_ = 0;
     atomic_pending_ = false;
@@ -347,8 +345,6 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     }
     if (storage_transition_) return false;
     if (atomic_pending_) return true;
-    // A card that is about to open is drawn out of sight already.
-    if (sliding_ && card_.is_card && !card_drawn_) return true;
     endSlide(true);
 
     pending_index_ = active_index_ ^ 1U;
@@ -402,133 +398,6 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     return err == ESP_OK && presented;
   }
 
-  bool slideReady() const {
-    return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && !slide_off_ &&
-           (_rotation == 0 || _rotation == 2) && rgb_page_slide::ready();
-  }
-
-  // The UI draws the page into the other framebuffer while the panel moves
-  // both. The first `strip` pixels that come in show before it is drawn.
-  // A page that is pushed off Home gets a line of `edge` at its rim.
-  bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
-    if (!slideReady() || strip < 0 || head < 0 || strip > _fb_width || strip + head > _fb_height) return false;
-    int32_t x = 0, y = head, w = _fb_width, h = _fb_height - head;
-    switch (way) {
-      case PageWay::FromRight: w = strip; break;
-      case PageWay::FromLeft: w = strip; x = _fb_width - strip; break;
-      // It lies still under the page that is pushed away.
-      case PageWay::FromBelow: h = strip; y = _fb_height - strip; break;
-      case PageWay::FromAbove: h = strip; break;
-    }
-    const bool flipped = _rotation == 2;
-    if (flipped) {
-      x = _fb_width - x - w;
-      y = _fb_height - y - h;
-    }
-    const uint8_t incoming = active_index_ ^ 1U;
-    if (w > 0 && h > 0) {
-      uint16_t* const first = framebuffers_[incoming] + static_cast<size_t>(y) * _fb_width;
-      for (int32_t row = 0; row < h; ++row) {
-        uint16_t* const pixel = first + static_cast<size_t>(row) * _fb_width + x;
-        for (int32_t i = 0; i < w; ++i) pixel[i] = background;
-      }
-      Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(first), static_cast<uint32_t>(_fb_width * h * 2));
-    }
-    if (way_is_upright(way)) {
-      constexpr int32_t kLine = 2;
-      const int32_t rim = way == PageWay::FromBelow ? _fb_height - kLine : head;
-      uint16_t* const line = framebuffers_[active_index_] + static_cast<size_t>(flipped ? _fb_height - rim - kLine : rim) * _fb_width;
-      for (int32_t i = 0; i < kLine * _fb_width; ++i) line[i] = edge;
-      Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(line), static_cast<uint32_t>(kLine * _fb_width * 2));
-    }
-    rgb_page_slide::Start start;
-    start.from = active_index_;
-    start.way = way;
-    start.flipped = flipped;
-    start.head = head;
-    start.strip = strip;
-    if (!rgb_page_slide::begin(start)) return false;
-    pending_index_ = incoming;
-    if (pending_index_ == 0) canonical_fb0_valid_ = false;
-    _framebuffer = framebuffers_[pending_index_];
-    sliding_ = true;
-    return true;
-  }
-
-  // A card that opens or closes (card_grow.h): the UI draws out of sight,
-  // `redraw` anew; the rows above and below it are copied here. runCard() then
-  // lets the panel show it in its sizes, endSlide(true) ends it.
-  bool beginCard(const card_grow::Card& wanted, card_grow::Rect& redraw) {
-    const card_grow::Rect& card = wanted.rect;
-    const card_grow::Rect& outer = wanted.outer;
-    if (!slideReady() || card.x < 0 || card.y < 0 || card.w <= 0 || card.h <= 0 || card.x + card.w > _fb_width ||
-        card.y + card.h > _fb_height) {
-      return false;
-    }
-    const uint8_t incoming = active_index_ ^ 1U;
-    const int32_t top = card_grow::clamp(outer.y, 0, card.y);
-    const int32_t bottom = card_grow::clamp(outer.y + outer.h, card.y + card.h, _fb_height);
-    const bool flipped = _rotation == 2;
-    const auto copy_rows = [&](int32_t first, int32_t end) {
-      if (end <= first) return;
-      const size_t at = static_cast<size_t>(flipped ? _fb_height - end : first) * _fb_width;
-      const size_t bytes = static_cast<size_t>(end - first) * _fb_width * sizeof(uint16_t);
-      memcpy(framebuffers_[incoming] + at, framebuffers_[active_index_] + at, bytes);
-      Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(framebuffers_[incoming] + at), static_cast<uint32_t>(bytes));
-    };
-    copy_rows(0, top);
-    copy_rows(bottom, _fb_height);
-    redraw = {0, top, _fb_width, bottom - top};
-    card_ = rgb_page_slide::Start();
-    card_.from = active_index_;
-    card_.flipped = flipped;
-    card_.is_card = true;
-    card_.card = wanted;
-    card_drawn_ = false;
-    pending_index_ = incoming;
-    if (pending_index_ == 0) canonical_fb0_valid_ = false;
-    _framebuffer = framebuffers_[pending_index_];
-    sliding_ = true;
-    return true;
-  }
-
-  bool runCard() {
-    if (!sliding_ || !card_.is_card) return false;
-    card_drawn_ = true;
-    flush(true);
-    return rgb_page_slide::begin(card_);
-  }
-
-  // forward: the page that came in stays. Otherwise the panel shows the old
-  // framebuffer again and the UI draws into that one, the same page anew.
-  void endSlide(bool forward) {
-    if (!sliding_) return;
-    sliding_ = false;
-    const bool never_drawn = card_.is_card && !card_drawn_;
-    card_.is_card = false;
-    if (never_drawn) {
-      // What LVGL still has to draw goes into the framebuffer on show.
-      canonical_fb0_valid_ = active_index_ == 0;
-      _framebuffer = framebuffers_[active_index_];
-      return;
-    }
-    if (forward) {
-      flush(true);
-      const esp_err_t err = esp_lcd_panel_draw_bitmap(panel_handle_, 0, 0, _fb_width, _fb_height, framebuffers_[pending_index_]);
-      if (err != ESP_OK) {
-        Serial.printf("[Slide/S3] The driver kept its framebuffer: %s\n", esp_err_to_name(err));
-        forward = false;
-      }
-    }
-    rgb_page_slide::end(forward);
-    if (forward) active_index_ = pending_index_;
-    canonical_fb0_valid_ = active_index_ == 0;
-    _framebuffer = framebuffers_[active_index_];
-    slide_ended_ms_ = millis() | 1U;
-  }
-
-  bool sliding() const { return sliding_; }
-
   // The band turned for the default mounting; false leaves it to the library.
   bool pushTurned180(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
     if (_rotation != 2 || !_framebuffer || x < 0 || y < 0 || x + w > _fb_width || y + h > _fb_height) return false;
@@ -539,19 +408,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
   }
 
   void service() {
-    // Once the LVGL band has its memory (display_manager.cpp).
-    if (!slide_tried_ && panel_handle_ && !atomic_pending_ && !storage_transition_) {
-      slide_tried_ = true;
-      rgb_page_slide::Config slide;
-      slide.framebuffers[0] = framebuffers_[0];
-      slide.framebuffers[1] = framebuffers_[1];
-      slide.width = _fb_width;
-      slide.height = _fb_height;
-      slide.period_us = kRgbHorizontalTotal * kRgbVerticalTotal / (kRgbPclkHz / 1000000U);
-      rgb_page_slide::init(slide, active_index_);
-      rgb_readout::setPanel({kRgbVerticalTotal, kRgbVerticalTotal - 480}, slide.period_us);
-    }
-    straightenPicture();
+    serviceStream();
     // A software JPEG decode on this S3 can legitimately take several
     // seconds before LVGL reaches the first full-screen flush. Keep a generous
     // failsafe for truly abandoned transitions without cancelling valid work.
@@ -568,10 +425,9 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     atomic_reason_ = "none";
   }
 
-  bool canonicalizeForStorage() {
+  bool canonicalizeForStorage() override {
     if (!panel_handle_) return false;
-    endSlide(true);
-    watch_.stop();
+    stopStream();
     storage_transition_ = true;
     if (atomic_pending_) {
       commitAtomicFrame();
@@ -613,7 +469,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     return canonical_fb0_valid_;
   }
 
-  esp_err_t restartAfterStorage(uint32_t& wait_ms) {
+  esp_err_t restartAfterStorage(uint32_t& wait_ms) override {
     wait_ms = 0;
     if (!panel_handle_ || !canonical_fb0_valid_) {
       storage_transition_ = false;
@@ -648,9 +504,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       // times out.
       active_index_ = 0;
       _framebuffer = framebuffers_[0];
-      watch_.restart(kRgbHorizontalTotal * kRgbVerticalTotal,
-                     kRgbHorizontalTotal * (kRgbVerticalTotal - 480U),
-                     pclk_hz_ / 1000000U);
+      streamRestarted();
     }
     wait_ms = millis() - started_ms;
     storage_transition_ = false;
@@ -671,7 +525,7 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
       storage_transition_ = false;
       return pclk_result;
     }
-    pclk_hz_ = pclk_hz;
+    pixelClockIs(pclk_hz);
 
     // VSYNC is normally masked because Arduino-ESP32 restarts S3 RGB DMA on
     // every VSYNC. The existing one-shot path lets IDF apply the pending PCLK
@@ -690,43 +544,9 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     (void)panel;
     (void)event_data;
     auto* self = static_cast<GuitionAtomicRgbDisplay*>(user_ctx);
-    if (self) {
-      ++self->frame_complete_count_;
-      const uint32_t now_us = static_cast<uint32_t>(esp_timer_get_time());
-      self->watch_.frame(now_us);
-      rgb_readout::noteFrameEnd(now_us);
-    }
-    return rgb_page_slide::frame_done();
-  }
-
-  // A picture that slipped (rgb_scanout_watch.h) stays shifted until the
-  // stream starts again: the same one-shot restart as after a flash write and
-  // after the update check. Never while a hidden frame is drawn.
-  void straightenPicture() {
-    if (atomic_pending_ || storage_transition_ || sliding_) return;
-    const uint32_t now = millis();
-    const int32_t slipped = watch_.slipped();
-    if (slipped && (!straightened_ms_ || now - straightened_ms_ >= kStraightenPauseMs)) {
-      straightened_ms_ = now | 1U;
-      // A picture that slips with the sliding page twice is worse than none.
-      if (slide_ended_ms_ && now - slide_ended_ms_ < 2000U && ++slide_slips_ >= 2 && !slide_off_) {
-        slide_off_ = true;
-        Serial.println("[Slide/S3] Off until the restart: the picture slipped twice");
-      }
-      uint32_t wait_ms = 0;
-      const bool copied = canonicalizeForStorage();
-      if (!copied) storage_transition_ = false;
-      const esp_err_t err = copied ? restartAfterStorage(wait_ms) : ESP_ERR_INVALID_STATE;
-      Serial.printf("[Display/S3] Picture had slipped: frames ended %ld pixel clocks late, stream restarted (%s) in %lu ms\n",
-                    static_cast<long>(slipped), esp_err_to_name(err), static_cast<unsigned long>(wait_ms));
-    }
-#if defined(HOMETILES_TEST_BUILD) || defined(HOMETILES_TEST_BETA)
-    if (now - watch_logged_ms_ >= 60000U) {
-      watch_logged_ms_ = now;
-      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks\n",
-                    static_cast<long>(watch_.take_spread()));
-    }
-#endif
+    if (!self) return false;
+    ++self->frame_complete_count_;
+    return self->frameEnded();
   }
 
   static bool IRAM_ATTR onVsync(
@@ -775,30 +595,12 @@ class GuitionAtomicRgbDisplay final : public Arduino_RGB_Display {
     return static_cast<uint32_t>(frame_complete_count_ - start) >= count;
   }
 
-  esp_lcd_panel_handle_t panel_handle_ = nullptr;
-  uint16_t* framebuffers_[2] = {nullptr, nullptr};
-  uint8_t active_index_ = 0;
-  uint8_t pending_index_ = 0;
-  bool atomic_pending_ = false;
-  bool storage_transition_ = false;
-  bool canonical_fb0_valid_ = true;
   uint32_t atomic_started_ms_ = 0;
   const char* atomic_reason_ = "none";
   volatile uint32_t frame_complete_count_ = 0;
   volatile bool restart_one_shot_armed_ = false;
   volatile bool restart_vsync_seen_ = false;
   volatile uint32_t restart_eof_baseline_ = 0;
-  rgb_scanout::Watch watch_;
-  uint32_t pclk_hz_ = kRgbPclkHz;
-  uint32_t straightened_ms_ = 0;
-  bool sliding_ = false;
-  rgb_page_slide::Start card_;
-  bool card_drawn_ = false;
-  bool slide_tried_ = false;
-  bool slide_off_ = false;
-  uint8_t slide_slips_ = 0;
-  uint32_t slide_ended_ms_ = 0;
-  uint32_t watch_logged_ms_ = 0;
 };
 
 Arduino_DataBus* g_panel_bus = nullptr;
@@ -1184,37 +986,6 @@ bool DeviceGuitionESP324848S040::displayTryFullFramePreview(
 bool DeviceGuitionESP324848S040::displayBeginAtomicFrame(
     const char* reason) {
   return g_display_ready && g_gfx && g_gfx->beginAtomicFrame(reason);
-}
-
-bool DeviceGuitionESP324848S040::displaySlideReady(PageWay) { return g_display_ready && g_gfx && g_gfx->slideReady(); }
-
-bool DeviceGuitionESP324848S040::displaySlideBegin(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
-  return g_display_ready && g_gfx && g_gfx->beginSlide(way, head, strip, background, edge);
-}
-
-bool DeviceGuitionESP324848S040::displayCardReady() { return g_display_ready && g_gfx && g_gfx->slideReady(); }
-bool DeviceGuitionESP324848S040::displayCardBegin(const card_grow::Card& card, card_grow::Rect& redraw) {
-  return g_display_ready && g_gfx && g_gfx->beginCard(card, redraw);
-}
-void DeviceGuitionESP324848S040::displayCardWait() {}  // copied at once
-bool DeviceGuitionESP324848S040::displayCardRun() { return g_gfx && g_gfx->runCard(); }
-
-void DeviceGuitionESP324848S040::displaySlideFollow(int32_t distance, uint32_t us, bool alone) { rgb_page_slide::follow(distance, us, alone); }
-void DeviceGuitionESP324848S040::displaySlideOpen() { rgb_page_slide::open(); }
-void DeviceGuitionESP324848S040::displaySlideSettle(bool forward, int32_t speed) { rgb_page_slide::settle(forward, speed); }
-bool DeviceGuitionESP324848S040::displaySlideSettled() { return rgb_page_slide::settled(); }
-
-void DeviceGuitionESP324848S040::displaySlideEnd(bool forward) {
-  if (g_gfx) g_gfx->endSlide(forward);
-}
-
-bool DeviceGuitionESP324848S040::displaySlideActive() { return g_gfx && g_gfx->sliding(); }
-
-void DeviceGuitionESP324848S040::displaySlideReport(uint32_t& pictures, uint32_t& longest_us, uint32_t& late) {
-  const rgb_page_slide::Report report = rgb_page_slide::report();
-  pictures = report.pictures;
-  longest_us = report.longest_us;
-  late = report.late;
 }
 
 void DeviceGuitionESP324848S040::displayUpdateCheckGuardBegin() {

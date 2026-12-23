@@ -85,6 +85,8 @@ T& field(void* object, size_t offset) {
 
 Config g_config;
 bool g_ready = false;
+bool g_whole_rows = false;     // three pieces a picture are possible here
+uint32_t g_plain_bytes = 0;    // a piece of the test of the ring alone
 // Row by row, sideways (two pieces a row) and upright (three): the kind that
 // works, -1: none.
 int g_sideways_kind = -1;
@@ -477,6 +479,7 @@ void set_panel(const Start& start, int kind) {
   g_panel.head = kind >= 0 ? start.head : 0;
   g_panel.flipped = start.flipped;
   g_panel.step = kind >= 0 ? kKinds[kind].step : p4_dsi_slide::kStep;
+  g_panel.lies = start.lies;
 }
 
 const card_grow::Sizes& card_sizes() { return card_grow::sizes_for(p4_dsi_readout::g_refresh_period_us); }
@@ -505,8 +508,8 @@ bool start(const Start& start, int kind, int32_t strip) {
   if (start.is_card) set_windows(start.card);
   g_length = p4_dsi_slide::way_length(g_panel, start.way);
   // The ring alone sends the same picture in whole bursts.
-  g_feed.rows = g_plain ? static_cast<int32_t>(g_frame_bytes / p4_dsi_slide::kBurstBytes) : g_panel.rows;
-  g_feed.row_bytes = g_plain ? p4_dsi_slide::kBurstBytes : g_row_bytes;
+  g_feed.rows = g_plain ? static_cast<int32_t>(g_frame_bytes / g_plain_bytes) : g_panel.rows;
+  g_feed.row_bytes = g_plain ? g_plain_bytes : g_row_bytes;
   g_row_by_row = row_by_row;
   g_opened = false;
   g_forward = false;
@@ -604,7 +607,7 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
     g_feed.frame.bands[0].end = 1 << 30;
     g_feed.frame.bands[0].count = 1;
     g_feed.frame.bands[0].pieces[0].base = reinterpret_cast<uintptr_t>(black.from);
-    g_feed.frame.bands[0].pieces[0].bytes = p4_dsi_slide::kBurstBytes;
+    g_feed.frame.bands[0].pieces[0].bytes = g_plain_bytes;
   }
   bool ran = start(black, kind, 0);
   if (ran) {
@@ -827,16 +830,22 @@ bool init(const Config& config) {
   g_sideways_kind = g_upright_kind = -1;
   g_no_cards = false;
   g_copies = false;
+  // Pieces are whole words of 64 bit.
   if (!config.panel || !config.framebuffers[0] || !config.framebuffers[1] || !config.refresh_done ||
-      !config.row_bytes || config.frame_bytes % p4_dsi_slide::kBurstBytes || config.frame_bytes % config.row_bytes ||
-      config.row_bytes % 64) {
+      !config.row_bytes || config.frame_bytes % config.row_bytes || config.row_bytes % 8) {
     return false;
   }
+  const bool whole_bursts = config.frame_bytes % p4_dsi_slide::kBurstBytes == 0;
+  g_whole_rows = whole_bursts && config.row_bytes % 64 == 0;
+  g_plain_bytes = whole_bursts ? p4_dsi_slide::kBurstBytes : config.row_bytes;
   void* panel = config.panel;
-  if (field<uint8_t>(panel, kPanelBufferCount) != 2 || field<uint8_t>(panel, kPanelShownIndex) > 1) {
+  // A driver with one framebuffer (Tab5) draws the other page into memory of
+  // the board's own and copies it when the slide ends there.
+  const uint8_t driver_buffers = field<uint8_t>(panel, kPanelBufferCount);
+  if (driver_buffers < 1 || driver_buffers > 2 || field<uint8_t>(panel, kPanelShownIndex) >= driver_buffers) {
     return refuse("the number of framebuffers");
   }
-  for (size_t i = 0; i < 2; ++i) {
+  for (size_t i = 0; i < driver_buffers; ++i) {
     if (field<uint16_t*>(panel, kPanelBuffers + 4 * i) != config.framebuffers[i]) return refuse("a framebuffer");
   }
   auto* channel = field<dw_gdma_channel_handle_t>(panel, kPanelChannel);
@@ -911,32 +920,47 @@ bool init(const Config& config) {
     g_ring_uncached = nullptr;
   }
   Serial.printf("[Slide/%s] Ready (%s, by %s): picture every %lu us, head %s%s, up and down %s%s%s, cards %s\n", config.device_name,
-                kept ? "known" : "tested", g_by_timer ? "a timer" : "messages", static_cast<unsigned long>(period_us), g_sideways_kind >= 0 ? "stays, bytes " : "moves along",
+                kept ? "known" : "tested", g_by_timer ? "a timer" : "messages", static_cast<unsigned long>(period_us),
+                g_sideways_kind >= 0 ? "stays, bytes " : g_whole_rows ? "moves along" : "no way",
                 g_sideways_kind >= 0 ? kKinds[g_sideways_kind].name : "", g_upright_kind >= 0 ? "yes, bytes " : "no",
                 g_upright_kind >= 0 ? kKinds[g_upright_kind].name : "",
                 g_upright_kind < 0 ? "" : g_copies ? ", by one pixel" : ", in steps", cards_ready() ? "yes" : "no");
   return true;
 }
 
-bool ready(PageWay way) { return g_ready && (!way_is_upright(way) || g_upright_kind >= 0); }
+// Where the screen's rows are the panel's, a page goes up or down in whole
+// rows, and to the side in the kind's steps, which must not jerk.
+int lying_kind(PageWay way) {
+  if (way_is_upright(way)) return g_sideways_kind >= 0 ? g_sideways_kind : g_upright_kind;
+  if (g_upright_kind >= 0) return g_upright_kind;
+  return g_sideways_kind >= 0 && kKinds[g_sideways_kind].step <= kUprightStep ? g_sideways_kind : -1;
+}
+bool ready(PageWay way, bool lies) {
+  if (!g_ready) return false;
+  if (lies) return lying_kind(way) >= 0;
+  return way_is_upright(way) ? g_upright_kind >= 0 : g_whole_rows || g_sideways_kind >= 0;
+}
 bool cards_ready() {
   return g_ready && !g_no_cards && g_copies && g_upright_kind >= 0 && kKinds[g_upright_kind].step == p4_dsi_slide::kStep;
 }
 bool active() { return g_active; }
 
 bool begin(const Start& wanted) {
-  if (!ready(wanted.way) || g_active || !wanted.from || !wanted.to) return false;
+  if (!ready(wanted.way, wanted.lies) || g_active || !wanted.from || !wanted.to) return false;
   // A head that is no whole number of the kind's steps moves along with its page.
   const bool upright = way_is_upright(wanted.way);
-  int kind = upright ? g_upright_kind : wanted.head > 0 ? g_sideways_kind : -1;
-  if (kind >= 0 && (wanted.head < 0 || wanted.head % kKinds[kind].step ||
-                    wanted.head >= static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes))) {
+  int kind = upright ? g_upright_kind : wanted.head > 0 || !g_whole_rows ? g_sideways_kind : -1;
+  if (wanted.lies) {
+    // The head is whole rows, any number of them.
+    kind = wanted.head >= 0 && wanted.head < static_cast<int32_t>(g_rows) ? lying_kind(wanted.way) : -1;
+  } else if (kind >= 0 && (wanted.head < 0 || wanted.head % kKinds[kind].step ||
+                           wanted.head >= static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes))) {
     kind = -1;
   }
-  if (upright && kind < 0) return false;
+  if (kind < 0 && (wanted.lies || upright || !g_whole_rows)) return false;
   if (!start(wanted, kind, wanted.strip)) return false;
   g_slid = true;
-  if (upright && g_copies) make_copies();
+  if (upright && g_copies && !wanted.lies) make_copies();
   return true;
 }
 

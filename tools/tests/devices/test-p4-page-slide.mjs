@@ -47,7 +47,8 @@ before(body(slide, 'bool IRAM_ATTR picture_done('), 'int_sig_ena0.val | kRingEve
 assert.doesNotMatch(ring, /enable_intr/);
 assert.match(body(slide, 'bool IRAM_ATTR timer_tick('), /if \(!g_ring_on\) \{\s*g_timer_on = false;\s*gptimer_stop\(timer\);/);
 // The ring alone is one picture long too.
-assert.match(slide, /g_feed\.rows = g_plain \? static_cast<int32_t>\(g_frame_bytes \/ p4_dsi_slide::kBurstBytes\) : g_panel\.rows;/);
+assert.match(slide, /g_feed\.rows = g_plain \? static_cast<int32_t>\(g_frame_bytes \/ g_plain_bytes\) : g_panel\.rows;/);
+assert.match(init, /g_plain_bytes = whole_bursts \? p4_dsi_slide::kBurstBytes : config\.row_bytes;/, 'a 720 pixel panel has no picture of whole bursts');
 // The panel never stays blue: the test helps a waiting DMA on, and a panel
 // without pictures restarts; the third stop gives the way up.
 assert.match(body(slide, 'Trial try_ring('), /if \(help_on\(\)\) \+\+trial\.rescued;/);
@@ -110,7 +111,7 @@ const end = body(presenter, 'void Presenter::endSlide(bool forward) {');
 before(end, 'if (forward) showHiddenUi();', 'p4_dsi_page_slide::end();', 'the driver knows the new framebuffer before it reads by itself');
 before(end, 'sliding_ = false;', 'showHiddenUi();', 'showHiddenUi() refuses while a slide runs');
 assert.match(body(presenter, 'bool Presenter::showHiddenUi() {'), /if \(sliding_\) return false;/, 'a frame drawn during a slide swaps nothing');
-assert.match(body(presenter, 'bool Presenter::beginSlide('), /if \(!prepared \|\| !p4_dsi_page_slide::begin\([^{]*\{\s*active_index_ \^= 1U;\s*hidden_ui_ = false;\s*return false;/);
+assert.match(body(presenter, 'bool Presenter::beginSlide('), /if \(!p4_dsi_slide_engine::begin\([\s\S]*?\) \{\s*active_index_ \^= 1U;\s*hidden_ui_ = false;\s*return false;/);
 
 // The loop: a slide that arrived ends before the next switch, the new page is
 // drawn whole, and a touch never reaches a page nobody sees.
@@ -130,8 +131,6 @@ assert.match(manager, /if \(access_gesture_action == swipe_gestures::kHome && sl
 assert.match(body(manager, 'bool UIManager::slideFromEdge('), /case SettingsRevealEdge::Bottom: way = PageWay::FromBelow; gone = -dy; pull = Pull::Way::Up; break;/);
 before(start, 'tiles_folder_ready(target)', 'page_slide::begin(', 'only a prepared page slides');
 
-// Every other board keeps its page turn.
-const select = read('src/devices/page_slide_select.h');
-assert.match(select, /#if defined\(DEVICE_GUITION_JC8012P4A1_V2\) \|\| defined\(DEVICE_GUITION_ESP32_4848S040\) \|\| \\\s*defined\(HOMETILES_LAB_PAGE_SLIDE\)\s*#define DEVICE_PAGE_SLIDE/);
+// Which boards have it: test-page-slide-every-board.mjs.
 assert.doesNotMatch(read('src/devices/device_select.h'), /DEVICE_PAGE_SLIDE/, 'LVGL is not rebuilt for it');
 console.log('p4 page slide: ok');

@@ -12,6 +12,7 @@
 #include <freertos/semphr.h>
 
 #include "src/devices/common/p4_dsi_readout.h"
+#include "src/devices/common/p4_dsi_slide_engine.h"
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
@@ -102,9 +103,11 @@ class Presenter {
   // is drawn. A page that is pushed off Home gets a line of `edge` at its rim.
   // endSlide(true): the new page stays; false: the panel shows the
   // old framebuffer again and the UI, still hidden, is drawn anew by the
-  // caller. `head`: the height of the head that stays.
-  bool slideReady(PageWay way) const;
-  bool beginSlide(PageWay way, uint8_t rotation, int32_t head, int32_t strip, uint16_t background, uint16_t edge);
+  // caller. `head`: the height of the head that stays. initSlides(): once, after
+  // the panel runs (p4_dsi_slide_engine.h).
+  bool initSlides();
+  bool slideReady(PageWay way, p4_dsi_slide_engine::Turn turn) const;
+  bool beginSlide(PageWay way, p4_dsi_slide_engine::Turn turn, int32_t head, int32_t strip, uint16_t background, uint16_t edge);
   void endSlide(bool forward);
   bool sliding() const { return sliding_; }
 
@@ -197,6 +200,7 @@ class Presenter {
   int32_t dirty_y2_ = 0;
   uint32_t fault_cooldown_until_ms_ = 0;
   bool swapTo(uint16_t* framebuffer);
+  p4_dsi_slide_engine::Surface slideSurface() const;
   // Where a full frame lands: its first row and its rows (multiples of 16).
   bool fullFrameRows(int32_t& top, int32_t& rows) const;
   bool full_frames_ = false;

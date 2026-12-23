@@ -21,6 +21,9 @@ public:
   uint32_t getLastActivityTime() { return last_activity_time; }
   // True while the last touch read reported a finger on the panel.
   static bool isTouchHeld();
+  // The finger in the UI's coordinates, on every board; false: none. Notes the
+  // point (touch_sample.h) where the driver did not.
+  static bool readTouch(int16_t& x, int16_t& y);
   // Around the loop's lv_timer_handler call, for the scroll timing log.
   static void noteLvglHandler(bool entering);
   // True while something is scrolled and the loop's services ran less than

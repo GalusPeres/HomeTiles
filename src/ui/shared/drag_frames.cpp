@@ -15,39 +15,40 @@ constexpr uint32_t kSampleUs = 60000;
 constexpr int32_t kSamePlace = 40;
 // A drag's frame and the loop around it take up to this long.
 constexpr uint32_t kFrameUs = 8000;
-// No frame is planned further ahead.
-constexpr uint32_t kPlannedUs = 60000;
-// How often a chip with its own times is asked for a dragged control's finger
-// (DragPoint::read): every pass of the loop.
-constexpr uint32_t kReadMs = 2;
-// The control gets its new place this short before the frame, not with every
-// reading: one place, one step of its handlers and one area per frame.
-constexpr uint32_t kDueUs = 2500;
+// While LVGL draws nothing, or where a panel does not tell its pictures.
+constexpr uint32_t kUsualPictureUs = 16000;
+// The finger is read this often while it drags, on every device: twice as
+// often as usual, so a new place of the chip is seen soon after it came.
+constexpr uint32_t kReadMs = 4;
+constexpr int32_t kDueUs = 4500;  // the control gets its place with the last reading before a frame
 
 lv_display_t* g_display = nullptr;
-DragPoint g_point;
+DragFollower g_follower;
+uint32_t g_next_us = 0;   // the start of the next picture's frame
+uint32_t g_placed_us = 0; // the last one the control got its place for
 bool g_down = false;
 bool g_control = false;   // the finger is on a control that is dragged
 bool g_noted = false;     // the driver notes the chip's own points (touch_sample.h)
-bool g_direct = false;    // and they are the finger's own, with the chip's time
-DragPoint::Place g_place;
-lv_timer_t* g_reading = nullptr;  // LVGL's touch timer while it reads more often
-uint32_t g_reading_ms = 0;
+DragFollower::Place g_place;
 uint32_t g_sample_us = 0;
-int32_t g_last_x = 0, g_last_y = 0;
-uint32_t g_frame_us = 0;  // the next frame's planned start
-bool g_planned = false;
 uint32_t g_usual_ms = 0;  // the refresh timer's period without a finger
+lv_timer_t* g_reading = nullptr;  // LVGL's touch timer, and its usual period
+uint32_t g_reading_ms = 0;
+bool g_missed = false;    // the last reading did not see the finger
 
 #if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
 // Measurement, test builds only: one line for a drag, once it ends.
 struct Drag {
-  uint32_t since_us, frame_us, frames, late, drawn, drawn_us, longest_us, readings, places;
+  uint32_t since_us, frame_us, frames, apart, drawn, drawn_us, longest_us, readings, places;
   int32_t x, y;
+  // The follower's pictures, those the loop came too late for, and how often
+  // the control turned round.
+  uint32_t pictures, late, turns;
+  int32_t way_x, way_y;
 } g_drag;
 
 void note_frame(uint32_t now_us, uint32_t period_us) {
-  if (g_drag.frames++) g_drag.late += (now_us - g_drag.frame_us + period_us / 2) / period_us > 1;
+  if (g_drag.frames++) g_drag.apart += (now_us - g_drag.frame_us + period_us / 2) / period_us > 1;
   g_drag.frame_us = now_us;
 }
 void on_drawn(lv_event_t*) {
@@ -60,8 +61,9 @@ void on_drawn(lv_event_t*) {
 void report_drag() {
   const uint32_t ms = (micros() - g_drag.since_us) / 1000;
   if (g_drag.frames < 10 || ms == 0) return;
-  Serial.printf("[Drag] %lu ms: %lu frames, %lu later than the next picture, drawing avg %lu max %lu us, %lu readings, %lu new places\n",
-                static_cast<unsigned long>(ms), static_cast<unsigned long>(g_drag.frames), static_cast<unsigned long>(g_drag.late),
+  Serial.printf("[Drag] %lu ms: %lu pictures, %lu late, turned %lu times; %lu frames, %lu not in the next picture, drawing avg %lu max %lu us, %lu readings, %lu new places\n",
+                static_cast<unsigned long>(ms), static_cast<unsigned long>(g_drag.pictures), static_cast<unsigned long>(g_drag.late),
+                static_cast<unsigned long>(g_drag.turns), static_cast<unsigned long>(g_drag.frames), static_cast<unsigned long>(g_drag.apart),
                 static_cast<unsigned long>(g_drag.drawn_us / g_drag.frames), static_cast<unsigned long>(g_drag.longest_us),
                 static_cast<unsigned long>(g_drag.readings), static_cast<unsigned long>(g_drag.places));
 }
@@ -73,12 +75,34 @@ void on_press(lv_event_t*) {
   g_drag = {};
   g_drag.since_us = micros();
 #endif
-  if (!g_control || !g_noted || g_direct || g_reading) return;
+  if (!g_control || g_reading) return;
   lv_indev_t* input = lv_indev_active();
   g_reading = input ? lv_indev_get_read_timer(input) : nullptr;
   if (!g_reading) return;
   g_reading_ms = g_reading->period;
-  lv_timer_set_period(g_reading, kReadMs);
+  if (g_reading_ms > kReadMs) lv_timer_set_period(g_reading, kReadMs);
+}
+
+// The control's place for the picture that is drawn next: one for each, also
+// while it goes so slowly that not every picture needs one. LVGL draws only
+// what changed, and without a clock of its own a slow control lost its step.
+void step(uint32_t now_us) {
+  const int32_t left_us = static_cast<int32_t>(g_next_us - now_us);
+  if (left_us > kDueUs) return;
+  uint32_t since_us = 0, period_us = 0;
+  if (!panel_clock::read(since_us, period_us)) period_us = kUsualPictureUs;
+  g_placed_us = left_us > 0 ? g_next_us : now_us;
+  const DragFollower::Place place = g_follower.follow(g_placed_us, period_us);
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+  ++g_drag.pictures;
+  if (left_us < -4000) ++g_drag.late;
+  const int32_t way_x = place.x - g_place.x, way_y = place.y - g_place.y;
+  if (way_x * g_drag.way_x < 0 || way_y * g_drag.way_y < 0) ++g_drag.turns;
+  if (way_x) g_drag.way_x = way_x;
+  if (way_y) g_drag.way_y = way_y;
+#endif
+  g_place = place;
+  g_next_us = (left_us > -static_cast<int32_t>(period_us) ? g_next_us : now_us) + period_us;
 }
 
 // A frame begins: the next one is planned so that it is written as the panel
@@ -93,8 +117,10 @@ void on_frame(lv_event_t*) {
   frame_pace::g_lead.started(now_us);
   if (!g_usual_ms) g_usual_ms = timer->period;
   const uint32_t wait_us = frame_pace::until_start_us(since_us, period_us, frame_pace::g_lead.us(), kFrameUs);
-  g_frame_us = now_us + wait_us;
-  g_planned = true;
+  g_next_us = now_us + wait_us;
+  // A frame that began early, after pictures without a change: the control has
+  // its place for that picture already.
+  if (static_cast<int32_t>(g_next_us - g_placed_us) < static_cast<int32_t>(period_us / 2)) g_next_us += period_us;
   lv_timer_set_period(timer, wait_us / 1000);
 #if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
   note_frame(now_us, period_us);
@@ -119,43 +145,44 @@ void attach(lv_obj_t* control) {
 
 bool touched(int32_t& x, int32_t& y) {
   const uint32_t now_us = micros();
+  // The chip's own places where the driver notes them, else LVGL's.
   touch_sample::Sample sample;
   const bool noted = touch_sample::recent(sample, now_us, kSampleUs);
+  g_missed = false;
   if (!g_down) {
     g_down = true;
     g_control = false;
-    g_planned = false;
     // An upright layout turns only LVGL's point.
     g_noted = noted && LV_ABS(sample.x - x) <= kSamePlace && LV_ABS(sample.y - y) <= kSamePlace;
-    g_direct = g_noted && sample.direct;
-    g_sample_us = sample.us;
     g_place = {x, y};
-    if (g_noted) g_point.begin(sample.x, sample.y, sample.us, g_direct);
-    else g_point.begin(x, y, now_us, false);
+    g_next_us = now_us;
+    g_placed_us = now_us - kUsualPictureUs;
+    if (!g_noted) sample = {x, y, now_us};
+    g_follower.begin(sample.x, sample.y, sample.us);
+    g_sample_us = sample.us;
   } else {
-    if (g_noted && noted && sample.us != g_sample_us) {
+    if (!g_noted) sample = {x, y, now_us};
+    if (sample.us != g_sample_us) {
       g_sample_us = sample.us;
-      if (g_direct) g_point.add(sample.x, sample.y, sample.us);
-      else g_point.read(sample.x, sample.y, sample.us);
+      g_follower.read(sample.x, sample.y, sample.us);
 #if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
       ++g_drag.readings;
       if (sample.x != g_drag.x || sample.y != g_drag.y) ++g_drag.places;
       g_drag.x = sample.x;
       g_drag.y = sample.y;
 #endif
-    } else if (!g_noted && (x != g_last_x || y != g_last_y)) {
-      g_point.add(x, y, now_us);
     }
   }
-  g_last_x = x;
-  g_last_y = y;
   if (!g_control) return false;
-  // Its place when the next frame starts, not now: a reading comes up to 8 ms
-  // before it, each time another while.
-  const bool ahead = g_planned && g_frame_us - now_us <= kPlannedUs;
-  if (!ahead || !g_reading || g_frame_us - now_us <= kDueUs) g_place = g_point.at(ahead ? g_frame_us : now_us, now_us);
+  step(now_us);
   x = g_place.x;
   y = g_place.y;
+  return true;
+}
+
+bool may_be_down() {
+  if (!g_control || g_missed) return false;
+  g_missed = true;
   return true;
 }
 
@@ -166,7 +193,7 @@ void released() {
 #endif
   g_down = false;
   g_control = false;
-  g_planned = false;
+  g_missed = false;
   if (g_reading) lv_timer_set_period(g_reading, g_reading_ms);
   g_reading = nullptr;
   if (!g_usual_ms) return;

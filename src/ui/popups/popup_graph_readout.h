@@ -1,13 +1,6 @@
 #pragma once
 
 #include <lvgl.h>
-#if defined(ARDUINO)
-#include <Arduino.h>
-#else
-uint32_t micros();
-#endif
-#include "src/core/hardware/touch_sample.h"
-#include "src/ui/navigation/page_slide_motion.h"
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/shared/drag_frames.h"
 #include <initializer_list>
@@ -26,10 +19,8 @@ uint32_t micros();
 // press loss and an input reset end the drag at once: the last position is
 // applied and the owner decides whether its readout stays (keep = true).
 // cancel() always ends with keep = false. Nothing is allocated while dragging.
-// Its frames keep step with the panel and LVGL has the finger's place for the
-// next one (drag_frames.h). Where the driver notes the finger's own points with
-// the chip's time (touch_sample.h, Guition S3) it goes with those, put in line
-// as for a sliding page (page_slide_motion.h).
+// Its frames keep step with the panel and LVGL has one place for each of them,
+// as for every dragged control (drag_frames.h).
 class PopupGraphScrub {
  public:
   using Apply = void (*)(void* owner, lv_obj_t* target, const lv_point_t& point);
@@ -111,7 +102,6 @@ class PopupGraphScrub {
       self->active_ = true;
       self->pending_ = false;
       self->target_ = target;
-      self->own_ = false;
     } else if (code != LV_EVENT_PRESSING) {
       if (self->active_ && self->target_ == target) self->release();
       return;
@@ -121,7 +111,6 @@ class PopupGraphScrub {
     if (!indev) return;
     lv_point_t point;
     lv_indev_get_point(indev, &point);
-    if (self->follow(point, code == LV_EVENT_PRESSED)) return;
     // A resting finger keeps sending PRESSING; only a new position needs work.
     if (code == LV_EVENT_PRESSING && point.x == self->point_.x && point.y == self->point_.y) return;
     self->point_ = point;
@@ -152,41 +141,7 @@ class PopupGraphScrub {
     }
     if (!self->pending_ || !self->active_ || !self->target_) return;
     self->pending_ = false;
-    self->go_with_finger();
     if (self->apply_) self->apply_(self->owner_, self->target_, self->point_);
-  }
-
-  // The finger's own point, if the driver noted one: false without, the
-  // point LVGL has goes then. Its first one has to be where LVGL saw the
-  // press (an upright layout turns only LVGL's).
-  bool follow(const lv_point_t& point, bool pressed) {
-    touch_sample::Sample sample;
-    const uint32_t now_us = static_cast<uint32_t>(micros());
-    const bool noted = touch_sample::recent(sample, now_us, kSampleUs);
-    if (pressed) {
-      own_ = noted && sample.direct && LV_ABS(sample.x - point.x) <= kSamePlace && LV_ABS(sample.y - point.y) <= kSamePlace;
-      if (!own_) return false;
-      finger_.begin(page_slide::kAtTheFinger);
-      point_ = {sample.x, sample.y};
-    } else if (!own_) {
-      return false;
-    } else if (!noted || sample.us == last_.us) {
-      return true;
-    }
-    last_ = sample;
-    finger_.add(sample.x, sample.us);
-    schedule();
-    return true;
-  }
-
-  // Where the finger is in the picture that is drawn now.
-  void go_with_finger() {
-    if (!own_) return;
-    page_slide::Finger::Line line;
-    if (!finger_.at(static_cast<uint32_t>(micros()), line)) return;
-    point_ = {(line.place16 + 8) >> 4, last_.y};
-    // On its way to the finger's last point, also without a new one.
-    if (point_.x != last_.x) schedule();
   }
 
   void stop_refresh() {
@@ -203,12 +158,6 @@ class PopupGraphScrub {
   lv_point_t point_{};
   bool active_ = false;
   bool pending_ = false;
-
-  static constexpr uint32_t kSampleUs = 60000;
-  static constexpr int32_t kSamePlace = 40;
-  page_slide::Finger finger_;
-  touch_sample::Sample last_;
-  bool own_ = false;
 };
 
 namespace popup_graph_readout {

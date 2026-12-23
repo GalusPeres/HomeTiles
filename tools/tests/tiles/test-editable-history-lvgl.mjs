@@ -466,26 +466,16 @@ int main(int argc,char**argv){
    }
    graph(false);for(int x=content.x1+30;x<content.x2-30;x+=SCREEN_WIDTH/80){frame(x);
     assert(std::abs(ctx.readout_y-ctx.readout_curve_y)<=1&&"On a smooth curve the dot does not fall behind");}
-   // The finger's own points with the chip's time (touch_sample.h, Guition S3)
-   // lead; elsewhere LVGL's, which drag_frames.h puts at the finger. The cursor
-   // ends exactly at the last one.
+   // The cursor is where LVGL has the finger, in the frame that comes next, on
+   // every device: drag_frames.h gives it one even place for each picture
+   // (test-drag-frames-lvgl.mjs). It has no finger of its own any more.
    touch_release();
-   const auto note=[&](int x,bool direct=true){touch_sample::note(x,content.y1+4,micros(),direct);};
-   const int start=content.x1+width/4;note(start);touch_at(start,content.y1+4);lv_refr_now(display);
+   const int start=content.x1+width/4;touch_at(start,content.y1+4);lv_refr_now(display);
    assert(wrap.x1+ctx.readout_x==start);
-   for(int i=1;i<=20;++i){ticks+=16;lv_tick_inc(16);note(start+i*3);touch_at(start+i,content.y1+4);lv_refr_now(display);
-    assert(std::abs(wrap.x1+ctx.readout_x-(start+i*3))<=8&&"The cursor goes with the finger's own points");}
-   for(int i=0;i<12;++i){ticks+=16;lv_tick_inc(16);lv_refr_now(display);}
-   assert(wrap.x1+ctx.readout_x==start+60&&"At rest the line is at the finger's last point");
-   touch_release();assert(wrap.x1+ctx.readout_x==start+60);
-   note(start,false);touch_at(start,content.y1+4);lv_refr_now(display);
-   for(int i=1;i<=20;++i){ticks+=16;lv_tick_inc(16);note(start+i*3,false);touch_at(start+i,content.y1+4);lv_refr_now(display);
-    assert(wrap.x1+ctx.readout_x==start+i&&"Without the chip's time it goes with the place drag_frames.h gives");}
-   touch_release();
-   ticks+=1000;touch_at(start+30,content.y1+4);lv_refr_now(display);
-   assert(wrap.x1+ctx.readout_x==start+30&&"An old point is not this touch's");
-   touch_release();note(start+200);touch_at(start,content.y1+4);lv_refr_now(display);
-   assert(wrap.x1+ctx.readout_x==start&&"Nor one of another place (an upright layout)");touch_release();ticks+=1000;
+   for(int i=1;i<=20;++i){ticks+=16;lv_tick_inc(16);touch_at(start+i*3,content.y1+4);lv_refr_now(display);
+    assert(wrap.x1+ctx.readout_x==start+i*3&&"The cursor goes with the finger");}
+   touch_release();assert(wrap.x1+ctx.readout_x==start+60&&"and stays where it was let go");
+   touch_at(start,content.y1+4);lv_refr_now(display);assert(wrap.x1+ctx.readout_x==start);touch_release();ticks+=1000;
    // The old and the new place are one piece, so no picture shows two lines or none.
    lv_refr_now(display);display->render_mode=LV_DISPLAY_RENDER_MODE_PARTIAL;
    for(int way:{1,17,40,-60}){const int x=ctx.readout_x+way,old=ctx.readout_x;

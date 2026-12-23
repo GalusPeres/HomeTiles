@@ -51,8 +51,7 @@ constexpr esp_err_t ESP_OK = 0;
 #define ESP_LOGW(...) ((void)0)
 struct Logger { template<class... T> void printf(const char*, T...) {} } Serial;
 ${constants(vendor, ['kMaxContacts', 'kRawMaxX', 'kRawMaxY', 'kNativeWidth', 'kNativeHeight'])}
-${constants(board, ['kTouchSamplePointCount', 'kTouchReleaseDebounceReads', 'kInvalidTouchTrackId',
-    ...(board.includes('kTouchGoneMs') ? ['kTouchGoneMs'] : [])])}
+${constants(board, ['kTouchSamplePointCount', 'kTouchReleaseDebounceReads', 'kInvalidTouchTrackId'])}
 ${state[0]}
 TouchState g_state;
 std::array<uint8_t,24> packet{};
@@ -74,8 +73,7 @@ int32_t g_touch_stable_x=0, g_touch_stable_y=0, g_touch_next_x=0, g_touch_next_y
 #include "src/core/hardware/touch_sample.h"
 TouchOneEuro g_touch_filter_x, g_touch_filter_y;
 uint32_t g_touch_last_ms=0;
-uint32_t g_step_ms=9;
-uint32_t millis(){static uint32_t now=0;return now+=g_step_ms;}  // the panel polls about every 9 ms
+uint32_t millis(){static uint32_t now=0;return now+=9;}  // the panel polls about every 9 ms
 uint32_t micros(){static uint32_t now=0;return now+=9000;}
 ${fn(board, `${target.cls}::getTouch`).replace(`${target.cls}::getTouch`, 'read_board_touch')}
 void contact(int index, uint16_t x, uint16_t y, uint8_t id=1) {
@@ -221,21 +219,6 @@ int main() {
     assert(turned==0 || raw.x==1279-before);
     before=raw.x;
     assert(!touch_sample::take(raw));
-  }
-  // While a control is dragged it is read every 2 ms (drag_frames.h): a reading
-  // the chip answers wrongly is no lift, a finger that is gone is one soon.
-  if (${board.includes('kTouchGoneMs')}) {
-    g_touch_active=false; g_step_ms=2; int16_t x=0,y=0; touch_sample::Sample raw;
-    sample(700,300); assert(read_board_touch(x,y)); touch_sample::take(raw);
-    for (int i=0;i<20;++i) {
-      if (i%2) sample(700,891); else packet.fill(0);
-      assert(read_board_touch(x,y) && "One wrong reading ends no drag");
-      assert(!touch_sample::take(raw) && "and is no place of the finger");
-      sample(700,300); assert(read_board_touch(x,y)); assert(touch_sample::take(raw));
-    }
-    packet.fill(0); int more=0; while (read_board_touch(x,y)) ++more;
-    assert(more<=3 && "A lifted finger is gone within 8 ms");
-    g_step_ms=9;
   }
   std::cout<<"Repeated taps, both rotations, LVGL slider endpoints, release coordinates, raw boundaries and atomic contacts: PASS"<<std::endl;
 }

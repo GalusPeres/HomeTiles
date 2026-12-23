@@ -969,6 +969,10 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     // Reset the activity timer and wake the power manager.
     last_activity_time = millis();
     powerManager.setHighPerformance(true);
+  } else if (drag_frames::may_be_down()) {
+    // LVGL still has the last place.
+    data->state = LV_INDEV_STATE_PRESSED;
+    g_touch_held = true;
   } else {
     page_slide::touch(false, 0, 0);
     data->state = LV_INDEV_STATE_RELEASED;

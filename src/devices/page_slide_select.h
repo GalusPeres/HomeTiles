@@ -9,3 +9,10 @@
 #if defined(DEVICE_GUITION_JC8012P4A1_V2) || defined(HOMETILES_LAB_PAGE_SLIDE)
 #define DEVICE_PAGE_SLIDE
 #endif
+
+// Boards whose turned page is drawn over the old one from its side
+// (page_wipe.h): too slow for a slide, and the panel shows the framebuffer
+// the UI is drawn into.
+#if defined(DEVICE_GUITION_ESP32_4848S040) || defined(HOMETILES_LAB_PAGE_WIPE)
+#define DEVICE_PAGE_WIPE
+#endif

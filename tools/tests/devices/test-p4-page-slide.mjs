@@ -50,7 +50,7 @@ assert.match(body(presenter, 'bool Presenter::beginSlide('), /if \(!cleared \|\|
 const tiles = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');
 const pending = body(tiles, 'void tiles_process_pending_folder_switch() {');
 before(pending, 'page_slide::service();', 'if (!g_folder_switch_pending) {', 'a page that goes back is switched in the same pass');
-assert.match(pending, /page_slide::before_draw\(\);\s*lv_refr_now\(display\);\s*page_slide::drawn\(\);/);
+assert.match(pending, /page_slide::before_draw\(\);\s*if \(!page_wipe::draw\(display\)\) lv_refr_now\(display\);\s*page_slide::drawn\(\);/);
 const display = read('src/core/display/display_manager.cpp');
 assert.match(display, /page_slide::touch\(true, mapped_x\);\s*data->state = page_slide::holds_touch\(\) \? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;/);
 assert.match(display, /\} else \{\s*page_slide::touch\(false, 0\);/);

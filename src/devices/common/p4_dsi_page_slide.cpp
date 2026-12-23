@@ -53,8 +53,8 @@ DRAM_ATTR uint8_t* g_seam_uncached = nullptr;
 
 DRAM_ATTR portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 DRAM_ATTR page_slide::Motion g_motion;
-DRAM_ATTR const uint8_t* g_shown = nullptr;
-DRAM_ATTR const uint8_t* g_other = nullptr;
+DRAM_ATTR const uint8_t* g_from = nullptr;
+DRAM_ATTR const uint8_t* g_to = nullptr;
 DRAM_ATTR bool g_after = true;
 DRAM_ATTR volatile bool g_active = false;
 DRAM_ATTR uint32_t g_row_bytes = 0;
@@ -86,8 +86,8 @@ bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_tran
     const bool all_other = moved == g_rows;
     // The other page after the shown one: start `moved` rows into the shown.
     // Before it: start that many rows from the other's end.
-    const uint8_t* first = all_other ? g_other : g_after || moved == 0 ? g_shown : g_other;
-    const uint8_t* second = first == g_shown ? g_other : g_shown;
+    const uint8_t* first = all_other ? g_to : g_after || moved == 0 ? g_from : g_to;
+    const uint8_t* second = first == g_from ? g_to : g_from;
     const uint32_t rows = all_other || moved == 0 ? 0 : g_after ? moved : g_rows - moved;
     const p4_dsi_slide::Frame frame = p4_dsi_slide::compose(first, second, rows, g_row_bytes, g_frame_bytes,
                                                             g_seam_uncached, copy_words);
@@ -199,8 +199,8 @@ bool begin(const uint16_t* shown, const uint16_t* other, bool after, int32_t wid
   portENTER_CRITICAL(&g_lock);
   g_motion.begin(width, strip);
   portEXIT_CRITICAL(&g_lock);
-  g_shown = reinterpret_cast<const uint8_t*>(shown);
-  g_other = reinterpret_cast<const uint8_t*>(other);
+  g_from = reinterpret_cast<const uint8_t*>(shown);
+  g_to = reinterpret_cast<const uint8_t*>(other);
   g_after = after;
   g_pictures = 0;
   g_longest_us = 0;

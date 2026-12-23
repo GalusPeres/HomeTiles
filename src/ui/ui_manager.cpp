@@ -1,5 +1,6 @@
 #include "src/ui/navigation/view_navigation.h"
 #include "src/ui/navigation/page_slide.h"
+#include "src/ui/navigation/page_wipe.h"
 #include "src/ui/ui_manager.h"
 
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
@@ -1098,6 +1099,7 @@ void UIManager::turnPage(int step) {
     return;
   }
   if (page >= 0) {
+    page_wipe::turn(step);
     showPage(page + step);
     return;
   }

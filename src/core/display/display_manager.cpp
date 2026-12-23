@@ -200,10 +200,12 @@ static constexpr size_t kInternalDrawReserveBytes = 150 * 1024;  // keep free fo
 // 2026-10-28); with 72 KB that tile's pieces stay at most 58 rows.
 static constexpr size_t kInternalDrawMaxBytes     = 72 * 1024;   // cap one SRAM band
 static constexpr size_t kInternalDrawMinLines     = 16;          // below this SRAM isn't worth it
-// Boards with a background copy draw in two bands (frame_list.h): 20 rows of
-// 1280 px each, as large as the V2 ran them in b13 (lowest free internal RAM
-// 124 KB, no PPA fault).
-static constexpr size_t kInternalDrawPairBytes    = 52 * 1024;
+// Boards with a background copy draw in two bands (frame_list.h): 16 rows of
+// 1280 px each. The V2 ran two of 20 rows in b13 (lowest free internal RAM
+// 124 KB, no PPA fault); those would draw about 5 % cheaper (callgrind,
+// 2026-12-23), but take 24 KB more. These take 8 KB more than the one band
+// did, and the firmware's fixed internal RAM shrank by 12 KB in the same step.
+static constexpr size_t kInternalDrawPairBytes    = 40 * 1024;
 // Restore after OTA preparation: Wi-Fi, MQTT and the server already own
 // their runtime RAM. Reusing the large boot reserve would count it twice
 // and reject the SRAM band. The Tab5 log from 2026-07-06 showed slow PSRAM

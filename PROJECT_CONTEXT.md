@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-23
 
 ## Sources of truth
 
@@ -11,19 +11,19 @@ Last reviewed: 2026-12-20
 
 ## Releases and builds
 
-- FW + Bridge v0.9.11 released 2026-12-18 (arduino-esp32 4.0).
+- FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b4` (b4 SD/exFAT HW pending; b1/b2 I/O; `firmware_version.h`, GitHub too).
-- Run `node tools/fast-build-check.mjs --build-path <cache>` before every build.
-- Docs CI: Chrome for Testing 154; docs after release.
+- Test builds: `v0.9.12b5` (b5 speed, b4 SD/exFAT HW pending; `firmware_version.h`, GitHub too).
+- Local builds always `-FastOnly`; FULL is often only a newer file date.
+- Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
-- Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill. "Zuletzt gewählt" RAM.
+- Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
 - Power flow tile 28 ("Leistungsfluss", `src/types/power_flow/`, picture 65): nodes in `/_tile_flow_entities`, options in key_code, node tap = Sensor popup; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
 - #119 (Guition V1): Helix (`src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
@@ -36,9 +36,9 @@ Last reviewed: 2026-12-20
 - Guition S3 XIP/`-O2` (`5279456`): risk, no gain; XIP needs 5.4 of the 8 MB PSRAM.
 - LVGL 2 draw threads: shared font RLE state, glyph artifacts.
 - LVGL drawing into PSRAM (b576): frame 385 vs 170 ms.
-- Page pictures by CPU copy (b579): 60 ms copy each way, page turn 350 vs 230 ms.
-- V2 band 100 KB (b588/b589): PPA hung on a 614x71 piece; two bands (b13) slower.
-- Page turn in tile columns (b587): flush 85 vs 22 ms, page came up in blocks. PSRAM is not the cost (b586).
+- Page pictures by CPU copy (b579): page turn 350 vs 230 ms.
+- V2 band 100 KB (b588/b589): PPA hung on a 614x71 piece.
+- Page turn in tile columns (b587): flush 85 vs 22 ms.
 - S3 GT911 (fw 0x1060) steps slow drags and ignores config writes.
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
 - Issue #30: a8204 markers, 20 MHz, 1-bit alone, 2.9.3 rollback. `JC-C6-slave_v2.3.2.bin` is packet mode: never flash it alone.
@@ -48,8 +48,8 @@ Last reviewed: 2026-12-20
 
 ## Hardware validation
 
-- Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2; PPA/SD confirmed). Other revisions need community validation; compiling is not support.
-- P4 code is shared; panel/touch init, timings, revision and images stay profile-specific. A new board never changes another board; shared files only get list entries.
+- Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2; PPA/SD confirmed). Other revisions need community validation.
+- P4 code is shared; panel/touch init, timings, revision and images stay profile-specific. A new board never changes another board.
 - LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
 - JC4880P443 (PR #46): portrait 480x800, contributor-tested; landscape later.
 - JC1060 V2 rotation pair 0/2 (b478, #108).
@@ -69,12 +69,13 @@ Last reviewed: 2026-12-20
 
 ## Memory, flash, performance
 
-- LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - 150 KB (big tables in LVGL heap, S3 b606); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
+- Speed (`perf/frame-list`, b5, HW pending): one object walk per frame, drawn by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
+- Code in SRAM by cache misses: `tools/*-lvgl-iram` (S3 20, P4 10 KB); unused draw formats dropped.
+- LVGL PSRAM S3 2 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; bindings, popup history, Select options, slots, queues, grids in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324): internal free 42 -> ~89 KB, text-heavy steps slower.
-- Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release; System page card.
+- Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release.
 - `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).
 - Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy (Tab5, 4B own).
-- Cards/discs: fills and frame lines from kept corner masks (`rounded_corners.h`, b594).
 - Pending: artwork, sleep/wake, camera soak, memory minima, saver picture slots (b648).
 
 ## Camera

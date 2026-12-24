@@ -40,8 +40,15 @@ int main() {
 if (out === null) process.exit(0);
 assert.ok(Number(out) > 30000, out);
 
-const driver = fs.readFileSync(new URL('../../../src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.cpp', import.meta.url), 'utf8');
-assert.match(driver, /rgb_readout::beforeWrite\(g_gfx->getRotation\(\) == 2 \? 480 - y - h : y, h, w \* h\);[\s\S]*?if \(!g_gfx->pushTurned180\(x, y, w, h, data\)\) \{\s*g_gfx->draw16bitRGBBitmap\([\s\S]*?\}\s*rgb_readout::afterWrite\(w \* h, /,
+const driver = fs.readFileSync(new URL('../../../src/devices/common/rgb_sliding_display.h', import.meta.url), 'utf8');
+assert.match(driver, /void push\([^{]*\{\s*rgb_readout::beforeWrite\(_rotation == 2 \? _fb_height - y - h : y, h, w \* h\);[\s\S]*?if \(!pushTurned180\(x, y, w, h, data\)\) \{\s*draw16bitRGBBitmap\([\s\S]*?\}\s*rgb_readout::afterWrite\(w \* h, /,
   'the fast copy comes first, the library keeps the other rotations');
+// All six boards of that class draw this way (user 2026-12-24: "Betrifft das
+// wirklich alle Geraete?"), not only the Guition.
+for (const board of ['guition_esp32_4848s040', 'golden_security_gs_t3e_v2', 'golden_security_gs_t3e_v24', 'panlee_zx3d95ce01s', 'waveshare_s3_touch_lcd_4', 'waveshare_s3_touch_lcd_4b']) {
+  const code = fs.readFileSync(new URL(`../../../src/devices/${board}/device_${board}.cpp`, import.meta.url), 'utf8');
+  assert.match(code, /::displayPushPixels\([^{]*\{[^}]*g_gfx->push\(x, y, w, h, data\);\s*\}/, board);
+  assert.doesNotMatch(code, /draw16bitRGBBitmap/, board);
+}
 assert.match(driver, /bool pushTurned180[\s\S]{0,700}?Cache_WriteBack_Addr\(/, 'the copied rows leave the cache at once');
 console.log(`S3 turned copy: ${out.trim()} areas equal the plain loop`);

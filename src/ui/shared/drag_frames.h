@@ -22,8 +22,8 @@ void attach(lv_obj_t* control);
 // From the touch reading: where LVGL would see the finger. True: `x`, `y` are
 // its place for the next frame.
 bool touched(int32_t& x, int32_t& y);
-// A reading without a finger. True: a control is dragged and it is the first
-// one, which a chip may have answered wrongly; the next one decides.
+// A reading without a finger. True: a control is dragged and the finger was
+// seen a moment ago; the chip may only have nothing new yet.
 bool may_be_down();
 void released();
 

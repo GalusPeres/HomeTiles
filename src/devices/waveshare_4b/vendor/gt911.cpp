@@ -203,9 +203,10 @@ static esp_err_t esp_lcd_touch_gt911_read_data(esp_lcd_touch_handle_t tp)
     err = touch_gt911_i2c_read(tp, ESP_LCD_TOUCH_GT911_READ_XY_REG, buf, 1);
     ESP_RETURN_ON_ERROR(err, TAG, "I2C read error!");
 
-    /* Any touch data? */
+    /* Any touch data? None yet: the finger is where it was, or still away.
+       Nothing is cleared either, a report that comes this moment would go. */
     if ((buf[0] & 0x80) == 0x00) {
-        touch_gt911_i2c_write(tp, ESP_LCD_TOUCH_GT911_READ_XY_REG, clear);
+        return ESP_OK;
 #if (ESP_LCD_TOUCH_MAX_BUTTONS > 0)
     } else if ((buf[0] & 0x10) == 0x10) {
         /* Read all keys */
@@ -239,6 +240,12 @@ static esp_err_t esp_lcd_touch_gt911_read_data(esp_lcd_touch_handle_t tp)
         /* Count of touched points */
         touch_cnt = buf[0] & 0x0f;
         if (touch_cnt > 5 || touch_cnt == 0) {
+            /* The chip itself says that the finger is up. */
+            if (touch_cnt == 0) {
+                portENTER_CRITICAL(&tp->data.lock);
+                tp->data.points = 0;
+                portEXIT_CRITICAL(&tp->data.lock);
+            }
             touch_gt911_i2c_write(tp, ESP_LCD_TOUCH_GT911_READ_XY_REG, clear);
             return ESP_OK;
         }
@@ -292,8 +299,10 @@ static bool esp_lcd_touch_gt911_get_xy(esp_lcd_touch_handle_t tp, uint16_t *x, u
         }
     }
 
-    /* Invalidate */
-    tp->data.points = 0;
+    /* The points stay until the chip's next report, as in the other boards'
+       copies of this driver. Forgotten here, every reading between two reports
+       said that the finger had been lifted: a dragged slider let go, and the
+       one under the finger took over (user 2026-12-24, b43 reads every 4 ms). */
 
     portEXIT_CRITICAL(&tp->data.lock);
 

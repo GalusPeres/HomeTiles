@@ -34,7 +34,12 @@ uint32_t g_sample_us = 0;
 uint32_t g_usual_ms = 0;  // the refresh timer's period without a finger
 lv_timer_t* g_reading = nullptr;  // LVGL's touch timer, and its usual period
 uint32_t g_reading_ms = 0;
-bool g_missed = false;    // the last reading did not see the finger
+uint32_t g_seen_us = 0;   // the last reading that saw the finger
+// A driver may say "no finger" where its chip has only nothing new, and that
+// for longer than one reading, however often it is asked. No chip here takes
+// longer than 20 ms for its next report; the reading before and the one after
+// may be a drawn frame apart from it.
+constexpr uint32_t kLiftedUs = 40000;
 
 #if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
 // Measurement, test builds only: one line for a drag, once it ends.
@@ -148,7 +153,7 @@ bool touched(int32_t& x, int32_t& y) {
   // The chip's own places where the driver notes them, else LVGL's.
   touch_sample::Sample sample;
   const bool noted = touch_sample::recent(sample, now_us, kSampleUs);
-  g_missed = false;
+  g_seen_us = now_us;
   if (!g_down) {
     g_down = true;
     g_control = false;
@@ -181,9 +186,7 @@ bool touched(int32_t& x, int32_t& y) {
 }
 
 bool may_be_down() {
-  if (!g_control || g_missed) return false;
-  g_missed = true;
-  return true;
+  return g_control && micros() - g_seen_us < kLiftedUs;
 }
 
 void released() {
@@ -193,7 +196,6 @@ void released() {
 #endif
   g_down = false;
   g_control = false;
-  g_missed = false;
   if (g_reading) lv_timer_set_period(g_reading, g_reading_ms);
   g_reading = nullptr;
   if (!g_usual_ms) return;

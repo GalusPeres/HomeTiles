@@ -67,8 +67,14 @@ constexpr size_t kMaxFileBytes = 8U * 1024U * 1024U;
 constexpr uint32_t kMaxDecodePixels = 2048U * 2048U;
 
 // Leave enough PSRAM after allocating decode buffers for the rest of the
-// UI: the cover worker, popups and LVGL intermediate buffers.
+// UI: the cover worker, popups and LVGL intermediate buffers. The P4 boards
+// have 32 MB; on the S3 (8 MB) and S31 (16 MB) it is 2 MB. A quarter of the
+// S31's 16 MB refused every picture, a tile's 55 KB too (discussion #193).
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
 constexpr size_t kMaxPsramReserveBytes = 4U * 1024U * 1024U;
+#else
+constexpr size_t kMaxPsramReserveBytes = 2U * 1024U * 1024U;
+#endif
 constexpr size_t kPpaBufferAlignment = 64;
 // The whole screen, its corners concentric with the tiles one grid gap
 // inside (grid_layout::kEdgePad).

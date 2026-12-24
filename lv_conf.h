@@ -65,9 +65,10 @@
 #define LV_MEM_SIZE (2 * 1024 * 1024U)
 #elif defined(DEVICE_GUITION_JC1060F570C)
 /* ESP32-S31 module with 16 MB PSRAM (contributor-confirmed). The RGB
- * framebuffer, draw buffers and tile caches also live there, so stay below
- * the 12 MB of the 32 MB P4 boards; about 5 MB remain free after boot. */
-#define LV_MEM_SIZE (8 * 1024 * 1024U)
+ * framebuffer, draw buffers, tile caches, a camera's frames and pictures also
+ * live there. An owner's log showed at most 774 KB of the pool in use while
+ * 8 MB of it left no room for a tile's picture (discussion #193). */
+#define LV_MEM_SIZE (4 * 1024 * 1024U)
 #else
 #define LV_MEM_SIZE (12 * 1024 * 1024U)
 #endif
@@ -931,7 +932,7 @@
 #if defined(DEVICE_ESP32_S3_RGB_480)
 #define LV_CACHE_DEF_SIZE (512 * 1024U)
 #elif defined(DEVICE_GUITION_JC1060F570C)
-#define LV_CACHE_DEF_SIZE (3 * 1024 * 1024U)
+#define LV_CACHE_DEF_SIZE (1536 * 1024U)
 #else
 #define LV_CACHE_DEF_SIZE (6 * 1024 * 1024U)
 #endif

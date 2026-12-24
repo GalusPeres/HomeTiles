@@ -3,7 +3,7 @@
 #include "src/core/hardware/touch_sample.h"
 #include "src/devices/common/rgb_sliding_display.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
-#include "src/devices/guition_esp32_4848s040/touch_direct.h"
+#include "src/devices/common/touch_direct_log.h"
 
 #if defined(DEVICE_GUITION_ESP32_4848S040)
 
@@ -616,7 +616,7 @@ uint8_t g_storage_restore_brightness = 0;
 uint32_t g_storage_guard_started_ms = 0;
 bool g_touch_active = false;
 // Ahead of the chip's own filter.
-DirectTouch g_touch_direct;
+DirectTouch g_touch_direct(true);
 uint16_t g_touch_raw_x = 0;
 uint16_t g_touch_raw_y = 0;
 int16_t g_touch_last_x = 0;
@@ -1027,24 +1027,6 @@ uint8_t DeviceGuitionESP324848S040::getBrightness() {
   return g_brightness;
 }
 
-namespace {
-// Test builds: how far the chip's place was behind the finger, once per touch
-// that lasted or that went by the chip's place.
-void logDirectTouch() {
-#if defined(HOMETILES_TEST_BETA)
-  const DirectTouch::Touch& t = g_touch_direct.touch();
-  if (t.used && t.reports < 12) return;
-  Serial.printf("[Touch/S3] %s: start chip %ld,%ld own %ld,%ld weight %ld", t.used ? "Direct" : "Chip's place", static_cast<long>(t.chip_x),
-                static_cast<long>(t.chip_y), static_cast<long>(t.own_x), static_cast<long>(t.own_y), static_cast<long>(t.weight));
-  if (t.used) {
-    Serial.printf(", chip behind by %ld px on average, %ld at most, %lu reports, %lu skipped", static_cast<long>(t.behind_sum / static_cast<int32_t>(t.reports)),
-                  static_cast<long>(t.behind_most), static_cast<unsigned long>(t.reports), static_cast<unsigned long>(t.skipped));
-  }
-  Serial.println();
-#endif
-}
-}  // namespace
-
 bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
   if (!g_touch_ready && !initTouch()) return false;
 
@@ -1093,7 +1075,7 @@ bool DeviceGuitionESP324848S040::getTouch(int16_t& x, int16_t& y) {
     if (g_touch_active) {
       GuitionS3Diagnostics::noteTouchRelease(
           millis(), g_touch_last_x, g_touch_last_y, status);
-      logDirectTouch();
+      touch_direct_log::lifted(g_touch_direct);
     }
     g_touch_active = false;
     g_touch_point_error_streak = 0;

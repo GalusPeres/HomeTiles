@@ -2,6 +2,7 @@
 #include "src/devices/device_select.h"
 #include "src/devices/common/rgb_bounce_slide.h"
 #include "src/devices/common/rgb_readout.h"
+#include "src/devices/common/touch_direct_log.h"
 #include "src/devices/common/turned_copy.h"
 
 // Every .cpp of the sketch compiles for every profile: the ESP32-S3-only
@@ -1403,6 +1404,9 @@ namespace DeviceWaveshareS3TouchLCD7B {
                      static_cast<unsigned>(status));
         }
 #endif
+        if (!g_touch_active) {
+            touch_direct_log::started(readTouchRegisters, raw_x, raw_y);
+        }
         g_touch_last_x = x;
         g_touch_last_y = y;
         g_touch_active = true;

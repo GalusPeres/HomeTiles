@@ -11,6 +11,8 @@
 
 #include "src/devices/active_device.h"
 #include "src/devices/common/rgb_sliding_display.h"
+#include "src/devices/common/touch_direct_log.h"
+#include "src/core/hardware/touch_sample.h"
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
@@ -632,6 +634,8 @@ uint32_t g_storage_guard_started_ms = 0;
 bool g_touch_active = false;
 int16_t g_touch_last_x = 0;
 int16_t g_touch_last_y = 0;
+// The finger before the chip's filter, where this board's chip has it.
+DirectTouch g_touch_direct(false);
 uint8_t g_touch_status_error_streak = 0;
 uint8_t g_touch_point_error_streak = 0;
 void initSharedSpiChipSelects() {
@@ -1090,6 +1094,7 @@ bool DeviceGoldenSecurityGST3EV24::getTouch(int16_t& x, int16_t& y) {
     if (g_touch_active) {
       GuitionS3Diagnostics::noteTouchRelease(
           millis(), g_touch_last_x, g_touch_last_y, status);
+      touch_direct_log::lifted(g_touch_direct);
     }
     g_touch_active = false;
     g_touch_point_error_streak = 0;
@@ -1130,6 +1135,14 @@ bool DeviceGoldenSecurityGST3EV24::getTouch(int16_t& x, int16_t& y) {
 
   g_touch_point_error_streak = 0;
   mapTouch(raw_x, raw_y, x, y);
+  int16_t now_x = x, now_y = y;
+  DirectTouch::Place place;
+  const bool direct = g_touch_direct.report(readTouchRegisters, !g_touch_active, points, raw_x, raw_y, place);
+  if (direct) {
+    mapTouch(static_cast<uint16_t>(place.x), static_cast<uint16_t>(place.y), x, y);
+    mapTouch(static_cast<uint16_t>(place.now_x), static_cast<uint16_t>(place.now_y), now_x, now_y);
+  }
+  touch_sample::note(now_x, now_y, micros(), direct);
   g_touch_last_x = x;
   g_touch_last_y = y;
   if (!g_touch_active) {

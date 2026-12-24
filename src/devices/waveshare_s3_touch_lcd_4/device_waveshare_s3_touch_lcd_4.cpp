@@ -1,6 +1,8 @@
 #include "src/devices/waveshare_s3_touch_lcd_4/device_waveshare_s3_touch_lcd_4.h"
 #include "src/devices/device_select.h"
 #include "src/devices/common/rgb_sliding_display.h"
+#include "src/devices/common/touch_direct_log.h"
+#include "src/core/hardware/touch_sample.h"
 
 #if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4)
 
@@ -551,6 +553,8 @@ uint8_t g_storage_restore_brightness = 0;
 bool g_touch_active = false;
 int16_t g_touch_last_x = 0;
 int16_t g_touch_last_y = 0;
+// The finger before the chip's filter, where this board's chip has it.
+DirectTouch g_touch_direct(false);
 uint8_t g_touch_status_error_streak = 0;
 uint8_t g_touch_point_error_streak = 0;
 
@@ -915,6 +919,7 @@ bool DeviceWaveshareS3TouchLCD4::getTouch(int16_t& x, int16_t& y) {
   const uint8_t points = status & 0x0F;
   if (points == 0) {
     writeTouchRegister(kTouchStatusRegister, 0);
+    if (g_touch_active) touch_direct_log::lifted(g_touch_direct);
     g_touch_active = false;
     g_touch_point_error_streak = 0;
     return false;
@@ -942,6 +947,14 @@ bool DeviceWaveshareS3TouchLCD4::getTouch(int16_t& x, int16_t& y) {
 
   g_touch_point_error_streak = 0;
   mapTouch(raw_x, raw_y, x, y);
+  int16_t now_x = x, now_y = y;
+  DirectTouch::Place place;
+  const bool direct = g_touch_direct.report(readTouchRegisters, !g_touch_active, points, raw_x, raw_y, place);
+  if (direct) {
+    mapTouch(static_cast<uint16_t>(place.x), static_cast<uint16_t>(place.y), x, y);
+    mapTouch(static_cast<uint16_t>(place.now_x), static_cast<uint16_t>(place.now_y), now_x, now_y);
+  }
+  touch_sample::note(now_x, now_y, micros(), direct);
   g_touch_last_x = x;
   g_touch_last_y = y;
   if (!g_touch_active) {

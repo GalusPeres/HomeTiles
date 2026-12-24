@@ -2,8 +2,8 @@
 
 #include <stdint.h>
 
-// Where the finger is, before the touch chip's own filter. This board's GT911
-// (a copy with an ARM core, version 250, settings fixed) reports a place that
+// Where the finger is, before the touch chip's own filter. The Guition S3's
+// GT911 (a copy with an ARM core, version 250, settings fixed) reports a place that
 // trails the finger as if on a string: 24 to 35 pixels on a slow drag, up to 52,
 // and it stays 25 behind when the finger comes to rest (b32 and b33 logs,
 // 2026-12-23; user: "immer schon", on every slider). What it measured is in its
@@ -14,9 +14,15 @@
 //
 // No documented registers, and other units may have another chip: used from the
 // first touch on that starts at the same place in both, and no more when they
-// disagree. No Arduino, no LVGL: test-s3-touch-direct.mjs.
+// disagree. The other 480x480 S3 boards name a GT911 as well (user 2026-12-24:
+// "alle S3, also mit diesem Touch-Chip"), nobody has seen this on them: three
+// touches far from each other have to agree there first. Only read, never
+// written. No Arduino, no LVGL: test-s3-touch-direct.mjs.
 class DirectTouch {
  public:
+  // `proven`: a board on which it was seen to be right.
+  explicit DirectTouch(bool proven) : proven_(proven) {}
+
   static constexpr uint16_t kRegister = 0x8A04;
   static constexpr uint32_t kBytes = 12;
   static constexpr int32_t kSize = 480;
@@ -41,7 +47,7 @@ class DirectTouch {
   // the panel 5 ms longer to draw a page (b35: 34 instead of 29 ms of copying,
   // the finger is read meanwhile); with a finger that is followed directly the
   // chip's place only watches over it.
-  bool needs_chip(bool first, uint32_t points) const { return first || !used_ || apart_ || points > 1 || same_ >= 4 || touch_.reports % 8 == 7; }
+  bool needs_chip(bool first, uint32_t points) const { return !proven_ || first || !used_ || apart_ || points > 1 || same_ >= 4 || touch_.reports % 8 == 7; }
 
   // A new report of the chip: a finger at `chip_x`, `chip_y` (the last known
   // place where it was not needed), `first` of a touch, `points` fingers.
@@ -71,7 +77,7 @@ class DirectTouch {
     // while the chip's place goes on is none.
     if (known && weight == same_weight_ && x16 == same_x16_ && y16 == same_y16_) {
       if (++same_ >= 8 && most(away(chip_x - same_chip_x_), away(chip_y - same_chip_y_)) >= 12) {
-        trust_ = 0;
+        forget();
         apart_ = true;
         apart_x_ = shown_x_ - chip_x;
         apart_y_ = shown_y_ - chip_y;
@@ -111,6 +117,15 @@ class DirectTouch {
     const int32_t behind = most(away(chip_x - shown_x_), away(chip_y - shown_y_));
     touch_.behind_sum += behind;
     if (behind > touch_.behind_most) touch_.behind_most = behind;
+    // The chip's place is never that far away for long.
+    far_ = behind > kFar ? far_ + 1 : 0;
+    if (!proven_ && far_ >= 5) {
+      forget();
+      apart_ = true;
+      apart_x_ = shown_x_ - chip_x;
+      apart_y_ = shown_y_ - chip_y;
+      return show(place, shown_x_, shown_y_);
+    }
     show(place, limit(shown_x_), limit(shown_y_));
     place.now_x = limit((to_x16 + 8) >> 4);
     place.now_y = limit((to_y16 + 8) >> 4);
@@ -119,11 +134,16 @@ class DirectTouch {
 
   const Touch& touch() const { return touch_; }
   // It has agreed with the chip often enough to be used.
-  bool trusted() const { return trust_ >= kTrusted; }
+  bool trusted() const {
+    return proven_ ? trust_ >= kTrusted : trust_ >= kTrustedUnproven && most_x_ - least_x_ >= kWide && most_y_ - least_y_ >= kWide;
+  }
   bool used() const { return used_; }
 
  private:
   static constexpr int32_t kTrusted = 1, kMostTrust = 6;
+  // On other boards: how many touches, how far apart in both directions, and
+  // how far the chip's place may stay behind afterwards.
+  static constexpr int32_t kTrustedUnproven = 3, kWide = 120, kFar = 140;
   // How far both may be from each other at the start: the same place, or a
   // finger that already went on when it came down (b34: 10 to 16 pixels in one
   // of four touches, the panel was still drawing), or a flick.
@@ -200,7 +220,9 @@ class DirectTouch {
     if (first && known) {
       // Also at the rim (b35: the swipes up there went by the chip's place
       // until the first touch further in).
-      if (apart <= kSame16) {
+      if (!proven_) {
+        agree(apart, inside, chip_x, chip_y);
+      } else if (apart <= kSame16) {
         if (trust_ < kMostTrust) ++trust_;
       } else if (inside && apart > kFlick16 && trust_ > 0) {
         --trust_;
@@ -218,11 +240,30 @@ class DirectTouch {
     x16_ = x16 + off_x16_;
     y16_ = y16 + off_y16_;
     way16_ = 0;
-    jumps_ = same_ = 0;
+    jumps_ = same_ = far_ = 0;
     most_weight_ = weight;
     shown_x_ = limit((x16_ + 8) >> 4);
     shown_y_ = limit((y16_ + 8) >> 4);
     return show(place, shown_x_, shown_y_);
+  }
+
+  void forget() {
+    trust_ = 0;
+    least_x_ = least_y_ = kSize;
+    most_x_ = most_y_ = 0;
+  }
+  // Memory that means something else agrees by chance once in several hundred
+  // touches; one that is off anywhere starts the count again.
+  void agree(int32_t apart, bool inside, int32_t x, int32_t y) {
+    if (apart > (trusted() ? kFlick16 : kSame16)) {
+      if (inside) forget();
+      return;
+    }
+    if (trust_ < kMostTrust) ++trust_;
+    if (x < least_x_) least_x_ = x;
+    if (y < least_y_) least_y_ = y;
+    if (x > most_x_) most_x_ = x;
+    if (y > most_y_) most_y_ = y;
   }
 
   bool show(Place& place, int32_t x, int32_t y) {
@@ -242,8 +283,10 @@ class DirectTouch {
     if (away(at16 - shown * 16) >= 12) shown = (at16 + 8) >> 4;
   }
 
+  const bool proven_;
   Touch touch_;
   int32_t trust_ = 0;
+  int32_t least_x_ = kSize, least_y_ = kSize, most_x_ = 0, most_y_ = 0, far_ = 0;
   bool used_ = false, apart_ = false;
   int32_t start_x16_ = 0, start_y16_ = 0, off_x16_ = 0, off_y16_ = 0, way16_ = 0;
   int32_t x16_ = 0, y16_ = 0, shown_x_ = 0, shown_y_ = 0;

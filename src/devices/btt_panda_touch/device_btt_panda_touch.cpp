@@ -15,6 +15,7 @@
 
 #include "src/devices/common/frame_pair.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/touch_direct_log.h"
 #include "src/devices/common/turned_copy.h"
 
 namespace DeviceBTTPandaTouch {
@@ -637,6 +638,7 @@ bool getTouch(int16_t& x, int16_t& y) {
     mapped_x = static_cast<int16_t>(kScreenWidth - 1 - mapped_x);
     mapped_y = static_cast<int16_t>(kScreenHeight - 1 - mapped_y);
   }
+  if (!g_touch_active) touch_direct_log::started(readTouchRegisters, raw_x, raw_y);
   g_touch_x = mapped_x;
   g_touch_y = mapped_y;
   g_touch_active = true;

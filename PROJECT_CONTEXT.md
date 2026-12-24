@@ -14,8 +14,8 @@ Last reviewed: 2026-12-24
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b49` (SD/exFAT HW pending; `firmware_version.h`, GitHub too).
-- Local builds: `-FastOnly`; FULL is often a date.
+- Test builds: `v0.9.12b50` (SD/exFAT HW pending; `firmware_version.h`).
+- Local builds: `-FastOnly`.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -23,7 +23,7 @@ Last reviewed: 2026-12-24
 
 - All v0.9.12 work: `experiment/p4-page-slide`, b48. Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
-- #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok.
+- #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
 - Power flow tile 28 (`src/types/power_flow/`): nodes in `/_tile_flow_entities` (lines 6/7: second sensor, HW pending), options in key_code; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).

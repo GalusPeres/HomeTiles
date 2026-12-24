@@ -9,6 +9,9 @@
 // told how. A board has nothing of its own for it: the P4's shared display
 // layer registers itself for all of its boards (p4_dsi_slide_engine.h). Until
 // something did, or where a panel cannot, the pages turn at once.
+// It is off from the start and switched on in Settings > Display. Until then
+// a driver only offers it: nothing is allocated, and no panel shows the trial
+// pictures a P4 needs once (p4_slide_tests.h).
 // The loop's task only.
 namespace display_slide {
 
@@ -36,11 +39,27 @@ struct Engine {
 namespace detail {
 inline Engine g_engine;
 inline bool g_only_pulled = false;
+inline bool (*g_start)() = nullptr;
+inline void (*g_hide)(bool on) = nullptr;
 }
 
-// Once, after the panel runs.
+// For the drivers, once the panel runs. `start` gets everything ready and
+// calls use() where the panel can. False: not at this moment, ask again.
+inline void offer(bool (*start)()) { detail::g_start = start; }
 inline void use(const Engine& engine) { detail::g_engine = engine; }
 inline bool available() { return detail::g_engine.ready != nullptr; }
+// Not known to be impossible: the setting is there.
+inline bool offered() { return detail::g_start || available(); }
+// The setting, at the start and once per loop pass.
+inline void want(bool on) {
+  if (!on || !detail::g_start) return;
+  if (detail::g_start()) detail::g_start = nullptr;
+}
+// Trial pictures are not to be seen: `hide` turns the light off and on again.
+inline void hide_trials(void (*hide)(bool on)) { detail::g_hide = hide; }
+inline void trials(bool on) {
+  if (detail::g_hide) detail::g_hide(on);
+}
 
 inline bool ready(PageWay way) { return available() && detail::g_engine.ready(way); }
 // `only_pulled`: there is no page beyond this one, it only gives way a little

@@ -1,5 +1,8 @@
 #include "src/devices/waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.h"
 #include "src/devices/device_select.h"
+#include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/rgb_readout.h"
+#include "src/devices/common/turned_copy.h"
 
 // Every .cpp of the sketch compiles for every profile: the ESP32-S3-only
 // headers below (Arduino_GFX_Library, esp_phy_init.h) exist only in this
@@ -11,7 +14,6 @@
 #include <LittleFS.h>
 #include "waveshare_lcd_port.h"
 
-#include <SD_MMC.h>
 #include <SD.h>
 #include <SPI.h>
 
@@ -54,8 +56,8 @@ namespace DeviceWaveshareS3TouchLCD7B {
     static bool g_littlefs_ready = false;
 
     // Software rotation. The RGB panel has no hardware rotation: the flush
-    // is transposed into the panel's fixed 800x480 scan order. An upright
-    // layout is 480x800; 90/270 turn it into the panel, 180 flips the
+    // is transposed into the panel's fixed 1024x600 scan order. An upright
+    // layout is 600x1024; 90/270 turn it into the panel, 180 flips the
     // landscape UI. The touch mapping uses the same effective rotation.
     static uint8_t g_rotation = 0;
     static bool g_upright = false;
@@ -64,9 +66,8 @@ namespace DeviceWaveshareS3TouchLCD7B {
     static constexpr size_t kRotateScratchPixels = 600U * 200U;
     static uint16_t g_rotate_line[1024];
 
-    // Touch: GT911 on the CH422G/I2C0 bus (SDA 8, SCL 9). The official
-    // Waveshare v9 demo uses the same bus and address 0x5D, and maps the
-    // controller coordinates 1:1 onto the native 800x480 panel.
+    // Touch: GT911 on the CH32V003's I2C0 bus (SDA 8, SCL 9), address 0x5D,
+    // its coordinates 1:1 on the native 1024x600 panel.
     static constexpr int8_t kTouchSda = 8;
     static constexpr int8_t kTouchScl = 9;
     static constexpr uint32_t kTouchFrequency = 400000;
@@ -76,33 +77,40 @@ namespace DeviceWaveshareS3TouchLCD7B {
     static constexpr uint16_t kTouchStatusRegister = 0x814E;
     static constexpr uint16_t kTouchPointRegister = 0x814F;
     // The GT911 reset line is not a GPIO on this board. It is EXIO1 of the
-    // CH422G IO expander, and the I2C address is latched on the rising edge of
+    // CH32V003 helper MCU, and the I2C address is latched on the rising edge of
     // that reset from the INT line (low -> 0x5D, high -> 0x14). The vendor
     // board configuration drives INT low during the reset pulse.
     static constexpr int8_t kTouchIntPin = 4;
 
+    // microSD by SPI, its chip select is EXIO4 below.
+    static constexpr int8_t kSdSck = 12;
+    static constexpr int8_t kSdMiso = 13;
+    static constexpr int8_t kSdMosi = 11;
+    static constexpr int8_t kSdUnusedCs = 15;
+    static constexpr uint32_t kSdFrequency = 4000000;
+
+    // The CH32V003 helper MCU: outputs and backlight.
     static constexpr uint8_t kCh32Address = 0x24;
     static constexpr uint8_t kCh32RegDirection = 0x02;
     static constexpr uint8_t kCh32RegOutput = 0x03;
     static constexpr uint8_t kCh32RegPwm = 0x05;
 
     static constexpr uint8_t kCh32PinTouchReset = 1 << 1;  // EXIO1
-    static constexpr uint8_t kCh32PinBacklightEn = 1 << 2; // EXIO2 (Backlight Power Enable!)
+    static constexpr uint8_t kCh32PinBacklightEn = 1 << 2; // EXIO2, the backlight's power
     static constexpr uint8_t kCh32PinLcdReset   = 1 << 3;  // EXIO3
     static constexpr uint8_t kCh32PinSdCs       = 1 << 4;  // EXIO4
-    // Bit 5 (EXIO5 = USB_SEL) bleibt 0, damit USB-Serial/JTAG aktiv bleibt!
+    // Bit 5 (EXIO5, USB_SEL) stays 0: with 1 the USB port's lines go to CAN.
     static constexpr uint8_t kCh32PinLcdVddEn   = 1 << 6;  // EXIO6
     static constexpr uint8_t kCh32OutputsIdle =
         kCh32PinTouchReset | kCh32PinBacklightEn | kCh32PinLcdReset |
         kCh32PinSdCs | kCh32PinLcdVddEn;  // 0x5E
-
 
     // Keep a held point across normal GT911 "no new frame" polls, but do not
     // let a broken I2C/data path leave LVGL pressed forever. At the 8 ms input
     // period, 16 consecutive real errors give the bus roughly 128 ms to recover.
     static constexpr uint8_t kTouchErrorReleaseThreshold = 16;
 
-    // The GT911 reset sequence drives the CH422G outputs (TP_RST, LCD_BL,
+    // The GT911 reset sequence drives the CH32V003 outputs (TP_RST, LCD_BL,
     // LCD_RST) and retries on every poll while no GT911 answers, which blocks
     // the loop for roughly 300 ms each time; the error-release threshold below
     // bounds a stuck press.
@@ -115,13 +123,15 @@ namespace DeviceWaveshareS3TouchLCD7B {
     static uint8_t g_touch_status_error_streak = 0;
     static uint8_t g_touch_point_error_streak = 0;
 
-    // One frame of this panel: 820 x 516 clocks at 14 MHz.
+    // One frame of this panel: 1194 x 634 clocks at 21 MHz.
+    static constexpr uint32_t kLineClocks =
+        EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
+        EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP;
+    static constexpr uint32_t kFrameLines =
+        EXAMPLE_LCD_HEIGHT + EXAMPLE_LCD_RGB_TIMING_VPW +
+        EXAMPLE_LCD_RGB_TIMING_VBP + EXAMPLE_LCD_RGB_TIMING_VFP;
     static constexpr uint32_t kRgbFramePeriodMs =
-        (((EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
-           EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP) *
-          (EXAMPLE_LCD_HEIGHT + EXAMPLE_LCD_RGB_TIMING_VPW +
-           EXAMPLE_LCD_RGB_TIMING_VBP + EXAMPLE_LCD_RGB_TIMING_VFP) * 1000U) +
-         EXAMPLE_LCD_RGB_TIMING_FREQ_HZ - 1U) /
+        (kLineClocks * kFrameLines * 1000U + EXAMPLE_LCD_RGB_TIMING_FREQ_HZ - 1U) /
         EXAMPLE_LCD_RGB_TIMING_FREQ_HZ;
 
 #if HT7_REFILL_TIMING
@@ -246,6 +256,9 @@ namespace DeviceWaveshareS3TouchLCD7B {
     // callbacks defined in its body would otherwise be inline functions with
     // external linkage in COMDAT sections, where the Xtensa linker cannot
     // place their literals ("dangerous relocation: l32r").
+    static void useSlides();
+    static void offerSlides();
+
     namespace {
     class WaveshareS3Lcd7AtomicDisplay final : public Arduino_RGB_Display {
      public:
@@ -340,6 +353,7 @@ namespace DeviceWaveshareS3TouchLCD7B {
           esp_lcd_rgb_panel_event_callbacks_t callbacks{};
           callbacks.on_vsync = onVsync;
           callbacks.on_frame_buf_complete = onFrameComplete;
+          callbacks.on_bounce_empty = onBounceEmpty;
           err = esp_lcd_rgb_panel_register_event_callbacks(
               panel_handle_, &callbacks, this);
         }
@@ -371,6 +385,12 @@ namespace DeviceWaveshareS3TouchLCD7B {
         atomic_pending_ = false;
         canonical_fb0_valid_ = true;
         _framebuffer = framebuffers_[0];
+        // The graph's cursor under a finger goes in whole, between two passes
+        // of the read-out (displayPushPixels, rgb_readout.h).
+        rgb_readout::setPanel(
+            rgb_readout::bounce_lines(kFrameLines, EXAMPLE_LCD_HEIGHT,
+                                      EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE / EXAMPLE_LCD_WIDTH),
+            kLineClocks * kFrameLines / (EXAMPLE_LCD_RGB_TIMING_FREQ_HZ / 1000000U));
 
         // The stock SDK sets CONFIG_LCD_RGB_RESTART_IN_VSYNC, so the driver
         // restarts the stream in every vertical blank. With a bounce buffer
@@ -386,6 +406,7 @@ namespace DeviceWaveshareS3TouchLCD7B {
         }
         if (storage_transition_) return false;
         if (atomic_pending_) return true;
+        endSlide(true);
 
         pending_index_ = active_index_ ^ 1U;
         if (pending_index_ == 0) canonical_fb0_valid_ = false;
@@ -422,6 +443,7 @@ namespace DeviceWaveshareS3TouchLCD7B {
       }
 
       void service() {
+        serviceStream();
         // A software JPEG decode on this S3 can legitimately take several
         // seconds before LVGL reaches the first full-screen flush. Keep a generous
         // failsafe for truly abandoned transitions without cancelling valid work.
@@ -440,6 +462,7 @@ namespace DeviceWaveshareS3TouchLCD7B {
 
       bool canonicalizeForStorage() {
         if (!panel_handle_) return false;
+        stopStream();
         storage_transition_ = true;
         if (atomic_pending_) {
           commitAtomicFrame();
@@ -511,6 +534,39 @@ namespace DeviceWaveshareS3TouchLCD7B {
         return err;
       }
 
+      // The page that follows the finger (rgb_bounce_slide.h): the UI draws the
+      // new one into the other framebuffer while the panel gets rows of both.
+      // Before anything else takes the framebuffers the slide ends.
+      bool slideReady() const {
+        return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && rgb_bounce_slide::ready();
+      }
+
+      bool beginSlide(rgb_bounce_slide::Start start) {
+        if (!slideReady()) return false;
+        start.from = active_index_;
+        if (!rgb_bounce_slide::begin(start)) return false;
+        sliding_ = true;
+        // Without a page that comes the UI goes on in the one on show.
+        if (display_slide::only_pulled()) return true;
+        pending_index_ = active_index_ ^ 1U;
+        if (pending_index_ == 0) canonical_fb0_valid_ = false;
+        _framebuffer = framebuffers_[pending_index_];
+        return true;
+      }
+
+      // forward: the page that came in stays. Otherwise the panel shows the old
+      // framebuffer again and the UI draws into that one, the same page anew.
+      void endSlide(bool forward) {
+        if (!sliding_) return;
+        sliding_ = false;
+        if (forward && !display_slide::only_pulled()) active_index_ = pending_index_;
+        rgb_bounce_slide::end(active_index_);
+        canonical_fb0_valid_ = active_index_ == 0;
+        _framebuffer = framebuffers_[active_index_];
+      }
+
+      bool sliding() const { return sliding_; }
+
       // Copies a row-major block in panel coordinates (end exclusive) into the
       // framebuffer LVGL currently draws to: the visible one, or the hidden one
       // while an atomic frame is open. The software rotation paths call it with
@@ -534,11 +590,60 @@ namespace DeviceWaveshareS3TouchLCD7B {
             static_cast<size_t>(y1 - y0) * _fb_width * sizeof(uint16_t));
       }
 
+      // The same for a panel mounted upside down: the block's last pixel comes
+      // first (turned_copy.h). Coordinates are the turned block's.
+      void writeTurned(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
+                       const uint16_t* data) {
+        if (!_framebuffer || !data || x0 < 0 || y0 < 0 || x1 > _fb_width ||
+            y1 > _fb_height || x1 <= x0 || y1 <= y0) {
+          return;
+        }
+        turned_copy::copy_180(
+            _framebuffer + static_cast<size_t>(y1 - 1) * _fb_width + x1 - 1,
+            _fb_width, data, x1 - x0, y1 - y0);
+        Cache_WriteBack_Addr(
+            reinterpret_cast<uint32_t>(
+                _framebuffer + static_cast<size_t>(y0) * _fb_width),
+            static_cast<size_t>(y1 - y0) * _fb_width * sizeof(uint16_t));
+      }
+
       uint16_t* framebuffer(uint8_t index) const {
         return index < 2 ? framebuffers_[index] : nullptr;
       }
 
      private:
+      void stopStream() { endSlide(true); }
+
+      void serviceStream() {
+        // Once the LVGL band has its memory (display_manager.cpp).
+        if (slide_offered_ || !panel_handle_) return;
+        slide_offered_ = true;
+        offerSlides();
+      }
+
+     public:
+      // The pages are to go with the finger. False: something has the
+      // framebuffers.
+      bool startSlides() {
+        if (atomic_pending_ || storage_transition_) return false;
+        rgb_bounce_slide::Config slide;
+        slide.panel = panel_handle_;
+        slide.framebuffers[0] = framebuffers_[0];
+        slide.framebuffers[1] = framebuffers_[1];
+        slide.width = _fb_width;
+        slide.height = _fb_height;
+        slide.bounce_bytes = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE * sizeof(uint16_t);
+        slide.burst_bytes = 64;
+        if (rgb_bounce_slide::init(slide)) useSlides();
+        return true;
+      }
+
+     private:
+
+      static bool IRAM_ATTR onBounceEmpty(esp_lcd_panel_handle_t, void* buffer, int first_pixel, int bytes, void*) {
+        return rgb_bounce_slide::fill(buffer, first_pixel, bytes);
+      }
+
       static bool IRAM_ATTR onFrameComplete(
           esp_lcd_panel_handle_t panel,
           const esp_lcd_rgb_panel_event_data_t* event_data, void* user_ctx) {
@@ -552,7 +657,8 @@ namespace DeviceWaveshareS3TouchLCD7B {
           noteRefill(esp_timer_get_time() * 1000, !self->storage_transition_);
         }
 #endif
-        return false;
+        rgb_readout::noteFrameEnd(static_cast<uint32_t>(esp_timer_get_time()));
+        return rgb_bounce_slide::frame_done();
       }
 
       static bool IRAM_ATTR onVsync(
@@ -599,6 +705,8 @@ namespace DeviceWaveshareS3TouchLCD7B {
       volatile bool restart_one_shot_armed_ = false;
       volatile bool restart_vsync_seen_ = false;
       volatile uint32_t restart_eof_baseline_ = 0;
+      bool sliding_ = false;
+      bool slide_offered_ = false;
     };
     }  // namespace
 
@@ -611,8 +719,6 @@ namespace DeviceWaveshareS3TouchLCD7B {
 
     static bool writeCh32Reg(uint8_t reg, uint8_t value);
 
-
-    // Backlight-Dimming über das CH32V003 PWM-Register 
     static bool g_wire_ready = false;
     static bool g_ch32_ready = false;
     static bool g_sd_ready = false;
@@ -638,6 +744,8 @@ namespace DeviceWaveshareS3TouchLCD7B {
         }
     }
 
+    // The CH32V003 dims the backlight: register 0x05 is an active-low PWM, 0xFF
+    // is off. It takes 8 to 247; at 0x00 its timer blanks.
     static void applyBacklight(bool on)
     {
         ensureCh32Ready();
@@ -776,11 +884,9 @@ namespace DeviceWaveshareS3TouchLCD7B {
     static void updateRotationResources()
     {
         const uint8_t rot = effectiveRotation();
-        // Portrait 90/270 and landscape 180 all transpose/reverse the flush
-        // through the scratch; only the identity orientation needs no buffer.
-        const bool needs_scratch =
-            (g_upright && (rot == 1 || rot == 3)) ||
-            (!g_upright && rot == 2);
+        // Portrait 90/270 transposes the flush through the scratch; the
+        // landscape orientations go straight into the framebuffer.
+        const bool needs_scratch = g_upright && (rot == 1 || rot == 3);
         if (needs_scratch) {
             if (!ensureRotateBuffer()) {
                 Serial.println(
@@ -793,7 +899,36 @@ namespace DeviceWaveshareS3TouchLCD7B {
     }
 
 
-    // Portrait 480x800 -> panel 800x480. The source area is transposed into
+    // The UI's connection to the pages that follow the finger. They lie in the
+    // panel as the flush below turns them.
+    static void useSlides()
+    {
+        display_slide::use(rgb_bounce_slide::engine(
+            [](PageWay) { return g_display_ready && g_gfx && g_gfx->slideReady(); },
+            [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+                if (!g_display_ready || !g_gfx) return false;
+                const uint8_t rot = effectiveRotation();
+                rgb_bounce_slide::Start start;
+                start.way = way;
+                start.lies = (rot & 1) == 0;
+                start.flipped = (rot & 2) != 0;
+                start.head = head;
+                start.strip = strip;
+                start.background = background;
+                start.edge = edge;
+                return g_gfx->beginSlide(start);
+            },
+            [](bool forward) { if (g_gfx) g_gfx->endSlide(forward); },
+            [] { return g_gfx && g_gfx->sliding(); }));
+    }
+
+    static void offerSlides()
+    {
+        display_slide::offer([] { return g_gfx && g_gfx->startSlides(); });
+    }
+
+
+    // Portrait 600x1024 -> panel 1024x600. The source area is transposed into
     // the panel's row-major scan order; the strip scratch keeps one
     // draw_bitmap per band. The fallback is one panel row at a time.
     static void pushRotatedPortrait(
@@ -855,7 +990,7 @@ namespace DeviceWaveshareS3TouchLCD7B {
     }
 
 
-    // Landscape 800x480 flipped for 180 degrees.
+    // Landscape 1024x600 flipped for 180 degrees.
     static void pushRotatedLandscape180(
         int32_t x,
         int32_t y,
@@ -863,42 +998,9 @@ namespace DeviceWaveshareS3TouchLCD7B {
         int32_t h,
         const uint16_t* data)
     {
-        const int32_t panel_w = EXAMPLE_LCD_WIDTH;
-        const int32_t panel_h = EXAMPLE_LCD_HEIGHT;
-        const int32_t dx = panel_w - x - w;
-        const int32_t dy0 = panel_h - y - h;
-
-        if (g_rotate_buffer && g_rotate_buffer_pixels > 0) {
-            int32_t strip = static_cast<int32_t>(
-                g_rotate_buffer_pixels / static_cast<size_t>(w));
-            if (strip < 1) {
-                strip = 1;
-            }
-            if (strip > h) {
-                strip = h;
-            }
-            for (int32_t row = 0; row < h; row += strip) {
-                const int32_t rows = std::min(strip, h - row);
-                uint16_t* dst = g_rotate_buffer;
-                for (int32_t v = 0; v < rows; ++v) {
-                    for (int32_t u = 0; u < w; ++u) {
-                        dst[(rows - 1 - v) * w + (w - 1 - u)] =
-                            data[(row + v) * w + u];
-                    }
-                }
-                const int32_t dy = panel_h - y - row - rows;
-                g_gfx->writeRect(dx, dy, dx + w, dy + rows, dst);
-            }
-            return;
-        }
-
-        for (int32_t v = 0; v < h; ++v) {
-            for (int32_t u = 0; u < w; ++u) {
-                g_rotate_line[u] = data[v * w + (w - 1 - u)];
-            }
-            const int32_t dest_y = dy0 + (h - 1 - v);
-            g_gfx->writeRect(dx, dest_y, dx + w, dest_y + 1, g_rotate_line);
-        }
+        const int32_t dx = EXAMPLE_LCD_WIDTH - x - w;
+        const int32_t dy = EXAMPLE_LCD_HEIGHT - y - h;
+        g_gfx->writeTurned(dx, dy, dx + w, dy + h, data);
     }
 
 
@@ -909,8 +1011,8 @@ namespace DeviceWaveshareS3TouchLCD7B {
         int32_t h,
         const uint16_t* data)
     {
-        const int32_t logical_w = g_upright ? EXAMPLE_LCD_WIDTH : EXAMPLE_LCD_WIDTH;
-        const int32_t logical_h = g_upright ? EXAMPLE_LCD_HEIGHT : EXAMPLE_LCD_HEIGHT;
+        const int32_t logical_w = g_upright ? EXAMPLE_LCD_HEIGHT : EXAMPLE_LCD_WIDTH;
+        const int32_t logical_h = g_upright ? EXAMPLE_LCD_WIDTH : EXAMPLE_LCD_HEIGHT;
         if (!g_display_ready || !g_gfx || !data || w <= 0 || h <= 0 ||
             x < 0 || y < 0 ||
             x + w > logical_w ||
@@ -919,15 +1021,22 @@ namespace DeviceWaveshareS3TouchLCD7B {
         }
 
         const uint8_t rot = effectiveRotation();
-        if (g_upright && (rot == 1 || rot == 3)) {
+        const bool portrait = g_upright && (rot == 1 || rot == 3);
+        // The panel's rows the area lies in.
+        const int32_t rows = portrait ? w : h;
+        const int32_t first_row =
+            portrait ? (rot == 3 ? EXAMPLE_LCD_HEIGHT - x - w : x)
+                     : (rot == 2 ? EXAMPLE_LCD_HEIGHT - y - h : y);
+        rgb_readout::beforeWrite(first_row, rows, w * h);
+        const uint32_t started_us = micros();
+        if (portrait) {
             pushRotatedPortrait(x, y, w, h, data, rot);
-            return;
-        }
-        if (!g_upright && rot == 2) {
+        } else if (rot == 2) {
             pushRotatedLandscape180(x, y, w, h, data);
-            return;
+        } else {
+            g_gfx->writeRect(x, y, x + w, y + h, data);
         }
-        g_gfx->writeRect(x, y, x + w, y + h, data);
+        rgb_readout::afterWrite(w * h, micros() - started_us);
     }
 
 
@@ -1133,7 +1242,6 @@ namespace DeviceWaveshareS3TouchLCD7B {
             return true;
         }
 
-        //Wire.begin(kTouchSda, kTouchScl, kTouchFrequency);
         ensureCh32Ready();
         HT7_DIAG("[DIAG] touch init: wire begin\n");
         delay(100);
@@ -1161,7 +1269,7 @@ namespace DeviceWaveshareS3TouchLCD7B {
 
     static void mapTouch(uint16_t raw_x, uint16_t raw_y, int16_t& x, int16_t& y)
     {
-        // The controller reports the panel's native 800x480 point. Map it to
+        // The controller reports the panel's native 1024x600 point. Map it to
         // the logical UI exactly opposite to the flush rotation, so the point
         // the user sees under the finger is the point LVGL receives.
         const int32_t px = std::min<int32_t>(
@@ -1308,9 +1416,11 @@ namespace DeviceWaveshareS3TouchLCD7B {
     }
 
 
+    // Dark when the brightness is 0: waking from sleep shows nothing until the
+    // new picture is there (PowerManager::wakeFromDisplaySleep).
     void displayWake()
     {
-        applyBacklight(true);
+        applyBacklight(g_brightness != 0);
     }
 
 
@@ -1347,35 +1457,41 @@ namespace DeviceWaveshareS3TouchLCD7B {
             g_gfx->fillScreen(0x0000);
             g_gfx->flush(true);
         }
+        if (g_sd_ready) {
+            SD.end();
+            g_sd_ready = false;
+            writeCh32Reg(kCh32RegOutput, currentCh32Outputs());
+        }
         delay(20);
     }
 
 
     bool initSDCard()
     {
-        static SPIClass g_sd_spi(FSPI);
+        static SPIClass sd_spi(FSPI);
         if (g_sd_ready && SD.cardType() != CARD_NONE) {
             return true;
         }
 
         ensureCh32Ready();
 
-        // 1. >= 74 Taktimpulse mit EXIO4 (SD_CS) = HIGH senden
+        // The card's chip select is EXIO4 of the CH32V003. A card enters SPI
+        // mode after at least 74 clocks without it.
         writeCh32Reg(kCh32RegOutput, kCh32OutputsIdle);
-        g_sd_spi.begin(12 /* SCK */, 13 /* MISO */, 11 /* MOSI */, -1);
-        g_sd_spi.beginTransaction(SPISettings(400000U, MSBFIRST, SPI_MODE0));
+        sd_spi.begin(kSdSck, kSdMiso, kSdMosi, -1);
+        sd_spi.beginTransaction(SPISettings(400000U, MSBFIRST, SPI_MODE0));
         for (int i = 0; i < 10; ++i) {
-            g_sd_spi.transfer(0xFF);
+            sd_spi.transfer(0xFF);
         }
-        g_sd_spi.endTransaction();
+        sd_spi.endTransaction();
 
-        // 2. EXIO4 (SD_CS) auf LOW ziehen und einen freien Dummy-GPIO (z. B. 15)
-        // als CS-Parameter an SD.begin() übergeben (da SD.begin(-1) in IDF 6 abweist)
+        // It is the only device on these lines and stays selected. SD.begin()
+        // needs a GPIO as chip select and gets one that nothing uses.
         writeCh32Reg(kCh32RegOutput,
-                    static_cast<uint8_t>(kCh32OutputsIdle & ~kCh32PinSdCs));
+                     static_cast<uint8_t>(kCh32OutputsIdle & ~kCh32PinSdCs));
         delay(5);
 
-        if (!SD.begin(15 /* Dummy-CS */, g_sd_spi, 4000000U)) {
+        if (!SD.begin(kSdUnusedCs, sd_spi, kSdFrequency)) {
             writeCh32Reg(kCh32RegOutput, kCh32OutputsIdle);
             g_sd_ready = false;
             Serial.println(
@@ -1508,6 +1624,6 @@ namespace DeviceWaveshareS3TouchLCD7B {
     {
     }
 
-} // namespace DeviceWaveshareS3TouchLCD7
+} // namespace DeviceWaveshareS3TouchLCD7B
 
 #endif  // DEVICE_WAVESHARE_S3_TOUCH_LCD_7B

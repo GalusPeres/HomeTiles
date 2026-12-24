@@ -46,7 +46,7 @@ for (const {name, code} of boards) {
 }
 assert.equal(ways.shared.length, 14, ways.shared.join(' '));
 assert.equal(ways.s3.length, 6, ways.s3.join(' '));
-assert.deepEqual(ways.bounce, ['btt_panda_touch', 'waveshare_s3_touch_lcd_7']);  // test-rgb-bounce-slide.mjs
+assert.deepEqual(ways.bounce, ['btt_panda_touch', 'waveshare_s3_touch_lcd_7', 'waveshare_s3_touch_lcd_7b']);  // test-rgb-bounce-slide.mjs
 assert.deepEqual(ways.own, ['m5stacks_tab5', 'waveshare_4b']);
 assert.deepEqual(ways.none.sort(), Object.keys(without).sort());
 
@@ -66,8 +66,62 @@ const b4 = read('src/devices/waveshare_4b/dsi_display.cpp');
 const b4End = b4.slice(b4.indexOf('void DsiDisplay::endSlide(bool forward) {'));
 assert.ok(b4End.indexOf('sliding_ = false;') < b4End.indexOf('if (forward) showHiddenFrame();') &&
   b4End.indexOf('showHiddenFrame();') < b4End.lastIndexOf('p4_dsi_slide_engine::end();'));
-// Untried boards get it in test builds first.
-assert.match(read('src/devices/page_slide_select.h'), /#if defined\(DEVICE_GUITION_JC8012P4A1_V2\) \|\| defined\(DEVICE_GUITION_ESP32_4848S040\) \|\| \\\s*defined\(HOMETILES_TEST_BETA\) \|\| defined\(HOMETILES_ISSUE38_BETA\) \|\| defined\(HOMETILES_CAMERA_BETA\)\s*#define DEVICE_PAGE_SLIDE_ON/);
+// Every build of every such board, the releases and GitHub's test builds too:
+// the setting decides (user 2026-12-24: "Keine extra Wurst"). It is off from
+// the start.
+const selected = read('src/devices/page_slide_select.h').replace(/\/\/[^\n]*/g, '');
+assert.deepEqual([...selected.matchAll(/defined\((\w+)\)/g)].map((match) => match[1]),
+  ['CONFIG_IDF_TARGET_ESP32P4', 'DEVICE_ESP32_S3_RGB_480', 'HOMETILES_LAB_PAGE_SLIDE']);
+for (const {name, code} of boards) assert.doesNotMatch(code, /DEVICE_PAGE_SLIDE/, `${name} knows no switch of its own`);
+for (const file of ['p4_dsi_slide_engine.cpp', 'rgb_sliding_display.h']) {
+  assert.match(read(`src/devices/common/${file}`), /display_slide::offer\(\[\]/, `${file} offers it, nothing more`);
+}
+assert.match(read('src/core/config/config_manager.h'), /bool page_slide = false;/);
+const slideUi = read('src/ui/navigation/page_slide.cpp');
+assert.match(slideUi, /void prepare\(\) \{ display_slide::want\(configManager\.getConfig\(\)\.page_slide\); \}/);
+assert.match(slideUi, /void service\(\) \{[\s\S]*?\n  prepare\(\);\n  display_slide::service\(\);/, 'switched on in Settings it works at once');
+assert.match(read('src/core/display/display_manager.cpp'), /void DisplayManager::applyShownScreen\(\) \{\n  if \(!disp\) return;\n  page_slide::prepare\(\);/,
+  'at the start before the light goes on');
+const offered = compileAndRun({
+  label: 'offered page slide',
+  harness: String.raw`
+#include <cstdio>
+#include "src/devices/common/display_slide.h"
+int g_starts = 0, g_lights = 0;
+bool g_busy = true, g_can = true;
+bool start() {
+  if (g_busy) return false;
+  ++g_starts;
+  display_slide::trials(true);
+  display_slide::trials(false);
+  if (g_can) display_slide::use({[](PageWay) { return true; }, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr});
+  return true;
+}
+int main() {
+  using namespace display_slide;
+  if (offered() || available()) return 1;
+  want(true);  // no driver has it
+  offer(start);
+  if (!offered() || available()) return 2;
+  for (int i = 0; i < 5; ++i) want(false);
+  if (g_starts || available() || ready(PageWay::FromLeft)) return 3;  // off: the panel is left alone
+  want(true);
+  if (g_starts || !offered()) return 4;  // not at this moment
+  g_busy = false;
+  hide_trials([](bool on) { g_lights += on ? 1 : 100; });
+  for (int i = 0; i < 5; ++i) want(true);
+  if (g_starts != 1 || g_lights != 101 || !available() || !offered() || !ready(PageWay::FromLeft)) return 5;
+  // A panel that cannot: tried once, then the setting goes.
+  use({});
+  g_can = false;
+  offer(start);
+  for (int i = 0; i < 5; ++i) want(true);
+  if (g_starts != 2 || available() || offered()) return 6;
+  std::puts("ok");
+}
+`,
+});
+if (offered !== null) assert.equal(offered.trim(), 'ok');
 
 // What shows of a page before it is drawn, on a panel that lies as the screen
 // does and on one that stands upright inside, both also turned by 180 degrees:
@@ -95,8 +149,8 @@ int esp_cache_msync(void* at, size_t bytes, int flags);
     'src/devices/common/p4_dsi_camera_presenter.h': `#pragma once
 #include "src/devices/common/p4_dsi_slide_engine.h"
 namespace p4_dsi_camera_presenter { class Presenter { public:
-  bool initSlides(); bool slideReady(PageWay, p4_dsi_slide_engine::Turn) const;
-  bool beginSlide(PageWay, p4_dsi_slide_engine::Turn, int32_t, int32_t, uint16_t, uint16_t); void endSlide(bool); bool sliding() const; }; }
+  bool initSlides() { return false; } bool slideReady(PageWay, p4_dsi_slide_engine::Turn) const { return false; }
+  bool beginSlide(PageWay, p4_dsi_slide_engine::Turn, int32_t, int32_t, uint16_t, uint16_t) { return false; } void endSlide(bool) {} bool sliding() const { return false; } }; }
 `,
   },
   sources: ['src/devices/common/p4_dsi_slide_engine.cpp'],

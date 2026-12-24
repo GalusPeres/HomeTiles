@@ -23,7 +23,14 @@ namespace rgb_readout {
 struct Lines {
   uint32_t all = 0;
   uint32_t blank = 0;
+  // Behind bounce buffers the CPU reads that many rows at a time.
+  uint32_t chunk = 1;
 };
+
+// Such a panel is read two buffers ahead of the glass: a frame's last rows
+// while two buffers of it are still to be shown, the next one's first two in
+// between, and from the third on each as the one before the last is out.
+inline Lines bounce_lines(uint32_t all, uint32_t rows, uint32_t chunk) { return {all, all - rows + chunk, chunk}; }
 
 constexpr uint32_t kMarginUs = 250;
 
@@ -32,8 +39,13 @@ constexpr uint32_t kMarginUs = 250;
 inline uint32_t wait_us(uint32_t phase_us, uint32_t period_us, Lines lines, uint32_t first_row, uint32_t last_row,
                         uint32_t copy_us) {
   if (period_us == 0 || lines.all == 0 || last_row < first_row) return 0;
+  uint32_t enters_line = lines.blank + first_row;
+  if (lines.chunk > 1) {
+    enters_line = first_row < 2 * lines.chunk ? 0 : enters_line - first_row % lines.chunk;
+    last_row += lines.chunk - 1 - last_row % lines.chunk;
+  }
   const uint32_t in_frame_us = phase_us % period_us;
-  const uint32_t enters_us = static_cast<uint32_t>(static_cast<uint64_t>(lines.blank + first_row) * period_us / lines.all);
+  const uint32_t enters_us = static_cast<uint32_t>(static_cast<uint64_t>(enters_line) * period_us / lines.all);
   const uint32_t leaves_us = static_cast<uint32_t>(static_cast<uint64_t>(lines.blank + last_row + 1) * period_us / lines.all) + kMarginUs;
   if (in_frame_us >= leaves_us) {
     // Past the rows: until the next frame reaches them.

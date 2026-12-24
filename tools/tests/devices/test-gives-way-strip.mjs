@@ -32,7 +32,7 @@ const out = compileAndRun({
     'freertos/semphr.h': '#pragma once\nusing SemaphoreHandle_t = void*;\ninline void xSemaphoreGiveFromISR(SemaphoreHandle_t, int*) {}\ninline int xSemaphoreTake(SemaphoreHandle_t, int) { return 0; }\n',
     'src/devices/common/p4_dsi_readout.h': '#pragma once\nnamespace p4_dsi_readout { inline void noteRefresh() {} }\n',
     'src/devices/device_select.h': '#pragma once\n',
-    'src/devices/common/p4_dsi_camera_presenter.h': '#pragma once\n#include "src/devices/common/p4_dsi_slide_engine.h"\nnamespace p4_dsi_camera_presenter { class Presenter {}; }\n',
+    'src/devices/common/p4_dsi_camera_presenter.h': '#pragma once\n#include "src/devices/common/p4_dsi_slide_engine.h"\nnamespace p4_dsi_camera_presenter { class Presenter { public: bool initSlides() { return false; } bool slideReady(PageWay, p4_dsi_slide_engine::Turn) const { return false; } bool beginSlide(PageWay, p4_dsi_slide_engine::Turn, int32_t, int32_t, uint16_t, uint16_t) { return false; } void endSlide(bool) {} bool sliding() const { return false; } }; }\n',
   },
   sources: ['src/devices/common/p4_dsi_slide_engine.cpp'],
   harness: String.raw`

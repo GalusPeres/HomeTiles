@@ -30,6 +30,7 @@ body:
         - Waveshare ESP32-S3 Touch LCD 4 (Rev 4.0)
         - Waveshare ESP32-S3 Touch LCD 4B
         - Waveshare ESP32-S3 Touch LCD 7 (experimental)
+        - Waveshare ESP32-S3 Touch LCD 7B (experimental)
         - Guition JC8012P4A1 V1
         - Guition JC8012P4A1 V2
         - Guition JC8012P4A1 V3 (ESP32-P4 v3.1 or newer)

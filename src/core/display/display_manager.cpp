@@ -661,6 +661,7 @@ void DisplayManager::setRotation(uint8_t rotation_value) {
 
 void DisplayManager::applyShownScreen() {
   if (!disp) return;
+  page_slide::prepare();
   const int32_t w = grid_layout::screen_w();
   const int32_t h = grid_layout::screen_h();
   if (lv_display_get_horizontal_resolution(disp) == w && lv_display_get_vertical_resolution(disp) == h) return;
@@ -668,7 +669,7 @@ void DisplayManager::applyShownScreen() {
   // (grid_layout::switchable); the driver first, then LVGL's screen.
   BoardHAL::displaySetUpright(grid_layout::turned());
   lv_display_set_resolution(disp, w, h);
-#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)  // its points are turned already
+#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)  // its points are turned already
   touch_sample::set_upright(grid_layout::turned() ? grid_layout::screen_w() : 0);
 #endif
   // The bands keep their lines at the new width.
@@ -885,7 +886,7 @@ bool IRAM_ATTR DisplayManager::readTouch(int16_t& x, int16_t& y) {
   !defined(DEVICE_GUITION_JC1060P470C_FAMILY) && \
   !defined(DEVICE_GUITION_JC4880P443_PORTRAIT) && \
   !defined(DEVICE_ESP32_S3_RGB_480) && \
-  !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+  !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
   switch (rotation & 0x03) {
     case 1:
       mapped_x = tp.y;
@@ -913,7 +914,7 @@ bool IRAM_ATTR DisplayManager::readTouch(int16_t& x, int16_t& y) {
   // itself, so the upright point is the same turn for every rotation.
   // The S3 7-inch driver owns both its software rotation and its touch
   // mapping, so its getTouch() already returns the final UI point.
-#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
   if (grid_layout::turned()) {
     const int16_t landscape_x = mapped_x;
     mapped_x = static_cast<int16_t>(grid_layout::screen_w() - 1 - mapped_y);

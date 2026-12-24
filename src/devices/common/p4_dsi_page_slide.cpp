@@ -21,6 +21,7 @@
 #include <cstring>
 
 #include "src/core/firmware/firmware_version.h"
+#include "src/devices/common/display_slide.h"
 #include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_frame.h"
@@ -699,12 +700,15 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   const auto keep = [&] {
     if (open) store.putBytes(kTestedKey, &tested, sizeof(tested));
   };
+  bool hidden = false;
   const auto run = [&](What what, int kind) {
     if (tested.count >= p4_slide_tests::kMostTrials) return false;
     Trial& trial = tested.trials[tested.count++];
     trial.what = static_cast<uint8_t>(what);
     trial.kind = static_cast<uint8_t>(kind);
     keep();
+    if (!hidden) display_slide::trials(true);
+    hidden = true;
     // As far as these tests got: a second round starts with the messages again.
     g_by_timer = tested.by_timer != 0;
     trial = try_ring(what, kind, period_us);
@@ -751,6 +755,7 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
     keep();
     if (!panel_runs()) restart();
   }
+  if (hidden) display_slide::trials(false);
   if (tested.finished) tested.finished = p4_slide_tests::kAllTested;
   keep();
   if (open) store.end();

@@ -7,7 +7,7 @@
 #include "src/devices/common/p4_dsi_readout.h"
 namespace panel_readout = p4_dsi_readout;
 #define AREA_JOIN_NOTES_FRAME
-#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+#elif defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32S31)
 #include "src/devices/common/rgb_readout.h"
 namespace panel_readout = rgb_readout;
 #define AREA_JOIN_NOTES_FRAME

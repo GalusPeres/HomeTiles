@@ -31,6 +31,7 @@ const DOCS_ROWS = {
   waveshare_s3_touch_lcd_4: 'Waveshare LCD-4 Rev 4.0 (S3)',
   waveshare_s3_touch_lcd_4b: 'Waveshare LCD-4B (S3)',
   waveshare_s3_touch_lcd_7: 'Waveshare LCD-7 (S3)',
+  waveshare_s3_touch_lcd_7b: 'Waveshare LCD-7B (S3)',
   guition_jc8012p4a1: 'Guition JC8012P4A1 V1',
   guition_jc8012p4a1_v2: 'Guition JC8012P4A1 V2',
   guition_jc8012p4a1_v3: 'Guition JC8012P4A1 V3',

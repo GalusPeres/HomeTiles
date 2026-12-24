@@ -151,29 +151,21 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
 
   // The stream started again, in step with the panel.
   void streamRestarted() {
-#if defined(DEVICE_PAGE_SLIDE_ON)
     watch_.restart(stream_.line_clocks * stream_.lines, stream_.line_clocks * (stream_.lines - static_cast<uint32_t>(_fb_height)),
                    stream_.pclk_hz / 1000000U);
-#endif
   }
 
   // Once per loop pass.
   void serviceStream() {
-#if defined(DEVICE_PAGE_SLIDE_ON)
     // Once the LVGL band has its memory (display_manager.cpp).
-    if (!slide_tried_ && panel_handle_ && stream_.pclk_hz && !atomic_pending_ && !storage_transition_) {
-      slide_tried_ = true;
-      rgb_page_slide::Config slide;
-      slide.framebuffers[0] = framebuffers_[0];
-      slide.framebuffers[1] = framebuffers_[1];
-      slide.width = _fb_width;
-      slide.height = _fb_height;
-      slide.period_us = stream_.line_clocks * stream_.lines / (stream_.pclk_hz / 1000000U);
-      if (rgb_page_slide::init(slide, active_index_)) useSlides();
-      rgb_readout::setPanel({static_cast<int32_t>(stream_.lines), static_cast<int32_t>(stream_.lines) - _fb_height}, slide.period_us);
+    if (!stream_known_ && panel_handle_ && stream_.pclk_hz) {
+      stream_known_ = true;
+      rgb_readout::setPanel({static_cast<int32_t>(stream_.lines), static_cast<int32_t>(stream_.lines) - _fb_height}, periodUs());
+      static RgbSlidingDisplay* display = nullptr;
+      display = this;
+      display_slide::offer([] { return display->startSlides(); });
     }
     straightenPicture();
-#endif
   }
 
   esp_lcd_panel_handle_t panel_handle_ = nullptr;
@@ -191,6 +183,21 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     uint16_t* const top = _framebuffer + static_cast<size_t>(_fb_height - y - h) * _fb_width;
     turned_copy::copy_180(top + static_cast<size_t>(h) * _fb_width - 1 - x, _fb_width, data, w, h);
     Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(top), static_cast<uint32_t>(_fb_width * h * 2));
+    return true;
+  }
+
+  uint32_t periodUs() const { return stream_.line_clocks * stream_.lines / (stream_.pclk_hz / 1000000U); }
+
+  // The pages are to go with the finger. False: something has the framebuffers.
+  bool startSlides() {
+    if (atomic_pending_ || storage_transition_) return false;
+    rgb_page_slide::Config slide;
+    slide.framebuffers[0] = framebuffers_[0];
+    slide.framebuffers[1] = framebuffers_[1];
+    slide.width = _fb_width;
+    slide.height = _fb_height;
+    slide.period_us = periodUs();
+    if (rgb_page_slide::init(slide, active_index_)) useSlides();
     return true;
   }
 
@@ -250,7 +257,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   rgb_scanout::Watch watch_;
   uint32_t straightened_ms_ = 0;
   bool sliding_ = false;
-  bool slide_tried_ = false;
+  bool stream_known_ = false;
   bool slide_off_ = false;
   uint8_t slide_slips_ = 0;
   uint32_t slide_ended_ms_ = 0;

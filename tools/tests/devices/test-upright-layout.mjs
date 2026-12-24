@@ -24,7 +24,7 @@ const compiler = ['clang++', 'g++'].find(c => spawnSync(c, ['--version']).status
 if (!compiler) {
   console.log('SKIP: native upright copy check needs a C++ compiler');
 } else {
-  const turn = display.slice(display.indexOf('#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)\n  if (grid_layout::turned()) {'),
+  const turn = display.slice(display.indexOf('#if !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)\n  if (grid_layout::turned()) {'),
     display.indexOf('  x = mapped_x;\n'));
   const landscape = (source, from, to) => source.slice(source.indexOf(from), source.indexOf(to));
   const v2Touch = landscape(v2, '  if (g_rotation & 0x02) {\n    mapped_x = logical_w - 1', '  if (mapped_x < 0) mapped_x = 0;');

@@ -224,12 +224,12 @@ const read = (file) => readRepoFile(file).replace(/\r\n?/g, '\n');
 const engine = read('src/devices/common/rgb_bounce_slide.cpp');
 const fill = engine.slice(engine.indexOf('bool IRAM_ATTR fill('), engine.indexOf('bool IRAM_ATTR frame_done('));
 assert.doesNotMatch(fill, /Serial|g_motion|portENTER|float/, 'the interrupt copies, the task computes');
-for (const board of ['waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.cpp', 'btt_panda_touch/device_btt_panda_touch.cpp']) {
+for (const board of ['waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.cpp', 'waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.cpp', 'btt_panda_touch/device_btt_panda_touch.cpp']) {
   const code = read(`src/devices/${board}`);
   assert.match(code, /callbacks\.on_bounce_empty = onBounceEmpty;/, board);
   assert.match(code, /callbacks\.on_frame_buf_complete = onFrameComplete;/, board);
   assert.match(code, /IRAM_ATTR onBounceEmpty\([^{]*\{\s*return rgb_bounce_slide::fill\(buffer, first_pixel, bytes\);/, board);
   assert.match(code, /return rgb_bounce_slide::frame_done\(\);/, board);
-  assert.match(code, /#if defined\(DEVICE_PAGE_SLIDE_ON\)[\s\S]*rgb_bounce_slide::init\(slide\)/, `${board}: tried in test builds first`);
+  assert.match(code, /bool startSlides\(\) \{\s*if \([^)]*\) return false;[\s\S]*?rgb_bounce_slide::init\(slide\)/, `${board}: once it is switched on`);
 }
 console.log(`RGB bounce slide: ${slides} slides in every turn, ${pictures} pictures, each one of both pages at one place`);

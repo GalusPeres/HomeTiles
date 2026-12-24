@@ -191,6 +191,33 @@ int main() {
       if ((last - first + 1) * double(kPeriod) / 518 + copy + 2 * rgb_readout::kMarginUs < kPeriod) assert(to <= enters + 1 || from >= leaves - 1);
     }
   }
+  // Behind bounce buffers the CPU reads 20 rows at a time, two buffers ahead of
+  // the glass: the first two of a frame right after the last one's end and once
+  // more at the driver's restart in the blanking, each other as the one before
+  // the last is out (Waveshare S3 7-inch 800x480, 7B 1024x600).
+  for (const auto& panel : {std::pair<uint32_t, uint32_t>{516, 480}, std::pair<uint32_t, uint32_t>{634, 600}}) {
+    const uint32_t all = panel.first, rows = panel.second, period = all * 57, blank = all - rows;
+    const rgb_readout::Lines bounce = rgb_readout::bounce_lines(all, rows, 20);
+    for (uint32_t first = 0; first < rows; first += 7) for (uint32_t last = first; last < rows; last += 13) for (uint32_t phase = 0; phase < period; phase += 407) {
+      const uint32_t copy = 200 + (last - first) * 6;
+      if ((last - first + 41) * double(period) / all + copy + 2 * rgb_readout::kMarginUs >= period - (first < 40 ? (blank + 60) * 57.0 : 0.0)) continue;
+      const uint32_t wait = rgb_readout::wait_us(phase, period, bounce, first, last, copy);
+      assert(wait <= period + rgb_readout::kMarginUs);
+      const double from = phase + wait, to = from + copy;
+      const auto apart = [&](double read_line, int frame) {
+        const double starts = (frame * double(all) + read_line) * 57, ends = starts + 900;
+        assert(to <= starts + 1 || from >= ends - 1);
+      };
+      for (int frame = 0; frame < 4; ++frame) for (uint32_t chunk = first / 20; chunk <= last / 20; ++chunk) {
+        if (chunk < 2) {
+          apart(20.0 * (chunk + 1), frame);
+          apart(40.0 + blank / 2.0, frame);
+        } else {
+          apart(20.0 + blank + 20.0 * chunk, frame);
+        }
+      }
+    }
+  }
   assert(rgb_readout::wait_us(100, 0, lines, 0, 5, 10) == 0 && rgb_readout::wait_us(100, kPeriod, {}, 0, 5, 10) == 0);
 
   const Panel panels[] = {

@@ -889,10 +889,14 @@ void end_slide(bool forward) {
 }
 
 void init_slides() {
-#if defined(DEVICE_PAGE_SLIDE_ON)
-  if (!g_panel_fb || !g_full_refresh || !ensure_hidden_fb() || !p4_dsi_slide_engine::init(slide_surface())) return;
-  display_slide::use(p4_dsi_slide_engine::engine(slide_ready, begin_slide, end_slide, [] { return g_sliding; }));
-#endif
+  if (!g_panel_fb || !g_full_refresh) return;
+  display_slide::offer([] {
+    if (g_hidden_active || g_full_active) return false;
+    if (ensure_hidden_fb() && p4_dsi_slide_engine::init(slide_surface())) {
+      display_slide::use(p4_dsi_slide_engine::engine(slide_ready, begin_slide, end_slide, [] { return g_sliding; }));
+    }
+    return true;
+  });
 }
 
 }  // namespace

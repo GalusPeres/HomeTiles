@@ -80,7 +80,6 @@ esp_lcd_panel_handle_t g_panel = nullptr;
 uint16_t* g_framebuffer = nullptr;
 uint16_t* g_framebuffers[2] = {nullptr, nullptr};
 bool g_sliding = false;
-bool g_slide_tried = false;
 // The buffer the panel is scanning right now. The UI is drawn into the other
 // one and the panel switches over at the frame boundary, so a redraw never
 // tears: the panel always reads a finished picture.
@@ -322,10 +321,9 @@ void endSlide(bool forward) {
   g_frameOpen = false;
 }
 
-void initSlides() {
-#if defined(DEVICE_PAGE_SLIDE_ON)
-  if (g_slide_tried || !g_display_ready) return;
-  g_slide_tried = true;
+// The pages are to go with the finger. False: a frame is being drawn.
+bool startSlides() {
+  if (g_frameOpen) return false;
   rgb_bounce_slide::Config slide;
   slide.panel = g_panel;
   slide.framebuffers[0] = g_framebuffers[0];
@@ -337,7 +335,7 @@ void initSlides() {
   if (rgb_bounce_slide::init(slide)) {
     display_slide::use(rgb_bounce_slide::engine(slideReady, beginSlide, endSlide, [] { return g_sliding; }));
   }
-#endif
+  return true;
 }
 
 bool initDisplay() {
@@ -399,7 +397,6 @@ bool initDisplay() {
   callbacks.on_frame_buf_complete = onFrameComplete;
   if (esp_lcd_rgb_panel_register_event_callbacks(g_panel, &callbacks, nullptr) != ESP_OK) {
     Serial.println("[Device/BTT Panda Touch] RGB callbacks failed, pages turn at once");
-    g_slide_tried = true;
     g_pictures_counted = false;
   }
   err = esp_lcd_panel_reset(g_panel);
@@ -433,6 +430,7 @@ bool initDisplay() {
   syncRegion(g_framebuffers[0], 0, 0, kScreenWidth, kScreenHeight);
   syncRegion(g_framebuffers[1], 0, 0, kScreenWidth, kScreenHeight);
   g_display_ready = true;
+  if (g_pictures_counted) display_slide::offer(startSlides);
   Serial.printf("[Device/BTT Panda Touch] RGB panel up, %dx%d, pclk=%u MHz\n",
                 kScreenWidth, kScreenHeight,
                 static_cast<unsigned>(kPanelPclkHz / 1000000U));
@@ -457,7 +455,7 @@ bool init() {
   return true;
 }
 
-void update() { initSlides(); }
+void update() {}
 
 void displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
                        const uint16_t* data) {

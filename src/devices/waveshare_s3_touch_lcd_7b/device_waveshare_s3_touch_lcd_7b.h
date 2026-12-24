@@ -23,7 +23,7 @@ inline constexpr Device::Profile kProfile{
     Device::RotationStepMode::QuarterTurns,
     0,
     2,
-    Device::Capabilities{true, false, false, false, false, false},
+    Device::Capabilities{false, false, false, false, false, false},
     kHardwareIoProfile,
 };
 

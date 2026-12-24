@@ -27,6 +27,7 @@ assert.match(give, /active_tab_index != 0 \|\| access_over_popup \|\| page_previ
 // UI goes on in its framebuffer. In every driver.
 const drivers = ['src/devices/common/p4_dsi_camera_presenter.cpp', 'src/devices/common/rgb_sliding_display.h', 'src/devices/waveshare_4b/dsi_display.cpp',
   'src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp', 'src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.cpp',
+  'src/devices/waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.cpp',
   'src/devices/btt_panda_touch/device_btt_panda_touch.cpp'];
 for (const file of drivers) assert.match(read(file), /display_slide::only_pulled\(\)/, file);
 const inShown = /Without a page that comes the UI goes on in the one on show[\s\S]{0,120}display_slide::only_pulled\(\)/;
@@ -48,9 +49,11 @@ const stubs = {
 #include <cstring>
 struct FakeSerial { template <typename... Args> void printf(const char*, Args...) {} void println(const char*) {} };
 inline FakeSerial Serial;
-uint32_t millis(); uint32_t micros();
+uint32_t millis(); uint32_t micros(); inline void delay(uint32_t) {}
 `,
-  'src/devices/page_slide_select.h': '#pragma once\n#define DEVICE_PAGE_SLIDE\n#define DEVICE_PAGE_SLIDE_ON\n',
+  'src/core/config/config_manager.h': '#pragma once\nstruct ConfigManager { struct Config { bool page_slide = true; }; const Config& getConfig() const { static Config config; return config; } };\ninline ConfigManager configManager;\n',
+  'src/core/hardware/board_hal.h': '#pragma once\n#include <cstdint>\nnamespace BoardHAL { inline uint8_t getBrightness() { return 90; } inline void setBrightness(uint8_t) {} }\n',
+  'src/devices/page_slide_select.h': '#pragma once\n#define DEVICE_PAGE_SLIDE\n',
   'src/core/display/display_manager.h': '#pragma once\n#include <cstdint>\nstruct DisplayManager { static bool readTouch(int16_t&, int16_t&) { return false; } };\n',
   'src/tiles/config/grid_layout.h': '#pragma once\n#define GRID_PAD_TOP 128\nnamespace grid_layout { inline bool head_bar() { return true; } inline int screen_w() { return 1280; } inline int screen_h() { return 800; } }\n',
   'src/tiles/config/tile_config.h': '#pragma once\n#include <cstdint>\nstruct TileConfig { uint16_t getActiveFolderId() const { return 7; } };\ninline TileConfig tileConfig;\n',

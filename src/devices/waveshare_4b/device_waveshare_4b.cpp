@@ -325,16 +325,18 @@ bool init_display() {
   p4_dsi_ui_ppa::registerFramebufferCopy({&g_ui_ppa,
       static_cast<int32_t>(display_cfg.width), static_cast<int32_t>(display_cfg.height),
       band_framebuffer, band_quarter_turns, band_written});
-#if defined(DEVICE_PAGE_SLIDE_ON)
-  if (g_gfx->initSlides()) {
-    display_slide::use(p4_dsi_slide_engine::engine(
-        [](PageWay way) { return !g_full_active && g_gfx->slideReady(way); },
-        [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
-          return !g_full_active && g_gfx->beginSlide(way, head, strip, background, edge);
-        },
-        [](bool forward) { g_gfx->endSlide(forward); }, [] { return g_gfx->sliding(); }));
-  }
-#endif
+  display_slide::offer([] {
+    if (g_full_active) return false;
+    if (g_gfx->initSlides()) {
+      display_slide::use(p4_dsi_slide_engine::engine(
+          [](PageWay way) { return !g_full_active && g_gfx->slideReady(way); },
+          [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+            return !g_full_active && g_gfx->beginSlide(way, head, strip, background, edge);
+          },
+          [](bool forward) { g_gfx->endSlide(forward); }, [] { return g_gfx->sliding(); }));
+    }
+    return true;
+  });
   return true;
 }
 

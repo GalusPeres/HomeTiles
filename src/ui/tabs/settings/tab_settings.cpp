@@ -286,7 +286,7 @@ unsigned sleep_step_seconds(int index) { return sleep_seconds_from_index(index);
 bool quarter_turns() { return Device::supportsQuarterTurnRotation(); }
 
 uint8_t rotation_index() {
-#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
   // Two menu entries per layout: 90/270 portrait, 0/180 landscape. The
   // stored quarter turn may be any of the four values from older settings;
   // fold it onto the orientation it actually produces.
@@ -359,7 +359,7 @@ void saver_brightness_changed(int percent, bool final) {
 }
 
 void rotation_selected(uint8_t index) {
-#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
   // Same two-entry menu as rotation_index(): index 0 is the first label.
   apply_display_rotation(grid_layout::turned()
                              ? static_cast<uint8_t>(index ? 3 : 1)
@@ -393,7 +393,7 @@ void volume_changed(int percent, bool final) {
 
 void microphone_selected(bool on) { speaker::setMicEnabled(on, "panel settings"); }
 
-bool page_slide_offered() { return display_slide::available(); }
+bool page_slide_offered() { return display_slide::offered(); }
 bool page_slide_on() { return configManager.getConfig().page_slide; }
 void page_slide_selected(bool on) {
   configManager.savePageSlide(on);

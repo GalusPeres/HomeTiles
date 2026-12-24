@@ -191,7 +191,7 @@ constexpr bool upright_ready() {
     defined(DEVICE_GUITION_JC1060P470C) || defined(DEVICE_GUITION_JC1060P470C_V2) || \
     defined(DEVICE_GUITION_JC1060P470C_V3) || \
     defined(DEVICE_WAVESHARE_TOUCH_LCD_7B) || defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \
-    defined(DEVICE_WAVESHARE_TOUCH_LCD_5) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) || \
+    defined(DEVICE_WAVESHARE_TOUCH_LCD_5) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY) || \
     defined(DEVICE_LINUX)
   return true;
 #else

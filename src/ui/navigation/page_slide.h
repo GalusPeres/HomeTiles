@@ -56,6 +56,9 @@ void poll();
 // whatever the framebuffer held; then it is there.
 void before_draw();
 void drawn();
+// With the settings read and the panel still dark: where pages go with the
+// finger, the panel is made ready for it.
+void prepare();
 // Once per loop pass, outside LVGL: ends a slide that arrived.
 void service();
 
@@ -67,6 +70,7 @@ inline void touch(bool, int32_t, int32_t) {}
 inline void poll() {}
 inline void before_draw() {}
 inline void drawn() {}
+inline void prepare() {}
 inline void service() {}
 
 #endif

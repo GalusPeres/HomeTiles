@@ -128,7 +128,7 @@ void displaySetUpright(bool upright) {
     defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
     defined(DEVICE_GUITION_JC1060P470C_FAMILY) || \
     defined(DEVICE_WAVESHARE_TOUCH_LCD_7B) || defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \
-    defined(DEVICE_WAVESHARE_TOUCH_LCD_5) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) || \
+    defined(DEVICE_WAVESHARE_TOUCH_LCD_5) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY) || \
     defined(DEVICE_LINUX)
   DeviceImpl::displaySetUpright(upright);
 #else
@@ -218,14 +218,14 @@ fs::FS& storageFS() {
 
 void storageWriteBegin() {
 #if defined(DEVICE_ESP32_S3_RGB_480) || \
-    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
   DeviceImpl::storageWriteBegin();
 #endif
 }
 
 void storageWriteEnd() {
 #if defined(DEVICE_ESP32_S3_RGB_480) || \
-    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
   DeviceImpl::storageWriteEnd();
 #endif
 }

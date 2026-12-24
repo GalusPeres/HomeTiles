@@ -147,7 +147,7 @@ assert.match(deviceCode, /void displaySleep\(\)\s*\{\s*applyBacklight\(false\);/
 assert.match(deviceCode, /void displayWake\(\)\s*\{\s*applyBacklight\(g_brightness != 0\);/);
 // The board shares the S3 memory, storage and OTA handling of the group.
 assert.match(fs.readFileSync(path.join(repoRoot, 'src/devices/device_select.h'), 'utf8'),
-  /defined\(DEVICE_BTT_PANDA_TOUCH\) \|\| \\\r?\n\s+defined\(DEVICE_WAVESHARE_S3_TOUCH_LCD_7\)\r?\n#define DEVICE_ESP32_S3_RGB_480/);
+  /defined\(DEVICE_BTT_PANDA_TOUCH\) \|\| \\\r?\n\s+defined\(DEVICE_WAVESHARE_S3_TOUCH_LCD_7\) \|\| \\\r?\n\s+defined\(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B\)\r?\n#define DEVICE_ESP32_S3_RGB_480/);
 
 assert.doesNotMatch(port, /esp_display_panel|esp_panel::/);
 assert.doesNotMatch(deviceCode, /esp_display_panel|esp_panel::|LCD\*|BusRGB/);

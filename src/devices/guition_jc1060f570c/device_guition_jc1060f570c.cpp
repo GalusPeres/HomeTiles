@@ -11,9 +11,11 @@
 #include <esp_heap_caps.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
+#include <esp_timer.h>
 
 #include <algorithm>
 
+#include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/turned_copy.h"
 
 namespace {
@@ -35,6 +37,14 @@ constexpr int kPanelData[16] = {36, 37, 38, 39, 46, 7,  35, 48,
 #define HOMETILES_JC1060F570C_PCLK_HZ 34000000UL
 #endif
 constexpr uint32_t kPanelPclkHz = HOMETILES_JC1060F570C_PCLK_HZ;
+constexpr uint32_t kHsyncPulse = 24;
+constexpr uint32_t kHsyncBackPorch = 160;
+constexpr uint32_t kHsyncFrontPorch = 136;
+constexpr uint32_t kVsyncPulse = 1;
+constexpr uint32_t kVsyncBackPorch = 23;
+constexpr uint32_t kVsyncFrontPorch = 11;
+constexpr uint32_t kLineClocks = kPanelWidth + kHsyncPulse + kHsyncBackPorch + kHsyncFrontPorch;
+constexpr uint32_t kFrameLines = kPanelHeight + kVsyncPulse + kVsyncBackPorch + kVsyncFrontPorch;
 
 // Backlight: LEDC on GPIO52, 20 kHz, 10-bit, active-high (vendor config).
 constexpr int kBacklightPin = 52;
@@ -103,6 +113,11 @@ void applyBrightness(uint8_t value, bool remember = true) {
   ledcWrite(kBacklightPin, duty);
 }
 
+bool IRAM_ATTR onFrameComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t*, void*) {
+  rgb_readout::noteFrameEnd(static_cast<uint32_t>(esp_timer_get_time()));
+  return false;
+}
+
 bool initDisplay() {
   if (g_display_ready) return true;
 
@@ -111,12 +126,12 @@ bool initDisplay() {
   config.timings.pclk_hz = kPanelPclkHz;
   config.timings.h_res = kPanelWidth;
   config.timings.v_res = kPanelHeight;
-  config.timings.hsync_pulse_width = 24;
-  config.timings.hsync_back_porch = 160;
-  config.timings.hsync_front_porch = 136;
-  config.timings.vsync_pulse_width = 1;
-  config.timings.vsync_back_porch = 23;
-  config.timings.vsync_front_porch = 11;
+  config.timings.hsync_pulse_width = kHsyncPulse;
+  config.timings.hsync_back_porch = kHsyncBackPorch;
+  config.timings.hsync_front_porch = kHsyncFrontPorch;
+  config.timings.vsync_pulse_width = kVsyncPulse;
+  config.timings.vsync_back_porch = kVsyncBackPorch;
+  config.timings.vsync_front_porch = kVsyncFrontPorch;
   config.timings.flags.pclk_active_neg = 1;
   config.data_width = 16;
   config.in_color_format = LCD_COLOR_FMT_RGB565;
@@ -135,7 +150,16 @@ bool initDisplay() {
   config.flags.fb_in_psram = 1;
 
   esp_err_t err = esp_lcd_new_rgb_panel(&config, &g_panel);
-  if (err == ESP_OK) err = esp_lcd_panel_reset(g_panel);
+  if (err == ESP_OK) {
+    esp_lcd_rgb_panel_event_callbacks_t callbacks{};
+    callbacks.on_frame_buf_complete = onFrameComplete;
+    // Without it the UI writes at once, as before.
+    if (esp_lcd_rgb_panel_register_event_callbacks(g_panel, &callbacks, nullptr) == ESP_OK) {
+      rgb_readout::setPanel({kFrameLines, kFrameLines - kPanelHeight},
+                            kLineClocks * kFrameLines / (kPanelPclkHz / 1000000U));
+    }
+    err = esp_lcd_panel_reset(g_panel);
+  }
   if (err == ESP_OK) err = esp_lcd_panel_init(g_panel);
   if (err == ESP_OK) {
     void* fb = nullptr;
@@ -309,17 +333,24 @@ void DeviceGuitionJC1060F570C::displayPushPixels(int32_t x, int32_t y,
       x + w > kPanelWidth || y + h > kPanelHeight) {
     return;
   }
-  if ((g_rotation & 0x03) != 2) {
+  const bool turned = (g_rotation & 0x03) == 2;
+  const int32_t py = turned ? kPanelHeight - y - h : y;
+  // The graph's cursor under a finger goes in whole, between two passes of the
+  // read-out (rgb_readout.h).
+  rgb_readout::beforeWrite(py, h, w * h);
+  const uint32_t started_us = micros();
+  if (!turned) {
     esp_lcd_panel_draw_bitmap(g_panel, x, y, x + w, y + h, data);
+    rgb_readout::afterWrite(w * h, micros() - started_us);
     return;
   }
   // 180 degrees: the area lies at the opposite place, copied there directly.
   // Drawing the framebuffer onto itself only writes back the CPU cache.
   const int32_t px = kPanelWidth - x - w;
-  const int32_t py = kPanelHeight - y - h;
   turned_copy::copy_180(g_framebuffer + static_cast<size_t>(py + h - 1) * kPanelWidth + px + w - 1,
                         kPanelWidth, data, w, h);
   esp_lcd_panel_draw_bitmap(g_panel, px, py, px + w, py + h, g_framebuffer);
+  rgb_readout::afterWrite(w * h, micros() - started_us);
 }
 
 void DeviceGuitionJC1060F570C::displayPushPixelsDMA(int32_t x, int32_t y,

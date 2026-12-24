@@ -1,6 +1,7 @@
 #include "src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.h"
 #include "src/devices/device_select.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/turned_copy.h"
 
 // Every .cpp of the sketch compiles for every profile: the ESP32-S3-only
@@ -105,12 +106,14 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static uint8_t g_touch_point_error_streak = 0;
 
     // One frame of this panel: 820 x 516 clocks at 14 MHz.
+    static constexpr uint32_t kLineClocks =
+        EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
+        EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP;
+    static constexpr uint32_t kFrameLines =
+        EXAMPLE_LCD_HEIGHT + EXAMPLE_LCD_RGB_TIMING_VPW +
+        EXAMPLE_LCD_RGB_TIMING_VBP + EXAMPLE_LCD_RGB_TIMING_VFP;
     static constexpr uint32_t kRgbFramePeriodMs =
-        (((EXAMPLE_LCD_WIDTH + EXAMPLE_LCD_RGB_TIMING_HPW +
-           EXAMPLE_LCD_RGB_TIMING_HBP + EXAMPLE_LCD_RGB_TIMING_HFP) *
-          (EXAMPLE_LCD_HEIGHT + EXAMPLE_LCD_RGB_TIMING_VPW +
-           EXAMPLE_LCD_RGB_TIMING_VBP + EXAMPLE_LCD_RGB_TIMING_VFP) * 1000U) +
-         EXAMPLE_LCD_RGB_TIMING_FREQ_HZ - 1U) /
+        (kLineClocks * kFrameLines * 1000U + EXAMPLE_LCD_RGB_TIMING_FREQ_HZ - 1U) /
         EXAMPLE_LCD_RGB_TIMING_FREQ_HZ;
 
 #if HT7_REFILL_TIMING
@@ -236,6 +239,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
     // external linkage in COMDAT sections, where the Xtensa linker cannot
     // place their literals ("dangerous relocation: l32r").
     static void useSlides();
+    static void offerSlides();
 
     namespace {
     class WaveshareS3Lcd7AtomicDisplay final : public Arduino_RGB_Display {
@@ -363,6 +367,12 @@ namespace DeviceWaveshareS3TouchLCD7 {
         atomic_pending_ = false;
         canonical_fb0_valid_ = true;
         _framebuffer = framebuffers_[0];
+        // The graph's cursor under a finger goes in whole, between two passes
+        // of the read-out (displayPushPixels, rgb_readout.h).
+        rgb_readout::setPanel(
+            rgb_readout::bounce_lines(kFrameLines, EXAMPLE_LCD_HEIGHT,
+                                      EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE / EXAMPLE_LCD_WIDTH),
+            kLineClocks * kFrameLines / (EXAMPLE_LCD_RGB_TIMING_FREQ_HZ / 1000000U));
 
         // The stock SDK sets CONFIG_LCD_RGB_RESTART_IN_VSYNC, so the driver
         // restarts the stream in every vertical blank. With a bounce buffer
@@ -587,10 +597,17 @@ namespace DeviceWaveshareS3TouchLCD7 {
       void stopStream() { endSlide(true); }
 
       void serviceStream() {
-#if defined(DEVICE_PAGE_SLIDE_ON)
         // Once the LVGL band has its memory (display_manager.cpp).
-        if (slide_tried_ || !panel_handle_ || atomic_pending_ || storage_transition_) return;
-        slide_tried_ = true;
+        if (slide_offered_ || !panel_handle_) return;
+        slide_offered_ = true;
+        offerSlides();
+      }
+
+     public:
+      // The pages are to go with the finger. False: something has the
+      // framebuffers.
+      bool startSlides() {
+        if (atomic_pending_ || storage_transition_) return false;
         rgb_bounce_slide::Config slide;
         slide.panel = panel_handle_;
         slide.framebuffers[0] = framebuffers_[0];
@@ -600,8 +617,10 @@ namespace DeviceWaveshareS3TouchLCD7 {
         slide.bounce_bytes = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE * sizeof(uint16_t);
         slide.burst_bytes = 64;
         if (rgb_bounce_slide::init(slide)) useSlides();
-#endif
+        return true;
       }
+
+     private:
 
       static bool IRAM_ATTR onBounceEmpty(esp_lcd_panel_handle_t, void* buffer, int first_pixel, int bytes, void*) {
         return rgb_bounce_slide::fill(buffer, first_pixel, bytes);
@@ -620,6 +639,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
           noteRefill(esp_timer_get_time() * 1000, !self->storage_transition_);
         }
 #endif
+        rgb_readout::noteFrameEnd(static_cast<uint32_t>(esp_timer_get_time()));
         return rgb_bounce_slide::frame_done();
       }
 
@@ -668,7 +688,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
       volatile bool restart_vsync_seen_ = false;
       volatile uint32_t restart_eof_baseline_ = 0;
       bool sliding_ = false;
-      bool slide_tried_ = false;
+      bool slide_offered_ = false;
     };
     }  // namespace
 
@@ -856,6 +876,11 @@ namespace DeviceWaveshareS3TouchLCD7 {
             [] { return g_gfx && g_gfx->sliding(); }));
     }
 
+    static void offerSlides()
+    {
+        display_slide::offer([] { return g_gfx && g_gfx->startSlides(); });
+    }
+
 
     // Portrait 480x800 -> panel 800x480. The source area is transposed into
     // the panel's row-major scan order; the strip scratch keeps one
@@ -950,15 +975,22 @@ namespace DeviceWaveshareS3TouchLCD7 {
         }
 
         const uint8_t rot = effectiveRotation();
-        if (g_upright && (rot == 1 || rot == 3)) {
+        const bool portrait = g_upright && (rot == 1 || rot == 3);
+        // The panel's rows the area lies in.
+        const int32_t rows = portrait ? w : h;
+        const int32_t first_row =
+            portrait ? (rot == 3 ? EXAMPLE_LCD_HEIGHT - x - w : x)
+                     : (rot == 2 ? EXAMPLE_LCD_HEIGHT - y - h : y);
+        rgb_readout::beforeWrite(first_row, rows, w * h);
+        const uint32_t started_us = micros();
+        if (portrait) {
             pushRotatedPortrait(x, y, w, h, data, rot);
-            return;
-        }
-        if (!g_upright && rot == 2) {
+        } else if (rot == 2) {
             pushRotatedLandscape180(x, y, w, h, data);
-            return;
+        } else {
+            g_gfx->writeRect(x, y, x + w, y + h, data);
         }
-        g_gfx->writeRect(x, y, x + w, y + h, data);
+        rgb_readout::afterWrite(w * h, micros() - started_us);
     }
 
 

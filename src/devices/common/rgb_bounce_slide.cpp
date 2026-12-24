@@ -41,7 +41,7 @@ portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 
 // The interrupt's: the picture it copies and the one the task makes.
 DRAM_ATTR p4_dsi_slide::RowFrame g_frames[2];
-DRAM_ATTR volatile uint8_t g_shown = 0;
+DRAM_ATTR volatile uint8_t g_in_use = 0;
 DRAM_ATTR volatile bool g_fresh = false;
 DRAM_ATTR volatile bool g_active = false;
 DRAM_ATTR volatile bool g_giving_back = false;
@@ -69,7 +69,7 @@ void task(void*) {
     portENTER_CRITICAL(&g_lock);
     const int32_t place = g_motion.next(now_us());
     portEXIT_CRITICAL(&g_lock);
-    compose(g_frames[g_shown ^ 1U], place);
+    compose(g_frames[g_in_use ^ 1U], place);
     __sync_synchronize();
     g_fresh = true;
   }
@@ -142,7 +142,7 @@ bool begin(const Start& start) {
   g_late = 0;
   g_giving_back = false;
   // The rest of the picture under way is the old page, wherever it is.
-  compose(g_frames[g_shown], 0);
+  compose(g_frames[g_in_use], 0);
   g_fresh = false;
   __sync_synchronize();
   g_active = true;
@@ -198,14 +198,14 @@ void end(uint8_t shown) {
 bool IRAM_ATTR fill(void* buffer, int first_pixel, int bytes) {
   if (first_pixel == 0) {
     if (g_fresh) {
-      g_shown = g_shown ^ 1U;
+      g_in_use = g_in_use ^ 1U;
       __sync_synchronize();
       g_fresh = false;
     } else if (g_pictures > 1) {
       g_late = g_late + 1;
     }
   }
-  const p4_dsi_slide::RowFrame& frame = g_frames[g_shown];
+  const p4_dsi_slide::RowFrame& frame = g_frames[g_in_use];
   auto* out = static_cast<uint8_t*>(buffer);
   int32_t row = static_cast<int32_t>(static_cast<uint32_t>(first_pixel) / g_width);
   const int32_t end = row + static_cast<int32_t>(static_cast<uint32_t>(bytes) / g_row_bytes);

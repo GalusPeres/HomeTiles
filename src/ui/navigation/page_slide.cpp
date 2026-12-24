@@ -5,7 +5,9 @@
 #include <Arduino.h>
 #include <lvgl.h>
 
+#include "src/core/config/config_manager.h"
 #include "src/core/display/display_manager.h"
+#include "src/core/hardware/board_hal.h"
 #include "src/core/hardware/touch_sample.h"
 #include "src/devices/common/display_slide.h"
 #include "src/tiles/config/grid_layout.h"
@@ -272,7 +274,18 @@ void drawn() {
   settle_if_ready();
 }
 
+void prepare() { display_slide::want(configManager.getConfig().page_slide); }
+
 void service() {
+  // Switched on in Settings: a panel that has to try it out first goes dark for
+  // that moment. At the start it is dark anyway (prepare()).
+  display_slide::hide_trials([](bool on) {
+    static uint8_t brightness = 0;
+    if (on) brightness = BoardHAL::getBrightness();
+    BoardHAL::setBrightness(on ? 0 : brightness);
+    if (on) delay(20);
+  });
+  prepare();
   display_slide::service();
   if (!g_slide.active) return;
   if (g_slide.pulled) {

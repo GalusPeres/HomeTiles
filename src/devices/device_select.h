@@ -238,8 +238,8 @@
 
 // The ESP32-S3 RGB boards share the proven S3 memory, framebuffer, storage
 // and OTA lifecycle handling (the name dates from the 480x480 boards; the
-// 800x480 Panda Touch and Waveshare S3 7-inch belong to it too). Panel
-// wiring and init remain separate.
+// 800x480 Panda Touch and Waveshare S3 7-inch and the 1024x600 Waveshare S3
+// 7B belong to it too). Panel wiring and init remain separate.
 #if defined(DEVICE_GUITION_ESP32_4848S040) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V2) || \
     defined(DEVICE_GOLDEN_SECURITY_GS_T3E_V24) || \
@@ -250,6 +250,13 @@
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B)
 #define DEVICE_ESP32_S3_RGB_480
+#endif
+
+// Both 7-inch S3 boards of Waveshare: a fixed landscape scan the driver turns
+// in software, the touch point included.
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) || \
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B)
+#define DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY
 #endif
 
 #if defined(DEVICE_LAYOUT_TEST_1024X600) || \

@@ -26,10 +26,8 @@ bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_d
   return woken == pdTRUE;
 }
 
-#if defined(DEVICE_PAGE_SLIDE_ON)
 p4_dsi_camera_presenter::Presenter* g_presenter = nullptr;
 Turn (*g_turn)() = nullptr;
-#endif
 
 void report(uint32_t& pictures, uint32_t& longest_us, uint32_t& late) {
   const p4_dsi_page_slide::Report report = p4_dsi_page_slide::report();
@@ -93,19 +91,18 @@ display_slide::Engine engine(bool (*ready)(PageWay),
 }
 
 void start(p4_dsi_camera_presenter::Presenter& presenter, Turn (*turn)()) {
-#if defined(DEVICE_PAGE_SLIDE_ON)
-  if (!turn || !presenter.initSlides()) return;
+  if (!turn) return;
   g_presenter = &presenter;
   g_turn = turn;
-  display_slide::use(engine([](PageWay way) { return g_presenter->slideReady(way, g_turn()); },
-                            [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
-                              return g_presenter->beginSlide(way, g_turn(), head, strip, background, edge);
-                            },
-                            [](bool forward) { g_presenter->endSlide(forward); }, [] { return g_presenter->sliding(); }));
-#else
-  (void)presenter;
-  (void)turn;
-#endif
+  display_slide::offer([] {
+    if (!g_presenter->initSlides()) return true;
+    display_slide::use(engine([](PageWay way) { return g_presenter->slideReady(way, g_turn()); },
+                              [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+                                return g_presenter->beginSlide(way, g_turn(), head, strip, background, edge);
+                              },
+                              [](bool forward) { g_presenter->endSlide(forward); }, [] { return g_presenter->sliding(); }));
+    return true;
+  });
 }
 
 }  // namespace p4_dsi_slide_engine

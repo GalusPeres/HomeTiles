@@ -445,9 +445,9 @@ void on_page_slide(lv_event_t*) {
 lv_obj_t* rotation_segment(lv_obj_t* row, uint32_t track) {
   static const char* const kQuarterTurns[] = {"0\xC2\xB0", "90\xC2\xB0", "180\xC2\xB0", "270\xC2\xB0"};
   static const char* const kFlip[] = {"0\xC2\xB0", "180\xC2\xB0"};
-#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7)
-  // The panel scan is fixed at 800x480. A landscape layout has only 0/180;
-  // the portrait layout 480x800 has only the two quarter turns 90/270. Keep
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
+  // The panel scan is fixed in landscape. A landscape layout has only 0/180;
+  // the portrait layout has only the two quarter turns 90/270. Keep
   // the menu to the two orientations the current layout can actually show:
   // four options would only duplicate them (0/270 and 90/180).
   static const char* const kPortraitTurns[] = {"90\xC2\xB0", "270\xC2\xB0"};

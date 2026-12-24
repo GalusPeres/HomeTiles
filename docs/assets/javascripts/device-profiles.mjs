@@ -347,6 +347,15 @@ export const DEVICE_PROFILES = Object.freeze([
     "hardwareCheck": "The board is the Waveshare ESP32-S3-Touch-LCD-7 with a 7 inch 800x480 RGB display and a GT911 touch controller."
   }),
   Object.freeze({
+    "key": "waveshare_s3_touch_lcd_7b",
+    "buildProfile": "waveshare_s3_touch_lcd_7b",
+    "label": "Waveshare ESP32-S3 Touch LCD 7B (experimental)",
+    "chipFamily": "ESP32-S3",
+    "flashSize": 16777216,
+    "status": "validation-pending",
+    "hardwareCheck": "The rear silkscreen says Waveshare 1024x600 Pixels ESP32-S3-Touch-LCD-7B (ESP32-S3 with CH32V003 helper MCU, not the ESP32-P4 7B)."
+  }),
+  Object.freeze({
     "key": "waveshare_s3_touch_lcd_4b",
     "buildProfile": "waveshare_s3_touch_lcd_4b",
     "label": "Waveshare ESP32-S3 Touch LCD 4B",

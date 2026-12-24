@@ -387,6 +387,12 @@ jobs:
             silicon_variant: pre_v3
             rx_variant: repo-a8204
             publish: true
+          - label: Waveshare ESP32-S3 Touch LCD 7B
+            profile: waveshare_s3_touch_lcd_7b
+            key: waveshare_s3_touch_lcd_7b
+            define: DEVICE_WAVESHARE_S3_TOUCH_LCD_7B
+            rx_variant: native-s3
+            publish: true
         # END GENERATED DEVICE MATRIX
 
     steps:

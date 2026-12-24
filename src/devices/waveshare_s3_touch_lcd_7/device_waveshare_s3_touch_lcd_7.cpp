@@ -528,7 +528,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
       void endSlide(bool forward) {
         if (!sliding_) return;
         sliding_ = false;
-        if (forward) active_index_ = pending_index_;
+        if (forward && !display_slide::only_pulled()) active_index_ = pending_index_;
         rgb_bounce_slide::end(active_index_);
         canonical_fb0_valid_ = active_index_ == 0;
         _framebuffer = framebuffers_[active_index_];

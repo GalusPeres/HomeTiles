@@ -225,6 +225,12 @@ bool DsiDisplay::beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t b
 void DsiDisplay::endSlide(bool forward) {
   if (!sliding_) return;
   sliding_ = false;
+  if (display_slide::only_pulled()) {
+    _framebuffer = framebuffers_[shown_];
+    hidden_ = false;
+    p4_dsi_slide_engine::end();
+    return;
+  }
   // The driver learns the new framebuffer before it reads on by itself, or it
   // would show the old one for a picture.
   if (forward) showHiddenFrame();

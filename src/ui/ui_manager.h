@@ -165,6 +165,8 @@ private:
   // folder and Settings go away the same ways. False: no slide here.
   bool slidePage(lv_indev_t *input, int step, bool released);
   bool slideFromEdge(lv_indev_t *input, uint16_t target, bool released);
+  bool startGiveWay(lv_indev_t* input, PageWay way, bool released);
+  void takeSwipe(lv_indev_t* input, bool released);
   bool startSlide(lv_indev_t *input, PageWay way, uint16_t target, bool released);
   void settingsSlideDecided(bool left);
   void openPage(int number);

@@ -282,7 +282,7 @@ bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, u
 void endSlide(bool forward) {
   if (!g_sliding) return;
   g_sliding = false;
-  if (forward) g_displayedBuffer ^= 1U;
+  if (forward && !display_slide::only_pulled()) g_displayedBuffer ^= 1U;
   rgb_bounce_slide::end(g_displayedBuffer);
   g_framebuffer = g_framebuffers[g_displayedBuffer ^ 1U];
   // What was drawn is shown or gone: the next frame starts from the glass.

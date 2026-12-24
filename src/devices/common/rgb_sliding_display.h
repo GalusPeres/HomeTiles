@@ -85,6 +85,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   void endSlide(bool forward) {
     if (!sliding_) return;
     sliding_ = false;
+    if (display_slide::only_pulled()) forward = false;
     if (forward) {
       flush(true);
       const esp_err_t err = esp_lcd_panel_draw_bitmap(panel_handle_, 0, 0, _fb_width, _fb_height, framebuffers_[pending_index_]);

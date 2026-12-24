@@ -3,7 +3,7 @@
 #if defined(DEVICE_PAGE_SLIDE)
 
 #include <Arduino.h>
-#include <lvgl.h>
+#include <lvgl_private.h>
 
 #include "src/core/display/display_manager.h"
 #include "src/core/hardware/touch_sample.h"
@@ -25,9 +25,17 @@ namespace {
 constexpr int32_t kStrip = 160;
 constexpr uint32_t kPollMs = 9;
 constexpr uint32_t kRecentUs = 60000;
+// At the end of the pages the last one gives way by less than the strip. After
+// a flick it goes on for a moment before it springs back.
+constexpr int32_t kGivesWay = 150;
+constexpr uint32_t kFlickMs = 70;
+constexpr int32_t kFlick = 300;
 
 struct Slide {
   bool active = false;
+  bool pulled = false;  // no page beyond: it only gives way
+  bool drew = false;    // and LVGL drew something nevertheless
+  uint32_t springs_ms = 0;
   bool drawn = false;
   bool released = false;
   bool forward = true;
@@ -54,6 +62,30 @@ Speed g_speed;
 // is drawn. Through the top layer, which always spans the screen
 // (hidden_ui_frame.h).
 void redraw_all() { lv_obj_invalidate(lv_layer_top()); }
+
+// While a page only gives way LVGL waits: what it drew would go out of sight.
+// Its areas are kept and drawn as soon as the page is back.
+uint32_t g_usual_ms = 0;
+void let_draw(bool on) {
+  lv_display_t* display = lv_display_get_default();
+  lv_timer_t* timer = display ? lv_display_get_refr_timer(display) : nullptr;
+  if (!timer || on == (g_usual_ms == 0)) return;
+  if (on) {
+    lv_timer_set_period(timer, g_usual_ms);
+    g_usual_ms = 0;
+    return;
+  }
+  static bool watched = false;
+  if (!watched) {
+    watched = true;
+    lv_display_add_event_cb(display, [](lv_event_t*) { if (g_slide.active && g_slide.pulled) g_slide.drew = true; }, LV_EVENT_RENDER_START, nullptr);
+  }
+  g_usual_ms = timer->period;
+  lv_timer_set_period(timer, 1000);
+}
+
+// The page stands where the finger is, or gives way to it.
+int32_t place_of(int32_t distance) { return g_slide.pulled ? gives_way(distance, kGivesWay) : distance; }
 
 // The finger goes against the side the new page comes from.
 int32_t along(PageWay way, int32_t x, int32_t y) {
@@ -86,6 +118,15 @@ void release() {
   release.direct = g_slide.direct;
   g_slide.speed = release_speed(release);
   g_slide.held = release.held;
+  if (g_slide.pulled) {
+    g_slide.forward = false;
+    g_slide.springs_ms = g_slide.released_ms;
+    if (g_slide.speed > kFlick) {
+      g_slide.springs_ms += kFlickMs;
+      display_slide::follow(place_of(release.moved + g_slide.speed / 8), micros(), true);
+    }
+    return;
+  }
   g_slide.forward = turns(release, touch_rules::kSwipeDistance);
   // A flick is over before the new page is drawn: it goes on by itself as far
   // as it may.
@@ -99,7 +140,27 @@ void tell(bool new_page_stays) {
   if (decided) decided(new_page_stays);
 }
 
+// The page is back where it was, the panel shows it all the time.
+void finish_pull() {
+  const bool drew = g_slide.drew;
+  g_slide.active = false;
+  if (display_slide::active()) display_slide::end(false);
+  let_draw(true);
+  uint32_t pictures = 0, longest_us = 0, late = 0;
+  display_slide::report(pictures, longest_us, late);
+  Serial.printf("[Slide] No page there: gave way %ld of %ld px, let go at %ld px/s, back after %lu ms, %lu pictures, longest %lu us, late %lu%s\n",
+                static_cast<long>(place_of(g_slide.last_at - g_slide.down_at)), static_cast<long>(g_slide.last_at - g_slide.down_at),
+                static_cast<long>(g_slide.speed), static_cast<unsigned long>(millis() - g_slide.begin_ms),
+                static_cast<unsigned long>(pictures), static_cast<unsigned long>(longest_us), static_cast<unsigned long>(late),
+                drew ? ", drawn anew" : "");
+  if (drew) redraw_all();
+}
+
 void finish() {
+  if (g_slide.pulled) {
+    finish_pull();
+    return;
+  }
   const bool forward = g_slide.forward;
   const uint32_t now = millis();
   g_slide.active = false;
@@ -133,13 +194,19 @@ bool possible(PageWay way, uint16_t to_folder) {
 
 bool active() { return g_slide.active; }
 
-bool holds_touch() { return g_slide.active && (g_slide.decided || !(g_slide.settling && g_slide.forward)); }
+bool holds_touch() {
+  // One that gave way shows what LVGL holds: the next touch meets it at once.
+  if (g_slide.pulled) return g_slide.active && !g_slide.released;
+  return g_slide.active && (g_slide.decided || !(g_slide.settling && g_slide.forward));
+}
 
-bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, bool head_goes,
-           void (*decided)(bool)) {
+namespace {
+
+bool start(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, bool head_goes,
+           void (*decided)(bool), bool pulled) {
   // A quick second swipe: the page before arrives at once.
   if (g_slide.active) {
-    if (!g_slide.settling || !g_slide.forward) return false;
+    if (g_slide.pulled ? !g_slide.released : !g_slide.settling || !g_slide.forward) return false;
     finish();
   }
   const lv_color_t background = lv_obj_get_style_bg_color(lv_screen_active(), LV_PART_MAIN);
@@ -147,9 +214,11 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   const int32_t head = grid_layout::head_bar() && !head_goes ? GRID_PAD_TOP : 0;
   // The rim of a page that is pushed off Home: on black nothing else shows it.
   const lv_color_t edge = ui_surface_style::frame_line_for(ui_theme::card());
-  if (!display_slide::begin(way, head, kStrip, lv_color_to_u16(background), lv_color_to_u16(edge))) return false;
+  if (!display_slide::begin(way, head, kStrip, lv_color_to_u16(background), lv_color_to_u16(edge), pulled)) return false;
   g_slide = Slide{};
   g_slide.active = true;
+  g_slide.pulled = pulled;
+  if (pulled) let_draw(false);
   g_slide.way = way;
   g_slide.decided = decided;
   g_slide.down_at = along(way, down.x, down.y);
@@ -163,11 +232,11 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   if (g_slide.raw && pull.places()) {
     for (uint32_t i = 0; i < pull.places(); ++i) {
       const Pull::Place place = pull.place(i);
-      display_slide::follow(along(way, place.dx, place.dy), place.us);
+      display_slide::follow(place_of(along(way, place.dx, place.dy)), place.us);
     }
     touch_sample::take(sample);
   } else {
-    display_slide::follow(g_slide.last_at - g_slide.down_at, micros());
+    display_slide::follow(place_of(g_slide.last_at - g_slide.down_at), micros());
   }
   g_slide.from_folder = from_folder;
   g_slide.begin_ms = g_slide.polled_ms = millis();
@@ -178,6 +247,17 @@ bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   g_speed.add(g_slide.down_at, g_slide.down_ms);
   g_speed.add(g_slide.last_at, g_slide.begin_ms);
   return true;
+}
+
+}  // namespace
+
+bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, bool head_goes,
+           void (*decided)(bool)) {
+  return start(way, down, down_ms, now, pull, from_folder, head_goes, decided, false);
+}
+
+bool give_way(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull) {
+  return start(way, down, down_ms, now, pull, tileConfig.getActiveFolderId(), false, nullptr, true);
 }
 
 void touch(bool pressed, int32_t x, int32_t y) {
@@ -191,11 +271,11 @@ void touch(bool pressed, int32_t x, int32_t y) {
   g_slide.last_at = along(g_slide.way, x, y);
   g_speed.add(g_slide.last_at, g_slide.polled_ms);
   if (!g_slide.raw) {
-    display_slide::follow(g_slide.last_at - g_slide.down_at, micros());
+    display_slide::follow(place_of(g_slide.last_at - g_slide.down_at), micros());
     return;
   }
   touch_sample::Sample sample;
-  if (touch_sample::take(sample)) display_slide::follow(along(g_slide.way, sample.x, sample.y) - g_slide.down_at, sample.us);
+  if (touch_sample::take(sample)) display_slide::follow(place_of(along(g_slide.way, sample.x, sample.y) - g_slide.down_at), sample.us);
 }
 
 void poll() {
@@ -206,6 +286,8 @@ void poll() {
 }
 
 void before_draw() {
+  // Another page is about to be drawn (Home Assistant): not out of sight.
+  if (g_slide.active && g_slide.pulled) finish();
   if (g_slide.active && !g_slide.drawn) redraw_all();
 }
 
@@ -220,6 +302,14 @@ void drawn() {
 void service() {
   display_slide::service();
   if (!g_slide.active) return;
+  if (g_slide.pulled) {
+    if (g_slide.released && !g_slide.settling && static_cast<int32_t>(millis() - g_slide.springs_ms) >= 0) {
+      g_slide.settling = true;
+      display_slide::settle(false, 0);
+    }
+    if (!display_slide::active() || (g_slide.settling && display_slide::settled())) finish();
+    return;
+  }
   // Something else ended it (a camera's full screen).
   if (!display_slide::active()) {
     g_slide.active = false;

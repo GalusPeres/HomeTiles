@@ -108,7 +108,9 @@ assert.match(body(slide, 'void give_back(bool announce = true) {'), /hook\(false
 
 const presenter = read('src/devices/common/p4_dsi_camera_presenter.cpp');
 const end = body(presenter, 'void Presenter::endSlide(bool forward) {');
-before(end, 'if (forward) showHiddenUi();', 'p4_dsi_page_slide::end();', 'the driver knows the new framebuffer before it reads by itself');
+// Only pulled at the end of the pages: the UI goes on where it was shown.
+assert.match(end, /if \(display_slide::only_pulled\(\)\) \{\s*active_index_ \^= 1U;\s*hidden_ui_ = false;\s*p4_dsi_page_slide::end\(\);\s*return;\s*\}/);
+before(end.slice(end.indexOf('// The driver learns')), 'if (forward) showHiddenUi();', 'p4_dsi_page_slide::end();', 'the driver knows the new framebuffer before it reads by itself');
 before(end, 'sliding_ = false;', 'showHiddenUi();', 'showHiddenUi() refuses while a slide runs');
 assert.match(body(presenter, 'bool Presenter::showHiddenUi() {'), /if \(sliding_\) return false;/, 'a frame drawn during a slide swaps nothing');
 assert.match(body(presenter, 'bool Presenter::beginSlide('), /if \(!p4_dsi_slide_engine::begin\([\s\S]*?\) \{\s*active_index_ \^= 1U;\s*hidden_ui_ = false;\s*return false;/);

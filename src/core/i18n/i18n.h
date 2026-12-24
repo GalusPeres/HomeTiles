@@ -802,6 +802,8 @@ struct Strings {
   const char* settings_sleep;
   // Back to Home after the time without a touch (#163).
   const char* settings_home_return;
+  // Pages that go with the finger (user 2026-12-24), a switch on the Display page.
+  const char* settings_page_slide;
   const char* settings_rotation;
   const char* settings_screensaver;
   const char* settings_starts_after;
@@ -1108,8 +1110,6 @@ struct Strings {
   // open popup's closing time.
   const char* settings_advanced;
   const char* settings_popup_close;
-  // Pages that go with the finger (user 2026-12-24), a switch on the Display page.
-  const char* settings_page_slide;
 };
 
 // Locale-specific display rules and short runtime strings shared by

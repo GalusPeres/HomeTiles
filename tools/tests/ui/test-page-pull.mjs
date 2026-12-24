@@ -109,7 +109,7 @@ assert.match(body(manager, 'bool UIManager::slideFromEdge('), /if \(released \|\
 assert.match(body(manager, 'void UIManager::noteTouchPull('), /if \(!touch_pulls \|\| !touch_sample::recent\(sample, micros\(\), 60000\) \|\| sample\.us == touch_pull_us\) return;/);
 assert.match(read('src/ui/shared/touch_rules.h'), /constexpr int kPullTapSlop = kTapSlop;\s*constexpr int kPullSlop = popup_layout::scale\(12\);\s*#if defined\(DEVICE_GUITION_ESP32_4848S040\)[\s\S]*?constexpr int kHeldPullTapSlop = 6;\s*constexpr int kHeldPullSlop = 5;\s*#else/);
 // The page starts with the way the finger came, from where it came down.
-assert.match(body(slide, 'bool begin(PageWay way,'), /for \(uint32_t i = 0; i < pull\.places\(\); \+\+i\) \{[\s\S]*?display_slide::follow\(along\(way, place\.dx, place\.dy\), place\.us\);[\s\S]*?touch_sample::take\(sample\);/);
+assert.match(body(slide, 'bool start(PageWay way,'), /for \(uint32_t i = 0; i < pull\.places\(\); \+\+i\) \{[\s\S]*?display_slide::follow\(place_of\(along\(way, place\.dx, place\.dy\)\), place\.us\);[\s\S]*?touch_sample::take\(sample\);/);
 assert.doesNotMatch(slide, /begin_at|raw_at/);
 
 // Settings fills the screen like a page: up from below brings Home, to the
@@ -130,7 +130,7 @@ assert.match(body(slide, 'void finish('), /if \(forward\) \{\s*tell\(true\);\s*r
 // Never from a flush, where the finger may be read too: in the loop's own pass.
 assert.doesNotMatch(body(slide, 'void release('), /tell\(/);
 assert.match(body(slide, 'void service('), /if \(!display_slide::active\(\)\) \{\s*g_slide\.active = false;\s*tell\(true\);[\s\S]*if \(g_slide\.settling && g_slide\.forward\) tell\(true\);/);
-assert.match(slide, /bool holds_touch\(\) \{ return g_slide\.active && \(g_slide\.decided \|\| !\(g_slide\.settling && g_slide\.forward\)\); \}/);
+assert.match(slide, /bool holds_touch\(\) \{[^}]*if \(g_slide\.pulled\) return g_slide\.active && !g_slide\.released;\s*return g_slide\.active && \(g_slide\.decided \|\| !\(g_slide\.settling && g_slide\.forward\)\);\s*\}/);
 assert.match(slide, /const int32_t head = grid_layout::head_bar\(\) && !head_goes \? GRID_PAD_TOP : 0;/, 'Settings has a head of its own');
 // A folder is a place like Settings (user 2026-12-23: its swipe back did not
 // move with the finger): to the right back to its parent, its head with it,

@@ -39,6 +39,10 @@ struct Point {
 };
 bool begin(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull, uint16_t from_folder, bool head_goes,
            void (*decided)(bool) = nullptr);
+// At the end of the pages: the page gives way to the finger like a rubber band
+// and springs back when it lets go (user 2026-12-24: "als koennte man es auch
+// swipen, aber es geht nicht weiter und geht wieder zurueck", like the lists).
+bool give_way(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pull);
 bool active();
 // The panel shows a page going back while LVGL still holds the other one: a
 // touch now would press what nobody sees.

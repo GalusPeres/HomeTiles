@@ -35,6 +35,7 @@ struct Engine {
 
 namespace detail {
 inline Engine g_engine;
+inline bool g_only_pulled = false;
 }
 
 // Once, after the panel runs.
@@ -42,9 +43,15 @@ inline void use(const Engine& engine) { detail::g_engine = engine; }
 inline bool available() { return detail::g_engine.ready != nullptr; }
 
 inline bool ready(PageWay way) { return available() && detail::g_engine.ready(way); }
-inline bool begin(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
+// `only_pulled`: there is no page beyond this one, it only gives way a little
+// (page_slide.h). The UI draws nothing meanwhile.
+inline bool begin(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge, bool only_pulled = false) {
+  detail::g_only_pulled = only_pulled;
   return available() && detail::g_engine.begin(way, head, strip, background, edge);
 }
+// For the drivers: however such a slide ends, also when something else needs
+// the framebuffers, the page on show stays and the UI goes on in it.
+inline bool only_pulled() { return detail::g_only_pulled; }
 // Only between begin() and end().
 inline void follow(int32_t distance, uint32_t us, bool alone = false) { detail::g_engine.follow(distance, us, alone); }
 inline void open() { detail::g_engine.open(); }

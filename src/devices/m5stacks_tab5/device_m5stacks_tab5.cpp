@@ -873,10 +873,9 @@ void end_slide(bool forward) {
   ppa_rotate_finish();
   g_sliding = false;
   g_hidden_drawn = false;
-  if (forward) {
-    g_hidden_active = false;
-    copy_hidden_frame();
-  }
+  const bool only_pulled = display_slide::only_pulled();
+  if (forward || only_pulled) g_hidden_active = false;
+  if (forward && !only_pulled) copy_hidden_frame();
   p4_dsi_slide_engine::end();
 }
 

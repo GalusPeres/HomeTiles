@@ -377,6 +377,12 @@ void Presenter::endSlide(bool forward) {
     hidden_ui_ = false;
     return;
   }
+  if (display_slide::only_pulled()) {
+    active_index_ ^= 1U;
+    hidden_ui_ = false;
+    p4_dsi_page_slide::end();
+    return;
+  }
   // The driver learns the new framebuffer before it reads on by itself, or it
   // would show the old one for a picture.
   if (forward) showHiddenUi();

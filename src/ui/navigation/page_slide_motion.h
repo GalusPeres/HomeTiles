@@ -164,6 +164,8 @@ class Motion {
         static_cast<uint64_t>(longest_us - kShortestUs) * static_cast<uint32_t>(way) / static_cast<uint32_t>(width_ > 0 ? width_ : 1));
     if (us > by_way) us = by_way;
     if (us < kShortestUs) us = kShortestUs;
+    // No page came: the one that gave way springs back like a rubber band.
+    if (!forward && limit_ < width_) us = kSpringsBackUs;
     lasts_us_ = us;
     since_us_ = now_us;
     settled_ = false;
@@ -201,6 +203,7 @@ class Motion {
 
  private:
   static constexpr uint32_t kShortestUs = 80000;
+  static constexpr uint32_t kSpringsBackUs = 200000;
   // The longest way: 140 ms over the V2's 1280 pixels, 120 over the S3's 480.
   // With 210 and 150 most of a page turn was this run after the finger, 205 of
   // 285 ms on the V2, and swiping felt slow (user 2026-12-23).
@@ -355,6 +358,13 @@ constexpr bool turns(const Release& r, int32_t distance) {
   // of the way. S3 b35: 14 pixels in 60 ms went back, and the user swiped again.
   if (speed > kQuick && r.moved * 3 >= (r.direct ? distance : distance * 2)) return true;
   return r.place * 2 >= r.length;
+}
+
+// How far the first and the last page give way to a finger that pulls on: as
+// LVGL's lists beyond their end by a quarter of its way (ELASTIC_SLOWNESS_FACTOR),
+// and less and less, never `most`.
+constexpr int32_t gives_way(int32_t distance, int32_t most) {
+  return distance <= 0 ? 0 : static_cast<int32_t>(static_cast<int64_t>(most) * distance / (distance + 4 * most));
 }
 
 // A point that far back within a moment is another touch: the finger was

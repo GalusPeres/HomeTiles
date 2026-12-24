@@ -682,6 +682,7 @@ static const Strings kStringsDe = {
     "Helligkeit",
     "Standby",
     "Zurück zu Home",
+    "Wisch-Animation",
     "Drehung",
     "Screensaver",
     "Startet nach",
@@ -878,7 +879,6 @@ static const Strings kStringsDe = {
     "Timer-Lautstärke:",
     "Erweitert",
     "Popup schließen",
-    "Wisch-Animation",
 };
 
 static const Strings kStringsEn = {
@@ -1556,6 +1556,7 @@ static const Strings kStringsEn = {
     "Brightness",
     "Sleep",
     "Back to Home",
+    "Swipe animation",
     "Rotation",
     "Screensaver",
     "Starts after",
@@ -1752,7 +1753,6 @@ static const Strings kStringsEn = {
     "Timer volume:",
     "Advanced",
     "Close popup",
-    "Swipe animation",
 };
 
 static const Strings kStringsFr = {
@@ -2430,6 +2430,7 @@ static const Strings kStringsFr = {
     "Luminosité",
     "Veille",
     "Retour à l'accueil",
+    "Animation de balayage",
     "Rotation",
     "Écran de veille",
     "Démarre après",
@@ -2626,7 +2627,6 @@ static const Strings kStringsFr = {
     "Volume du minuteur :",
     "Avancé",
     "Fermer le popup",
-    "Animation de balayage",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3725,6 +3725,7 @@ static const Strings kStringsPl = {
     "Jasność",
     "Uśpienie",
     "Powrót do startu",
+    "Animacja przesuwania",
     "Obrót",
     "Wygaszacz ekranu",
     "Start po",
@@ -3921,7 +3922,6 @@ static const Strings kStringsPl = {
     "Głośność minutnika:",
     "Zaawansowane",
     "Zamknij popup",
-    "Animacja przesuwania",
 };
 
 static const Strings kStringsCs = {
@@ -4569,6 +4569,7 @@ static const Strings kStringsCs = {
     "Jas",
     "Uspání",
     "Zpět domů",
+    "Animace přejetí",
     "Otočení",
     "Spořič obrazovky",
     "Spustit po",
@@ -4765,7 +4766,6 @@ static const Strings kStringsCs = {
     "Hlasitost časovače:",
     "Pokročilé",
     "Zavřít popup",
-    "Animace přejetí",
 };
 
 static const Strings kStringsEs = {
@@ -5413,6 +5413,7 @@ static const Strings kStringsEs = {
     "Brillo",
     "Reposo",
     "Volver a inicio",
+    "Animación al deslizar",
     "Rotación",
     "Salvapantallas",
     "Empieza tras",
@@ -5609,7 +5610,6 @@ static const Strings kStringsEs = {
     "Volumen del temporizador:",
     "Avanzado",
     "Cerrar popup",
-    "Animación al deslizar",
 };
 
 static const Strings kStringsSk = {
@@ -6257,6 +6257,7 @@ static const Strings kStringsSk = {
     "Jas",
     "Spánok",
     "Späť domov",
+    "Animácia potiahnutia",
     "Otočenie",
     "Šetrič obrazovky",
     "Spustí sa po",
@@ -6453,7 +6454,6 @@ static const Strings kStringsSk = {
     "Hlasitosť časovača:",
     "Rozšírené",
     "Zavrieť popup",
-    "Animácia potiahnutia",
 };
 
 static const Strings kStringsRu = {
@@ -7130,6 +7130,7 @@ static const Strings kStringsRu = {
     "Яркость",
     "Сон",
     "Возврат домой",
+    "Анимация свайпа",
     "Поворот",
     "Заставка",
     "Запуск через",
@@ -7326,7 +7327,6 @@ static const Strings kStringsRu = {
     "Громкость таймера:",
     "Дополнительно",
     "Закрыть окно",
-    "Анимация свайпа",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8559,6 +8559,7 @@ static const Strings kStringsIt = {
     "Luminosità",
     "Standby",
     "Torna alla Home",
+    "Animazione scorrimento",
     "Rotazione",
     "Salvaschermo",
     "Si avvia dopo",
@@ -8755,7 +8756,6 @@ static const Strings kStringsIt = {
     "Volume del timer:",
     "Avanzate",
     "Chiudi popup",
-    "Animazione scorrimento",
 };
 
 static const LocaleProfile kLocaleIt = {

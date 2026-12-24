@@ -17,28 +17,28 @@ const style = readRepoFile('src/ui/tabs/settings/settings_style.h');
 const model = maskCpp(readRepoFile('src/ui/tabs/settings/tab_settings.cpp'));
 
 // --- Translations ---------------------------------------------------------------------
-const keys = ['settings_screen', 'settings_brightness', 'settings_sleep', 'settings_home_return', 'settings_rotation',
+const keys = ['settings_screen', 'settings_brightness', 'settings_sleep', 'settings_home_return', 'settings_page_slide', 'settings_rotation',
   'settings_screensaver', 'settings_starts_after', 'settings_sound', 'settings_volume', 'settings_microphone',
   'settings_display_sound',
   'settings_sleep_summary_fmt',
   'settings_not_connected', 'settings_access_point_on', 'settings_update_available'];
 const expected = {
-  kStringsIt: ['Schermo', 'Luminosità', 'Standby', 'Torna alla Home', 'Rotazione', 'Salvaschermo', 'Si avvia dopo', 'Audio', 'Volume', 'Microfono', 'Schermo e audio', 'Standby %s', 'Non connesso', 'Hotspot attivo', 'Aggiornamento disponibile'],
-  kStringsEn: ['Screen', 'Brightness', 'Sleep', 'Back to Home', 'Rotation', 'Screensaver', 'Starts after', 'Sound', 'Volume', 'Microphone', 'Display & Sound', 'Sleep %s',
+  kStringsIt: ['Schermo', 'Luminosità', 'Standby', 'Torna alla Home', 'Animazione scorrimento', 'Rotazione', 'Salvaschermo', 'Si avvia dopo', 'Audio', 'Volume', 'Microfono', 'Schermo e audio', 'Standby %s', 'Non connesso', 'Hotspot attivo', 'Aggiornamento disponibile'],
+  kStringsEn: ['Screen', 'Brightness', 'Sleep', 'Back to Home', 'Swipe animation', 'Rotation', 'Screensaver', 'Starts after', 'Sound', 'Volume', 'Microphone', 'Display & Sound', 'Sleep %s',
     'Not connected', 'Access point on', 'Update available'],
-  kStringsDe: ['Bildschirm', 'Helligkeit', 'Standby', 'Zurück zu Home', 'Drehung', 'Screensaver', 'Startet nach', 'Ton', 'Lautstärke', 'Mikrofon', 'Anzeige & Ton', 'Standby %s',
+  kStringsDe: ['Bildschirm', 'Helligkeit', 'Standby', 'Zurück zu Home', 'Wisch-Animation', 'Drehung', 'Screensaver', 'Startet nach', 'Ton', 'Lautstärke', 'Mikrofon', 'Anzeige & Ton', 'Standby %s',
     'Nicht verbunden', 'Hotspot an', 'Update verfügbar'],
-  kStringsFr: ['Écran', 'Luminosité', 'Veille', "Retour à l'accueil", 'Rotation', 'Écran de veille', 'Démarre après', 'Son', 'Volume', 'Microphone', 'Écran et son', 'Veille %s',
+  kStringsFr: ['Écran', 'Luminosité', 'Veille', "Retour à l'accueil", 'Animation de balayage', 'Rotation', 'Écran de veille', 'Démarre après', 'Son', 'Volume', 'Microphone', 'Écran et son', 'Veille %s',
     'Non connecté', "Point d'accès actif", 'Mise à jour disponible'],
-  kStringsPl: ['Ekran', 'Jasność', 'Uśpienie', 'Powrót do startu', 'Obrót', 'Wygaszacz ekranu', 'Start po', 'Dźwięk', 'Głośność', 'Mikrofon', 'Ekran i dźwięk', 'Uśpienie %s',
+  kStringsPl: ['Ekran', 'Jasność', 'Uśpienie', 'Powrót do startu', 'Animacja przesuwania', 'Obrót', 'Wygaszacz ekranu', 'Start po', 'Dźwięk', 'Głośność', 'Mikrofon', 'Ekran i dźwięk', 'Uśpienie %s',
     'Brak połączenia', 'Punkt dostępu włączony', 'Dostępna aktualizacja'],
-  kStringsCs: ['Obrazovka', 'Jas', 'Uspání', 'Zpět domů', 'Otočení', 'Spořič obrazovky', 'Spustit po', 'Zvuk', 'Hlasitost', 'Mikrofon', 'Displej a zvuk', 'Uspání %s',
+  kStringsCs: ['Obrazovka', 'Jas', 'Uspání', 'Zpět domů', 'Animace přejetí', 'Otočení', 'Spořič obrazovky', 'Spustit po', 'Zvuk', 'Hlasitost', 'Mikrofon', 'Displej a zvuk', 'Uspání %s',
     'Nepřipojeno', 'Přístupový bod zapnut', 'Je dostupná aktualizace'],
-  kStringsEs: ['Pantalla', 'Brillo', 'Reposo', 'Volver a inicio', 'Rotación', 'Salvapantallas', 'Empieza tras', 'Sonido', 'Volumen', 'Micrófono', 'Pantalla y sonido', 'Reposo %s',
+  kStringsEs: ['Pantalla', 'Brillo', 'Reposo', 'Volver a inicio', 'Animación al deslizar', 'Rotación', 'Salvapantallas', 'Empieza tras', 'Sonido', 'Volumen', 'Micrófono', 'Pantalla y sonido', 'Reposo %s',
     'No conectado', 'Punto de acceso activo', 'Actualización disponible'],
-  kStringsSk: ['Obrazovka', 'Jas', 'Spánok', 'Späť domov', 'Otočenie', 'Šetrič obrazovky', 'Spustí sa po', 'Zvuk', 'Hlasitosť', 'Mikrofón', 'Displej a zvuk', 'Spánok %s',
+  kStringsSk: ['Obrazovka', 'Jas', 'Spánok', 'Späť domov', 'Animácia potiahnutia', 'Otočenie', 'Šetrič obrazovky', 'Spustí sa po', 'Zvuk', 'Hlasitosť', 'Mikrofón', 'Displej a zvuk', 'Spánok %s',
     'Nie je pripojené', 'Prístupový bod zapnutý', 'Dostupná aktualizácia'],
-  kStringsRu: ['Экран', 'Яркость', 'Сон', 'Возврат домой', 'Поворот', 'Заставка', 'Запуск через', 'Звук', 'Громкость', 'Микрофон', 'Экран и звук', 'Сон %s',
+  kStringsRu: ['Экран', 'Яркость', 'Сон', 'Возврат домой', 'Анимация свайпа', 'Поворот', 'Заставка', 'Запуск через', 'Звук', 'Громкость', 'Микрофон', 'Экран и звук', 'Сон %s',
     'Не подключено', 'Точка доступа вкл.', 'Доступно обновление'],
 };
 const struct = header.slice(header.indexOf('struct Strings {'), header.indexOf('\n};', header.indexOf('struct Strings {')));

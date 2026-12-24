@@ -1174,6 +1174,39 @@ void UIManager::noteTouchPull() {
 // page as before.
 static uint32_t slide_refused_ms = 0;
 
+// The touch is a swipe from here on.
+void UIManager::takeSwipe(lv_indev_t* input, bool released) {
+  access_gesture_triggered = true;
+  access_gesture_eligible = false;
+  detachSettingsGesturePressedObject();
+  home_bar::cancel_press();
+#if defined(HOMETILES_POPUP_TIMING)
+  popup_timing::swipe_recognised();
+#endif
+  // No tap on the tile the swipe started on.
+  if (!released) lv_indev_wait_release(input);
+  lv_indev_reset(input, nullptr);
+}
+
+// Before Home and behind the last page there is none: the page gives way a
+// little and springs back (page_slide.h).
+bool UIManager::startGiveWay(lv_indev_t* input, PageWay way, bool released) {
+  if (!display_slide::available() || !configManager.getConfig().page_slide || !display_slide::ready(way)) {
+    // The one that springs back makes room for the next (page_slide::give_way).
+    if (!page_slide::active()) return false;
+  }
+  if (active_tab_index != 0 || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
+  lv_point_t now{};
+  lv_indev_get_point(input, &now);
+  if (!page_slide::give_way(way, {access_gesture_start.x, access_gesture_start.y}, lv_tick_elaps(touch_pull_ms), {now.x, now.y},
+                            touch_pull)) {
+    return false;
+  }
+  takeSwipe(input, released);
+  if (released) page_slide::touch(false, now.x, now.y);
+  return true;
+}
+
 bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool released) {
   // This panel turns its pages at once, or its owner likes that better
   // (Settings > Display).
@@ -1197,16 +1230,7 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   lv_point_t now{};
   lv_indev_get_point(input, &now);
   const page_slide::Point down = {access_gesture_start.x, access_gesture_start.y};
-  access_gesture_triggered = true;
-  access_gesture_eligible = false;
-  detachSettingsGesturePressedObject();
-  home_bar::cancel_press();
-#if defined(HOMETILES_POPUP_TIMING)
-  popup_timing::swipe_recognised();
-#endif
-  // No tap on the tile the swipe started on.
-  if (!released) lv_indev_wait_release(input);
-  lv_indev_reset(input, nullptr);
+  takeSwipe(input, released);
   const auto settings_decided = [](bool left) { uiManager.settingsSlideDecided(left); };
   // A folder is a place like Settings: its head, the name and the way back,
   // goes with it (user 2026-12-23).
@@ -1280,7 +1304,7 @@ bool UIManager::slidePage(lv_indev_t* input, int step, bool released) {
   uint16_t pages[tile_layouts::kMaxPages];
   const int count = static_cast<int>(tile_layouts::pages(pages));
   const int number = page + step;
-  if (number < 0 || number > count) return false;
+  if (number < 0 || number > count) return startGiveWay(input, step > 0 ? PageWay::FromRight : PageWay::FromLeft, released);
   return startSlide(input, step > 0 ? PageWay::FromRight : PageWay::FromLeft,
                     number == 0 ? TileConfig::rootFolderId() : pages[number - 1], released);
 }

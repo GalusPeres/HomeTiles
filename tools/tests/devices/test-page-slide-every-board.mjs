@@ -65,7 +65,7 @@ assert.ok(tab5End.indexOf('copy_hidden_frame();') > 0 && tab5End.indexOf('copy_h
 const b4 = read('src/devices/waveshare_4b/dsi_display.cpp');
 const b4End = b4.slice(b4.indexOf('void DsiDisplay::endSlide(bool forward) {'));
 assert.ok(b4End.indexOf('sliding_ = false;') < b4End.indexOf('if (forward) showHiddenFrame();') &&
-  b4End.indexOf('showHiddenFrame();') < b4End.indexOf('p4_dsi_slide_engine::end();'));
+  b4End.indexOf('showHiddenFrame();') < b4End.lastIndexOf('p4_dsi_slide_engine::end();'));
 // Untried boards get it in test builds first.
 assert.match(read('src/devices/page_slide_select.h'), /#if defined\(DEVICE_GUITION_JC8012P4A1_V2\) \|\| defined\(DEVICE_GUITION_ESP32_4848S040\) \|\| \\\s*defined\(HOMETILES_TEST_BETA\) \|\| defined\(HOMETILES_ISSUE38_BETA\) \|\| defined\(HOMETILES_CAMERA_BETA\)\s*#define DEVICE_PAGE_SLIDE_ON/);
 

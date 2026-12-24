@@ -877,7 +877,7 @@ bool IRAM_ATTR DisplayManager::readTouch(int16_t& x, int16_t& y) {
 // mapping, so a saved rotation must not turn the touch point here again;
 // its getTouch() already returns the final UI point (see below). Turning an
 // already-rotated point makes taps land on the wrong side (wake works,
-// no tile is hit).
+// no tile is hit). The JC1060F570C turned upside down had that, too.
 #if !defined(DEVICE_M5STACKS_TAB5) && \
   !defined(DEVICE_WAVESHARE_TOUCH_LCD_X) && \
   !defined(DEVICE_ELECROW_CROWPANEL_10_1) && \
@@ -886,7 +886,7 @@ bool IRAM_ATTR DisplayManager::readTouch(int16_t& x, int16_t& y) {
   !defined(DEVICE_GUITION_JC1060P470C_FAMILY) && \
   !defined(DEVICE_GUITION_JC4880P443_PORTRAIT) && \
   !defined(DEVICE_ESP32_S3_RGB_480) && \
-  !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
+  !defined(DEVICE_GUITION_JC1060F570C)
   switch (rotation & 0x03) {
     case 1:
       mapped_x = tp.y;

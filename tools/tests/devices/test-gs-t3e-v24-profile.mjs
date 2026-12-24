@@ -69,7 +69,6 @@ assert.match(fqbn('golden_security_gs_t3e_v24'), /CDCOnBoot=default/);
 for (const file of ['src/devices/device_select.h', 'src/devices/active_device.h',
   'src/devices/device.cpp', 'src/core/config/config_manager.cpp',
   'src/core/diagnostics/loop_stall.h', 'src/core/firmware/firmware_metadata.cpp',
-  'src/types/value/value_control.cpp',
   'src/web/setup/web_config.cpp']) {
   const text = read(file);
   const v2 = (text.match(new RegExp(`\\b${V2}\\b`, 'g')) ?? []).length;

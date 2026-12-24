@@ -86,7 +86,7 @@ assert.match(rawPage, /if \(sound\.microphone\) \{\s*settings_parts::Row mic = s
 // has another name since.
 assert.match(rawPage, /if \(settings_model::page_slide_offered\(\)\) \{\s*settings_parts::Row slide = settings_parts::row\(screen, "animation", s\.settings_page_slide\);\s*settings_parts::toggle\(slide\.row, settings_model::page_slide_on\(\), settings_style::kDisplayColor, palette\.group, true,\s*on_page_slide, nullptr\);/);
 assert.match(rawScreen, /void on_page_slide\(lv_event_t\*\) \{\s*settings_model::page_slide_selected\(!settings_model::page_slide_on\(\)\);\s*lv_async_call\(rebuild_display_async, nullptr\);/);
-assert.match(readRepoFile('src/ui/tabs/settings/tab_settings.cpp'), /bool page_slide_offered\(\) \{ return display_slide::available\(\); \}\s*bool page_slide_on\(\) \{ return configManager\.getConfig\(\)\.page_slide; \}\s*void page_slide_selected\(bool on\) \{\s*configManager\.savePageSlide\(on\);/);
+assert.match(readRepoFile('src/ui/tabs/settings/tab_settings.cpp'), /bool page_slide_offered\(\) \{ return display_slide::offered\(\); \}\s*bool page_slide_on\(\) \{ return configManager\.getConfig\(\)\.page_slide; \}\s*void page_slide_selected\(bool on\) \{\s*configManager\.savePageSlide\(on\);/);
 const pageSlideConfig = readRepoFile('src/core/config/config_manager.cpp');
 assert.equal((pageSlideConfig.match(/config\.page_slide = false;/g) ?? []).length, 2, 'off for a new panel and after a reset');
 assert.match(pageSlideConfig, /config\.page_slide = prefs\.getBool\("page_follow", false\);/, 'and on a panel that never had the switch');

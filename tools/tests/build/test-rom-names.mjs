@@ -20,6 +20,7 @@ assert.ok(s31, 'the workflow has a step for the S31');
 assert.ok(s31[1].includes(`common_flags="\${common_flags} ${flags}"`), 'the GitHub build renames both for the S31');
 assert.equal(workflow.split(flags).length, 2, 'and for no other chip');
 assert.ok(workflow.indexOf(flags) < workflow.indexOf('compiler.c.extra_flags=-DHOMETILES_CI_TARGET'), 'before the flags are used');
+for (const name of renamed) assert.ok(workflow.includes(`grep -F -q ".text.lv_${name}" "build/ci/\${{ matrix.key }}/HomeTiles.ino.map"`), 'the finished image is checked');
 
 const local = read('tools/build-firmware-local.ps1');
 const block = local.match(/if \(\$buildProfile\.chipFamily -eq 'ESP32-S31'\) \{\n([^}]*)\}/);

@@ -677,6 +677,11 @@ jobs:
           # in P4 images. Native-WiFi S3 targets do not link ESP-Hosted.
           firmware_bin="build/ci/${{ matrix.key }}/HomeTiles.ino.bin"
           test -f "${firmware_bin}"
+          if [ "${{ matrix.rx_variant }}" = "native-s31" ]; then
+            # LVGL's own JPEG decoder is linked, not the ROM's (see above).
+            grep -F -q ".text.lv_jd_prepare" "build/ci/${{ matrix.key }}/HomeTiles.ino.map"
+            grep -F -q ".text.lv_jd_decomp" "build/ci/${{ matrix.key }}/HomeTiles.ino.map"
+          fi
           case "${{ matrix.rx_variant }}" in native-*) native_wifi=1 ;; *) native_wifi=0 ;; esac
           if [ "${native_wifi}" = "0" ]; then
             for fatal_assert in copy_buff pkt_rxbuff; do

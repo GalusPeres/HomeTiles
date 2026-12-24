@@ -129,7 +129,10 @@ assert.match(reference, /#define HOMETILES_WAVESHARE_S3_RGB_BOUNCE_ROWS 0/);
 // LVGL's partial copies go into the framebuffer the class currently draws to;
 // the driver is only called to switch whole framebuffers.
 assert.doesNotMatch(deviceCode, /esp_lcd_panel_draw_bitmap\(\s*g_panel/);
-assert.equal((deviceCode.match(/g_gfx->writeRect\(/g) ?? []).length, 5);
+// The quarter turns by row or by strip and the panel's own orientation, and
+// upside down in place (test-turned-rgb-boards.mjs).
+assert.equal((deviceCode.match(/g_gfx->writeRect\(/g) ?? []).length, 3);
+assert.equal((deviceCode.match(/g_gfx->writeTurned\(/g) ?? []).length, 1);
 assert.match(deviceCode, /bool displayBeginAtomicFrame\(const char\* reason\)\s*\{\s*return g_display_ready && g_gfx && g_gfx->beginAtomicFrame\(reason\);/);
 assert.match(deviceCode, /void displayWaitDisplay\(\)\s*\{\s*if \(g_display_ready && g_gfx\) \{\s*g_gfx->commitAtomicFrame\(\);/);
 assert.match(deviceCode, /void update\(\)\s*\{\s*if \(g_gfx\) \{\s*g_gfx->service\(\);/);

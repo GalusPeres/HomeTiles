@@ -1,6 +1,7 @@
 #include "src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.h"
 #include "src/devices/device_select.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/turned_copy.h"
 
 // Every .cpp of the sketch compiles for every profile: the ESP32-S3-only
 // headers below (Arduino_GFX_Library, esp_phy_init.h) exist only in this
@@ -561,6 +562,23 @@ namespace DeviceWaveshareS3TouchLCD7 {
             static_cast<size_t>(y1 - y0) * _fb_width * sizeof(uint16_t));
       }
 
+      // The same for a panel mounted upside down: the block's last pixel comes
+      // first (turned_copy.h). Coordinates are the turned block's.
+      void writeTurned(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
+                       const uint16_t* data) {
+        if (!_framebuffer || !data || x0 < 0 || y0 < 0 || x1 > _fb_width ||
+            y1 > _fb_height || x1 <= x0 || y1 <= y0) {
+          return;
+        }
+        turned_copy::copy_180(
+            _framebuffer + static_cast<size_t>(y1 - 1) * _fb_width + x1 - 1,
+            _fb_width, data, x1 - x0, y1 - y0);
+        Cache_WriteBack_Addr(
+            reinterpret_cast<uint32_t>(
+                _framebuffer + static_cast<size_t>(y0) * _fb_width),
+            static_cast<size_t>(y1 - y0) * _fb_width * sizeof(uint16_t));
+      }
+
       uint16_t* framebuffer(uint8_t index) const {
         return index < 2 ? framebuffers_[index] : nullptr;
       }
@@ -800,11 +818,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
     static void updateRotationResources()
     {
         const uint8_t rot = effectiveRotation();
-        // Portrait 90/270 and landscape 180 all transpose/reverse the flush
-        // through the scratch; only the identity orientation needs no buffer.
-        const bool needs_scratch =
-            (g_upright && (rot == 1 || rot == 3)) ||
-            (!g_upright && rot == 2);
+        // Portrait 90/270 transposes the flush through the scratch; the
+        // landscape orientations go straight into the framebuffer.
+        const bool needs_scratch = g_upright && (rot == 1 || rot == 3);
         if (needs_scratch) {
             if (!ensureRotateBuffer()) {
                 Serial.println(
@@ -911,42 +927,9 @@ namespace DeviceWaveshareS3TouchLCD7 {
         int32_t h,
         const uint16_t* data)
     {
-        const int32_t panel_w = EXAMPLE_LCD_WIDTH;
-        const int32_t panel_h = EXAMPLE_LCD_HEIGHT;
-        const int32_t dx = panel_w - x - w;
-        const int32_t dy0 = panel_h - y - h;
-
-        if (g_rotate_buffer && g_rotate_buffer_pixels > 0) {
-            int32_t strip = static_cast<int32_t>(
-                g_rotate_buffer_pixels / static_cast<size_t>(w));
-            if (strip < 1) {
-                strip = 1;
-            }
-            if (strip > h) {
-                strip = h;
-            }
-            for (int32_t row = 0; row < h; row += strip) {
-                const int32_t rows = std::min(strip, h - row);
-                uint16_t* dst = g_rotate_buffer;
-                for (int32_t v = 0; v < rows; ++v) {
-                    for (int32_t u = 0; u < w; ++u) {
-                        dst[(rows - 1 - v) * w + (w - 1 - u)] =
-                            data[(row + v) * w + u];
-                    }
-                }
-                const int32_t dy = panel_h - y - row - rows;
-                g_gfx->writeRect(dx, dy, dx + w, dy + rows, dst);
-            }
-            return;
-        }
-
-        for (int32_t v = 0; v < h; ++v) {
-            for (int32_t u = 0; u < w; ++u) {
-                g_rotate_line[u] = data[v * w + (w - 1 - u)];
-            }
-            const int32_t dest_y = dy0 + (h - 1 - v);
-            g_gfx->writeRect(dx, dest_y, dx + w, dest_y + 1, g_rotate_line);
-        }
+        const int32_t dx = EXAMPLE_LCD_WIDTH - x - w;
+        const int32_t dy = EXAMPLE_LCD_HEIGHT - y - h;
+        g_gfx->writeTurned(dx, dy, dx + w, dy + h, data);
     }
 
 

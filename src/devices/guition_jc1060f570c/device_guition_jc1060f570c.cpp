@@ -14,6 +14,8 @@
 
 #include <algorithm>
 
+#include "src/devices/common/turned_copy.h"
+
 namespace {
 
 constexpr const char* kLogTag = "[Device/JC1060F570C]";
@@ -63,8 +65,6 @@ constexpr uint32_t kSdRetryMs = 1500;
 
 esp_lcd_panel_handle_t g_panel = nullptr;
 uint16_t* g_framebuffer = nullptr;
-uint16_t* g_rotate_buffer = nullptr;
-size_t g_rotate_buffer_pixels = 0;
 
 bool g_display_ready = false;
 bool g_backlight_ready = false;
@@ -156,17 +156,6 @@ bool initDisplay() {
                 static_cast<unsigned>(
                     heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
   return true;
-}
-
-uint16_t* rotateBuffer(size_t pixels) {
-  if (pixels <= g_rotate_buffer_pixels && g_rotate_buffer) {
-    return g_rotate_buffer;
-  }
-  if (g_rotate_buffer) heap_caps_free(g_rotate_buffer);
-  g_rotate_buffer = static_cast<uint16_t*>(heap_caps_malloc(
-      pixels * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  g_rotate_buffer_pixels = g_rotate_buffer ? pixels : 0;
-  return g_rotate_buffer;
 }
 
 bool writeTouchRegister(uint16_t reg, uint8_t value) {
@@ -316,19 +305,21 @@ void DeviceGuitionJC1060F570C::update() {}
 void DeviceGuitionJC1060F570C::displayPushPixels(int32_t x, int32_t y,
                                                  int32_t w, int32_t h,
                                                  const uint16_t* data) {
-  if (!g_display_ready || !g_panel || !data || w <= 0 || h <= 0) return;
+  if (!g_display_ready || !g_panel || !data || w <= 0 || h <= 0 || x < 0 || y < 0 ||
+      x + w > kPanelWidth || y + h > kPanelHeight) {
+    return;
+  }
   if ((g_rotation & 0x03) != 2) {
     esp_lcd_panel_draw_bitmap(g_panel, x, y, x + w, y + h, data);
     return;
   }
-  // 180 degrees: reverse the pixel order and mirror the rectangle.
-  const size_t pixels = static_cast<size_t>(w) * static_cast<size_t>(h);
-  uint16_t* out = rotateBuffer(pixels);
-  if (!out) return;
-  for (size_t i = 0; i < pixels; ++i) out[i] = data[pixels - 1 - i];
+  // 180 degrees: the area lies at the opposite place, copied there directly.
+  // Drawing the framebuffer onto itself only writes back the CPU cache.
   const int32_t px = kPanelWidth - x - w;
   const int32_t py = kPanelHeight - y - h;
-  esp_lcd_panel_draw_bitmap(g_panel, px, py, px + w, py + h, out);
+  turned_copy::copy_180(g_framebuffer + static_cast<size_t>(py + h - 1) * kPanelWidth + px + w - 1,
+                        kPanelWidth, data, w, h);
+  esp_lcd_panel_draw_bitmap(g_panel, px, py, px + w, py + h, g_framebuffer);
 }
 
 void DeviceGuitionJC1060F570C::displayPushPixelsDMA(int32_t x, int32_t y,

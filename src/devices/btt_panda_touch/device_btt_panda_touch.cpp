@@ -13,7 +13,9 @@
 
 #include <cstring>
 
+#include "src/devices/common/frame_pair.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/turned_copy.h"
 
 namespace DeviceBTTPandaTouch {
 
@@ -44,6 +46,8 @@ constexpr int8_t kPanelData[16] = {17, 18, 48, 47, 39, 11, 12, 13,
 // (the picture falls apart), 14 MHz holds (BIGTREETECH's own firmware runs
 // 14.8 MHz, PandaTouch_PlatformIO pt_board.h).
 constexpr uint32_t kPanelPclkHz = 14 * 1000 * 1000;
+// A picture takes 30 ms at that clock.
+constexpr uint32_t kSwitchTimeoutMs = 100;
 
 constexpr int8_t kBacklightPin = 21;
 // The backlight is a plain LEDC PWM line at BIGTREETECH's own rate
@@ -83,22 +87,22 @@ bool g_slide_tried = false;
 uint8_t g_displayedBuffer = 0;
 // The area the last frame changed. The next frame copies it from the shown
 // buffer into the drawn one, so the drawn buffer is a complete picture
-// without copying the whole screen every frame.
-int32_t g_damageX0 = 0;
-int32_t g_damageY0 = 0;
-int32_t g_damageX1 = -1;
-int32_t g_damageY1 = -1;
-int32_t g_previousX0 = 0;
-int32_t g_previousY0 = 0;
-int32_t g_previousX1 = -1;
-int32_t g_previousY1 = -1;
+// without copying the whole screen every frame (frame_pair.h).
+FramePair g_pair(kScreenWidth, kScreenHeight);
 bool g_frameOpen = false;
+// The pictures the panel has taken, counted by its interrupt, and how many
+// they were at the last switch: until the next one it still reads the old
+// buffer.
+DRAM_ATTR volatile uint32_t g_pictures_taken = 0;
+uint32_t g_taken_at_switch = 0;
+bool g_switching = false;
+bool g_pictures_counted = true;
 bool g_display_ready = false;
 bool g_touch_ready = false;
 bool g_littlefs_ready = false;
 
 uint8_t g_rotation = 0;
-uint8_t g_brightness = 160;
+uint8_t g_brightness = 160;  // until the settings are read
 uint8_t g_applied_brightness = 0;
 bool g_backlight_ready = false;
 
@@ -116,8 +120,8 @@ bool g_storage_blackout_active = false;
 // Helpers
 // ---------------------------------------------------------------------------
 
-void applyBrightness(uint8_t value) {
-  g_brightness = value;
+void applyBrightness(uint8_t value, bool remember = true) {
+  if (remember) g_brightness = value;
   if (!g_backlight_ready) return;
   uint32_t duty = 0;
   if (value > 0) {
@@ -169,6 +173,24 @@ void syncRegion(int32_t x, int32_t y, int32_t w, int32_t h) {
   syncRegion(g_framebuffer, x, y, w, h);
 }
 
+// The buffer the UI draws into next is the one the panel had until the last
+// switch: it is free once the panel has taken the new one, at most a picture
+// later. The full copy that stood here took about as long.
+void waitForSwitch() {
+  if (!g_switching) return;
+  g_switching = false;
+  if (!g_pictures_counted) return;
+  const uint32_t started = millis();
+  while (g_pictures_taken == g_taken_at_switch) {
+    if (millis() - started > kSwitchTimeoutMs) {
+      g_pictures_counted = false;
+      Serial.println("[Device/BTT Panda Touch] The panel's pictures are not counted, drawing without waiting");
+      return;
+    }
+    delay(1);
+  }
+}
+
 // The start of a new frame: the drawn buffer is brought up to date with the
 // picture on the glass before the first band is written into it.
 void beginFrame() {
@@ -180,13 +202,19 @@ void beginFrame() {
   const uint8_t drawn = g_displayedBuffer == 0 ? 1 : 0;
   g_framebuffer = g_framebuffers[drawn];
   if (!g_framebuffer) return;
-  // The drawn buffer starts as a copy of the picture on the glass, so the
-  // areas that this frame does not change keep their content.
-  if (g_framebuffers[g_displayedBuffer]) {
-    memcpy(g_framebuffer, g_framebuffers[g_displayedBuffer],
-           static_cast<size_t>(kScreenWidth) * kScreenHeight * sizeof(uint16_t));
-    syncRegion(g_framebuffer, 0, 0, kScreenWidth, kScreenHeight);
+  waitForSwitch();
+  // The drawn buffer gets what the last frame changed, so the areas that this
+  // frame does not change keep their content.
+  const uint16_t* shown = g_framebuffers[g_displayedBuffer];
+  const FramePair::Area missing = g_pair.missing();
+  if (shown && !missing.empty()) {
+    for (int32_t row = missing.y; row < missing.y + missing.h; ++row) {
+      const size_t at = static_cast<size_t>(row) * kScreenWidth + missing.x;
+      memcpy(g_framebuffer + at, shown + at, static_cast<size_t>(missing.w) * sizeof(uint16_t));
+    }
+    syncRegion(g_framebuffer, missing.x, missing.y, missing.w, missing.h);
   }
+  g_pair.caught_up();
   g_frameOpen = true;
 }
 
@@ -256,6 +284,7 @@ bool IRAM_ATTR onBounceEmpty(esp_lcd_panel_handle_t, void* buffer, int first_pix
 }
 
 bool IRAM_ATTR onFrameComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t*, void*) {
+  g_pictures_taken = g_pictures_taken + 1;
   return rgb_bounce_slide::frame_done();
 }
 
@@ -288,10 +317,8 @@ void endSlide(bool forward) {
   rgb_bounce_slide::end(g_displayedBuffer);
   g_framebuffer = g_framebuffers[g_displayedBuffer ^ 1U];
   // What was drawn is shown or gone: the next frame starts from the glass.
-  g_damageX0 = 0;
-  g_damageY0 = 0;
-  g_damageX1 = -1;
-  g_damageY1 = -1;
+  g_pair.unknown();
+  g_switching = false;
   g_frameOpen = false;
 }
 
@@ -373,6 +400,7 @@ bool initDisplay() {
   if (esp_lcd_rgb_panel_register_event_callbacks(g_panel, &callbacks, nullptr) != ESP_OK) {
     Serial.println("[Device/BTT Panda Touch] RGB callbacks failed, pages turn at once");
     g_slide_tried = true;
+    g_pictures_counted = false;
   }
   err = esp_lcd_panel_reset(g_panel);
   if (err != ESP_OK) return false;
@@ -433,49 +461,28 @@ void update() { initSlides(); }
 
 void displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
                        const uint16_t* data) {
-  if (!g_display_ready || !g_framebuffer || !data || w <= 0 || h <= 0) return;
-  if (x < 0) {
-    data += -x;
-    w += x;
-    x = 0;
+  if (!g_display_ready || !g_framebuffer || !data || w <= 0 || h <= 0 || x < 0 || y < 0 ||
+      x + w > kScreenWidth || y + h > kScreenHeight) {
+    return;
   }
-  if (y < 0) {
-    data += static_cast<size_t>(-y) * w;
-    h += y;
-    y = 0;
-  }
-  if (x + w > kScreenWidth) w = kScreenWidth - x;
-  if (y + h > kScreenHeight) h = kScreenHeight - y;
-  if (w <= 0 || h <= 0) return;
   if (!g_frameOpen) beginFrame();
 
-  // Only the flip fits a physically landscape panel.
-  const bool flipped = (g_rotation & 0x02) != 0;
-  for (int32_t row = 0; row < h; ++row) {
-    const uint16_t* src = data + static_cast<size_t>(row) * w;
-    const int32_t target_row = flipped ? (y + h - 1 - row) : (y + row);
-    uint16_t* dst = g_framebuffer + static_cast<size_t>(target_row) * kScreenWidth + x;
-    if (!flipped) {
-      memcpy(dst, src, static_cast<size_t>(w) * sizeof(uint16_t));
-    } else {
-      for (int32_t column = 0; column < w; ++column) dst[w - 1 - column] = src[column];
+  // Only the flip fits a physically landscape panel. Turned, an area lies at
+  // the opposite place of the glass, as the touch point does.
+  if (g_rotation & 0x02) {
+    x = kScreenWidth - x - w;
+    y = kScreenHeight - y - h;
+    uint16_t* const last = g_framebuffer + static_cast<size_t>(y + h - 1) * kScreenWidth + x + w - 1;
+    turned_copy::copy_180(last, kScreenWidth, data, w, h);
+  } else {
+    for (int32_t row = 0; row < h; ++row) {
+      memcpy(g_framebuffer + static_cast<size_t>(y + row) * kScreenWidth + x,
+             data + static_cast<size_t>(row) * w, static_cast<size_t>(w) * sizeof(uint16_t));
     }
   }
   syncRegion(g_framebuffer, x, y, w, h);
-
-  // Remember what this frame changed, so the next frame can refresh it in
-  // the buffer that is drawn into.
-  if (g_damageX1 < g_damageX0) {
-    g_damageX0 = x;
-    g_damageY0 = y;
-    g_damageX1 = x + w - 1;
-    g_damageY1 = y + h - 1;
-  } else {
-    if (x < g_damageX0) g_damageX0 = x;
-    if (y < g_damageY0) g_damageY0 = y;
-    if (x + w - 1 > g_damageX1) g_damageX1 = x + w - 1;
-    if (y + h - 1 > g_damageY1) g_damageY1 = y + h - 1;
-  }
+  // The next frame gets it from here (beginFrame).
+  g_pair.draw(x, y, w, h);
 }
 
 void displayPushPixelsDMA(int32_t x, int32_t y, int32_t w, int32_t h,
@@ -518,7 +525,7 @@ void displayWaitDisplay() {
   // A frame that drew nothing must not switch the panel: at boot the first
   // switch happens before the UI exists, and the panel would then read an
   // empty buffer while the UI is drawn into the other one.
-  if (g_damageX1 < g_damageX0) {
+  if (!g_pair.anything_drawn()) {
     g_frameOpen = false;
     return;
   }
@@ -529,14 +536,10 @@ void displayWaitDisplay() {
                   esp_err_to_name(err));
     return;
   }
-  g_previousX0 = g_damageX0;
-  g_previousY0 = g_damageY0;
-  g_previousX1 = g_damageX1;
-  g_previousY1 = g_damageY1;
-  g_damageX0 = 0;
-  g_damageY0 = 0;
-  g_damageX1 = -1;
-  g_damageY1 = -1;
+  // Counted after the switch: a picture that ended in between was the old one.
+  g_taken_at_switch = g_pictures_taken;
+  g_switching = true;
+  g_pair.swapped();
   g_displayedBuffer = drawn;
   g_framebuffer = g_framebuffers[g_displayedBuffer == 0 ? 1 : 0];
   g_frameOpen = false;
@@ -551,11 +554,13 @@ bool displayBeginAtomicFrame(const char* reason) {
 
 void displayFillScreen(uint16_t color) {
   if (!g_display_ready || !g_framebuffer) return;
+  if (!g_frameOpen) beginFrame();
   for (int32_t row = 0; row < kScreenHeight; ++row) {
     uint16_t* line = g_framebuffer + static_cast<size_t>(row) * kScreenWidth;
     for (int32_t column = 0; column < kScreenWidth; ++column) line[column] = color;
   }
   syncRegion(g_framebuffer, 0, 0, kScreenWidth, kScreenHeight);
+  g_pair.draw(0, 0, kScreenWidth, kScreenHeight);
 }
 
 void displaySetRotation(uint8_t rotation) {
@@ -643,15 +648,17 @@ bool getTouch(int16_t& x, int16_t& y) {
 }
 
 void displaySleep() {
-  applyBrightness(0);
+  applyBrightness(0, false);
 }
 
+// Dark when the brightness is 0: waking from sleep shows nothing until the
+// new picture is there (PowerManager::wakeFromDisplaySleep).
 void displayWake() {
-  applyBrightness(g_brightness ? g_brightness : 160);
+  applyBrightness(g_brightness, false);
 }
 
 void displayWakeDark() {
-  applyBrightness(0);
+  applyBrightness(0, false);
 }
 
 void displayPowerSaveOn() {
@@ -664,7 +671,7 @@ void displayPowerSaveOff() {
 
 
 void prepareForRestart() {
-  applyBrightness(0);
+  applyBrightness(0, false);
   displayFillScreen(0x0000);
   delay(20);
 }
@@ -693,7 +700,7 @@ void storageWriteBegin() {
   if (blackout) {
     g_storage_blackout_active = true;
     g_storage_restore_brightness = g_applied_brightness;
-    applyBrightness(0);
+    applyBrightness(0, false);
     delay(20);
   }
 }
@@ -711,7 +718,7 @@ void storageWriteEnd() {
   if (restart_required && g_panel) {
     esp_lcd_rgb_panel_restart(g_panel);
   }
-  if (restart_required) applyBrightness(restore_brightness);
+  if (restart_required) applyBrightness(restore_brightness, false);
 }
 
 bool sdReady() {

@@ -96,7 +96,7 @@ assert.match(driver, /config\.flags\.bb_invalidate_cache = true;/);
 assert.match(driver, /config\.flags\.double_fb = true;/);
 assert.match(driver, /err = esp_lcd_rgb_panel_get_frame_buffer\(g_panel, 2, &fb0, &fb1\);/,
   'Both framebuffers come from the driver, never out of bounds');
-assert.match(driver, /Only switch the panel on a frame that drew something|g_damageX1 < g_damageX0/,
+assert.match(driver, /if \(!g_pair\.anything_drawn\(\)\) \{\s*g_frameOpen = false;\s*return;/,
   'A frame that drew nothing must not switch the panel');
 assert.match(driver, /for \(int32_t row = y; row < y \+ h; \+\+row\)/,
   'The cache write back walks the rows, the framebuffer rows are not contiguous');

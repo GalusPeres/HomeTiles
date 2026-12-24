@@ -240,6 +240,12 @@ if ($buildProfile.chipFamily -eq 'ESP32-P4') {
     }
     $extraLibs = "-L$($tflmLib.Replace('\', '/')) -lhometiles_tflm"
 }
+# The S31's ROM script fixes these two names to the ROM's own older JPEG
+# decoder, so LVGL's never got linked and every cover crashed (discussion #193).
+# Under another name LVGL's is the one called, as in the release workflow.
+if ($buildProfile.chipFamily -eq 'ESP32-S31') {
+    $commonFlags += ' -Djd_prepare=lv_jd_prepare -Djd_decomp=lv_jd_decomp'
+}
 $extraDefineFlags = @()
 foreach ($define in $ExtraDefine) {
     if ($define -notmatch '^[A-Za-z_][A-Za-z0-9_]*(=.*)?$') {

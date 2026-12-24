@@ -597,6 +597,10 @@ jobs:
           flash_size_property=()
           if [ "${{ matrix.rx_variant }}" = "native-s31" ]; then
             flash_size_property=(--build-property "build.flash_size=16MB")
+            # The S31's ROM script fixes these two names to the ROM's own older
+            # JPEG decoder, so LVGL's never got linked and every cover crashed
+            # (discussion #193). Under another name LVGL's is the one called.
+            common_flags="${common_flags} -Djd_prepare=lv_jd_prepare -Djd_decomp=lv_jd_decomp"
           fi
           if [ "${profile}" = "guition_jc8012p4a1" ]; then
             elf_flags="-Wl,--wrap=esp_hosted_get_default_sdio_config"

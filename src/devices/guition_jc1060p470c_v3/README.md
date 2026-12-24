@@ -4,6 +4,12 @@ This experimental target is for the 7-inch 1024x600 Guition JC1060P470C V3
 with ESP32-P4 production silicon (v3.1-v3.99). It uses the V2 panel wiring,
 timing and JD9165 initialization sequence with the post-v3 firmware build.
 
+Two things differ from the V2 since v0.9.12b50 because of issue #201 (pale
+picture after standby, an older picture showing through; not confirmed yet):
+the pixel clock is 48 MHz, which the chip divides evenly from 240 MHz, instead
+of the vendor's 52 MHz (`vendor/displays_config.h`), and standby only turns the
+backlight off.
+
 The profile, panel driver, vendor panel/touch code and camera board support
 live in this directory, independent from the V2 implementation.
 Do not flash the V1 or V2 image to this board: the V3 build selects the

@@ -1116,24 +1116,18 @@ bool DeviceGuitionJC1060P470CV3::getTouch(int16_t& x, int16_t& y) {
   return true;
 }
 
+// Standby only turns the backlight off, the panel goes on showing its picture.
+// Switched off and on again by its display commands it sometimes came back pale,
+// with an older picture showing through, until the next standby (issue #201).
 void DeviceGuitionJC1060P470CV3::displaySleep() {
-  if (g_panel) {
-    esp_lcd_panel_disp_on_off(g_panel, false);
-  }
   apply_backlight(0);
 }
 
 void DeviceGuitionJC1060P470CV3::displayWake() {
-  if (g_panel) {
-    esp_lcd_panel_disp_on_off(g_panel, true);
-  }
   apply_backlight(g_brightness);
 }
 
 void DeviceGuitionJC1060P470CV3::displayWakeDark() {
-  if (g_panel) {
-    esp_lcd_panel_disp_on_off(g_panel, true);
-  }
   apply_backlight(0);
 }
 

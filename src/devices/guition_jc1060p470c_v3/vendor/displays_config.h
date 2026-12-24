@@ -35,6 +35,11 @@ struct DisplayConfig {
 
 // Guition JC1060P470C V2 "New Panel" native landscape JD9165 timing. The
 // 2026 V2 panel needs this exact timing and its own vendor init sequence.
+// Only the pixel clock is not the vendor's 52 MHz: the ESP32-P4 divides it from
+// 240 MHz, where 52 becomes 48 MHz with a shorter line, and ESP-IDF 6.1.1 gives
+// the DSI host and its bridge lines of different lengths then (9 ns each,
+// espressif/esp-idf#19188, found on this chip revision). 48 MHz divides evenly:
+// both agree, 56 pictures a second instead of 61 (issue #201).
 static constexpr DisplayConfig SCREEN_DEFAULT = {
     "JC1060P470C V2 New Panel",
     24,
@@ -43,7 +48,7 @@ static constexpr DisplayConfig SCREEN_DEFAULT = {
     2,
     21,
     12,
-    52000000,
+    48000000,
     750,
     1024,
     600,

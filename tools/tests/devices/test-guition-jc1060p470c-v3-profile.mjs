@@ -66,7 +66,7 @@ for (const [source, marker, label] of [
   [v3DeviceHeader, 'kHardwareIoProfile,', 'the V2 expansion GPIOs, taken over for parity'],
   [v3DeviceHeader, 'Device::Capabilities{false, false, false, false, false, false, kBuiltinCamera}',
     'local camera capability'],
-  [displayConfig, '52000000', 'V2 pixel clock'],
+  [displayConfig, '48000000', 'a pixel clock the chip divides evenly'],
   [displayConfig, '750', 'V2 DSI lane rate'],
   [panelDriver, 'defined(DEVICE_GUITION_JC1060P470C_V3)', 'V3 JD9165 init sequence'],
   [deviceDriver, 'src/devices/guition_jc1060p470c_v3/vendor/displays_config.h',
@@ -86,6 +86,32 @@ if (v3DeviceHeader.includes('guition_jc1060p470c_v2') ||
     deviceDriver.includes('guition_jc1060p470c_v2') ||
     v2Sources.some(source => source.includes('DEVICE_GUITION_JC1060P470C_V3'))) {
   throw new Error('V3 implementation must be isolated from the V2 device folder');
+}
+
+// Issue #201 (mikejsutherland, v0.9.11): sometimes pale after standby, with an
+// older picture showing through. ESP-IDF 6.1.1 divides the pixel clock from
+// 240 MHz and shortens the bridge's line where it does not divide evenly, but
+// not the DSI host's (mipi_dsi_hal.c, fixed later: espressif/esp-idf#19188).
+// Both lines have to take the same time.
+const config = displayConfig.slice(displayConfig.indexOf('SCREEN_DEFAULT = {'));
+const [hsync, hback, hfront, , , , clock, lane, width] = [...config.matchAll(/^ {4}(\d+),$/gm)].map((match) => Number(match[1]));
+const lines = (mhz) => {
+  const total = hsync + hback + width + hfront;
+  const real = 240 / Math.round(240 / mhz);
+  return {host: Math.round(total * lane / mhz / 8) / (lane / 8), bridge: Math.round(real / mhz * total) / real};
+};
+const drift = (mhz) => Math.abs(lines(mhz).host - lines(mhz).bridge) * 1000;
+if (width !== 1024 || lane !== 750 || drift(clock / 1e6) > 0.1) {
+  throw new Error(`The DSI host and its bridge send lines of different lengths: ${drift(clock / 1e6).toFixed(1)} ns`);
+}
+if (drift(52) < 5) throw new Error('The vendor clock shows the difference this checks for');
+// Standby turns the light off and leaves the panel alone.
+for (const name of ['displaySleep', 'displayWake', 'displayWakeDark']) {
+  const at = deviceDriver.indexOf(`void DeviceGuitionJC1060P470CV3::${name}() {`);
+  const body = deviceDriver.slice(at, deviceDriver.indexOf('\n}\n', at));
+  if (at < 0 || !body.includes('apply_backlight(') || body.includes('esp_lcd_panel_')) {
+    throw new Error(`${name} must only switch the backlight`);
+  }
 }
 
 console.log('Guition JC1060P470C V3 profile contract: PASS');

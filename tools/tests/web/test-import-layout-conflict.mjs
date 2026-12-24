@@ -124,6 +124,7 @@ function loadImport(panel, parkedTile = null) {
     console: {error() {}, warn() {}, log() {}},
     URL, FormData, Blob: class {}, Promise, setTimeout: () => 0,
     GRID_COLS: COLS, GRID_ROWS: ROWS, TILES_PER_GRID: COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
+    LAYOUTS: {classic: {available: true, cols: COLS, rows: ROWS}}, ACTIVE_LAYOUT: 'classic',
     SCREENSAVER_FOLDER_ID: 65535, tabByFolder: {0: 'folder0'}, currentTileTab: 'folder0',
     firstAllowedGridRow: tab => (tab === 'screensaver' ? ROWS - 2 : 0),
     normalizeIconName: value => String(value || '').replace(/^mdi[:-]/, '').toLowerCase(),
@@ -142,7 +143,7 @@ function loadImport(panel, parkedTile = null) {
     readSettingsAccessState: () => ({pinEnabled: true, pinConfigured: true, tileHidden: panel.settingsHidden,
                                      swipeEnabled: true, revealEdge: '0'})
   });
-  for (const file of ['src/web/admin/tiles/layout.js', 'src/web/admin/tiles/import-export.js']) {
+  for (const file of ['src/web/admin/tiles/layout.js', 'src/web/admin/tiles/import-fit.js', 'src/web/admin/tiles/import-export.js']) {
     vm.runInContext(read(file), context, {filename: file});
   }
   return {context, notifications};

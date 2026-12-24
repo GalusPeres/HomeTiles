@@ -218,7 +218,7 @@ function loadPage(panel, active = 'bar') {
     }
   });
   vm.runInContext(firstRowSource, context, {filename: 'navigation.js'});
-  for (const file of ['src/web/admin/tiles/layout.js', 'src/web/admin/tiles/import-export.js']) {
+  for (const file of ['src/web/admin/tiles/layout.js', 'src/web/admin/tiles/import-fit.js', 'src/web/admin/tiles/import-export.js']) {
     vm.runInContext(read(file), context, {filename: file});
   }
   return {context, notifications, downloads};

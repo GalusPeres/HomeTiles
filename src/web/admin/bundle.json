@@ -33,6 +33,7 @@
     "src/web/admin/tiles/live-preview.js",
     "src/web/admin/tiles/type-selection.js",
     "src/web/admin/tiles/autosave.js",
+    "src/web/admin/tiles/import-fit.js",
     "src/web/admin/tiles/import-export.js",
     "src/web/admin/tiles/grid-preview.js",
     "src/web/admin/tiles/drag-geometry.js",

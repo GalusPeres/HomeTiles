@@ -340,7 +340,7 @@ Open **I/O** to configure outputs, relays, push buttons, rotary encoders, sensor
 
 **Export** saves folders, tiles, the places of every layout, the pages and the screensaver in one JSON file. It excludes local I/O assignments and PINs. Older files without layouts or screensaver data leave those unchanged. Both work in the browser, a microSD card is not needed.
 
-A file from another display brings its arrangement and pages along when they fit the grid of this one. Otherwise the tiles wait in the [layout window](#layouts), or the import stops before it changes anything and names the tile that has no room.
+A file from a display with another size works, too. Tiles keep their place where the grid has it, the others move to a free one. Tiles without room wait in the [layout window](#layouts), and the import says how many.
 
 The file name contains Home's title if you set one in the [Head bar](#head-bar) tab, the model and a short ID of the display, for example `hometiles_Kitchen_Waveshare-Touch-LCD-8_9C3F_2026-12-18_10-30-00.json`.
 

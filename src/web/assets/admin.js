@@ -10463,6 +10463,114 @@ async function saveGestureEdge(select) {
         flushQueuedSave(tab, tileIndex);
       });
   }
+  // Places for an import from a larger screen: which tiles this grid shows,
+  // and where. Pure, host-tested (test-import-smaller-screen.mjs).
+
+  // The smallest size a type takes on a grid (minimumTileSize without the
+  // editor's own grid).
+  function importMinimumSize(type, cols, rows) {
+    const large = Number(type) === MEDIA_TILE_TYPE || Number(type) === 28;
+    if (large) return [Math.min(2, cols), Math.min(2, rows)];
+    return [1, supportsHalfSize(type) ? 0.5 : 1];
+  }
+
+  // `entries`: {type, place: {col, row, span_w, span_h}, must, stored} in any
+  // order. What lies on this grid with its place free stays there; the others
+  // take the first free place in reading order, in their size. A tile without
+  // room goes to the storage (null), like one that lay there (`stored`). What
+  // has to be reached, folders and the Settings or Back tile (`must`), comes
+  // before the others, smaller when it has to, and as the last resort instead
+  // of the last tile on the grid. `top`: the first row to use (screensaver).
+  // `packed`: those tiles first, one cell each from the top left, when large
+  // ones left no room for all of them.
+  function fitImportPlaces(entries, cols, rows, top = 0, packed = false) {
+    const taken = Array.from({length: Math.round(rows * 2)}, () => Array(Math.round(cols * 2)).fill(false));
+    const places = entries.map(() => null);
+    const half = (value, fallback) => {
+      const number = Math.round(Number(value) * 2) / 2;
+      return Number.isFinite(number) ? number : fallback;
+    };
+    const each = (p, visit) => {
+      for (let y = p.row * 2; y < (p.row + p.span_h) * 2; y++) {
+        for (let x = p.col * 2; x < (p.col + p.span_w) * 2; x++) if (visit(y, x) === false) return false;
+      }
+      return true;
+    };
+    const free = p => p.col >= 0 && p.row >= top && p.col + p.span_w <= cols && p.row + p.span_h <= rows &&
+      each(p, (y, x) => !taken[y][x]);
+    const mark = (p, on) => each(p, (y, x) => { taken[y][x] = on; });
+    const wanted = entries.map(entry => {
+      const [minW, minH] = importMinimumSize(entry.type, cols, rows - top);
+      const p = entry.place || {};
+      const most = Number(entry.type) === MEDIA_TILE_TYPE ? MEDIA_TILE_MAX_SPAN : Infinity;
+      return {
+        col: half(p.col, 0), row: half(p.row, 0), minW, minH,
+        span_w: Math.max(minW, Math.min(half(p.span_w, 1) || 1, cols, most)),
+        span_h: Math.max(minH, Math.min(half(p.span_h, 1) || 1, rows - top, most))
+      };
+    });
+    // The first free place from the top left: whole columns before half ones,
+    // a tile of half a row in half rows.
+    const search = (w, h) => {
+      for (const colStep of [1, 0.5]) {
+        for (const rowStep of h % 1 ? [0.5] : [1, 0.5]) {
+          for (let row = top; row + h <= rows; row += rowStep) {
+            for (let col = 0; col + w <= cols; col += colStep) {
+              const p = {col, row, span_w: w, span_h: h};
+              if (free(p)) return p;
+            }
+          }
+        }
+      }
+      return null;
+    };
+    const take = (index, p) => {
+      places[index] = p;
+      mark(p, true);
+    };
+    const reading = (a, b) => wanted[a].row - wanted[b].row || wanted[a].col - wanted[b].col || a - b;
+    const shown = entries.map((entry, index) => index).filter(index => !entries[index].stored || entries[index].must)
+      .sort(reading);
+    const must = shown.filter(index => entries[index].must), others = shown.filter(index => !entries[index].must);
+
+    const moved = [];
+    for (const index of [...must, ...others]) {
+      const {col, row, span_w, span_h} = wanted[index];
+      const p = packed && entries[index].must ? search(1, 1)
+        : entries[index].stored ? null : {col, row, span_w, span_h};
+      if (p && free(p)) take(index, p);
+      else moved.push(index);
+    }
+    const waiting = moved.filter(index => !entries[index].must);
+    for (const index of moved.filter(index => entries[index].must)) {
+      const {span_w, span_h, minW, minH} = wanted[index];
+      const sizes = [[span_w, span_h], [minW, Math.max(1, minH)], [minW, minH]];
+      let place = null;
+      for (const [w, h] of sizes) if (!place) place = search(w, h);
+      // No room even so: the last other tile that makes some waits again.
+      for (const [w, h] of sizes.slice(1)) {
+        for (const other of others.filter(i => places[i]).sort((a, b) => places[b].row - places[a].row || places[b].col - places[a].col)) {
+          if (place) break;
+          const before = places[other];
+          mark(before, false);
+          place = search(w, h);
+          if (place) {
+            places[other] = null;
+            waiting.push(other);
+          } else {
+            mark(before, true);
+          }
+        }
+      }
+      if (place) take(index, place);
+      else if (!packed) return fitImportPlaces(entries, cols, rows, top, true);
+    }
+    for (const index of waiting.sort(reading)) {
+      const place = search(wanted[index].span_w, wanted[index].span_h);
+      if (place) take(index, place);
+    }
+    return places;
+  }
 
   function downloadJsonFile(filename, content) {
     const blob = new Blob([content], { type: 'application/json' });
@@ -10830,8 +10938,9 @@ async function saveGestureEdge(select) {
   // conflict, as the server would refuse it (tile_geometry::supported,
   // placementOverlaps). The places are the classic layout's, checked on the
   // stored grid whatever layout the panel shows (a 7 x 5 export against the
-  // head bar's 6 x 4 stopped every import, 2026-10-21).
-  function planImportGrid(sourceTiles, systemType, targetSystem, tab) {
+  // head bar's 6 x 4 stopped every import, 2026-10-21). `fit`: an export from
+  // another grid has no conflicts, its tiles are fitted into this one.
+  function planImportGrid(sourceTiles, systemType, targetSystem, tab, fit = false) {
     const tileCount = TILES_PER_GRID;
     const occupied = Array.from({ length: GRID_ROWS * 2 }, () => Array(GRID_COLS * 2).fill(false));
     const cells = (layout, mark) => {
@@ -10872,6 +10981,7 @@ async function saveGestureEdge(select) {
     if (entries.length + (sourceSystem || targetSystem ? 1 : 0) > tileCount) {
       return { conflict: entries[entries.length - 1].tile };
     }
+    if (fit) return fitImportGrid(entries, sourceSystem, targetSystem);
 
     // An exported system tile replaces the target's; a target without one
     // (Settings hidden there) keeps it hidden and the place stays free.
@@ -10908,6 +11018,34 @@ async function saveGestureEdge(select) {
     return { tiles, system: { ...targetSystem, ...best.layout } };
   }
 
+  // An export's grid on this panel's other one (fitImportPlaces): a tile
+  // without room lies in the classic storage, with a placeholder place.
+  function fitImportGrid(entries, sourceSystem, targetSystem) {
+    const system = targetSystem ? (sourceSystem ? sourceSystem.tile : targetSystem) : null;
+    const list = entries.map(({ tile, type }) => ({ type, place: tile, must: type === 4, stored: !!tile.layout_hidden }));
+    if (system) list.unshift({ type: importTileType(system), place: system, must: true, stored: false });
+    const places = fitImportPlaces(list, GRID_COLS, GRID_ROWS);
+    const lost = list.findIndex((entry, index) => entry.must && !places[index]);
+    if (lost >= 0) return { conflict: list[lost].place };
+    const systemPlace = system ? places.shift() : null;
+    const tiles = entries.map(({ tile }, index) => (places[index]
+      ? { ...tile, ...places[index], layout_hidden: false }
+      : { ...tile, layout_hidden: true, layout_spot: undefined, col: 0, row: 0 }));
+    const stored = entries.filter(({ tile }, index) => !tile.layout_hidden && !places[index]).length;
+    return { tiles, stored, system: system && { ...system, ...systemPlace }, systemExported: !!(system && sourceSystem) };
+  }
+
+  // Whether an export comes from another classic grid. It names its own with
+  // the screensaver; an older one or one made by hand shows it by a tile
+  // beside this grid.
+  function importNeedsFit(grids, sourceLayout) {
+    const cols = Number(sourceLayout?.grid_cols), rows = Number(sourceLayout?.grid_rows);
+    if (cols > 0 && rows > 0) return cols !== GRID_COLS || rows !== GRID_ROWS;
+    return Object.values(grids).some(tiles => Array.isArray(tiles) && tiles.some(tile => importTileType(tile) &&
+      !tile.layout_hidden && (Number(tile.col || 0) + Number(tile.span_w || 1) > GRID_COLS ||
+                              Number(tile.row || 0) + Number(tile.span_h || 1) > GRID_ROWS)));
+  }
+
   // Writes a planned grid over its current tiles: the old tiles go first
   // so no imported tile meets one of them, then the system tile takes its
   // place, then the imported tiles. Empty cells are not written. A folder
@@ -10915,6 +11053,8 @@ async function saveGestureEdge(select) {
   // Where each exported tile landed ({source, view, target, index}), so the
   // other layouts' places follow their tiles (restoreImportLayouts).
   let importedSlots = [];
+  // How many tiles found no room on the screen, per layout (import-fit.js).
+  let importStored = {};
 
   async function applyImportGrid(folderId, currentTiles, plan, systemType, folderName, sourceToTarget = null,
                                  sourceFolderId = null) {
@@ -10976,10 +11116,10 @@ async function saveGestureEdge(select) {
   const NEW_FOLDER_BACK_TILE = { type: 8, title: '', icon_name: 'arrow-left', col: 0, row: 0, span_w: 1, span_h: 1 };
 
   async function replaceFolderGridForImport(folderId, sourceTiles, systemType, folderName, sourceToTarget = null,
-                                           sourceFolderId = null) {
+                                           sourceFolderId = null, fit = false) {
     const currentTiles = await fetchTilesForImport(folderId);
     const targetSystem = currentTiles.find(tile => importTileType(tile) === systemType) || null;
-    const plan = planImportGrid(sourceTiles, systemType, targetSystem, tabByFolder[folderId] || '');
+    const plan = planImportGrid(sourceTiles, systemType, targetSystem, tabByFolder[folderId] || '', fit);
     if (plan.conflict) throw new TileImportError('Import layout conflict', 'stopped', plan.conflict, folderName);
     await applyImportGrid(folderId, currentTiles, plan, systemType, folderName, sourceToTarget, sourceFolderId);
   }
@@ -10992,53 +11132,83 @@ async function saveGestureEdge(select) {
     '800x480': {bar: [4, 3], portrait: [3, 5.5]}, '480x800': {bar: [4, 3], portrait: [3, 5.5]}
   };
 
-  // A layout's places from the backup for this panel's grid, or null when it
-  // cannot hold them all. Places are cells: they stay where they are, the
-  // screensaver's keep to the bottom rows, and a tile beside the screen (the
-  // layout window's storage) stays beside it.
+  // A layout's places from the backup on this panel's grid: {folder: {view:
+  // {place, stored}}}, or null when the backup has none or does not tell its
+  // grid. Places are cells: they stay where they are, the screensaver's keep
+  // to the bottom rows, and a tile beside the screen (the layout window's
+  // storage) stays beside it. `squeezed`: the folders this grid cannot hold.
   function layoutPlacesHere(layouts, key) {
     const places = layouts.places?.[key];
     if (!places || typeof places !== 'object') return null;
     const to = [Number(LAYOUTS[key].cols), Number(LAYOUTS[key].rows)];
     const sameScreen = Number(layouts.screen_width) === LAYOUTS.classic.screenW &&
       Number(layouts.screen_height) === LAYOUTS.classic.screenH;
-    if (sameScreen) return places;
-    const from = [layouts.grids?.[key], BACKUP_GRIDS[`${layouts.screen_width}x${layouts.screen_height}`]?.[key]]
-      .find(grid => Array.isArray(grid) && grid.length === 2 && grid.every(value => Number(value) > 0));
+    const from = sameScreen ? to
+      : [layouts.grids?.[key], BACKUP_GRIDS[`${layouts.screen_width}x${layouts.screen_height}`]?.[key]]
+        .find(grid => Array.isArray(grid) && grid.length === 2 && grid.every(value => Number(value) > 0));
     if (!from) return null;
-    const moved = {};
+    const moved = {}, squeezed = new Set();
     for (const [folder, views] of Object.entries(places)) {
       const here = moved[folder] = {};
       for (const [view, place] of Object.entries(views || {})) {
         if (!Array.isArray(place) || place.length !== 4) continue;
         const [col, row, w, h] = place.map(Number);
-        if (col < 0 || row < 0 || col + w > from[0] || row + h > from[1]) {
-          here[view] = [col + w > from[0] ? Math.max(to[0], col + to[0] - from[0]) : col,
-                        row + h > from[1] ? Math.max(to[1], row + to[1] - from[1]) : row, w, h];
-          continue;
+        if (sameScreen) {
+          here[view] = {place, stored: false};
+        } else if (col < 0 || row < 0 || col + w > from[0] || row + h > from[1]) {
+          here[view] = {stored: true, place: [col + w > from[0] ? Math.max(to[0], col + to[0] - from[0]) : col,
+                                              row + h > from[1] ? Math.max(to[1], row + to[1] - from[1]) : row, w, h]};
+        } else {
+          const at = Number(folder) === SCREENSAVER_FOLDER_ID ? row + to[1] - from[1] : row;
+          here[view] = {place: [col, at, w, h], stored: false};
+          if (at < 0 || col + w > to[0] || at + h > to[1]) squeezed.add(folder);
         }
-        const at = Number(folder) === SCREENSAVER_FOLDER_ID ? row + to[1] - from[1] : row;
-        if (at < 0 || col + w > to[0] || at + h > to[1]) return null;
-        here[view] = [col, at, w, h];
       }
     }
-    return moved;
+    return {folders: moved, squeezed};
+  }
+
+  // One folder's places in a layout: {view here: place}. `tiles`: {key: its
+  // view in the backup, view, type, must, classic: its classic place here}.
+  // Without places in the backup the classic ones are the start, for the
+  // layout the panel shows: its tiles would lie unseen in the storage.
+  function importFolderPlaces(key, tiles, folder, squeezed, top) {
+    const layout = LAYOUTS[key];
+    const places = {};
+    if (folder && !squeezed) {
+      for (const tile of tiles) if (folder[tile.key]) places[tile.view] = folder[tile.key].place;
+      return places;
+    }
+    const entries = tiles.map(tile => {
+      const known = folder ? folder[tile.key] : tile.classic;
+      const [col, row, span_w, span_h] = known?.place || [0, 0, 1, 1];
+      return {type: tile.type, place: {col, row, span_w, span_h}, must: tile.must, stored: !known || known.stored};
+    });
+    const fitted = fitImportPlaces(entries, Number(layout.cols), Number(layout.rows), top);
+    // The panel refuses a layout with a folder out of reach.
+    if (entries.some((entry, index) => entry.must && !fitted[index])) return null;
+    tiles.forEach((tile, index) => {
+      const place = fitted[index];
+      if (place) places[tile.view] = [place.col, place.row, place.span_w, place.span_h];
+      else if (folder?.[tile.key]?.stored) places[tile.view] = folder[tile.key].place;
+      else if (!entries[index].stored) importStored[key] = (importStored[key] || 0) + 1;
+    });
+    return places;
   }
 
   // Every layout of an export comes back with its tiles (user 2026-10-21: all
-  // three together), on another screen the ones that fit. The classic places
+  // three together), on another screen fitted into its grid. The classic places
   // came with the tiles; the bar and upright places go to the imported tiles
   // (their new IDs) and the screensaver's (its slot keys, screensaver_places.h),
   // with the pages, the screensaver clock and where Settings is parked.
   // False when the panel refused a layout (its reason in the log).
   async function restoreImportLayouts(layouts, sourceToTarget, screensaverTiles) {
-    if (!layouts || typeof layouts !== 'object') return true;
+    if (!layouts || typeof layouts !== 'object') layouts = {};
+    const shown = typeof ACTIVE_LAYOUT === 'string' ? ACTIVE_LAYOUT : '';
     const tiles = {};
     for (const target of new Set(importedSlots.map(slot => slot.target))) {
       tiles[target] = await fetchTilesForImport(target);
     }
-    const screensaverKeys = {};
-    for (const entry of screensaverTiles || []) screensaverKeys[entry.sourceIndex + 1] = entry.targetIndex + 1;
     // A page whose folder did not come along leaves its slot free.
     const pages = Array.isArray(layouts.places?.pages)
       ? layouts.places.pages.map(id => (Number(id) > 0 ? sourceToTarget[Number(id)] ?? 0 : 0))
@@ -11059,25 +11229,37 @@ async function saveGestureEdge(select) {
       const request = {layout: key};
       if (typeof parked[layoutIndex] === 'boolean') request.settings_parked = parked[layoutIndex];
       const places = key !== 'classic' ? layoutPlacesHere(layouts, key) : null;
-      if (places && typeof places === 'object') {
-        const folders = {};
-        for (const slot of importedSlots) {
-          const place = places[String(slot.source)]?.[String(slot.view)];
-          const view = tiles[slot.target]?.[slot.index]?.view_id;
-          if (!Array.isArray(place) || !view) continue;
-          (folders[slot.target] = folders[slot.target] || {})[view] = place;
+      const folders = {};
+      if (key !== 'classic' && (places || key === shown)) {
+        for (const target of Object.keys(tiles).map(Number)) {
+          const slots = importedSlots.filter(slot => slot.target === target);
+          const source = String(slots[0].source);
+          const folder = places?.folders[source];
+          if (!folder && key !== shown) continue;
+          // Back is not shown below a head bar, a page's folder tile not on Home.
+          const list = slots.map(slot => ({slot, tile: tiles[target]?.[slot.index]})).filter(({tile}) => tile?.view_id &&
+            importTileType(tile) !== 8 && !(target === 0 && importTileType(tile) === 4 && places && pages &&
+                                            pages.includes(Number(tile.navigate_target))));
+          const found = importFolderPlaces(key, list.map(({slot, tile}) => ({
+            key: String(slot.view), view: tile.view_id, type: importTileType(tile), must: [4, 7].includes(importTileType(tile)),
+            classic: {place: [tile.col, tile.row, tile.span_w, tile.span_h].map(Number), stored: !!tile.layout_hidden}
+          })), folder, !!places?.squeezed.has(source), 0);
+          if (found && Object.keys(found).length) folders[target] = found;
         }
-        const screensaverPlaces = places[String(SCREENSAVER_FOLDER_ID)];
-        if (screensaverTiles && screensaverPlaces && typeof screensaverPlaces === 'object') {
-          const saver = folders[SCREENSAVER_FOLDER_ID] = {};
-          for (const [sourceKey, place] of Object.entries(screensaverPlaces)) {
-            if (screensaverKeys[sourceKey] && Array.isArray(place)) saver[screensaverKeys[sourceKey]] = place;
-          }
+        // The screensaver's tiles keep their slots or got new ones. Without
+        // places in the backup the panel shows them by their classic ones
+        // (screensaver_places::find).
+        const saver = String(SCREENSAVER_FOLDER_ID);
+        const saverPlaces = places?.folders[saver];
+        if (screensaverTiles && saverPlaces) {
+          folders[saver] = importFolderPlaces(key, screensaverTiles.map(entry => ({
+            key: String(entry.sourceIndex + 1), view: entry.targetIndex + 1, type: importTileType(entry.tile), must: false
+          })), saverPlaces, !!places?.squeezed.has(saver), screensaverFirstRow(key, Number(LAYOUTS[key].rows)));
         }
         // A cell a shown tile took while Settings was parked stays that
         // tile's: the parked one's place there yields.
-        const parkedPlace = places['0']?.[String(parkedView)];
-        if (targetParkedView && Array.isArray(parkedPlace) && parkedPlace.length === 4) {
+        const parkedPlace = places?.squeezed.has('0') ? null : places?.folders['0']?.[String(parkedView)]?.place;
+        if (targetParkedView && Array.isArray(parkedPlace)) {
           const onScreen = p => p[0] >= 0 && p[1] >= 0 && p[0] + p[2] <= LAYOUTS[key].cols && p[1] + p[3] <= LAYOUTS[key].rows;
           const overlaps = p => p[0] < parkedPlace[0] + parkedPlace[2] && parkedPlace[0] < p[0] + p[2] &&
             p[1] < parkedPlace[1] + parkedPlace[3] && parkedPlace[1] < p[1] + p[3];
@@ -11268,6 +11450,15 @@ async function saveGestureEdge(select) {
     }
   }
 
+  // The import's last line; with tiles that found no room on the shown layout
+  // it says how many lie in the storage, in the layout window's words.
+  function importDoneText() {
+    const count = importStored[typeof ACTIVE_LAYOUT === 'string' ? ACTIVE_LAYOUT : 'classic'] || 0;
+    if (!count) return t('importComplete');
+    const words = count === 1 ? t('layoutParkedTile') : t('layoutParkedTiles').replace('{n}', count);
+    return t('importComplete') + ' · ' + words.replace(/\*\*/g, '');
+  }
+
   async function importTilesPayload(payload) {
     try {
       if (!payload || typeof payload !== 'object') {
@@ -11335,23 +11526,27 @@ async function saveGestureEdge(select) {
       // the Settings tile where the export has it, every folder against the
       // Back tile a new folder gets (Home replaces every folder), and the
       // screensaver grid. A tile that does not fit stops the import here.
+      // An export from another grid is fitted into this one instead.
+      const fit = importNeedsFit(grids, screensaverBlock?.source_layout);
       let homeTiles = homeSource ? await fetchTilesForImport(0) : null;
       const targetSettings = homeTiles ? homeTiles.find(tile => importTileType(tile) === 7) || null : null;
       const homePlan = homeSource
-        ? planImportGrid(homeSource, 7, settingsHidden ? null : (targetSettings || { type: 7 }), tabByFolder[0] || '')
+        ? planImportGrid(homeSource, 7, settingsHidden ? null : (targetSettings || { type: 7 }), tabByFolder[0] || '', fit)
         : null;
       if (homePlan?.conflict) throw new TileImportError('Import layout conflict', 'conflict', homePlan.conflict, folderName(0));
       // The steps: Home's old tiles cleared and its new ones written, every
       // folder's tiles (a new folder has only its Back tile), the screensaver's
       // old and new tiles, and one per layout restored at the end.
       let steps = 3;
+      importStored = {classic: homePlan?.stored || 0};
       if (homePlan) {
         steps += homePlan.tiles.length + (homePlan.system ? 1 : 0) +
           homeTiles.filter(tile => ![0, 7].includes(importTileType(tile))).length;
       }
       for (const folderId of sourceFolderIds) {
-        const plan = planImportGrid(grids[String(folderId)], 8, NEW_FOLDER_BACK_TILE, '');
+        const plan = planImportGrid(grids[String(folderId)], 8, NEW_FOLDER_BACK_TILE, '', fit);
         if (plan.conflict) throw new TileImportError('Import layout conflict', 'conflict', plan.conflict, folderName(folderId));
+        importStored.classic += plan.stored || 0;
         steps += plan.tiles.length + (plan.system ? 1 : 0);
       }
       const screensaverTiles = Array.isArray(screensaverGrid)
@@ -11404,7 +11599,7 @@ async function saveGestureEdge(select) {
           }
           await replaceFolderGridForImport(
             targetFolderId, grids[String(sourceFolderId)], 8, folderName(sourceFolderId), sourceToTarget,
-            sourceFolderId);
+            sourceFolderId, fit);
           pendingFolderIds.splice(i, 1);
           progressed = true;
           targetFolders = await fetchFoldersForImport();
@@ -11430,9 +11625,11 @@ async function saveGestureEdge(select) {
 
       try { localStorage.removeItem('tileDrafts'); } catch (e) {}
       importProgress = null;
-      setImportProgress(t('importComplete'), 'done', 'success');
-      showNotification(t('importComplete'));
-      setTimeout(() => location.reload(), 600);
+      const done = importDoneText();
+      setImportProgress(done, 'done', 'success');
+      showNotification(done);
+      // Time to read that tiles are waiting in the storage.
+      setTimeout(() => location.reload(), done === t('importComplete') ? 600 : 5000);
     } catch (e) {
       console.error('Tile import failed:', e);
       importProgress = null;

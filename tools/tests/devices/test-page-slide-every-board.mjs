@@ -16,20 +16,19 @@ const walk = (dir) => fs.readdirSync(dir, {withFileTypes: true}).flatMap((entry)
   entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
 
 // Turns its pages at once, and why.
-const without = {
-  guition_jc1060f570c: /config\.num_fbs = 1;/,  // ESP32-S31, one framebuffer, no engine yet
-};
+const without = {};
 const devices = path.join(repoRoot, 'src/devices');
 const boards = fs.readdirSync(devices, {withFileTypes: true})
   .filter((entry) => entry.isDirectory() && entry.name !== 'common' && !entry.name.startsWith('layout_test'))
   .map((entry) => ({name: entry.name, code: walk(path.join(devices, entry.name)).filter((file) => /\.(cpp|h)$/.test(file))
     .map((file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).join('\n')}))
   .filter((board) => board.code);
-const ways = {shared: [], s3: [], bounce: [], own: [], none: []};
+const ways = {shared: [], s3: [], bounce: [], single: [], own: [], none: []};
 for (const {name, code} of boards) {
   const way = code.includes('p4_dsi_ui_ppa::registerBandCopy(') ? 'shared'
     : code.includes('final : public RgbSlidingDisplay {') ? 's3'
       : code.includes('rgb_bounce_slide::init(slide)') ? 'bounce'
+      : code.includes('rgb_page_slide::init(config, 0)') ? 'single'
         : code.includes('display_slide::use(p4_dsi_slide_engine::engine(') ? 'own' : 'none';
   ways[way].push(name);
   if (way === 'none') assert.match(code, without[name] ?? /^$/, `${name}: pages follow the finger on every board`);
@@ -47,6 +46,7 @@ for (const {name, code} of boards) {
 assert.equal(ways.shared.length, 14, ways.shared.join(' '));
 assert.equal(ways.s3.length, 6, ways.s3.join(' '));
 assert.deepEqual(ways.bounce, ['btt_panda_touch', 'waveshare_s3_touch_lcd_7', 'waveshare_s3_touch_lcd_7b']);  // test-rgb-bounce-slide.mjs
+assert.deepEqual(ways.single, ['guition_jc1060f570c']);  // ESP32-S31, one framebuffer: test-s31-picture.mjs
 assert.deepEqual(ways.own, ['m5stacks_tab5', 'waveshare_4b']);
 assert.deepEqual(ways.none.sort(), Object.keys(without).sort());
 
@@ -71,7 +71,7 @@ assert.ok(b4End.indexOf('sliding_ = false;') < b4End.indexOf('if (forward) showH
 // the start.
 const selected = read('src/devices/page_slide_select.h').replace(/\/\/[^\n]*/g, '');
 assert.deepEqual([...selected.matchAll(/defined\((\w+)\)/g)].map((match) => match[1]),
-  ['CONFIG_IDF_TARGET_ESP32P4', 'DEVICE_ESP32_S3_RGB_480', 'HOMETILES_LAB_PAGE_SLIDE']);
+  ['CONFIG_IDF_TARGET_ESP32P4', 'CONFIG_IDF_TARGET_ESP32S31', 'DEVICE_ESP32_S3_RGB_480', 'HOMETILES_LAB_PAGE_SLIDE']);
 for (const {name, code} of boards) assert.doesNotMatch(code, /DEVICE_PAGE_SLIDE/, `${name} knows no switch of its own`);
 for (const file of ['p4_dsi_slide_engine.cpp', 'rgb_sliding_display.h']) {
   assert.match(read(`src/devices/common/${file}`), /display_slide::offer\(\[\]/, `${file} offers it, nothing more`);
@@ -234,4 +234,4 @@ int main() {
 });
 if (out === null) process.exit(0);
 assert.equal(Number(out), 4 * 3 * 4 * 7);
-console.log(`Page slide on every board: ${ways.shared.length} P4 boards share one layer, ${ways.s3.length} S3 boards one class, ${ways.bounce.length} an engine for the CPU's rows, ${ways.own.length} have drivers of their own, ${ways.none.length} turn at once; ${out.trim()} first pictures right`);
+console.log(`Page slide on every board: ${ways.shared.length} P4 boards share one layer, ${ways.s3.length} S3 boards one class, ${ways.bounce.length} an engine for the CPU's rows, ${ways.single.length} moves them past its driver, ${ways.own.length} have drivers of their own, ${ways.none.length} turn at once; ${out.trim()} first pictures right`);

@@ -13,14 +13,23 @@
 #include "src/network/network_manager.h"
 #include "src/ui/shared/ui_theme.h"
 
-// The ESP32-P4 decodes with its JPEG hardware; the ESP32-S3 480 x 480 panels
-// decode the popup's frames in software (esp_new_jpeg) in the camera task, at a
-// few frames per second, and LVGL draws them (no direct output, no full screen).
-#if defined(CONFIG_IDF_TARGET_ESP32P4) && \
+// The ESP32-P4 decodes with its JPEG hardware and brings the popup's frames
+// straight onto the panel. The ESP32-S31 has the same decoder, LVGL draws its
+// frames; its full screen is decoded into the framebuffer as on the P4. The
+// ESP32-S3 RGB panels decode in software (esp_new_jpeg) in the camera task, at
+// a few frames per second, and LVGL draws both (no direct output).
+#if (defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S31)) && \
     defined(SOC_JPEG_DECODE_SUPPORTED) && SOC_JPEG_DECODE_SUPPORTED
 #define CAMERA_STREAM_HW_JPEG 1
 #elif defined(DEVICE_ESP32_S3_RGB_480)
 #define CAMERA_STREAM_HW_JPEG 0
+#endif
+// The popup's frames go to the panel past LVGL (Device::displayTryFullFramePreview),
+// byte-swapped for its PPA. Otherwise they are LVGL images in the panel's order.
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+#define CAMERA_STREAM_DIRECT 1
+#else
+#define CAMERA_STREAM_DIRECT 0
 #endif
 
 #if defined(CAMERA_STREAM_HW_JPEG)
@@ -29,6 +38,8 @@
 #include <driver/jpeg_decode.h>
 #else
 #include <esp_jpeg_dec.h>
+#endif
+#if !CAMERA_STREAM_DIRECT
 // lvgl.h no longer exports the image caches' drop calls (LVGL 9.5+).
 #include <misc/cache/instance/lv_image_cache.h>
 #include <misc/cache/instance/lv_image_header_cache.h>
@@ -340,10 +351,10 @@ static bool ensure_frame_buffers() {
     g_pixel_bytes = pixel_bytes;
     memset(&g_images[i], 0, sizeof(g_images[i]));
     g_images[i].header.magic = LV_IMAGE_HEADER_MAGIC;
-#if CAMERA_STREAM_HW_JPEG
+#if CAMERA_STREAM_DIRECT
     g_images[i].header.cf = LV_COLOR_FORMAT_RGB565_SWAPPED;
 #else
-    // The S3 panel draws RGB565: LVGL copies these frames unconverted.
+    // The RGB panels draw RGB565: LVGL copies these frames unconverted.
     g_images[i].header.cf = LV_COLOR_FORMAT_RGB565;
 #endif
     g_images[i].header.w = g_frame_w;
@@ -711,9 +722,14 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 
   jpeg_decode_cfg_t decode_config{};
   decode_config.output_format = JPEG_DECODE_OUT_FORMAT_RGB565;
+#if CAMERA_STREAM_DIRECT
   // RGB order produces the byte layout represented by
   // LV_COLOR_FORMAT_RGB565_SWAPPED on the little-endian P4.
   decode_config.rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_RGB;
+#else
+  // BGR order is the decoder's little-endian RGB565, LVGL's own (jpeg_types.h).
+  decode_config.rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_BGR;
+#endif
   decode_config.conv_std = JPEG_YUV_RGB_CONV_STD_BT601;
 
   const uint32_t decode_started_ms = millis();
@@ -721,7 +737,7 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
   // What the decoder writes for this frame (16-pixel steps both ways).
   const size_t frame_bytes = static_cast<size_t>(frame_stride()) * ((g_frame_h + 15U) & ~15U) * sizeof(uint16_t);
   {
-    // JPEG and display PPA share the P4's 2D-DMA pool. Skipping a frame on
+    // JPEG and display PPA share the 2D-DMA pool. Skipping a frame on
     // timeout is safe; decoding concurrently is not.
     const uint32_t wait_started_us = micros();
     Dma2dArbiterGuard dma2d_guard(500);
@@ -1921,10 +1937,10 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   portEXIT_CRITICAL(&g_state_mux);
 
   g_url = url;
-#if CAMERA_STREAM_HW_JPEG
+#if CAMERA_STREAM_DIRECT
   g_corner_fill_swapped = rgb888_to_swapped_rgb565(corner_rgb);
 #else
-  // The frames are native RGB565 here (the S3 panel's order).
+  // The frames are native RGB565 here (the RGB panels' order).
   g_corner_fill_swapped = static_cast<uint16_t>(rgb888_to_swapped_rgb565(corner_rgb) << 8U |
                                                 rgb888_to_swapped_rgb565(corner_rgb) >> 8U);
 #endif
@@ -2126,7 +2142,7 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
   // last frame. Repainting the full video area during recovery would make
   // every other LVGL interaction sluggish and fight the recovery.
   bool take_frame = !Device::ppaCooldownActive();
-#if !CAMERA_STREAM_HW_JPEG
+#if !CAMERA_STREAM_DIRECT
   // Nothing from a stream being stopped: between popup and full screen the
   // other view's last frame showed (b327), from a buffer the ending task
   // frees while LVGL still points at it.
@@ -2155,8 +2171,8 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
     portEXIT_CRITICAL(&g_state_mux);
   }
 
-#if !CAMERA_STREAM_HW_JPEG
-  // No direct output on the S3: LVGL draws the frame in this loop pass. A
+#if !CAMERA_STREAM_DIRECT
+  // No direct output on the S3 and S31: LVGL draws the frame in this loop pass. A
   // buffer is reused with new pixels and, popup or full screen, a new size:
   // no cache may keep its old picture or header.
   if (ready >= 0 && can_try_direct_preview) {
@@ -2171,7 +2187,8 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
     ++g_present_timed_frames;
     if (!g_direct_preview_logged) {
       g_direct_preview_logged = true;
-      Serial.printf("[CameraStream] Presentation path: LVGL image, software decode %ux%u\n",
+      Serial.printf("[CameraStream] Presentation path: LVGL image, %s decode %ux%u\n",
+                    CAMERA_STREAM_HW_JPEG ? "hardware" : "software",
                     static_cast<unsigned>(g_images[ready].header.w),
                     static_cast<unsigned>(g_images[ready].header.h));
     }
@@ -2219,7 +2236,7 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
 #endif
 
   if (direct_preview) {
-#if CAMERA_STREAM_HW_JPEG
+#if CAMERA_STREAM_DIRECT
     // The frame already lies on the panel: LVGL drawing the whole picture again only
     // stalls the loop (it draws from this frame whenever something over it changes).
     lv_display_t* display = lv_obj_get_display(image);
@@ -2227,7 +2244,7 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
     if (invalidating) lv_display_enable_invalidation(display, false);
 #endif
     lv_obj_clear_flag(image, LV_OBJ_FLAG_HIDDEN);
-#if CAMERA_STREAM_HW_JPEG
+#if CAMERA_STREAM_DIRECT
     if (invalidating) lv_display_enable_invalidation(display, true);
 #endif
   }

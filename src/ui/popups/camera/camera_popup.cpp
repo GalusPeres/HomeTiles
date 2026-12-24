@@ -1551,8 +1551,8 @@ static void start_camera_stream(const String& url, bool full) {
   ctx->pending_url = String();
   // The S3 keeps its internal draw band: a PSRAM band as tall as the video
   // would add PSRAM traffic next to its RGB scan-out (and the frames are
-  // drawn by LVGL there anyway).
-#if defined(DEVICE_ESP32_S3_RGB_480)
+  // drawn by LVGL there anyway). The S31 has the same panel and short PSRAM.
+#if defined(DEVICE_ESP32_S3_RGB_480) || defined(CONFIG_IDF_TARGET_ESP32S31)
   constexpr bool kLargeDrawBuffer = false;
 #else
   constexpr bool kLargeDrawBuffer = true;

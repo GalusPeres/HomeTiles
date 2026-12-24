@@ -82,7 +82,7 @@ bool displayTryFullFramePreview(int32_t x, int32_t y, int32_t w, int32_t h,
 // Ends device-specific preview buffering. This is a no-op on devices whose
 // preview path does not keep persistent display state.
 void displayEndFullFramePreview();
-// Camera full screen (#65; Guition V2 for now, false/nullptr elsewhere):
+// Camera full screen (#65; the P4 panels and the S31's, false/nullptr elsewhere):
 // frames in the panel's own size and orientation (the clockwise turn the
 // Bridge applies) go from the JPEG decoder straight into the framebuffer.
 // Begin keeps the UI and turns the screen black, End puts the UI back.

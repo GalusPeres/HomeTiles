@@ -1,5 +1,6 @@
 #pragma once
 
+#include <sdkconfig.h>
 #include <stdint.h>
 
 #include "src/devices/device_select.h"
@@ -54,6 +55,14 @@ inline constexpr uint8_t kJpegQuality = 0;
 // panel draws the black around it (with "contain" the bars were almost half
 // of each decoded frame: 2 FPS instead of the popup's 4.5).
 inline constexpr const char* kFullFit = "inside";
+#elif defined(CONFIG_IDF_TARGET_ESP32S31)
+// The ESP32-S31 decodes in hardware like the P4, but LVGL draws the popup's
+// frames and the panel has one framebuffer: fewer pictures leave the loop its
+// time. Not measured on a panel yet; its log shows what it holds.
+inline constexpr uint8_t kFps = 20;
+inline constexpr uint8_t kFallbackFps = 12;
+inline constexpr uint8_t kJpegQuality = 0;
+inline constexpr const char* kFullFit = "contain";
 #else
 // Target for the bounded low-latency camera path. The PPA rotation takes
 // about 17 ms per frame on the 800x1280 panels; since the UI loop no longer
@@ -70,7 +79,7 @@ inline constexpr uint8_t kJpegQuality = 0;
 inline constexpr const char* kFullFit = "contain";
 #endif
 
-// ESP32-P4's JPEG hardware decoder writes in 16-pixel-aligned dimensions.
+// The JPEG hardware decoder (ESP32-P4, S31) writes in 16-pixel-aligned dimensions.
 // LVGL still receives the visible width/height and the aligned row stride.
 inline constexpr uint16_t kDecodedWidth = (kWidth + 15U) & ~15U;
 inline constexpr uint16_t kDecodedHeight = (kHeight + 15U) & ~15U;

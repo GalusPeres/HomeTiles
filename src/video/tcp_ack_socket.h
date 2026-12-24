@@ -3,8 +3,8 @@
 // Blocking lwIP socket helpers of the acknowledged camera transport, shared by
 // the display stream (camera_stream.cpp) and the built-in camera upload
 // (local_camera_upload.cpp). The caller's stop condition is a callback so each
-// direction keeps its own stop flags. Only compiled on ESP32-P4, the only
-// target with a camera transport.
+// direction keeps its own stop flags. Compiled for every panel that shows a
+// camera stream.
 
 #include <stddef.h>
 #include <stdint.h>

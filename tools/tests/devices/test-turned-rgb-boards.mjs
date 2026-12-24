@@ -48,6 +48,11 @@ bool g_display_ready = true;
 void* g_panel = cpu;
 uint16_t* g_framebuffer = cpu;
 uint8_t g_rotation = 0;
+// No page moves and no camera has the screen here (test-s31-picture.mjs).
+constexpr bool g_full_frames = false, g_sliding = false;
+uint16_t* const g_second = nullptr;
+namespace display_slide { bool only_pulled() { return false; } }
+void copyInto(uint16_t*, int32_t, int32_t, int32_t, int32_t, const uint16_t*) {}
 // The driver of ESP-IDF: copies an area in, or writes back the rows of its own framebuffer.
 void esp_lcd_panel_draw_bitmap(void*, int x0, int y0, int x1, int y1, const uint16_t* data) {
   if (data != cpu) for (int y = y0; y < y1; ++y) std::memcpy(cpu + y * kW + x0, data + (y - y0) * (x1 - x0), static_cast<size_t>(x1 - x0) * 2);

@@ -48,10 +48,11 @@ const end = body(presenter, 'void Presenter::endFullFrames(');
 assert.match(end, /std::memcpy\(inactive, ui_copy_, framebufferBytes\(\)\);\s*if \(syncCache\(inactive, framebufferBytes\(\), false\)\) swapTo\(inactive\);/);
 assert.match(end, /double_buffer_active_ = false;/, 'a later popup frame copies the whole UI again');
 
-// Every P4 panel (user 09.10.: all devices); the ESP32-S3 panels keep the
+// Every P4 panel (user 09.10.: all devices) and the ESP32-S31's, which decodes
+// in hardware too (test-s31-picture.mjs); the ESP32-S3 panels keep the
 // popup. The shared-presenter panels all use the same five calls; the Tab5
 // (M5GFX) and the 4B (Arduino_GFX) have one framebuffer of their own.
-assert.match(dispatch, /#if defined\(DEVICE_P4_IDF_DSI\) \|\| defined\(DEVICE_M5STACKS_TAB5\) \|\| defined\(DEVICE_WAVESHARE_4B\)\s*bool displayFullFrameInfo[\s\S]*?#else\s*bool displayFullFrameInfo\(uint16_t&, uint16_t&, uint16_t&\) \{ return false; \}/);
+assert.match(dispatch, /#if defined\(DEVICE_P4_IDF_DSI\) \|\| defined\(DEVICE_M5STACKS_TAB5\) \|\| defined\(DEVICE_WAVESHARE_4B\) \|\| \\\n\s*defined\(DEVICE_GUITION_JC1060F570C\)\s*bool displayFullFrameInfo[\s\S]*?#else\s*bool displayFullFrameInfo\(uint16_t&, uint16_t&, uint16_t&\) \{ return false; \}/);
 const presenterDevices = ['guition_jc8012p4a1_v2', 'guition_jc8012p4a1', 'guition_jc1060p470c',
   'guition_jc1060p470c_v2', 'guition_jc4880p443_portrait', 'waveshare_touch_lcd_4_3',
   'waveshare_touch_lcd_7', 'waveshare_touch_lcd_7b', 'waveshare_touch_lcd_8', 'waveshare_touch_lcd_10_1',

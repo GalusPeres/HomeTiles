@@ -4,14 +4,14 @@
 
 #include "src/devices/page_slide_select.h"
 
-#if defined(DEVICE_PAGE_SLIDE) && defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(DEVICE_PAGE_SLIDE) && (defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32S31))
 
 #include <stdint.h>
 
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
-// Two pages on an RGB panel of the ESP32-S3, moved without copying them: the
+// Two pages on an RGB panel of the ESP32-S3 or S31, moved without copying them: the
 // panel's DMA gets lists of its own (rgb_slide_lists.h) between the driver's.
 // The panel reads its framebuffer straight from PSRAM as before, only from
 // two of them.
@@ -29,7 +29,8 @@ struct Config {
   uint32_t period_us = 0;  // one picture, blanking included
 };
 
-// After the stream runs. Takes 23 KB of internal memory for 480 rows.
+// After the stream runs. Takes 23 KB of internal memory for 480 rows, on the
+// S31 38 KB for 600.
 bool init(const Config& config, uint8_t shown);
 bool ready();
 
@@ -51,8 +52,14 @@ void open();
 void follow(int32_t distance, uint32_t us, bool alone = false);
 void settle(bool forward, int32_t speed);
 bool settled();
+// Settled, and the panel reads nothing of the page that left any more: its
+// framebuffer may be written.
+bool arrived();
 // `forward`: after the driver was told to show the page that came in.
 void end(bool forward);
+// After end(false): the panel reads the driver's framebuffer again, the other
+// one is free.
+bool left();
 
 // From the interrupt at the end of every picture. True: a task woke up.
 bool frame_done();
@@ -68,4 +75,4 @@ Report report();
 
 }  // namespace rgb_page_slide
 
-#endif  // DEVICE_PAGE_SLIDE && CONFIG_IDF_TARGET_ESP32S3
+#endif  // DEVICE_PAGE_SLIDE on an S3 or S31

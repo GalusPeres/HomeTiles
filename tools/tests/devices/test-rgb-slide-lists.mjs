@@ -7,8 +7,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 
-const out = compileAndRun({
-  label: 'RGB slide lists',
+// The S31's DMA wants its descriptors on eight bytes and whole 64 bit words
+// (four pixels), the S3's whole 32 bit words.
+const chips = ['ESP32S3', 'ESP32S31'].map((chip) => compileAndRun({
+  label: `RGB slide lists ${chip}`,
+  files: {'sdkconfig.h': `#pragma once\n#define CONFIG_IDF_TARGET_${chip} 1\n`},
   harness: String.raw`
 #include <cmath>
 #include <cstdint>
@@ -29,7 +32,7 @@ void paint(Frame& frame, bool flipped, int page) {
 uint16_t wanted(const Panel& p, PageWay way, int moved, int x, int y, int from, int to, int head_page) {
   const int length = way_length(p, way);
   int d = moved < 0 ? 0 : moved > length ? length : moved;
-  if (!way_is_upright(way)) d = d / 2 * 2;  // up and down by one row
+  if (!way_is_upright(way)) d = d / kStep * kStep;  // up and down by one row
   int sx = x, sy = y, page = from;
   if (y < p.head) page = head_page;
   else if (way == PageWay::FromRight) { sx = x + d; if (sx >= W) { sx -= W; page = to; } }
@@ -54,7 +57,7 @@ int still() {
         uint8_t* to = reinterpret_cast<uint8_t*>(out.data()); uint32_t total = 0, count = 0; bool ok = true;
         pieces(p, picture, [&](const uint8_t* from, uint32_t bytes) {
           const bool in = (from >= picture.from && from + bytes <= picture.from + kBytes) || (from >= picture.to && from + bytes <= picture.to + kBytes);
-          if (!in || bytes > kLongestPiece || bytes % 4 || reinterpret_cast<uintptr_t>(from) % 4 || total + bytes > kBytes) { ok = false; return; }
+          if (!in || bytes > kLongestPiece || bytes % (2 * kStep) || (from - (from < picture.to || from >= picture.to + kBytes ? picture.from : picture.to)) % (2 * kStep) || total + bytes > kBytes) { ok = false; return; }
           std::memcpy(to + total, from, bytes); total += bytes; ++count;
         });
         if (!ok || total != kBytes || count > most_items(H)) return fail("pieces", total, count);
@@ -72,12 +75,12 @@ int still() {
       for (int of16 : {8, 10, 12, 14, 16}) for (int radius : {0, 9, 16}) {
         Picture picture; picture.is_card = true; picture.grow = grow;
         picture.from = reinterpret_cast<uint8_t*>(a.data()); picture.to = reinterpret_cast<uint8_t*>(with.data());
-        picture.at = window(card, grow, of16, 2, 1);
-        picture.rounding = rounding_of(radius, picture.at, 2);
+        picture.at = window(card, grow, of16, kStep, 1);
+        picture.rounding = rounding_of(radius, picture.at, kStep);
         uint8_t* to = reinterpret_cast<uint8_t*>(out.data()); uint32_t total = 0, count = 0; bool ok = true;
         pieces(p, picture, [&](const uint8_t* from, uint32_t bytes) {
           const bool in = (from >= picture.from && from + bytes <= picture.from + kBytes) || (from >= picture.to && from + bytes <= picture.to + kBytes);
-          if (!in || bytes > kLongestPiece || bytes % 4 || reinterpret_cast<uintptr_t>(from) % 4 || total + bytes > kBytes) { ok = false; return; }
+          if (!in || bytes > kLongestPiece || bytes % (2 * kStep) || (from - (from < picture.to || from >= picture.to + kBytes ? picture.from : picture.to)) % (2 * kStep) || total + bytes > kBytes) { ok = false; return; }
           std::memcpy(to + total, from, bytes); total += bytes; ++count;
         });
         if (!ok || total != kBytes || count > most_items(H)) return fail("card pieces", total, count);
@@ -86,7 +89,7 @@ int still() {
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
           const uint16_t got = out[at(flipped, x, y)], under = a[at(flipped, x, y)], over = with[at(flipped, x, y)];
           const int cx = x - part.x, cy = y - part.y;
-          if (cx < -1 || cy < 0 || cx > part.w || cy >= part.h) { if (got != under) return fail("beside a card", of16, y * W + x); continue; }
+          if (cx < 1 - kStep || cy < 0 || cx > part.w + kStep - 2 || cy >= part.h) { if (got != under) return fail("beside a card", of16, y * W + x); continue; }
           const float dx = cx < r ? r - cx - 0.5f : cx >= part.w - r ? cx + 0.5f - (part.w - r) : 0;
           const float dy = cy < r ? r - cy - 0.5f : cy >= part.h - r ? cy + 0.5f - (part.h - r) : 0;
           const float beyond = dx > 0 && dy > 0 ? sqrtf(dx * dx + dy * dy) - r : -9;
@@ -200,11 +203,13 @@ int stream() {
 }
 int main() { return still() || stream(); }
 `,
-});
-if (out === null) process.exit(0);
-const [pictures, slides, changed] = out.trim().split(/\s+/).map(Number);
-assert.ok(pictures > 2000 && slides === 1600 && changed > 2000, out);
-console.log(`RGB slide lists: ${pictures} pictures right, ${slides} slides with ${changed} changed pictures through one stream`);
+}));
+if (chips.includes(null)) process.exit(0);
+for (const [i, out] of chips.entries()) {
+  const [pictures, slides, changed] = out.trim().split(/\s+/).map(Number);
+  assert.ok(pictures > 2000 && slides === 1600 && changed > 2000, out);
+  console.log(`RGB slide lists ${['S3', 'S31'][i]}: ${pictures} pictures right, ${slides} slides with ${changed} changed pictures through one stream`);
+}
 
 // The Guition S3 around them.
 const read = (file) => fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -218,7 +223,7 @@ const slide = read('src/devices/common/rgb_page_slide.cpp');
 assert.match(read('src/devices/common/rgb_page_slide.h'), /#include <sdkconfig\.h>[\s\S]*CONFIG_IDF_TARGET_ESP32S3/);
 // The lists lie in internal memory, and nothing changes while the DMA already
 // reads where a list leads.
-assert.match(body(slide, 'bool init(const Config& config, uint8_t shown) {'), /heap_caps_malloc\(places \* sizeof\(rgb_slide::Item\), MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\)/);
+assert.match(body(slide, 'bool init(const Config& config, uint8_t shown) {'), /heap_caps_aligned_alloc\(alignof\(rgb_slide::Item\), places \* sizeof\(rgb_slide::Item\), MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\)/);
 assert.match(body(slide, 'void task(void*) {'), /if \(g_active && since_us\(g_frame_us\) < g_config\.period_us - kHandsOffUs\) prepare\(\);/);
 const begin = body(slide, 'bool begin(const Start& start) {');
 const past = begin.indexOf('if (since_us(g_frame_us) < g_config.period_us - kHandsOffUs) break;');

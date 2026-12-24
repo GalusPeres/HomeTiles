@@ -1,6 +1,6 @@
 #include "src/devices/common/rgb_page_slide.h"
 
-#if defined(DEVICE_PAGE_SLIDE) && defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(DEVICE_PAGE_SLIDE) && (defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32S31))
 
 #include <Arduino.h>
 #include <esp_attr.h>
@@ -10,10 +10,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
-#include <hal/gdma_channel.h>
-#include <soc/gdma_struct.h>
 
 #include "src/devices/common/interrupt_time.h"
+#include "src/devices/common/rgb_panel_dma.h"
 #include "src/devices/common/rgb_slide_lists.h"
 #include "src/ui/navigation/page_slide_motion.h"
 
@@ -27,7 +26,11 @@ constexpr uint32_t kPrepareBeforeEndUs = 6500;
 constexpr uint32_t kHandsOffUs = 3000;
 constexpr UBaseType_t kTaskPriority = 20;
 constexpr uint32_t kTaskStack = 3072;
-constexpr int kChannels = 5;
+#if defined(CONFIG_IDF_TARGET_ESP32S31)
+#define RGB_SLIDE_LOG "[Slide/S31] "
+#else
+#define RGB_SLIDE_LOG "[Slide/S3] "
+#endif
 
 Config g_config;
 bool g_ready = false;
@@ -53,12 +56,14 @@ DRAM_ATTR volatile uint32_t g_pictures = 0;
 DRAM_ATTR volatile uint32_t g_longest_us = 0;
 DRAM_ATTR volatile uint32_t g_late = 0;
 
+static_assert(sizeof(void*) != 4 || sizeof(rgb_slide::Item) == (rgb_slide::kItemAlign == 8 ? 16 : 12), "the DMA's descriptor");
+
 uint32_t now_us() { return static_cast<uint32_t>(esp_timer_get_time()); }
 
-bool valid(const rgb_slide::Item* item) { return esp_ptr_dma_capable(item) && reinterpret_cast<uintptr_t>(item) % 4 == 0; }
+bool valid(const rgb_slide::Item* item) { return esp_ptr_dma_capable(item) && reinterpret_cast<uintptr_t>(item) % alignof(rgb_slide::Item) == 0; }
 
 // The descriptor the panel's DMA works on.
-rgb_slide::Item* current() { return reinterpret_cast<rgb_slide::Item*>(GDMA.channel[g_channel].out.dscr); }
+rgb_slide::Item* current() { return reinterpret_cast<rgb_slide::Item*>(rgb_panel_dma::descriptor(g_channel)); }
 
 const uint8_t* frame(uint8_t index) { return reinterpret_cast<const uint8_t*>(g_config.framebuffers[index & 1U]); }
 
@@ -117,7 +122,7 @@ void task(void*) {
 }
 
 bool refuse(const char* what) {
-  Serial.printf("[Slide/S3] Off: %s\n", what);
+  Serial.printf(RGB_SLIDE_LOG "Off: %s\n", what);
   return false;
 }
 
@@ -132,19 +137,20 @@ bool init(const Config& config, uint8_t shown) {
   }
   g_frame_bytes = static_cast<uint32_t>(config.width * config.height * rgb_slide::kPixelBytes);
   g_channel = -1;
-  for (int i = 0; i < kChannels; ++i) {
-    if (GDMA.channel[i].out.peri_sel.sel == SOC_GDMA_TRIG_PERIPH_LCD0) g_channel = i;
+  for (int i = 0; i < rgb_panel_dma::kChannels; ++i) {
+    if (rgb_panel_dma::sends_to_panel(i)) g_channel = i;
   }
   if (g_channel < 0) return refuse("no DMA channel sends to the panel");
   // Lists that change behind the DMA need one that writes nothing into them.
-  if (GDMA.channel[g_channel].out.conf0.out_auto_wrback) return refuse("the DMA writes into its lists");
+  if (rgb_panel_dma::writes_back(g_channel)) return refuse("the DMA writes into its lists");
   rgb_slide::Loop loop;
   if (!rgb_slide::find_loop(current(), frame(shown), g_frame_bytes, valid, loop)) return refuse("the driver's list looks different");
 
   const uint32_t places = rgb_slide::most_items(config.height);
   rgb_slide::Item* items[2];
   for (auto*& list : items) {
-    list = static_cast<rgb_slide::Item*>(heap_caps_malloc(places * sizeof(rgb_slide::Item), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
+    list = static_cast<rgb_slide::Item*>(
+        heap_caps_aligned_alloc(alignof(rgb_slide::Item), places * sizeof(rgb_slide::Item), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
   }
   if (!g_list_lock) g_list_lock = xSemaphoreCreateMutex();
   if (items[0] && items[1] && g_list_lock && !g_task) {
@@ -157,7 +163,7 @@ bool init(const Config& config, uint8_t shown) {
   }
   g_lists.use(items[0], items[1], places);
   g_ready = true;
-  Serial.printf("[Slide/S3] Ready: DMA channel %d, the driver's list has %ld pieces, own lists 2 x %lu bytes, picture every %lu us\n",
+  Serial.printf(RGB_SLIDE_LOG "Ready: DMA channel %d, the driver's list has %ld pieces, own lists 2 x %lu bytes, picture every %lu us\n",
                 g_channel, static_cast<long>(loop.tail - loop.head + 1),
                 static_cast<unsigned long>(places * sizeof(rgb_slide::Item)), static_cast<unsigned long>(config.period_us));
   return true;
@@ -207,7 +213,7 @@ bool begin(const Start& start) {
   g_longest_us = 0;
   g_late = 0;
   g_fresh = true;
-  GDMA.channel[g_channel].out.int_clr.outfifo_udf_l3 = 1;
+  rgb_panel_dma::forget_dry(g_channel);
   g_lists.begin(loop, current(), g_panel, g_picture);
   g_active = true;
   xSemaphoreGive(g_list_lock);
@@ -243,6 +249,16 @@ bool settled() {
   return done;
 }
 
+bool arrived() {
+  if (!settled()) return false;
+  if (!g_active || !g_forward || g_picture.is_card || since_us(g_frame_us) > 200000U) return true;
+  xSemaphoreTake(g_list_lock, portMAX_DELAY);
+  const bool whole = g_picture.head == g_picture.to && g_picture.moved >= rgb_slide::way_length(g_panel, g_picture.way) &&
+                     g_lists.index_of(current()) == g_lists.newest();
+  xSemaphoreGive(g_list_lock);
+  return whole;
+}
+
 void end(bool forward) {
   if (!g_active) return;
   xSemaphoreTake(g_list_lock, portMAX_DELAY);
@@ -250,10 +266,12 @@ void end(bool forward) {
   // The driver points the end of its list at the framebuffer it shows next.
   if (!forward || g_lists.index_of(g_lists.driver_next()) >= 0) g_lists.restore();
   g_lists.finish(g_lists.driver_next());
-  const bool dry = GDMA.channel[g_channel].out.int_raw.outfifo_udf_l3;
+  const bool dry = rgb_panel_dma::ran_dry(g_channel);
   xSemaphoreGive(g_list_lock);
-  if (dry) Serial.println("[Slide/S3] The panel's DMA ran dry");
+  if (dry) Serial.println(RGB_SLIDE_LOG "The panel's DMA ran dry");
 }
+
+bool left() { return !g_ready || g_active || g_lists.index_of(current()) < 0; }
 
 bool IRAM_ATTR frame_done() {
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
@@ -273,4 +291,4 @@ Report report() { return {g_pictures, g_longest_us, g_late}; }
 
 }  // namespace rgb_page_slide
 
-#endif  // DEVICE_PAGE_SLIDE && CONFIG_IDF_TARGET_ESP32S3
+#endif  // DEVICE_PAGE_SLIDE on an S3 or S31

@@ -50,11 +50,29 @@ band straight into the framebuffer. The CPU stays at the SDK default 240 MHz
 the RGB scanout. LVGL gets an 8 MB pool and a 3 MB image cache, which leaves
 about 4.7 MB of PSRAM free after boot.
 
+Pages that follow the finger (`rgb_page_slide.h`, off until switched on in
+Settings > Display) take a second picture of 1.2 MB and 38 KB of internal RAM.
+The panel's DMA (AXI GDMA) gets lists of its own that put every row together
+from both pictures; the driver keeps its one framebuffer, which gets the new
+page once the panel reads nothing of it any more. The slide's clock is the
+VSYNC interrupt: ESP-IDF 6.1 reports the end of a transfer on this chip only
+after something was drawn.
+
+Camera streams are decoded by the JPEG hardware. LVGL draws the popup's
+frames; the full screen is decoded straight into the framebuffer from a
+picture's start on, 592 of the 600 rows (whole blocks of 16).
+
+`tools/tests/devices/test-s31-picture.mjs` runs this driver code against a
+model of the panel's DMA and looks at every picture.
+
 ## Validation
 
 Tested on one JC1060F570C_I_W_Y (ESP32-S31 v0.0):
 
 - Confirmed: boot to the setup screen, 16 MB PSRAM, LittleFS, panel colours
   and orientation, GT911 touch mapping.
-- Pending: Wi-Fi join and MQTT/Bridge, microSD with a card inserted, OTA,
-  sleep/wake, 180-degree rotation, long-run stability.
+- Confirmed by a second owner with v0.9.12b47 (discussion #193): Wi-Fi, the
+  Bridge link, pages and a media tile with its cover while music plays.
+- Pending: camera streams and their full screen, pages that follow the finger,
+  microSD with a card inserted, OTA, sleep/wake, 180-degree rotation, long-run
+  stability.

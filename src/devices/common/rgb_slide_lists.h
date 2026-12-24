@@ -1,11 +1,13 @@
 #pragma once
 
+#include <sdkconfig.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
-// A page slide on an RGB panel without a copied pixel. The S3's GDMA sends the
+// A page slide on an RGB panel without a copied pixel. The chip's DMA sends the
 // picture from PSRAM in an endless loop: a list of pieces whose last one
 // points at the first again. While a page slides it gets lists of its own, in
 // which every row is put together from the page that leaves and the page that
@@ -25,8 +27,19 @@ struct Panel {
   bool flipped = false;   // the screen turned by 180 degrees
 };
 
-// The GDMA's descriptor (dma_descriptor_t).
-struct Item {
+// The S31's AXI GDMA wants its descriptors on eight bytes and moves 64 bit at a
+// time: pieces start and end on four pixels there, as on the P4
+// (p4_dsi_slide_rows.h). The S3's GDMA takes whole words.
+#if defined(CONFIG_IDF_TARGET_ESP32S31)
+constexpr size_t kItemAlign = 8;
+constexpr int32_t kStep = 4;
+#else
+constexpr size_t kItemAlign = 4;
+constexpr int32_t kStep = 2;
+#endif
+
+// The GDMA's descriptor (dma_descriptor_align4_t, dma_descriptor_align8_t).
+struct alignas(kItemAlign > alignof(void*) ? kItemAlign : alignof(void*)) Item {
   volatile uint32_t control;
   const uint8_t* volatile buffer;
   Item* volatile next;
@@ -37,7 +50,6 @@ constexpr uint32_t control(uint32_t bytes, bool end) { return bytes | bytes << 1
 constexpr uint32_t bytes_of(const Item& item) { return item.control >> 12 & 0xFFFU; }
 
 constexpr int32_t kPixelBytes = 2;
-constexpr int32_t kStep = 2;                // pieces start on whole words
 constexpr uint32_t kLongestPiece = 4032;    // the descriptor's 12 bits, in whole PSRAM bursts
 
 constexpr int32_t way_length(const Panel& panel, PageWay way) {
@@ -192,6 +204,9 @@ class Lists {
     }
     return -1;
   }
+
+  // The list that was written last.
+  int newest() const { return next_; }
 
   // From the next picture on, given where the DMA is.
   void begin(const Loop& from, const Item* at, const Panel& panel, const Picture& picture) {

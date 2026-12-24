@@ -4,9 +4,9 @@
 
 #include "src/devices/device_select.h"
 
-// The P4 cameras and camera streams, and the S3 panels' camera stream
-// (software decode, camera_stream.cpp).
-#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(DEVICE_ESP32_S3_RGB_480)
+// The P4 cameras and camera streams, and the camera stream of the S3 and S31
+// panels (camera_stream.cpp).
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S31) || defined(DEVICE_ESP32_S3_RGB_480)
 
 #include <Arduino.h>
 #include <fcntl.h>
@@ -188,4 +188,4 @@ void closeSocket(int fd) {
 
 }  // namespace tcp_ack
 
-#endif  // defined(CONFIG_IDF_TARGET_ESP32P4) || defined(DEVICE_ESP32_S3_RGB_480)
+#endif  // P4, S31 or S3 RGB panel

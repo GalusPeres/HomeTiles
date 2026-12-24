@@ -74,7 +74,7 @@ bool g_littlefs_ready = false;
 bool g_sd_available = false;
 bool g_sd_init_attempted = false;
 uint32_t g_sd_retry_tick_ms = 0;
-uint8_t g_brightness = 0;
+uint8_t g_brightness = 160;  // until the settings are read
 uint8_t g_rotation = DeviceGuitionJC1060F570C::kProfile.rotation_default;
 uint8_t g_touch_address = 0;
 bool g_touch_active = false;
@@ -417,8 +417,10 @@ bool DeviceGuitionJC1060F570C::getTouch(int16_t& x, int16_t& y) {
 
 void DeviceGuitionJC1060F570C::displaySleep() { applyBrightness(0, false); }
 
+// Dark when the brightness is 0: waking from sleep shows nothing until the
+// new picture is there (PowerManager::wakeFromDisplaySleep).
 void DeviceGuitionJC1060F570C::displayWake() {
-  applyBrightness(g_brightness ? g_brightness : 160, false);
+  applyBrightness(g_brightness, false);
 }
 
 void DeviceGuitionJC1060F570C::displayWakeDark() { applyBrightness(0, false); }

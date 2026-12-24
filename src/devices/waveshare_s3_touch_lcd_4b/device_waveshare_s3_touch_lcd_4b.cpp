@@ -547,7 +547,7 @@ bool g_display_ready = false;
 bool g_backlight_ready = false;
 bool g_touch_ready = false;
 bool g_littlefs_ready = false;
-uint8_t g_brightness = 0;
+uint8_t g_brightness = 160;  // until the settings are read
 uint8_t g_applied_brightness = 0;
 uint8_t g_rotation = DeviceWaveshareS3TouchLCD4B::kProfile.rotation_default;
 uint8_t g_touch_address = 0;
@@ -917,8 +917,10 @@ void DeviceWaveshareS3TouchLCD4B::displaySleep() {
   applyBrightness(0, false);
 }
 
+// Dark when the brightness is 0: waking from sleep shows nothing until the
+// new picture is there (PowerManager::wakeFromDisplaySleep).
 void DeviceWaveshareS3TouchLCD4B::displayWake() {
-  applyBrightness(g_brightness ? g_brightness : 160, false);
+  applyBrightness(g_brightness, false);
 }
 
 void DeviceWaveshareS3TouchLCD4B::displayWakeDark() {

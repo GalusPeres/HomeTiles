@@ -580,7 +580,7 @@ bool g_sd_available = false;
 uint32_t g_sd_active_frequency = 0;
 bool g_sd_init_attempted = false;
 uint32_t g_sd_retry_tick_ms = 0;
-uint8_t g_brightness = 0;
+uint8_t g_brightness = 160;  // until the settings are read
 uint8_t g_applied_brightness = 0;
 uint8_t g_rotation = DeviceImpl::kProfile.rotation_default;
 uint8_t g_touch_address = 0;
@@ -1082,8 +1082,10 @@ void DevicePanleeZX3D95CE01S::displaySleep() {
   applyBrightness(0, false);
 }
 
+// Dark when the brightness is 0: waking from sleep shows nothing until the
+// new picture is there (PowerManager::wakeFromDisplaySleep).
 void DevicePanleeZX3D95CE01S::displayWake() {
-  applyBrightness(g_brightness ? g_brightness : 160, false);
+  applyBrightness(g_brightness, false);
 }
 
 void DevicePanleeZX3D95CE01S::displayWakeDark() {

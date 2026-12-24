@@ -1372,9 +1372,11 @@ namespace DeviceWaveshareS3TouchLCD7 {
     }
 
 
+    // Dark when the brightness is 0: waking from sleep shows nothing until the
+    // new picture is there (PowerManager::wakeFromDisplaySleep).
     void displayWake()
     {
-        applyBacklight(true);
+        applyBacklight(g_brightness != 0);
     }
 
 

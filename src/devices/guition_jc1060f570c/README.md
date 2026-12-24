@@ -44,8 +44,8 @@ JC1060F570 ESP-IDF 6.1 factory demo and its Arduino LVGL demos.
 `device_guition_jc1060f570c.cpp` drives the panel directly through
 `esp_lcd_new_rgb_panel` with one PSRAM framebuffer; LVGL's partial bands are
 copied in with `esp_lcd_panel_draw_bitmap`. Rotation is 0 or 180 degrees
-(`FlipOnly`, like the other 1024 x 600 profiles); 180 degrees reverses each
-band in a PSRAM scratch buffer. The CPU stays at the SDK default 240 MHz
+(`FlipOnly`, like the other 1024 x 600 profiles); 180 degrees turns each
+band straight into the framebuffer. The CPU stays at the SDK default 240 MHz
 (the chip reports a 300 MHz rating) until a higher step is validated with
 the RGB scanout. LVGL gets an 8 MB pool and a 3 MB image cache, which leaves
 about 4.7 MB of PSRAM free after boot.

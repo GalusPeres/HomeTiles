@@ -19,7 +19,11 @@ assert.ok(condition.length > 100 && condition.length < 900, 'the shared turn has
 const walk = (dir) => fs.readdirSync(dir, {withFileTypes: true}).flatMap((entry) =>
   entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
 const devices = [...new Set([...read('src/devices/device_select.h').matchAll(/^\s*(?:\/\/ )?#define (DEVICE_\w+)$/gm)].map((match) => match[1]))]
-  .filter((name) => fs.existsSync(path.join(repoRoot, 'src/devices', name.replace('DEVICE_', '').toLowerCase())) && !name.includes('LAYOUT_TEST'));
+  .filter((name) => {
+    // A family's name has no folder, or an empty one left behind.
+    const dir = path.join(repoRoot, 'src/devices', name.replace('DEVICE_', '').toLowerCase());
+    return !name.includes('LAYOUT_TEST') && fs.existsSync(dir) && walk(dir).some((file) => file.endsWith('.cpp'));
+  });
 assert.ok(devices.length >= 25, devices.join(', '));
 
 const compiler = findCompiler();

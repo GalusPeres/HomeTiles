@@ -81,13 +81,14 @@ assert.match(slide, /p4_dsi_slide::compose_window\(g_feed\.frame, g_panel, windo
 // Several ways to hand the pieces over; the first that keeps up is used, each
 // noted before it runs (p4_slide_tests.h, test-p4-slide-tests.mjs).
 const once = body(slide, 'void test_once(');
-assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep\(\);[^}]*trial = try_ring\(/);
+assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep_tested\(\);\s*if \(!hidden\) display_slide::trials\(true\);[^}]*trial = try_ring\(/, 'noted before it runs, and out of sight');
+assert.match(once, /if \(hidden\) display_slide::trials\(false\);/);
 assert.match(once, /g_by_timer = tested\.by_timer != 0;\s*trial = try_ring\(/, 'a second round starts with the messages again');
 assert.match(once, /if \(p4_slide_tests::rows_due\(tested, kept\)\) \{[\s\S]*p4_slide_tests::test_rows\(/);
 assert.match(once, /if \(!tested\.finished\) tested\.sideways = tested\.upright = -1;/);
-before(once, 'p4_slide_tests::test_rows(', 'run(What::Copies, tested.upright)', 'the rows are kept first');
-before(once, 'tested.paces_tried++;', 'run(What::Copies, tested.upright)', 'nor to a pace of the copies');
-before(once, 'run(What::Copies, tested.upright)', 'if (tested.finished) tested.finished = p4_slide_tests::kAllTested;', 'done after the last');
+before(once, 'p4_slide_tests::test_rows(', 'run_trial(What::Copies, tested.upright)', 'the rows are kept first');
+before(once, 'tested.paces_tried++;', 'run_trial(What::Copies, tested.upright)', 'nor to a pace of the copies');
+before(once, 'run_trial(What::Copies, tested.upright)', 'if (tested.finished) tested.finished = p4_slide_tests::kAllTested;', 'done after the last');
 // The pieces are whole requests of the kind, except the driver's own.
 const kinds = [...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_(\d+), (\d+), (?:true|false), "/g)].map(([, items, step]) => [Number(items), Number(step)]);
 assert.ok(kinds.length >= 4);

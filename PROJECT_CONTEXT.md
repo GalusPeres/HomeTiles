@@ -14,16 +14,16 @@ Last reviewed: 2026-12-24
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b10` (b4 SD/exFAT HW pending; `firmware_version.h`, GitHub too).
+- Test builds: `v0.9.12b47` (SD/exFAT HW pending; `firmware_version.h`, GitHub too).
 - Local builds: `-FastOnly`; FULL is often only a newer file date.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- All v0.9.12 work is on `perf/frame-list`. Guition S3 = b10; HW pending: `turned_copy.h` (rotation 2; ours runs 0). `experiment/p4-page-slide`: page with finger, V2/S3 ok; b44: every board but S31 (`display_slide.h`), HW pending; `drag_frames` b43. Next: b45. I/O: buttons/encoders, DHT, LED strips (`local_devices`), HW pending.
+- All v0.9.12 work: `experiment/p4-page-slide`, b47. Page with finger (`display_slide.h`): Display switch, off, all but S31; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
-- #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32.
+- #166 JC1060F570C (ESP32-S31, leuwenn): `build.flash_size=16MB`; installer chip 32; ROM names beat ours (`test-rom-names`).
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
 - Power flow tile 28 (`src/types/power_flow/`): nodes in `/_tile_flow_entities` (lines 6/7: second sensor, HW pending), options in key_code; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
@@ -53,10 +53,9 @@ Last reviewed: 2026-12-24
 - P4 code is shared; panel/touch init, timings, revision and images stay profile-specific.
 - LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
 - JC4880P443 (PR #46): portrait 480x800, contributor-tested.
-- JC1060 V2 rotation pair 0/2 (b478, #108).
 - P4 v3 images (301-399): WS 10.1, 4B (#174), 4.3 (#135), JC8012 V3 = V2 code (#44), JC4880 owner ok; WS 7B (#41), 5, 7, 8 (#140), CrowPanel HW pending; 4B probes ST7703/JD9365DA (#173).
 - GS-T3E v2 owner ok (#93, S3, relays GPIO45/46/44); Waveshare 5-inch (#76, HX8394, own `dsi_driver`), CrowPanel V1.0 (#197, D0-D3 14-17, 1 bit) HW pending.
-- S3 800x480, HW pending: Waveshare 7-inch (PR #191), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on.
+- S3 800x480, HW pending: Waveshare 7-inch (PR #191), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on. 7B 1024x600, 21 MHz (PR #198, HW ok).
 - Voice HW ok on V2, Tab5, 8-inch, 4B; per-board `kVolumeLimit` (Guition 0.6, Tab5 0.9); none on S3 and JC1060 V1.
 
 ## P4 network, issues #37/#38

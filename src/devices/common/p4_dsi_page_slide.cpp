@@ -697,16 +697,16 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   } else if (open && store.isKey(kBeforeKey)) {
     store.getString(kBeforeKey, g_before, sizeof(g_before));
   }
-  const auto keep = [&] {
+  const auto keep_tested = [&] {
     if (open) store.putBytes(kTestedKey, &tested, sizeof(tested));
   };
   bool hidden = false;
-  const auto run = [&](What what, int kind) {
+  const auto run_trial = [&](What what, int kind) {
     if (tested.count >= p4_slide_tests::kMostTrials) return false;
     Trial& trial = tested.trials[tested.count++];
     trial.what = static_cast<uint8_t>(what);
     trial.kind = static_cast<uint8_t>(kind);
-    keep();
+    keep_tested();
     if (!hidden) display_slide::trials(true);
     hidden = true;
     // As far as these tests got: a second round starts with the messages again.
@@ -714,7 +714,7 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
     trial = try_ring(what, kind, period_us);
     return trial.ok != 0;
   };
-  const auto restart = [&] {
+  const auto restart_panel = [&] {
     Serial.printf("[Slide/%s] The panel stopped at a test: restart, the tests go on after it\n", g_config.device_name);
     delay(100);
     esp_restart();
@@ -725,12 +725,12 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
       if (kKinds[kind].step <= kUprightStep) upright_kinds |= 1 << kind;
     }
     struct {
-      decltype(run)& run;
-      decltype(keep)& keep;
-      decltype(restart)& restart;
+      decltype(run_trial)& run;
+      decltype(keep_tested)& keep;
+      decltype(restart_panel)& restart;
       bool by_timer() { return make_timer(); }
       bool panel_runs() { return ::p4_dsi_page_slide::panel_runs(); }
-    } hooks{run, keep, restart};
+    } hooks{run_trial, keep_tested, restart_panel};
     p4_slide_tests::test_rows(tested, kept, firmware_mark(), period_us, kKindCount, upright_kinds, hooks);
     kept = false;
   }
@@ -751,13 +751,13 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
          p4_frame_copier::init()) {
     tested.pace = tested.paces_tried++;
     p4_frame_copier::set_pace(tested.pace);
-    tested.copies = run(What::Copies, tested.upright);
-    keep();
-    if (!panel_runs()) restart();
+    tested.copies = run_trial(What::Copies, tested.upright);
+    keep_tested();
+    if (!panel_runs()) restart_panel();
   }
   if (hidden) display_slide::trials(false);
   if (tested.finished) tested.finished = p4_slide_tests::kAllTested;
-  keep();
+  keep_tested();
   if (open) store.end();
   if (tested.copies) {
     if (p4_frame_copier::init()) p4_frame_copier::set_pace(tested.pace);

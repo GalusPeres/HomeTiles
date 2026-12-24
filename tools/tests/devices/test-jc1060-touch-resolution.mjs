@@ -1,9 +1,9 @@
 // Issue #148: on a JC1060P470C (P4 rev1.x) touches landed lower than the
 // element and the lower half did not react. The GT911 reports raw points in
 // the range of its own stored configuration (0x8048); the driver took them as
-// panel pixels. V1 and V2 now read that range, log it once and scale to the
-// panel when it differs, as ESPHome does. A range matching the panel keeps the
-// raw points.
+// panel pixels. All three revisions read that range, log it once and scale to
+// the panel when it differs, as ESPHome does. A range matching the panel keeps
+// the raw points. The V3, the same panel with a newer P4, came without it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,8 @@ const body = (source, signature) => {
 };
 
 for (const [dir, tag] of [['guition_jc1060p470c', 'Guition JC1060P470C'],
-                          ['guition_jc1060p470c_v2', 'Guition JC1060P470C V2']]) {
+                          ['guition_jc1060p470c_v2', 'Guition JC1060P470C V2'],
+                          ['guition_jc1060p470c_v3', 'Guition JC1060P470C V3']]) {
   const driver = read(`src/devices/${dir}/vendor/gt911.cpp`);
   assert.match(driver, /#define ESP_LCD_TOUCH_GT911_RESOLUTION_REG\s+\(0x8048\)/);
 
@@ -39,4 +40,4 @@ for (const [dir, tag] of [['guition_jc1060p470c', 'Guition JC1060P470C'],
   assert.ok(readCfg.includes(`[Device/${tag}] Touch resolution %ux%u, panel %ux%u%s`), `${dir}: one English log line at start`);
 }
 
-console.log('JC1060 V1/V2 touch: GT911 stored resolution read and scaled to the panel');
+console.log('JC1060 V1/V2/V3 touch: GT911 stored resolution read and scaled to the panel');

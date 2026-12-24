@@ -81,17 +81,21 @@ assert.match(rawPage, /if \(sound\.microphone\) \{\s*settings_parts::Row mic = s
   'the microphone switch only with a microphone, then the Screensaver group');
 // Pages go with the finger, or change at once (user 2026-12-24: "ich wuerde gerne
 // den Leuten die Wahl lassen"): a switch under the look, on every board whose
-// panel can, on from the start, kept, and asked before a page begins to move.
+// panel can, off from the start on all of them, kept, and asked before a page
+// begins to move. b45 had it on and stored that with any other setting, so it
+// has another name since.
 assert.match(rawPage, /if \(settings_model::page_slide_offered\(\)\) \{\s*settings_parts::Row slide = settings_parts::row\(screen, "animation", s\.settings_page_slide\);\s*settings_parts::toggle\(slide\.row, settings_model::page_slide_on\(\), settings_style::kDisplayColor, palette\.group, true,\s*on_page_slide, nullptr\);/);
 assert.match(rawScreen, /void on_page_slide\(lv_event_t\*\) \{\s*settings_model::page_slide_selected\(!settings_model::page_slide_on\(\)\);\s*lv_async_call\(rebuild_display_async, nullptr\);/);
 assert.match(readRepoFile('src/ui/tabs/settings/tab_settings.cpp'), /bool page_slide_offered\(\) \{ return display_slide::available\(\); \}\s*bool page_slide_on\(\) \{ return configManager\.getConfig\(\)\.page_slide; \}\s*void page_slide_selected\(bool on\) \{\s*configManager\.savePageSlide\(on\);/);
 const pageSlideConfig = readRepoFile('src/core/config/config_manager.cpp');
-assert.equal((pageSlideConfig.match(/config\.page_slide = true;/g) ?? []).length, 2, 'on for a new panel and after a reset');
-assert.match(pageSlideConfig, /config\.page_slide = prefs\.getBool\("page_slide_en", true\);/, 'and on a panel that never had the switch');
-assert.match(pageSlideConfig, /prefs\.putBool\("page_slide_en", normalized\.page_slide\);/);
+assert.equal((pageSlideConfig.match(/config\.page_slide = false;/g) ?? []).length, 2, 'off for a new panel and after a reset');
+assert.match(pageSlideConfig, /config\.page_slide = prefs\.getBool\("page_follow", false\);/, 'and on a panel that never had the switch');
+assert.match(pageSlideConfig, /prefs\.putBool\("page_follow", normalized\.page_slide\);/);
 assert.match(pageSlideConfig, /a\.page_slide == b\.page_slide &&/);
-assert.match(pageSlideConfig, /savePageSlide\(bool enabled\) \{ return saveHeadSwitch\(config\.page_slide, "page_slide_en", enabled\); \}/);
+assert.match(pageSlideConfig, /savePageSlide\(bool enabled\) \{ return saveHeadSwitch\(config\.page_slide, "page_follow", enabled\); \}/);
 assert.match(readRepoFile('src/ui/ui_manager.cpp'), /bool UIManager::startSlide\([^{]*\{\s*(?:\/\/[^\n]*\s*)*if \(!display_slide::available\(\) \|\| !configManager\.getConfig\(\)\.page_slide\) return false;/);
+assert.doesNotMatch(pageSlideConfig, /page_slide_en/);
+assert.match(readRepoFile('src/core/config/config_manager.h'), /bool page_slide = false;/);
 const soundHandlers = between(rawScreen, 'void on_volume(lv_obj_t*, int32_t value, bool final) {', '}  // namespace');
 assert.match(soundHandlers, /set_percent_text\(g_volume_value, value\);\s*settings_model::volume_changed\(value, final\);/);
 // The switch rebuilds the page after its own event, at the same scroll position.

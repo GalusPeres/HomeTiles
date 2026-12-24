@@ -73,10 +73,12 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     start.head = head;
     start.strip = strip;
     if (!rgb_page_slide::begin(start)) return false;
+    sliding_ = true;
+    // Without a page that comes the UI goes on in the one on show.
+    if (display_slide::only_pulled()) return true;
     pending_index_ = incoming;
     if (pending_index_ == 0) canonical_fb0_valid_ = false;
     _framebuffer = framebuffers_[pending_index_];
-    sliding_ = true;
     return true;
   }
 

@@ -829,7 +829,11 @@ bool ensure_hidden_fb() {
   return false;
 }
 
+void end_slide(bool forward);
+
 bool begin_hidden_frame() {
+  // A page that only gives way shows a strip of the hidden framebuffer.
+  if (g_sliding && display_slide::only_pulled()) end_slide(true);
   if (!g_display_ready || !g_panel_fb || g_full_active) return false;
   if (g_hidden_active) return true;
   ensure_full_refresh_signal();
@@ -863,6 +867,8 @@ bool begin_slide(PageWay way, int32_t head, int32_t strip, uint16_t background, 
     return false;
   }
   g_sliding = true;
+  // Without a page that comes the UI goes on in the one on show.
+  if (display_slide::only_pulled()) g_hidden_active = false;
   return true;
 }
 
@@ -872,10 +878,13 @@ void end_slide(bool forward) {
   if (!g_sliding) return;
   ppa_rotate_finish();
   g_sliding = false;
-  g_hidden_drawn = false;
-  const bool only_pulled = display_slide::only_pulled();
-  if (forward || only_pulled) g_hidden_active = false;
-  if (forward && !only_pulled) copy_hidden_frame();
+  if (!display_slide::only_pulled()) {
+    g_hidden_drawn = false;
+    if (forward) {
+      g_hidden_active = false;
+      copy_hidden_frame();
+    }
+  }
   p4_dsi_slide_engine::end();
 }
 

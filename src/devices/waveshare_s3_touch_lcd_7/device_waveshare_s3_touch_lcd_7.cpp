@@ -516,10 +516,12 @@ namespace DeviceWaveshareS3TouchLCD7 {
         if (!slideReady()) return false;
         start.from = active_index_;
         if (!rgb_bounce_slide::begin(start)) return false;
+        sliding_ = true;
+        // Without a page that comes the UI goes on in the one on show.
+        if (display_slide::only_pulled()) return true;
         pending_index_ = active_index_ ^ 1U;
         if (pending_index_ == 0) canonical_fb0_valid_ = false;
         _framebuffer = framebuffers_[pending_index_];
-        sliding_ = true;
         return true;
       }
 

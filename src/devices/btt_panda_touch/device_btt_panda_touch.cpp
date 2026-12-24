@@ -272,7 +272,9 @@ bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, u
   start.background = background;
   start.edge = edge;
   if (!rgb_bounce_slide::begin(start)) return false;
-  g_framebuffer = g_framebuffers[g_displayedBuffer ^ 1U];
+  // Without a page that comes the UI goes on in the one on show; the next
+  // frame after it starts from a copy of that (beginFrame).
+  g_framebuffer = g_framebuffers[display_slide::only_pulled() ? g_displayedBuffer : g_displayedBuffer ^ 1U];
   g_sliding = true;
   return true;
 }

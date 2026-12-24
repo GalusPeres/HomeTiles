@@ -162,6 +162,8 @@ bool DsiDisplay::begin(int32_t speed) {
 }
 
 bool DsiDisplay::beginHiddenFrame() {
+  // A page that only gives way shows a strip of the other framebuffer.
+  if (sliding_ && display_slide::only_pulled()) endSlide(true);
   if (hidden_) return true;
   if (!panel_ || !refresh_done_ || !framebuffers_[0] || !framebuffers_[1]) return false;
   // The framebuffer out of sight may still be scanned until the refresh after
@@ -219,6 +221,11 @@ bool DsiDisplay::beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t b
     return false;
   }
   sliding_ = true;
+  // Without a page that comes the UI goes on in the one on show.
+  if (display_slide::only_pulled()) {
+    _framebuffer = framebuffers_[shown_];
+    hidden_ = false;
+  }
   return true;
 }
 
@@ -226,8 +233,6 @@ void DsiDisplay::endSlide(bool forward) {
   if (!sliding_) return;
   sliding_ = false;
   if (display_slide::only_pulled()) {
-    _framebuffer = framebuffers_[shown_];
-    hidden_ = false;
     p4_dsi_slide_engine::end();
     return;
   }

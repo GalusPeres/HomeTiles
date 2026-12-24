@@ -242,6 +242,8 @@ bool Presenter::noteUiWrite(int32_t x, int32_t y, int32_t w, int32_t h,
 
 bool Presenter::beginHiddenUi() {
   if (!ready_ || double_buffer_active_ || full_frames_) return false;
+  // A page that only gives way shows a strip of the other framebuffer.
+  if (sliding_ && display_slide::only_pulled()) endSlide(true);
   if (hidden_ui_) return true;
   // The framebuffer out of sight may still be read until the refresh after
   // the last swap.
@@ -293,6 +295,11 @@ bool Presenter::beginSlide(PageWay way, p4_dsi_slide_engine::Turn turn, int32_t 
     return false;
   }
   sliding_ = true;
+  // Without a page that comes the UI goes on in the one on show.
+  if (display_slide::only_pulled()) {
+    active_index_ ^= 1U;
+    hidden_ui_ = false;
+  }
   return true;
 }
 
@@ -378,8 +385,6 @@ void Presenter::endSlide(bool forward) {
     return;
   }
   if (display_slide::only_pulled()) {
-    active_index_ ^= 1U;
-    hidden_ui_ = false;
     p4_dsi_page_slide::end();
     return;
   }

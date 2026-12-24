@@ -1,8 +1,10 @@
 // The first and the last page give way like a rubber band (user 2026-12-24:
 // "wenn das Ende erreicht wird ... soll wirklich so eine Art Gummiband sein").
 // The real page_slide.cpp and the real motion on real LVGL: the page goes a
-// little with the finger, less and less, springs back, and nothing that
-// changes on the screen meanwhile is lost: LVGL draws it once the page is back.
+// little with the finger, less and less, and springs back. What changes on the
+// screen meanwhile is drawn into the page on show and moves along with it. In
+// b45 it went into the other framebuffer, whose right rim is the strip that
+// shows: a pressed weather tile and a graph came up at the left (user, 4B).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,11 +25,13 @@ assert.match(give, /!display_slide::available\(\) \|\| !configManager\.getConfig
 assert.match(give, /active_tab_index != 0 \|\| access_over_popup \|\| page_preview::is_open\(\) \|\| tiles_folder_switch_pending\(\)/);
 // Whoever ends it, a camera or a flash write: the page on show stays, and the
 // UI goes on in its framebuffer. In every driver.
-for (const file of ['src/devices/common/p4_dsi_camera_presenter.cpp', 'src/devices/common/rgb_sliding_display.h', 'src/devices/waveshare_4b/dsi_display.cpp',
+const drivers = ['src/devices/common/p4_dsi_camera_presenter.cpp', 'src/devices/common/rgb_sliding_display.h', 'src/devices/waveshare_4b/dsi_display.cpp',
   'src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp', 'src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.cpp',
-  'src/devices/btt_panda_touch/device_btt_panda_touch.cpp']) {
-  assert.match(read(file), /display_slide::only_pulled\(\)/, file);
-}
+  'src/devices/btt_panda_touch/device_btt_panda_touch.cpp'];
+for (const file of drivers) assert.match(read(file), /display_slide::only_pulled\(\)/, file);
+const inShown = /Without a page that comes the UI goes on in the one on show[\s\S]{0,120}display_slide::only_pulled\(\)/;
+for (const file of drivers) assert.match(read(file), inShown, `${file} draws into the page on show`);
+assert.doesNotMatch(read('src/ui/navigation/page_slide.cpp'), /lv_timer_set_period|LV_EVENT_RENDER_START/, 'and LVGL never waits for it');
 
 const host = await lvglHost(root);
 if (!host) {
@@ -115,7 +119,7 @@ int main() {
   const int out_at = places.back();
   EXPECT(out_at > 55 && out_at < 70 && settles == 0);
   for (size_t i = 1; i < places.size(); ++i) EXPECT(places[i] <= 150 && places[i] >= places[i - 1] - 2);
-  EXPECT(flushed == 0);
+  EXPECT(flushed > 0 && flushed < 1280 * 100 && flushed_while_pulled == flushed);  // the clock, at once
   page_slide::touch(false, 0, 0);
   EXPECT(!page_slide::holds_touch());  // a tap now meets the page that shows
   places.clear(); run(110);
@@ -124,7 +128,7 @@ int main() {
   run(150);
   EXPECT(ends == 1 && !page_slide::active() && g_switches == 0);
   run(60);
-  EXPECT(flushed > 0 && flushed < 1280 * 100 && flushed_while_pulled == 0);  // only the clock
+  EXPECT(flushed < 1280 * 100);  // nothing is drawn anew
   EXPECT(lv_display_get_refr_timer(display)->period == usual);
 
   // The last page, a quick flick: it goes out by itself before it comes back.
@@ -137,12 +141,12 @@ int main() {
   EXPECT(most >= 15 && most < 150);
   // The next swipe does not wait for the end of it.
   EXPECT(page_slide::active() && page_slide::give_way(PageWay::FromRight, {900, 40}, 20, {880, 40}, pull) && ends == 2);
-  // Held for long, LVGL draws after all: then everything again where it shows.
+  // Held for long, with a new time again and again.
   flushed = 0;
   for (int i = 0; i < 4; ++i) { lv_label_set_text(label, i % 2 ? "12:02" : "12:03"); finger(700, 600); }
   EXPECT(flushed_while_pulled > 0);
   page_slide::touch(false, 0, 0); flushed = 0; run(400);
-  EXPECT(ends == 3 && flushed >= 1280 * 800);
+  EXPECT(ends == 3 && flushed == 0);
   // Home Assistant opens another page meanwhile: not out of sight.
   finger(100, 8); EXPECT(page_slide::give_way(PageWay::FromLeft, {100, 40}, 30, {112, 40}, pull)); finger(200, 100);
   page_slide::before_draw();
@@ -167,4 +171,4 @@ assert.equal(result.status, 0, result.stdout + result.stderr);
 result = spawnSync(binary, [], {encoding: 'utf8'});
 assert.equal(result.status, 0, result.stdout + result.stderr);
 assert.match(result.stdout, /^OK$/m);
-console.log('The first and the last page give way and spring back, nothing drawn meanwhile is lost: PASS');
+console.log('The first and the last page give way and spring back, what changes meanwhile moves along: PASS');

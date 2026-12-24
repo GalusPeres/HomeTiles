@@ -277,7 +277,7 @@ ConfigManager::ConfigManager() {
   // Off by default (user 2026-12-16): a popup stays until it is closed.
   config.popup_close_enabled = false;
   config.popup_close_seconds = 60;
-  config.page_slide = true;
+  config.page_slide = false;
   config.auto_sleep_battery_enabled = config.auto_sleep_enabled;
   config.auto_sleep_battery_seconds = config.auto_sleep_seconds;
   config.status_time_font_size = 48;
@@ -468,7 +468,7 @@ bool ConfigManager::load() {
   config.home_return_seconds = normalize_sleep_seconds(prefs.getUShort("home_ret_sec", 60));
   config.popup_close_enabled = prefs.getBool("popup_cl_en", false);
   config.popup_close_seconds = normalize_sleep_seconds(prefs.getUShort("popup_cl_sec", 60));
-  config.page_slide = prefs.getBool("page_slide_en", true);
+  config.page_slide = prefs.getBool("page_follow", false);
   config.auto_sleep_battery_enabled = prefs.isKey("sleep_bat_en")
                                       ? prefs.getBool("sleep_bat_en", config.auto_sleep_enabled)
                                       : config.auto_sleep_enabled;
@@ -779,7 +779,7 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
   prefs.putUShort("home_ret_sec", normalize_sleep_seconds(normalized.home_return_seconds));
   prefs.putBool("popup_cl_en", normalized.popup_close_enabled);
   prefs.putUShort("popup_cl_sec", normalize_sleep_seconds(normalized.popup_close_seconds));
-  prefs.putBool("page_slide_en", normalized.page_slide);
+  prefs.putBool("page_follow", normalized.page_slide);
   prefs.putBool("sleep_bat_en", normalized.auto_sleep_battery_enabled);
   prefs.putUShort("sleep_bat_sec", normalized.auto_sleep_battery_seconds);
   prefs.putUChar(STATUS_TIME_FONT_KEY,
@@ -1051,7 +1051,7 @@ bool ConfigManager::saveHeadMicDot(bool enabled) {
   return saveHeadSwitch(config.head_mic_dot, "head_mic_dot", enabled);
 }
 
-bool ConfigManager::savePageSlide(bool enabled) { return saveHeadSwitch(config.page_slide, "page_slide_en", enabled); }
+bool ConfigManager::savePageSlide(bool enabled) { return saveHeadSwitch(config.page_slide, "page_follow", enabled); }
 
 // At most size - 1 bytes, never cutting a UTF-8 character.
 static void copy_utf8(const String& src, char* dst, size_t size) {
@@ -1320,7 +1320,7 @@ void ConfigManager::clear() {
   config.head_messages = true;
   config.head_timers = true;
   config.head_mic_dot = true;
-  config.page_slide = true;
+  config.page_slide = false;
   config.theme = 0;
   config.theme_auto_last = 0;
   config.display_rotated_180 = false;

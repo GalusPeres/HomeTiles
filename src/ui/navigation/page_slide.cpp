@@ -3,7 +3,7 @@
 #if defined(DEVICE_PAGE_SLIDE)
 
 #include <Arduino.h>
-#include <lvgl_private.h>
+#include <lvgl.h>
 
 #include "src/core/display/display_manager.h"
 #include "src/core/hardware/touch_sample.h"
@@ -34,7 +34,6 @@ constexpr int32_t kFlick = 300;
 struct Slide {
   bool active = false;
   bool pulled = false;  // no page beyond: it only gives way
-  bool drew = false;    // and LVGL drew something nevertheless
   uint32_t springs_ms = 0;
   bool drawn = false;
   bool released = false;
@@ -62,27 +61,6 @@ Speed g_speed;
 // is drawn. Through the top layer, which always spans the screen
 // (hidden_ui_frame.h).
 void redraw_all() { lv_obj_invalidate(lv_layer_top()); }
-
-// While a page only gives way LVGL waits: what it drew would go out of sight.
-// Its areas are kept and drawn as soon as the page is back.
-uint32_t g_usual_ms = 0;
-void let_draw(bool on) {
-  lv_display_t* display = lv_display_get_default();
-  lv_timer_t* timer = display ? lv_display_get_refr_timer(display) : nullptr;
-  if (!timer || on == (g_usual_ms == 0)) return;
-  if (on) {
-    lv_timer_set_period(timer, g_usual_ms);
-    g_usual_ms = 0;
-    return;
-  }
-  static bool watched = false;
-  if (!watched) {
-    watched = true;
-    lv_display_add_event_cb(display, [](lv_event_t*) { if (g_slide.active && g_slide.pulled) g_slide.drew = true; }, LV_EVENT_RENDER_START, nullptr);
-  }
-  g_usual_ms = timer->period;
-  lv_timer_set_period(timer, 1000);
-}
 
 // The page stands where the finger is, or gives way to it.
 int32_t place_of(int32_t distance) { return g_slide.pulled ? gives_way(distance, kGivesWay) : distance; }
@@ -140,20 +118,16 @@ void tell(bool new_page_stays) {
   if (decided) decided(new_page_stays);
 }
 
-// The page is back where it was, the panel shows it all the time.
+// The page is back where it was. LVGL has drawn into it all the time.
 void finish_pull() {
-  const bool drew = g_slide.drew;
   g_slide.active = false;
   if (display_slide::active()) display_slide::end(false);
-  let_draw(true);
   uint32_t pictures = 0, longest_us = 0, late = 0;
   display_slide::report(pictures, longest_us, late);
-  Serial.printf("[Slide] No page there: gave way %ld of %ld px, let go at %ld px/s, back after %lu ms, %lu pictures, longest %lu us, late %lu%s\n",
+  Serial.printf("[Slide] No page there: gave way %ld of %ld px, let go at %ld px/s, back after %lu ms, %lu pictures, longest %lu us, late %lu\n",
                 static_cast<long>(place_of(g_slide.last_at - g_slide.down_at)), static_cast<long>(g_slide.last_at - g_slide.down_at),
                 static_cast<long>(g_slide.speed), static_cast<unsigned long>(millis() - g_slide.begin_ms),
-                static_cast<unsigned long>(pictures), static_cast<unsigned long>(longest_us), static_cast<unsigned long>(late),
-                drew ? ", drawn anew" : "");
-  if (drew) redraw_all();
+                static_cast<unsigned long>(pictures), static_cast<unsigned long>(longest_us), static_cast<unsigned long>(late));
 }
 
 void finish() {
@@ -218,7 +192,6 @@ bool start(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   g_slide = Slide{};
   g_slide.active = true;
   g_slide.pulled = pulled;
-  if (pulled) let_draw(false);
   g_slide.way = way;
   g_slide.decided = decided;
   g_slide.down_at = along(way, down.x, down.y);
@@ -286,7 +259,7 @@ void poll() {
 }
 
 void before_draw() {
-  // Another page is about to be drawn (Home Assistant): not out of sight.
+  // Another page is about to be drawn (Home Assistant): it comes up in its place.
   if (g_slide.active && g_slide.pulled) finish();
   if (g_slide.active && !g_slide.drawn) redraw_all();
 }

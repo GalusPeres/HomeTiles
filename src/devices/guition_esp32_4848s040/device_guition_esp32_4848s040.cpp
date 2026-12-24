@@ -1,9 +1,7 @@
 #include "src/devices/guition_esp32_4848s040/device_guition_esp32_4848s040.h"
 #include "src/devices/device_select.h"
 #include "src/core/hardware/touch_sample.h"
-#include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/rgb_sliding_display.h"
-#include "src/devices/common/turned_copy.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include "src/devices/guition_esp32_4848s040/touch_direct.h"
 
@@ -396,15 +394,6 @@ class GuitionAtomicRgbDisplay final : public RgbSlidingDisplay {
     atomic_reason_ = "none";
     atomic_started_ms_ = 0;
     return err == ESP_OK && presented;
-  }
-
-  // The band turned for the default mounting; false leaves it to the library.
-  bool pushTurned180(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
-    if (_rotation != 2 || !_framebuffer || x < 0 || y < 0 || x + w > _fb_width || y + h > _fb_height) return false;
-    uint16_t* const top = _framebuffer + static_cast<size_t>(_fb_height - y - h) * _fb_width;
-    turned_copy::copy_180(top + static_cast<size_t>(h) * _fb_width - 1 - x, _fb_width, data, w, h);
-    Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(top), static_cast<uint32_t>(_fb_width * h * 2));
-    return true;
   }
 
   void service() {
@@ -950,17 +939,7 @@ void DeviceGuitionESP324848S040::update() {
 void DeviceGuitionESP324848S040::displayPushPixels(
     int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
   if (!g_display_ready || !g_gfx || !data || w <= 0 || h <= 0) return;
-  // The graph's cursor under a finger: whole, between two passes of the
-  // read-out (rgb_readout.h).
-  rgb_readout::beforeWrite(g_gfx->getRotation() == 2 ? 480 - y - h : y, h, w * h);
-  const uint32_t copy_started_us = micros();
-  if (!g_gfx->pushTurned180(x, y, w, h, data)) {
-    g_gfx->draw16bitRGBBitmap(
-        static_cast<int16_t>(x), static_cast<int16_t>(y),
-        const_cast<uint16_t*>(data), static_cast<int16_t>(w),
-        static_cast<int16_t>(h));
-  }
-  rgb_readout::afterWrite(w * h, micros() - copy_started_us);
+  g_gfx->push(x, y, w, h, data);
 }
 
 void DeviceGuitionESP324848S040::displayPushPixelsDMA(

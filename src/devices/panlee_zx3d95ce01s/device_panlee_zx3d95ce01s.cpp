@@ -902,10 +902,7 @@ void DevicePanleeZX3D95CE01S::update() {
 void DevicePanleeZX3D95CE01S::displayPushPixels(
     int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
   if (!g_display_ready || !g_gfx || !data || w <= 0 || h <= 0) return;
-  g_gfx->draw16bitRGBBitmap(
-      static_cast<int16_t>(x), static_cast<int16_t>(y),
-      const_cast<uint16_t*>(data), static_cast<int16_t>(w),
-      static_cast<int16_t>(h));
+  g_gfx->push(x, y, w, h, data);
 }
 
 void DevicePanleeZX3D95CE01S::displayPushPixelsDMA(

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 import {
   DEVICE_PROFILES,
@@ -114,6 +115,17 @@ async function downloadAndVerify(asset, outputDirectory) {
   }
 }
 
+// The site keeps a verified factory image without its empty parts: most of it
+// is the unused second app slot. The installer unpacks it and checks the
+// result against the release's own size and SHA-256, so it writes exactly the
+// file of the release. (All releases' files together had passed the 1 GB
+// GitHub allows a site, v0.9.11.)
+export async function packForSite(asset, outputDirectory) {
+  const source = path.join(outputDirectory, asset.file);
+  await writeFile(`${source}.gz`, gzipSync(await readFile(source), { level: 9 }));
+  await rm(source);
+}
+
 async function downloadWithRetries(asset, outputDirectory) {
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -161,20 +173,22 @@ export async function prepareWebInstaller(outputDirectory, release, deviceKey = 
       const asset = device[mode];
       process.stdout.write(`[web-installer] Downloading ${asset.file}\n`);
       await downloadWithRetries(asset, outputDirectory);
+      if (mode === "factory") await packForSite(asset, outputDirectory);
     }
   }
 
-  const publicAsset = (asset) => ({
+  const publicAsset = (asset, packed) => ({
     file: asset.file,
     size: asset.size,
     sha256: asset.sha256,
+    ...(packed ? { packed: `${asset.file}.gz` } : {}),
   });
   const publicIndex = {
     ...index,
     devices: index.devices.map((device) => ({
       ...device,
       update: publicAsset(device.update),
-      factory: publicAsset(device.factory),
+      factory: publicAsset(device.factory, true),
     })),
   };
   await writeFile(

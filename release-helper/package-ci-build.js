@@ -6,6 +6,10 @@ const projectName = 'HomeTiles.ino';
 const versionFilePath = path.join(repoRoot, 'version.txt');
 const firmwareVersionPath = path.join(repoRoot, 'src/core/firmware/firmware_version.h');
 const otaSlotSize = 0x680000;
+// The factory image ends with the last partition (partitions.csv), at 16 MB on
+// every panel. The compiler pads it to the whole flash: 16 MB of nothing on
+// the panels with 32 MB, which the release and the installer carried along.
+const factoryImageSize = 0x1000000;
 
 const { releaseProfiles, candidateProfiles, releaseFileVersion } = require('../tools/device-catalog.js');
 const { parseFirmwareMetadata, assertReleaseMetadata } = require('./firmware-metadata.js');
@@ -168,6 +172,11 @@ function main() {
     factory = added.factory;
     console.log(`[release-helper] ${deviceKey}: /${added.name} in the factory LittleFS at 0x${added.partition.offset.toString(16)}`);
   }
+
+  if (factory.length < factoryImageSize || factory.subarray(factoryImageSize).some((byte) => byte !== 0xff)) {
+    throw new Error(`${deviceKey}: the factory image does not end with the last partition at ${factoryImageSize} bytes.`);
+  }
+  factory = factory.subarray(0, factoryImageSize);
 
   ensureCleanDeviceOutputs(outDir, deviceKey);
 

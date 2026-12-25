@@ -1,5 +1,5 @@
 import * as esptool from "https://unpkg.com/esptool-js@0.7.0/bundle.js";
-import { defineHomeTilesEsptool } from "./installer-esptool.mjs?v=installer-ui-19";
+import { defineHomeTilesEsptool } from "./installer-esptool.mjs?v=installer-ui-20";
 import { retainPageComponent } from "./retained-page-component.mjs?v=serial-navigation-2";
 import { serialAccess } from "./serial-access.mjs?v=serial-navigation-2";
 import { serialActivity } from "./serial-activity.mjs?v=serial-navigation-3";
@@ -7,6 +7,7 @@ import { serialActivity } from "./serial-activity.mjs?v=serial-navigation-3";
 import {
   APP_SLOTS,
   DEVICE_PROFILES,
+  FACTORY_IMAGE_SIZE,
   INSTALLER_BAUD_RATE,
   INSTALLER_SCHEMA_VERSION,
   OTA_DATA_LAYOUT,
@@ -16,11 +17,13 @@ import {
   assertOtaBootSelectionApplied,
   buildFlashPlan,
   buildSafeOtaUpdatePlan,
+  isFactoryImageSize,
   parseEspIdfPartitionTable,
   releaseAssetNames,
   resolveSameOriginAsset,
+  unpackGzip,
   validateFirmwareDescriptor,
-} from "./installer-contract.mjs?v=installer-ui-19";
+} from "./installer-contract.mjs?v=installer-ui-20";
 
 const LAST_RUN_STORAGE_KEY = "hometiles.webInstaller.lastRun.v1";
 const LOG_MAX_LINES = 300;
@@ -501,10 +504,11 @@ export function mountInstaller(root) {
         const validSize =
           mode === "update"
             ? Number.isSafeInteger(asset?.size) && asset.size > 0 && asset.size <= APP_SLOTS[0].size
-            : asset?.size === profile.flashSize;
+            : isFactoryImageSize(asset?.size, profile.flashSize);
         if (
           !asset ||
           asset.file !== expectedNames[mode] ||
+          (asset.packed !== undefined && asset.packed !== `${asset.file}.gz`) ||
           !validSize ||
           !/^[0-9a-f]{64}$/.test(String(asset.sha256 || ""))
         ) {
@@ -547,12 +551,12 @@ export function mountInstaller(root) {
       const validSize =
         mode === "update"
           ? bytes.length > 0 && bytes.length <= APP_SLOTS[0].size
-          : bytes.length === device.flashSize;
+          : isFactoryImageSize(bytes.length, device.flashSize);
       if (!validSize) {
         throw new Error(
           mode === "update"
             ? `Local Update image has ${bytes.length} bytes; the app slot allows at most ${APP_SLOTS[0].size}.`
-            : `Local Factory image has ${bytes.length} bytes; ${device.label} requires ${device.flashSize}.`,
+            : `Local Factory image has ${bytes.length} bytes; ${device.label} requires ${FACTORY_IMAGE_SIZE}.`,
         );
       }
       showActivity(
@@ -577,13 +581,15 @@ export function mountInstaller(root) {
     const asset = device[mode];
     const url = resolveSameOriginAsset(
       state.releaseIndex.url,
-      asset.file,
+      asset.packed || asset.file,
       window.location.origin,
     );
     showActivity("Downloading firmware", `Downloading ${asset.file}…`, { progress: 0 });
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) throw new Error(`Firmware download failed: HTTP ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    // A packed factory image comes without its empty parts; its size and digest
+    // below are those of the whole file in the release.
+    const bytes = asset.packed ? await unpackGzip(response) : new Uint8Array(await response.arrayBuffer());
     if (bytes.length !== asset.size) {
       throw new Error(`Firmware size mismatch: received ${bytes.length}, expected ${asset.size}.`);
     }

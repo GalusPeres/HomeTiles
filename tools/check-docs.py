@@ -2,6 +2,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+import gzip
 import hashlib
 import json
 import sys
@@ -53,10 +54,14 @@ else:
     for device in release["devices"]:
         for mode in ("update", "factory"):
             asset = device[mode]
-            path = root / "firmware/latest" / asset["file"]
-            if not path.is_file() or path.stat().st_size != asset["size"]:
+            path = root / "firmware/latest" / asset.get("packed", asset["file"])
+            data = path.read_bytes() if path.is_file() else b""
+            # The factory images lie there without their empty parts.
+            if data and "packed" in asset:
+                data = gzip.decompress(data)
+            if len(data) != asset["size"]:
                 errors.append(f"Missing or incomplete release asset: {asset['file']}")
-            elif hashlib.sha256(path.read_bytes()).hexdigest() != asset["sha256"]:
+            elif hashlib.sha256(data).hexdigest() != asset["sha256"]:
                 errors.append(f"Release asset digest mismatch: {asset['file']}")
 
 if errors:

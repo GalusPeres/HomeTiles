@@ -15,8 +15,12 @@ const releaseVersion = fs.readFileSync(path.join(root, 'version.txt'), 'utf8').m
 const betaVersion = fs.readFileSync(path.join(root, 'src/core/firmware/firmware_version.h'), 'utf8')
   .match(/^#define HOMETILES_BETA_VERSION "([^"]+)"/m)[1];
 
+const factorySize = 0x1000000;  // the end of the last partition, on every panel
+
 function fixture(profile, offset = 0, version = releaseVersion) {
-  const bytes = Buffer.alloc(offset + 512);
+  // The compiler pads the factory image to the whole flash.
+  const bytes = offset ? Buffer.alloc(profile.flashSize, 0xff) : Buffer.alloc(512);
+  bytes.fill(0, offset, offset + 512);
   bytes[offset] = 0xe9;
   bytes.writeUInt32LE(0xabcd5432, offset + 32);
   const descriptor = offset + 288;
@@ -54,7 +58,24 @@ try {
     const output = path.join(directory, profile.key);
     const assets = fs.readdirSync(output).sort();
     assert.equal(assets.length, 2);
-    for (const file of assets) assert.deepEqual(fs.readFileSync(path.join(output, file)), file.endsWith('_factory.bin') ? factory : ota);
+    for (const file of assets) {
+      const packaged = fs.readFileSync(path.join(output, file));
+      const expected = file.endsWith('_factory.bin') ? factory.subarray(0, factorySize) : ota;
+      assert.ok(packaged.equals(expected), `${file}: ${packaged.length} bytes`);
+      if (profile.key !== 'waveshare_s3_touch_lcd_4') fs.rmSync(path.join(output, file));
+    }
+  }
+  assert.ok(releaseProfiles.some((profile) => profile.flashSize > factorySize), 'a panel with 32 MB flash is covered');
+
+  // Something above the last partition, or an image that ends before it, is no
+  // image of this layout and is not cut to size quietly.
+  const large = releaseProfiles.find((profile) => profile.flashSize > factorySize);
+  const used = fixture(large, 0x10000);
+  used[factorySize + 5] = 0;
+  for (const factory of [used, used.subarray(0, factorySize - 1)]) {
+    const refused = run(large, fixture(large), factory);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /does not end with the last partition/);
   }
 
   const profile = getReleaseProfile('waveshare_s3_touch_lcd_4');

@@ -4,7 +4,7 @@
 // and a save does them with the S3's panel dark. The real functions run on a
 // file system that counts like that core: a saved page takes 5 searches, a
 // page without files of its own none, a deleted folder only those of its
-// files, and Home's files from before the folders were numbered still load.
+// files, the start none for its list of files, and Home's files from before the folders were numbered still load.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
@@ -56,7 +56,8 @@ class String : public std::string {
   void trim() {}
 };
 std::map<String, String> files;
-std::set<String> directories{"/_tile_grids", "/_tile_links", "/_tile_entities"};
+std::set<String> directories{"/_tile_grids", "/_tile_links", "/_tile_entities", "/_tile_titles", "/_tile_icon_colors",
+                              "/_tile_weather_sensors", "/_tile_flow_entities"};
 int searches = 0;
 constexpr int FILE_READ = 0, FILE_WRITE = 1;
 struct File {
@@ -67,7 +68,13 @@ struct File {
   explicit operator bool() const { return valid; }
   bool isDirectory() const { return dir; }
   const char* name() const { return path.c_str() + path.find_last_of('/') + 1; }
-  File openNextFile() { return cursor < entries.size() ? File{entries[cursor++], {}, 0, true, false} : File{}; }
+  // Opens the entry: as slow as any other file. The names alone cost nothing.
+  File openNextFile() { ++searches; return cursor < entries.size() ? File{entries[cursor++], {}, 0, true, false} : File{}; }
+  String getNextFileName(bool* is_dir) {
+    if (cursor >= entries.size()) return {};
+    *is_dir = directories.count(entries[cursor]) > 0;
+    return entries[cursor++];
+  }
   String readString() { return files[path]; }
   size_t print(const String& s) { files[path] = s; return s.size(); }
   size_t write(const uint8_t* data, size_t bytes) { files[path].assign(reinterpret_cast<const char*>(data), bytes); return bytes; }
@@ -129,7 +136,10 @@ int main() {
   files["/_tile_entities/tab0_05.ent"] = entity;
   files["/_tile_links/tab0_07.url"] = "/old.jpg";
   files["/_tile_entities/f3_02.ent"] = entity + "3";
+  // The start reads the names, not the files.
+  for (int i = 0; i < 50; ++i) files["/_tile_links/f9_" + std::to_string(i) + ".url"] = "/x.jpg";
   ensureSidecarIndexBuilt();
+  assert(searches == 0 && g_image_sidecar_keys.size() == 51 && g_entity_sidecar_keys.size() == 2);
   String got;
   assert(readLongEntityIdSd(0, 5, got) && got == entity);
   assert(readImagePathSd(0, 7, got) && got == "/old.jpg");

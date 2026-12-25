@@ -48,7 +48,7 @@ constexpr int FILE_READ=0,FILE_WRITE=1;
 struct File {String path;std::vector<String> entries;size_t cursor=0;bool valid=false,dir=false;
  explicit operator bool()const{return valid;} bool isDirectory()const{return dir;}
  const char* name()const{return path.c_str()+path.find_last_of('/')+1;}
- File openNextFile(){if(cursor>=entries.size())return {};return {entries[cursor++],{},0,true,false};}
+ String getNextFileName(bool*is_dir){if(cursor>=entries.size())return {};*is_dir=false;return entries[cursor++];}
  size_t size()const{return files[path].size();} String readString(){return files[path];}
  size_t print(const String&s){++writes;files[path]=fail_write?String(s.substr(0,3)):s;return files[path].size();}
  void close(){}void flush(){}

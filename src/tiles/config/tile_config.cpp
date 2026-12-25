@@ -715,13 +715,16 @@ static void sidecarKeyRemove(std::vector<uint32_t>& keys, uint32_t key) {
   sidecarTextForget(sidecarTextsFor(keys), key);
 }
 
+// Only the names are read: openNextFile() opened every file, about 20 ms each
+// (V2 log 2026-12-23: 55 files), while the display was still dark at the start.
 static void scanSidecarDir(const char* dir, std::vector<uint32_t>& out) {
   File root = storageFS().open(dir);
   if (!root) return;
-  for (File file = root.openNextFile(); file; file = root.openNextFile()) {
-    if (file.isDirectory()) continue;
-    const char* name_c = file.name();
-    if (!name_c) continue;
+  bool is_dir = false;
+  for (String path = root.getNextFileName(&is_dir); path.length(); path = root.getNextFileName(&is_dir)) {
+    if (is_dir) continue;
+    const char* slash = strrchr(path.c_str(), '/');
+    const char* name_c = slash ? slash + 1 : path.c_str();
     unsigned folder_id = 0, index = 0;
     if (sscanf(name_c, "f%u_%u.", &folder_id, &index) == 2) {
       out.push_back(sidecarKey(static_cast<uint16_t>(folder_id), index));

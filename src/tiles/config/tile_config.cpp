@@ -3,6 +3,7 @@
 #include "src/types/sensor/gauge_range.h"
 #include "src/types/sensor/sensor_look.h"
 #include "src/tiles/config/tile_layouts.h"
+#include "src/tiles/config/grid_file_cache.h"
 #include "src/devices/device.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
@@ -751,6 +752,7 @@ static bool writeGridSd(uint16_t folder_id, const PackedQuarterGridV7* packed, s
   if (!storageReady()) return false;
   if (!ensureTileGridDir()) return false;
 
+  grid_file_cache::Write change(folder_id);
   String filePath = tileGridFile(folder_id);
   // Write the complete .tmp file before renaming it over the destination
   // (LittleFS replaces the destination atomically). Previously, deleting the
@@ -793,6 +795,7 @@ static bool writeGridSd(uint16_t folder_id, const PackedQuarterGridV7* packed, s
     return false;
   }
 
+  change.written(packed, expected);
   return true;
 }
 
@@ -881,8 +884,7 @@ static bool readPackedGridFileV6(const String& filePath, PackedQuarterGridV6* pa
   return true;
 }
 
-static bool readGridSd(uint16_t folder_id, PackedQuarterGridV7* packed, size_t count) {
-  if (!storageReady()) return false;
+static bool readGridFilesSd(uint16_t folder_id, PackedQuarterGridV7* packed, size_t count) {
   const String filePath = tileGridFile(folder_id);
   const String tmpPath = tmpPathFor(filePath);
   if (readPackedGridFileV7(tmpPath, packed, count)) {
@@ -902,6 +904,16 @@ static bool readGridSd(uint16_t folder_id, PackedQuarterGridV7* packed, size_t c
     return true;
   }
   return false;
+}
+
+static bool readGridSd(uint16_t folder_id, PackedQuarterGridV7* packed, size_t count) {
+  if (!storageReady()) return false;
+  const size_t bytes = count * sizeof(PackedQuarterGridV7);
+  if (grid_file_cache::read(folder_id, packed, bytes)) return true;
+  const uint32_t changes = grid_file_cache::changes();
+  if (!readGridFilesSd(folder_id, packed, count)) return false;
+  grid_file_cache::keep_read(folder_id, packed, bytes, changes);
+  return true;
 }
 
 static bool readGridSdV6(uint16_t folder_id, PackedQuarterGridV6* packed, size_t count) {
@@ -3959,8 +3971,11 @@ bool TileConfig::deleteFolder(uint16_t folder_id) {
 
   ensureSidecarIndexBuilt();
   for (uint16_t id : to_delete) {
-    String grid_path = tileGridFile(id);
-    if (storageFS().exists(grid_path)) storageFS().remove(grid_path);
+    {
+      grid_file_cache::Write change(id);
+      String grid_path = tileGridFile(id);
+      if (storageFS().exists(grid_path)) storageFS().remove(grid_path);
+    }
     for (size_t i = 0; i < TILES_PER_GRID; ++i) {
       String link_path = imagePathFile(id, i);
       if (storageFS().exists(link_path)) storageFS().remove(link_path);

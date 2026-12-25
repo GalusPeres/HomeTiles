@@ -35,13 +35,13 @@ assert.match(presenter, /present\([\s\S]*?\{\s*\/\/ Full-screen frames own both 
   'no PPA frame may land in a full-screen framebuffer');
 
 const begin = body(presenter, 'bool Presenter::beginFullFrames(');
-assert.ok(begin.indexOf('std::memcpy(ui_copy_, active, bytes);') < begin.indexOf('std::memset(inactive, 0, bytes);'),
-  'the UI is kept before the screen turns black');
-assert.match(begin, /std::memset\(inactive, 0, bytes\);\s*ok = syncCache\(inactive, bytes, false\) && swapTo\(inactive\);/,
+assert.match(begin, /std::memset\(inactive, 0, bytes\);\s*const bool black = syncCache\(inactive, bytes, false\) && swapTo\(inactive\);/,
   'black at once: cleared, written back, swapped in');
+assert.ok(begin.indexOf('swapTo(inactive)') < begin.indexOf('startCopy(ui_copy_, active)'),
+  'the UI is kept beside that (test-presenter-copy-beside.mjs runs it)');
 assert.match(body(presenter, 'uint16_t* Presenter::acquireFullFrame('),
-  /finishPendingSwap\(\);\s*uint16_t\* framebuffer = inactiveFramebuffer\(\);/,
-  'the decoder writes only a framebuffer the panel no longer scans');
+  /if \(!settleCopy\(\)\) return nullptr;\s*finishPendingSwap\(\);\s*uint16_t\* framebuffer = inactiveFramebuffer\(\);/,
+  'the decoder writes only a framebuffer the panel no longer scans and whose UI is kept');
 assert.match(body(presenter, 'bool Presenter::submitFullFrame('),
   /syncCache\(frame, framebufferBytes\(\), true\)\) return false;\s*return swapTo\(frame\);/);
 const end = body(presenter, 'void Presenter::endFullFrames(');
@@ -129,15 +129,31 @@ assert.match(body(stream, 'void camera_stream_stop('), /g_stop_requested = true;
 
 // The popup: both switches run in the loop, LVGL draws nothing meanwhile.
 const enter = body(popup, 'static void enter_full_screen(');
+// The Bridge is asked first and readies the frames while the panel turns black
+// (b64; asked last until then, 120 to 170 ms later on the V2). The old stream is
+// stopped before: ended by the Bridge unasked it counts as a transport error.
 const order = ['lv_image_set_src(ctx->image, nullptr);', 'lv_obj_add_flag(ctx->image, LV_OBJ_FLAG_HIDDEN);',
-  'lv_obj_invalidate(lv_obj_get_parent(ctx->image));', 'lv_refr_now(display);',
-  'lv_display_enable_invalidation(display, false);', 'Device::displayBeginFullFrames()',
-  'camera_stream_stop();', 'mqttPublishCameraFullScreenOpen('];
+  'lv_obj_invalidate(lv_obj_get_parent(ctx->image));', 'camera_stream_stop();', 'mqttPublishCameraFullScreenOpen(',
+  'lv_refr_now(display);', 'lv_display_enable_invalidation(display, false);', 'Device::displayBeginFullFrames()',
+  'ctx->full = true;'];
 for (let i = 1; i < order.length; ++i) {
   assert.ok(enter.indexOf(order[i - 1]) < enter.indexOf(order[i]), `${order[i - 1]} before ${order[i]}`);
 }
 const leave = body(popup, 'static void leave_full_screen(');
 assert.ok(leave.indexOf('Device::displayEndFullFrames();') < leave.indexOf('lv_display_enable_invalidation(display, true);'));
+for (const [first, then] of [['camera_stream_stop();', 'open_popup_stream(ctx);'],
+  ['open_popup_stream(ctx);', 'Device::displayEndFullFrames();']]) {
+  assert.ok(leave.indexOf(first) > 0 && leave.indexOf(first) < leave.indexOf(then), `back: ${first} before ${then}`);
+}
+// A quick tap back: the answer to the first request comes when the other view
+// is asked already. It starts nothing, shows no error and ends no waiting.
+const answered = body(popup, 'void camera_popup_handle_mqtt_status(');
+assert.match(answered, /strcmp\(doc\["view"\] \| "", g_camera_popup->full \? "popup" : "full"\) == 0\) \{[^}]*return;\s*\}\s*g_camera_popup->waiting_for_bridge = false;/);
+// The panel names its other view, so that the Bridge keeps it ready.
+assert.equal([...mqtt.matchAll(/camera_other_view_field\(also, sizeof\(also\), (?:true|false)\);/g)].length, 2);
+assert.match(mqtt, /\\"also\\":\[%u,%u,%u,\\"%s\\"\]/);
+// What the popup's first picture needs beside it is copied meanwhile.
+assert.match(body(popup, 'static void start_camera_stream('), /if \(!full\) Device::displayPrepareFramePreview\(\);/);
 assert.match(popup, /static void video_event_cb[\s\S]*?full_request = kFullEnter;/);
 assert.match(popup, /if \(full_request == kFullEnter\) \{\s*enter_full_screen\(\);[\s\S]{0,400}?\} else if \(full_request == kFullLeave\) \{\s*leave_full_screen\(true\);/);
 assert.match(popup, /if \(g_camera_popup->full\) \{\s*\/\/ A Bridge before full-screen frames[\s\S]*?leave_full_screen\(true\);/,
@@ -151,9 +167,9 @@ assert.match(body(popup, 'static void close_camera_popup('), /leave_full_screen\
 const transport = read('src/video/camera_transport.cpp');
 // The quality and, from b504, the camera sound request follow the window.
 for (const fn of ['void mqttPublishCameraFullScreenOpen(', 'void mqttPublishCameraCommand(']) {
-  assert.match(body(mqtt, fn), /\\"chunk\\":%u,\\"window\\":%u%s%s,/);
+  assert.match(body(mqtt, fn), /\\"chunk\\":%u,\\"window\\":%u%s%s%s,/);
   assert.match(body(mqtt, fn), /camera_quality_field\(quality, sizeof\(quality\)\);/);
-  assert.match(body(mqtt, fn), /static_cast<unsigned>\(transport\.chunk_bytes\),\s*static_cast<unsigned>\(transport\.window\), quality, camera_audio_field\(\)\);/);
+  assert.match(body(mqtt, fn), /static_cast<unsigned>\(transport\.chunk_bytes\),\s*static_cast<unsigned>\(transport\.window\), quality, also, camera_audio_field\(\)\);/);
 }
 // The panel's JPEG quality only where it asks for one (none today: the S3's
 // 5 in b329 looked no different); older Bridges ignore the field.

@@ -1,5 +1,9 @@
 #include "src/devices/device.h"
 
+#if defined(DEVICE_P4_IDF_DSI)
+#include "src/devices/common/p4_dsi_camera_presenter.h"
+#endif
+
 namespace Device {
 
 namespace {
@@ -63,6 +67,12 @@ bool displayTryFullFramePreview(int32_t x, int32_t y, int32_t w, int32_t h,
 void displayEndFullFramePreview() {
 #if defined(DEVICE_P4_IDF_DSI) || defined(DEVICE_WAVESHARE_4B)
   DeviceImpl::displayEndFullFramePreview();
+#endif
+}
+
+void displayPrepareFramePreview() {
+#if defined(DEVICE_P4_IDF_DSI)
+  p4_dsi_camera_presenter::prepareStream();
 #endif
 }
 

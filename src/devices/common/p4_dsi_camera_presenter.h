@@ -149,9 +149,23 @@ class Presenter {
   void endFullFrames();
   bool fullFramesActive() const { return full_frames_; }
 
+  // A stream was asked for and its first picture is on the way: the second
+  // framebuffer gets the UI now, beside everything else (p4_frame_copier.h).
+  // Until b63 the first picture waited for that copy, 80 of its 100 ms in the
+  // loop (V2). UI writes go on meanwhile and are copied again with the
+  // picture. end() takes it back.
+  void prepare();
+
   void end();
 
  private:
+  // Copies one framebuffer's worth beside the UI. `to` is not read or written
+  // by anyone else until settleCopy().
+  bool startCopy(uint16_t* to, const uint16_t* from);
+  // Until that copy is complete, done by the CPU where the DMA did not.
+  bool settleCopy();
+  // Ends it unfinished: what it was for is over.
+  void dropCopy();
   // covers_panel: the frame about to be presented fills the whole panel, so
   // the inactive framebuffer needs no copy of the active one first.
   bool begin(bool covers_panel);
@@ -215,7 +229,13 @@ class Presenter {
   // showHiddenUi() waits for endSlide().
   bool sliding_ = false;
   uint16_t* ui_copy_ = nullptr;
+  // The copy under way (startCopy()).
+  uint16_t* copy_to_ = nullptr;
+  const uint16_t* copy_from_ = nullptr;
 };
+
+// The board's one presenter: prepare() for a stream that was started.
+void prepareStream();
 
 }  // namespace p4_dsi_camera_presenter
 

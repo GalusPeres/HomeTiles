@@ -783,6 +783,9 @@ static void leave_full_screen(bool reopen) {
   ctx->full_request = 0;
   ctx->pending_url = String();
   camera_stream_stop();
+  // The Bridge readies the popup's stream while the UI comes back here.
+  ctx->resuming = reopen && ctx->visible;
+  if (ctx->resuming) open_popup_stream(ctx);
   Device::displayEndFullFrames();
   if (ctx->full_touch) lv_obj_add_flag(ctx->full_touch, LV_OBJ_FLAG_HIDDEN);
   lv_display_t* display = lv_display_get_default();
@@ -806,18 +809,17 @@ static void leave_full_screen(bool reopen) {
   Serial.println("[Camera] Full screen ended");
   note_switch(ctx, "popup with black video on screen");
   ctx->switch_frame_logged = false;
-  ctx->resuming = reopen && ctx->visible;
   if (ctx->resuming) {
     // The popup card was never drawn: the whole screen again, then the popup.
     if (ctx->shell_skipped) lv_obj_invalidate(lv_screen_active());
     reveal_skipped_popup(ctx);
-    open_popup_stream(ctx);
   }
 }
 
-// The video area turns black and the popup is kept, the screen black at once
-// until the first full frame, then the Bridge asked for frames in the panel's
-// own size. The user wants black rather than a still frame either way (b318's
+// The Bridge is asked for frames in the panel's own size at once and readies
+// them while the panel turns: the video area black and the popup kept, the
+// screen black until the first full frame (asked after that until b63, 120 to
+// 170 ms later on the V2). The user wants black rather than a still frame either way (b318's
 // enlarged popup frame was smaller and stood still; back, the kept last frame
 // stood still): the kept popup comes back with the black video area. In the
 // loop: lv_refr_now first, or an area LVGL still owes would land on the full
@@ -838,17 +840,23 @@ static void enter_full_screen() {
   lv_image_set_src(ctx->image, nullptr);
   lv_obj_add_flag(ctx->image, LV_OBJ_FLAG_HIDDEN);
   lv_obj_invalidate(lv_obj_get_parent(ctx->image));
+  ctx->pending_url = String();
+  // Stopped before the request: the Bridge ends this stream with it, and a
+  // stream that ends unasked counts as a transport error (camera_transport.h).
+  camera_stream_stop();
+  mqttPublishCameraFullScreenOpen(ctx->entity_id.c_str(), camera_geometry::kFps,
+                                  width, height, turn);
   lv_refr_now(display);
   if (display) lv_display_enable_invalidation(display, false);
-  ctx->pending_url = String();
   if (!Device::displayBeginFullFrames()) {
     Serial.println("[Camera] Full screen unavailable; the popup stays");
-    // The running popup stream shows its next frame again.
     if (display) lv_display_enable_invalidation(display, true);
     lv_obj_invalidate(ctx->card);
+    // Its stream again (process_camera_popup does it for a popup that was
+    // opened for the full screen).
+    if (!ctx->open_full) open_popup_stream(ctx);
     return;
   }
-  camera_stream_stop();
   ctx->full = true;
   ctx->full_width = width;
   ctx->full_height = height;
@@ -864,8 +872,6 @@ static void enter_full_screen() {
   Serial.printf("[Camera] Full screen: %ux%u frames turned %u clockwise\n",
                 static_cast<unsigned>(width), static_cast<unsigned>(height),
                 static_cast<unsigned>(turn));
-  mqttPublishCameraFullScreenOpen(ctx->entity_id.c_str(), camera_geometry::kFps,
-                                  width, height, turn);
 }
 
 lv_obj_t* plain_part(lv_obj_t* parent);
@@ -1589,6 +1595,8 @@ static void start_camera_stream(const String& url, bool full) {
   if (started) {
     ctx->stream_fast = fast;
     camera_transport::stream_started(fast);
+    // The popup is drawn: what its first picture needs beside it, meanwhile.
+    if (!full) Device::displayPrepareFramePreview();
     ctx->keeping = !full && !ctx->live_kind;
     return;
   }
@@ -1919,6 +1927,7 @@ void process_camera_popup() {
     g_camera_popup->switch_frame_logged = true;
     note_switch(g_camera_popup, g_camera_popup->full ? "first full-screen frame" : "first popup frame");
     g_camera_popup->switch_started_ms = 0;
+    camera_stream_log_opening();
   }
   // A fast stream that ended in a transport error: the next slower transport
   // until the next restart, and the same view again on it.
@@ -1948,6 +1957,7 @@ void process_camera_popup() {
     g_camera_popup->open_logged = true;
     Serial.printf("[Camera] First frame shown %u ms after the opening\n",
                   static_cast<unsigned>(millis() - g_camera_popup->opened_ms));
+    if (!g_camera_popup->switch_started_ms) camera_stream_log_opening();
   }
 }
 
@@ -1979,6 +1989,13 @@ void camera_popup_handle_mqtt_status(const char* payload) {
       // No controls in the full screen: a history plays by itself there.
       if (g_camera_popup->full && g_camera_popup->frame_count >= 2) set_playing(g_camera_popup, true);
     }
+    return;
+  }
+  // The answer to the view before: the panel turned to the other one meanwhile,
+  // whose own answer follows.
+  if (strcmp(doc["status"] | "", "ready") == 0 &&
+      strcmp(doc["view"] | "", g_camera_popup->full ? "popup" : "full") == 0) {
+    Serial.printf("[Camera] The Bridge's answer for the %s came too late\n", doc["view"] | "");
     return;
   }
   g_camera_popup->waiting_for_bridge = false;

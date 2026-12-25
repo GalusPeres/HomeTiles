@@ -82,6 +82,9 @@ bool displayTryFullFramePreview(int32_t x, int32_t y, int32_t w, int32_t h,
 // Ends device-specific preview buffering. This is a no-op on devices whose
 // preview path does not keep persistent display state.
 void displayEndFullFramePreview();
+// A stream was started: the panel readies what its first picture needs, beside
+// the UI. displayEndFullFramePreview() takes it back.
+void displayPrepareFramePreview();
 // Camera full screen (#65; the P4 panels and the S31's, false/nullptr elsewhere):
 // frames in the panel's own size and orientation (the clockwise turn the
 // Bridge applies) go from the JPEG decoder straight into the framebuffer.

@@ -23,10 +23,14 @@ constexpr uint32_t kMostJobs = 3;
 // ran dry beside the first.
 constexpr uint32_t kPaces = 2;
 void set_pace(uint32_t pace);
+// The pace set_pace() chose, and the gentle one for a caller without a test of
+// its own.
+constexpr uint32_t kSetPace = kPaces;
+constexpr uint32_t kGentle = 1;
 
 bool init();
 // False: not ready, or the jobs before are still running.
-bool start(const Job* jobs, uint32_t count);
+bool start(const Job* jobs, uint32_t count, uint32_t pace = kSetPace);
 // So many of the last start()'s jobs are complete.
 uint32_t done();
 bool busy();

@@ -33,6 +33,8 @@ volatile bool g_cancel = false;
 volatile bool g_broken = false;
 volatile uint32_t g_took_us = 0;
 uint32_t g_pace = 0;
+// The running jobs'.
+uint32_t g_job_pace = 0;
 
 bool IRAM_ATTR piece_done(async_memcpy_handle_t, async_memcpy_event_t*, void*) {
   BaseType_t woken = pdFALSE;
@@ -41,12 +43,12 @@ bool IRAM_ATTR piece_done(async_memcpy_handle_t, async_memcpy_event_t*, void*) {
 }
 
 bool copy(const Job& job) {
-  const uint32_t piece = kPieces[g_pace];
+  const uint32_t piece = kPieces[g_job_pace];
   for (uint32_t at = 0; at < job.bytes && !g_cancel; at += piece) {
     const uint32_t bytes = job.bytes - at < piece ? job.bytes - at : piece;
     if (esp_async_memcpy(g_dma, job.to + at, const_cast<uint8_t*>(job.from) + at, bytes, piece_done, nullptr) != ESP_OK) return false;
     if (xSemaphoreTake(g_piece_done, pdMS_TO_TICKS(kPieceTimeoutMs)) != pdTRUE) return false;
-    if (kPausesMs[g_pace]) vTaskDelay(pdMS_TO_TICKS(kPausesMs[g_pace]));
+    if (kPausesMs[g_job_pace]) vTaskDelay(pdMS_TO_TICKS(kPausesMs[g_job_pace]));
   }
   return !g_cancel;
 }
@@ -85,10 +87,11 @@ bool init() {
   return xTaskCreatePinnedToCore(task, "frame_copy", kTaskStack, nullptr, kTaskPriority, &g_task, 0) == pdPASS;
 }
 
-bool start(const Job* jobs, uint32_t count) {
+bool start(const Job* jobs, uint32_t count, uint32_t pace) {
   if (!g_task || g_busy || g_broken || !count || count > kMostJobs) return false;
   for (uint32_t i = 0; i < count; ++i) g_jobs[i] = jobs[i];
   g_count = count;
+  g_job_pace = pace < kPaces ? pace : g_pace;
   g_done = 0;
   g_cancel = false;
   xSemaphoreTake(g_all_done, 0);

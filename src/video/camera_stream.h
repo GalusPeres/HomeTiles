@@ -21,6 +21,8 @@ bool camera_stream_status_is_error();
 bool camera_stream_is_active();
 // millis() of this stream's first shown frame, 0 before it (switch timing).
 uint32_t camera_stream_first_frame_ms();
+// One line: where the time from the stream's start to that frame went.
+void camera_stream_log_opening();
 // True once after the stream task ended on its own in a transport error
 // (DMA safety stop, receive or acknowledgement failure).
 bool camera_stream_take_transport_failure();

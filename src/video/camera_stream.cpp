@@ -9,6 +9,7 @@
 
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
+#include "src/core/tasks/core_share.h"
 #include "src/core/tasks/idle_gives_way.h"
 #include "src/devices/device_select.h"
 #include "src/network/network_manager.h"
@@ -88,12 +89,10 @@ constexpr size_t kCameraChunkBytes = tcp_ack::kChunkBytes;
 // The largest chunk a Bridge may announce (camera_transport asks for 32 KB;
 // the 8 KB of the wire contract stays the default and the fallback).
 constexpr size_t kCameraMaxChunkBytes = 32 * 1024;
-// Never outrank the MQTT worker on this core. Both run at idle priority;
+// Never outrank the MQTT worker on this core: both run one above the idle task,
 // explicit yields within each frame share CPU time without slowing the JPEG/PPA
-// path. The idle task beside them gives way (idle_gives_way.h) and still feeds
-// the watchdog. Never above it: in b62 the camera's two tasks and the worker
-// kept it out for 5 s and the S3 restarted (core dump 2026-12-25).
-constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY;
+// path. Whoever stands there rests for the idle task (idle_gives_way.h).
+constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY + 1;
 constexpr uint32_t kCameraTaskStackBytes = 16384;
 constexpr uint32_t kCameraConnectTimeoutMs = 4000;
 constexpr uint32_t kSocketPollTimeoutMs = 250;
@@ -180,6 +179,12 @@ camera_sync::ShownGaps g_full_gaps;
 // back), and when the first frame of this stream was shown (switch timing).
 volatile bool g_transport_failed = false;
 uint32_t g_first_shown_ms = 0;
+// Where the time until the first picture went, from the task's start on
+// (camera_stream_log_opening()).
+uint32_t g_started_ms = 0;
+std::atomic<uint32_t> g_connected_after_ms{0};
+std::atomic<uint32_t> g_first_bytes_after_ms{0};
+std::atomic<uint32_t> g_first_read_after_ms{0};
 // Set by the camera task when the stream ended on its own; the UI task then
 // logs the Wi-Fi signal once (the radio query stays off the camera task).
 volatile bool g_log_wifi_at_end = false;
@@ -1606,6 +1611,7 @@ static void run_camera_task() {
       "[CameraStream] TCP ACK connected after %ums, block=%u bytes\n",
       static_cast<unsigned>(millis() - connect_started_ms),
       static_cast<unsigned>(chunk_bytes));
+  g_connected_after_ms = millis() - g_started_ms;
 
   uint8_t* input = static_cast<uint8_t*>(heap_caps_aligned_alloc(
       64, kMaxJpegBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -1703,6 +1709,17 @@ static void run_camera_task() {
     Serial.println("[CameraStream] No task for the decoder: pictures one after another");
   }
 #endif
+  // Who has this core while the stream runs, for the 2 s lines.
+  CoreShare core_share;
+#if !CAMERA_STREAM_HW_JPEG
+  core_share.add("decode", g_picture_beside.task());
+#endif
+  core_share.add("receive", xTaskGetCurrentTaskHandle());
+  core_share.addByName("network", "mqttWorker");
+  core_share.add("idle", xTaskGetIdleTaskHandleForCore(xPortGetCoreID()));
+  core_share.addByName("wifi", "wifi");
+  core_share.addByName("sdio", "sdio_read");
+  core_share.addByName("tcpip", "tcpip");
 
   while (!g_stop_requested && stream_ok) {
     if (!dma_headroom_available()) {
@@ -1791,6 +1808,7 @@ static void run_camera_task() {
       break;
     }
 
+    if (!received_first_frame) g_first_bytes_after_ms = millis() - g_started_ms;
     size_t received_bytes = 0;
     while (received_bytes < jpeg_bytes &&
            !g_stop_requested && stream_ok) {
@@ -1837,6 +1855,7 @@ static void run_camera_task() {
 
     if (!received_first_frame) {
       received_first_frame = true;
+      g_first_read_after_ms = millis() - g_started_ms;
       Serial.printf(
           "[CameraStream] First acknowledged JPEG frame: %u bytes "
           "int=%uKB largest=%uKB psram=%uKB\n",
@@ -1911,6 +1930,9 @@ static void run_camera_task() {
           static_cast<double>(part.reading_ms), static_cast<double>(part.own_ms),
           static_cast<unsigned>(chunk_bytes / 1024U),
           static_cast<unsigned>(idle_gives_way::takeLongestAwayMs()));
+      char share[128];
+      core_share.take(share, sizeof(share));
+      Serial.printf("[CameraStream] Core %d: %s\n", static_cast<int>(xPortGetCoreID()), share);
       meter.clear();
       meter_started_us = meter_now_us;
       frames_logged = frames_now;
@@ -1927,6 +1949,7 @@ static void run_camera_task() {
     // Block for at least one tick. taskYIELD() alone never schedules lower
     // priority tasks and starved MQTT keepalive during a long 24 FPS camera test.
     vTaskDelay(1);
+    idle_gives_way::rest();
   }
 
 #if !CAMERA_STREAM_HW_JPEG
@@ -2106,6 +2129,8 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   g_transport_failed = false;
   g_first_shown_ms = 0;
   g_log_wifi_at_end = false;
+  g_started_ms = millis();
+  g_connected_after_ms = g_first_bytes_after_ms = g_first_read_after_ms = 0;
   const BaseType_t task_core = (ARDUINO_RUNNING_CORE == 0) ? 1 : 0;
   if (xTaskCreatePinnedToCoreWithCaps(
           camera_task, "cameraJpeg", kCameraTaskStackBytes, nullptr, kCameraTaskPriority,
@@ -2434,6 +2459,13 @@ bool camera_stream_is_active() {
 
 uint32_t camera_stream_first_frame_ms() { return g_first_shown_ms; }
 
+void camera_stream_log_opening() {
+  if (!g_first_shown_ms) return;
+  Serial.printf("[CameraStream] Opening: connected after %u ms, first bytes %u, first picture in %u, shown %u\n",
+                static_cast<unsigned>(g_connected_after_ms.load()), static_cast<unsigned>(g_first_bytes_after_ms.load()),
+                static_cast<unsigned>(g_first_read_after_ms.load()), static_cast<unsigned>(g_first_shown_ms - g_started_ms));
+}
+
 bool camera_stream_take_transport_failure() {
   if (!g_transport_failed || task_is_active()) return false;
   g_transport_failed = false;
@@ -2464,6 +2496,7 @@ void camera_stream_set_external_status(const char*, bool) {}
 bool camera_stream_status_is_error() { return false; }
 bool camera_stream_is_active() { return false; }
 uint32_t camera_stream_first_frame_ms() { return 0; }
+void camera_stream_log_opening() {}
 bool camera_stream_take_transport_failure() { return false; }
 bool camera_stream_debug_pause(uint32_t) { return false; }
 

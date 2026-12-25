@@ -58,7 +58,7 @@ assert.match(speaker, /playPcm\(&src, generation, format\.rate, 1, UINT64_MAX, l
 const handlers = fs.readFileSync(path.join(root, 'src/network/mqtt/mqtt_handlers.cpp'), 'utf8');
 assert.match(handlers, /return speaker::bridgeCapability\(\) \? ",\\"audio\\":\\"tcp-ack-v1\\"" : "";/,
              'only a panel that plays Bridge streams asks for camera sound');
-assert.equal((handlers.match(/quality, camera_audio_field\(\)\);/g) || []).length, 2,
+assert.equal((handlers.match(/quality, also, camera_audio_field\(\)\);/g) || []).length, 2,
              'popup and full screen opens both ask for the sound');
 
 function findCompiler() {

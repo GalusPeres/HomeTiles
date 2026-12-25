@@ -3459,6 +3459,27 @@ static void camera_quality_field(char* out, size_t size) {
   }
 }
 
+// The view a tap on the video goes to: the Bridge keeps its frames ready beside
+// the asked ones, so that the tap finds a running stream instead of the second
+// or two a new one takes ([width, height, turn, fit]; [width, height]: the
+// popup's). Bridges before v0.9.12b2 leave it aside.
+static void camera_other_view_field(char* out, size_t size, bool full) {
+  out[0] = '\0';
+  if (full) {
+    snprintf(out, size, ",\"also\":[%u,%u]", static_cast<unsigned>(camera_geometry::kWidth),
+             static_cast<unsigned>(camera_geometry::kHeight));
+    return;
+  }
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  uint16_t width = camera_geometry::kSoftFullWidth, height = camera_geometry::kSoftFullHeight, turn = 0;
+#else
+  uint16_t width = 0, height = 0, turn = 0;
+  if (!Device::displayFullFrameInfo(width, height, turn)) return;
+#endif
+  snprintf(out, size, ",\"also\":[%u,%u,%u,\"%s\"]", static_cast<unsigned>(width), static_cast<unsigned>(height),
+           static_cast<unsigned>(turn), camera_geometry::kFullFit);
+}
+
 void mqttPublishCameraFullScreenOpen(const char* entity_id, uint8_t fps,
                                      uint16_t width, uint16_t height,
                                      uint16_t turn_cw) {
@@ -3474,19 +3495,21 @@ void mqttPublishCameraFullScreenOpen(const char* entity_id, uint8_t fps,
   }
   char quality[24];
   camera_quality_field(quality, sizeof(quality));
-  char payload[384];
+  char also[48];
+  camera_other_view_field(also, sizeof(also), true);
+  char payload[432];
   snprintf(payload, sizeof(payload),
            "{\"entity_id\":\"%s\",\"command\":\"open\","
            "\"width\":%u,\"height\":%u,\"fps\":%u,"
            "\"view\":\"full\",\"rotate\":%u,\"fit\":\"%s\","
-           "\"chunk\":%u,\"window\":%u%s%s,"
+           "\"chunk\":%u,\"window\":%u%s%s%s,"
            "\"transport\":\"tcp-ack-v1\",\"protocol_version\":1}",
            entity_id, static_cast<unsigned>(width),
            static_cast<unsigned>(height),
            static_cast<unsigned>(fps ? fps : camera_geometry::kFps),
            static_cast<unsigned>(turn_cw), camera_geometry::kFullFit,
            static_cast<unsigned>(transport.chunk_bytes),
-           static_cast<unsigned>(transport.window), quality, camera_audio_field());
+           static_cast<unsigned>(transport.window), quality, also, camera_audio_field());
   const bool queued =
       networkManager.mqttEnqueuePublishPriority(topic, payload, false);
   Serial.printf("[Camera] command open full screen %ux%u -> %s (%s)\n",
@@ -3522,16 +3545,18 @@ void mqttPublishCameraCommand(const char* entity_id, const char* command,
   }
 
   const char* action = (command && *command) ? command : "open";
-  char payload[408];
+  char payload[456];
   if (strcmp(action, "open") == 0) {
     const camera_transport::Request transport = camera_transport::request();
     char quality[24];
     camera_quality_field(quality, sizeof(quality));
+    char also[48];
+    camera_other_view_field(also, sizeof(also), false);
     // "box": a still camera's frames take their own shape within it.
     snprintf(payload, sizeof(payload),
              "{\"entity_id\":\"%s\",\"command\":\"%s\","
              "\"width\":%u,\"height\":%u,\"box\":[%u,%u],\"fps\":%u,"
-             "\"chunk\":%u,\"window\":%u%s%s,"
+             "\"chunk\":%u,\"window\":%u%s%s%s,"
              "\"transport\":\"tcp-ack-v1\",\"protocol_version\":1}",
              entity_id, action,
              camera_geometry::kWidth,
@@ -3540,7 +3565,7 @@ void mqttPublishCameraCommand(const char* entity_id, const char* command,
              camera_geometry::kBoxHeight,
              fps ? fps : camera_geometry::kFps,
              static_cast<unsigned>(transport.chunk_bytes),
-             static_cast<unsigned>(transport.window), quality, camera_audio_field());
+             static_cast<unsigned>(transport.window), quality, also, camera_audio_field());
   } else {
     snprintf(payload, sizeof(payload),
              "{\"entity_id\":\"%s\",\"command\":\"%s\"}",

@@ -23,6 +23,10 @@ constexpr uintptr_t kCacheLineSize = 64;
 constexpr uint32_t kDma2dLockTimeoutMs = 25;
 constexpr uint32_t kRefreshTimeoutMs = 50;
 constexpr uint32_t kFaultCooldownMs = 1200;
+// The gentle copy of 2 MB takes about 80 ms.
+constexpr uint32_t kCopyTimeoutMs = 400;
+
+Presenter* g_presenter = nullptr;
 
 bool rectInside(int32_t x, int32_t y, int32_t w, int32_t h,
                 int32_t bounds_w, int32_t bounds_h) {
@@ -103,6 +107,7 @@ bool Presenter::init(const Config& config, esp_lcd_panel_handle_t panel,
   resetMirrorDirty();
   ready_ = panel_ && refresh_done_ && framebuffers_[0] && framebuffers_[1] &&
            config_.panel_width > 0 && config_.panel_height > 0;
+  if (ready_) g_presenter = this;
   // The rows the panel reads, for the waits before narrow writes.
   if (ready_) p4_dsi_readout::setPanelRows(static_cast<uint32_t>(config_.panel_height));
   return ready_;
@@ -392,8 +397,68 @@ void Presenter::endSlide(bool forward) {
   p4_dsi_page_slide::end();
 }
 
+bool Presenter::startCopy(uint16_t* to, const uint16_t* from) {
+  copy_to_ = nullptr;
+  copy_from_ = nullptr;
+  if (!to || !from || !p4_frame_copier::init()) return false;
+  // The DMA reads and writes memory: what the CPU holds of the source goes
+  // there first, and no line it holds of the target may follow later.
+  if (!syncCache(from, framebufferBytes(), false) || !syncCache(to, framebufferBytes(), false) ||
+      !syncCache(to, framebufferBytes(), true)) {
+    return false;
+  }
+  p4_frame_copier::Job job;
+  job.to = reinterpret_cast<uint8_t*>(to);
+  job.from = reinterpret_cast<const uint8_t*>(from);
+  job.bytes = static_cast<uint32_t>(framebufferBytes());
+  // Gentle: nobody waits for it, and not every panel was tested beside the
+  // faster one (p4_dsi_page_slide.cpp).
+  if (!p4_frame_copier::start(&job, 1, p4_frame_copier::kGentle)) return false;
+  copy_to_ = to;
+  copy_from_ = from;
+  return true;
+}
+
+bool Presenter::settleCopy() {
+  if (!copy_to_) return true;
+  uint16_t* const to = copy_to_;
+  const uint16_t* const from = copy_from_;
+  copy_to_ = nullptr;
+  copy_from_ = nullptr;
+  if (p4_frame_copier::wait(kCopyTimeoutMs)) return syncCache(to, framebufferBytes(), true);
+  p4_frame_copier::cancel();
+  Serial.printf("[CameraDisplay/%s] The copy beside the UI did not end; done by the CPU\n",
+                config_.device_name ? config_.device_name : "P4");
+  if (!syncCache(from, framebufferBytes(), true)) return false;
+  std::memcpy(to, from, framebufferBytes());
+  return syncCache(to, framebufferBytes(), false);
+}
+
+void Presenter::dropCopy() {
+  if (!copy_to_) return;
+  p4_frame_copier::cancel();
+  syncCache(copy_to_, framebufferBytes(), true);
+  copy_to_ = nullptr;
+  copy_from_ = nullptr;
+}
+
+void Presenter::prepare() {
+  // A hidden frame, a page or a card under way needs that framebuffer; the
+  // first picture then copies as before (begin()).
+  if (!ready_ || double_buffer_active_ || full_frames_ || hidden_ui_ || sliding_) return;
+  finishPendingSwap();
+  if (!startCopy(inactiveFramebuffer(), activeFramebuffer())) return;
+  // From here on every UI write is marked and copied again with the picture.
+  resetMirrorDirty();
+  double_buffer_active_ = true;
+}
+
+void prepareStream() {
+  if (g_presenter) g_presenter->prepare();
+}
+
 bool Presenter::begin(bool covers_panel) {
-  if (double_buffer_active_) return true;
+  if (double_buffer_active_) return settleCopy();
   endSlide(true);
   // A hidden UI frame under way is shown first: the stream starts from it.
   showHiddenUi();
@@ -725,6 +790,7 @@ bool Presenter::beginFullFrames() {
   if (full_frames_) return true;
   endSlide(true);
   showHiddenUi();
+  dropCopy();
   finishPendingSwap();
   uint16_t* active = activeFramebuffer();
   uint16_t* inactive = inactiveFramebuffer();
@@ -739,19 +805,27 @@ bool Presenter::beginFullFrames() {
                   config_.device_name ? config_.device_name : "P4");
     return false;
   }
-  // The UI as the panel scans it, like begin() (PPA writes reach memory only).
-  bool ok = syncCache(active, bytes, true);
-  if (ok) {
-    std::memcpy(ui_copy_, active, bytes);
-    // Black at once until the first full frame: the inactive framebuffer
-    // cleared, written back, shown (b318's enlarged popup frame was smaller
-    // than the full frame and stood still; the user prefers black).
-    std::memset(inactive, 0, bytes);
-    ok = syncCache(inactive, bytes, false) && swapTo(inactive);
+  // Black at once until the first full frame: the inactive framebuffer
+  // cleared, written back, shown (b318's enlarged popup frame was smaller
+  // than the full frame and stood still; the user prefers black).
+  std::memset(inactive, 0, bytes);
+  const bool black = syncCache(inactive, bytes, false) && swapTo(inactive);
+  bool ok = black;
+  // The UI is kept beside that (until b63 before it, 60 ms): nothing writes
+  // into its framebuffer before the first full frame (acquireFullFrame()).
+  if (ok && !startCopy(ui_copy_, active)) {
+    // As the panel scans it, like begin() (PPA writes reach memory only).
+    ok = syncCache(active, bytes, true);
+    if (ok) std::memcpy(ui_copy_, active, bytes);
   }
   if (!ok) {
     heap_caps_free(ui_copy_);
     ui_copy_ = nullptr;
+    // Nothing was written over the UI: it shows again.
+    if (black) {
+      finishPendingSwap();
+      swapTo(active);
+    }
     return false;
   }
   double_buffer_active_ = true;
@@ -767,7 +841,9 @@ uint16_t* Presenter::acquireFullFrame(size_t& bytes) {
   int32_t top = 0;
   int32_t rows = 0;
   if (!ready_ || !full_frames_ || !fullFrameRows(top, rows)) return nullptr;
-  // The decoder may only write a framebuffer the panel no longer scans.
+  // The decoder may only write a framebuffer the panel no longer scans, and
+  // whose UI is kept.
+  if (!settleCopy()) return nullptr;
   finishPendingSwap();
   uint16_t* framebuffer = inactiveFramebuffer();
   if (!framebuffer) return nullptr;
@@ -801,6 +877,7 @@ bool Presenter::submitFullFrame() {
 void Presenter::endFullFrames() {
   if (!full_frames_) return;
   full_frames_ = false;
+  settleCopy();
   finishPendingSwap();
   uint16_t* inactive = inactiveFramebuffer();
   if (ui_copy_ && inactive) {
@@ -820,6 +897,7 @@ void Presenter::endFullFrames() {
 void Presenter::end() {
   // A stream stopping under the full screen leaves it to endFullFrames().
   if (full_frames_ || !double_buffer_active_) return;
+  dropCopy();
   finishPendingSwap();
   double_buffer_active_ = false;
   resetMirrorDirty();

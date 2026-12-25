@@ -7,11 +7,11 @@ Last reviewed: 2026-12-25
 - Version: `version.txt`; code: `git status`, recent commits; finished work: git, `docs-dev/project-history.md`
 - Device support and validation: `docs/index.md`; core patches: `tools/esp-*-4.0.0-*/README.md`
 - Release: `RELEASING.md`. Bug status: newest GitHub comments; recheck before changing it.
-- Bridge publishing needs separate authorization. Docs: `docs/`, `mkdocs.yml`, `overrides/` (gh-pages).
+- Bridge publishing needs separate authorization. Docs: `docs/`, `website/`, `overrides/` (gh-pages).
 
 ## Releases and builds
 
-- FW + Bridge v0.9.11 released 2026-12-18.
+- FW + Bridge v0.9.11: 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
 - Test builds: `v0.9.12b69` (SD/exFAT HW pending; `firmware_version.h`).
@@ -82,7 +82,7 @@ Last reviewed: 2026-12-25
 - Stream: one Bridge FFmpeg per camera/fps/quality (lingers 30 s), thinned first; Bridge b2: starts at the request, other view (`also`) from the same one; tcp-ack-v1, 32 KB chunks: P4 x4, others x2, a failure one step slower, last 8 KB x1 (b61 ok). P4 decodes in hardware, S3 with esp_new_jpeg beside receiving (`picture_beside.h`; b64 14.5 FPS).
 - Core 0 tasks (b64): one above idle, each calls `idle_gives_way::rest()`; without = watchdog (b62).
 - Full screen (#65): frames in the framebuffer's size and turn, decoded straight into it; the view that ends stays till then (b68 ok); cards above stop it (`upper_layers.h`), S3: fitted (`picture_fit.h`); V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
-- Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `local_camera_board.*`, opt-in `local_cam_en`. Bridge quarter turn = upright strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). IDF 6.1: CSI input RGB565, created on loop core. V2/8-inch ok (#56).
+- Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `local_camera_board.*`, `local_cam_en`. Bridge quarter turn = upright strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). IDF 6.1: CSI input RGB565, created on loop core. V2/8-inch ok (#56).
 
 ## UI decisions (do not reopen)
 

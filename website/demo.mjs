@@ -47,11 +47,14 @@ function pack(port, out) {
   // the commits named in it.
   run('git', ['archive', '--format=tar.gz', '-o', path.join(licenses, 'browser-port-source.tar.gz'), 'HEAD'], port);
   const submodules = run('git', ['submodule', 'status'], port).trim().split('\n').map((line) => line.trim().split(' ').slice(0, 2).reverse().join(' '));
+  // The port may use a commit of its own; its change has the same subject here.
+  const subjects = run('git', ['log', '-2', '--format=%s'], ht).trim().split('\n');
   fs.writeFileSync(path.join(licenses, 'README.txt'), `HomeTiles in the browser: the same firmware, built with Emscripten.
 Its source is browser-port-source.tar.gz beside this file; it holds the parts of
 arduino-esp32 it uses (LGPL 2.1) and builds with these at these commits:
 ${submodules.join('\n')}
   hometiles               https://github.com/GalusPeres/HomeTiles
+                          "${subjects[0]}", right after "${subjects[1]}"
   third_party/ArduinoJson https://github.com/bblanchon/ArduinoJson
   third_party/lvgl        https://github.com/lvgl/lvgl
 `);

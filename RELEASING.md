@@ -92,6 +92,14 @@ for changes twice per hour. Run **Publish HomeTiles documentation** in
 `GalusPeres/galusperes.github.io` for immediate publication after a release,
 then check the live installer version and asset downloads.
 
+The start page and the build of the documentation are in `website/`: `start/`
+is the page itself, `hooks.py` puts it into the site and makes the Panels page
+from `docs/index.md`. After a change of that list or of the installer's
+profiles run `node website/make-devices.mjs`. The live demo is HomeTiles built
+for the browser; its files are one packed release asset of `HomeTiles-staging`,
+named and pinned in `website/demo.json` (`node website/demo.mjs pack <port
+folder> <out.tar.gz>`). Upload it before the documentation workflow runs.
+
 Keep the two browser operations distinct. **Factory** must erase the full chip
 and write the merged image at `0x0`. **Update** must never use that merged image
 or an install flow that can opt into a full erase; it verifies `partitions.csv`

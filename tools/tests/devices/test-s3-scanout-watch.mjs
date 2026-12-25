@@ -96,7 +96,7 @@ const driver = fs.readFileSync(new URL('../../../src/devices/common/rgb_sliding_
 const straighten = driver.slice(driver.indexOf('void straightenPicture() {'), driver.indexOf('  Stream stream_;'));
 assert.match(straighten, /if \(atomic_pending_ \|\| storage_transition_ \|\| sliding_\) return;/, 'never while a hidden frame is drawn or storage writes');
 assert.match(straighten, /canonicalizeForStorage\(\)[\s\S]*restartAfterStorage\(wait_ms\)/, 'the proven one-shot restart');
-assert.match(driver, /const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);\s*watch_\.frame\(now_us\);\s*rgb_readout::noteFrameEnd\(now_us\);/);
+assert.match(driver, /const uint32_t now_us = static_cast<uint32_t>\(esp_timer_get_time\(\)\);\s*frames_ended_ = frames_ended_ \+ 1;\s*watch_\.frame\(now_us\);\s*rgb_readout::noteFrameEnd\(now_us\);/);
 assert.match(driver, /void stopStream\(\) \{\s*endSlide\(true\);\s*watch_\.stop\(\);/, 'a flash write is no slip');
 assert.match(driver, /void streamRestarted\(\) \{\s*watch_\.restart\(/, 'the watch starts over with the stream');
 console.log('S3 scanout watch: slips seen, late and lost interrupts are none');

@@ -130,7 +130,10 @@ fs::FS& storageFS();
 // Bracket write-heavy storage transactions. Most devices implement this as a
 // no-op; the ESP32-S3 RGB board uses it to hide unavoidable main-flash stalls
 // until the continuously scanned panel has re-synchronised.
-void storageWriteBegin();
+// A brief one, a few settings in NVS (4 to 6 ms), leaves the picture on: the
+// panel's pixel clock stands still for it (rgb_pause.h).
+enum class StorageWrite : uint8_t { Files, Brief };
+void storageWriteBegin(StorageWrite kind = StorageWrite::Files);
 void storageWriteEnd();
 
 class ScopedStorageWrite {
@@ -138,6 +141,7 @@ class ScopedStorageWrite {
   explicit ScopedStorageWrite(bool active = true) : active_(active) {
     if (active_) storageWriteBegin();
   }
+  explicit ScopedStorageWrite(StorageWrite kind) : active_(true) { storageWriteBegin(kind); }
   ~ScopedStorageWrite() {
     if (active_) storageWriteEnd();
   }

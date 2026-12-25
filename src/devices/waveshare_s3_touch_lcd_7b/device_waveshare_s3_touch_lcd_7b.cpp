@@ -1,6 +1,7 @@
 #include "src/devices/waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.h"
 #include "src/devices/device_select.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/touch_direct_log.h"
 #include "src/devices/common/turned_copy.h"
@@ -620,6 +621,24 @@ namespace DeviceWaveshareS3TouchLCD7B {
         if (slide_offered_ || !panel_handle_) return;
         slide_offered_ = true;
         offerSlides();
+        // Settings are written while the pixel clock stands still. A frame's
+        // end is told when its last rows go into a bounce buffer: two buffers
+        // later the glass has them.
+        constexpr uint32_t kMhz = EXAMPLE_LCD_RGB_TIMING_FREQ_HZ / 1000000U;
+        constexpr uint32_t kRows = EXAMPLE_LCD_RGB_BOUNCE_BUFFER_SIZE / EXAMPLE_LCD_WIDTH;
+        static WaveshareS3Lcd7AtomicDisplay* display = nullptr;
+        display = this;
+        rgb_pause::Panel panel;
+        panel.frames = &frame_complete_count_;
+        panel.period_us = kLineClocks * kFrameLines / kMhz;
+        panel.settle_us = (2U * kRows + 2U) * kLineClocks / kMhz;
+        panel.ready = [] {
+          if (display->storage_transition_) return false;
+          display->endSlide(true);
+          return true;
+        };
+        panel.stood = rgb_readout::stood;
+        rgb_pause::offer(panel);
       }
 
      public:

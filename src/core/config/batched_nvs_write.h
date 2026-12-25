@@ -4,6 +4,8 @@
 #include <Preferences.h>
 #include <cstring>
 
+#include "src/devices/device.h"
+
 #if defined(DEVICE_ESP32_S3_RGB_480)
 #include <nvs.h>
 #endif
@@ -16,7 +18,8 @@ namespace BatchedNvsWrite {
 // uses one native NVS transaction instead, keeping the guarded flash window
 // short. Even one NVS commit can stall the flash cache long enough to
 // de-synchronise direct PSRAM RGB scanout, so the transaction must still use
-// the display/storage guard. LittleFS and OTA use the same guard separately.
+// the display/storage guard: as a brief write, for which the panel's pixel
+// clock stands still. LittleFS and OTA use the same guard, behind a dark screen.
 class Preferences {
  public:
   ~Preferences() {
@@ -130,7 +133,7 @@ inline bool finish(Preferences& prefs) {
   return prefs.finish();
 }
 
-inline constexpr bool kNeedsDisplayGuard = true;
+inline constexpr Device::StorageWrite kNeedsDisplayGuard = Device::StorageWrite::Brief;
 
 #else
 
@@ -141,7 +144,7 @@ inline bool finish(Preferences& prefs) {
   return true;
 }
 
-inline constexpr bool kNeedsDisplayGuard = true;
+inline constexpr Device::StorageWrite kNeedsDisplayGuard = Device::StorageWrite::Brief;
 
 #endif
 

@@ -77,6 +77,11 @@ inline void setPanel(Lines lines, uint32_t period_us) {
 // From the interrupt at the end of a frame's transfer.
 inline void IRAM_ATTR noteFrameEnd(uint32_t now_us) { g_frame_end_us = now_us; }
 
+// The pixel clock stood still for so long (rgb_pause.h).
+inline void stood(uint32_t us) {
+  if (g_frame_end_us) g_frame_end_us = g_frame_end_us + us;
+}
+
 inline void beforeWrite(int32_t first_row, int32_t rows, int32_t px) {
   if (!frame_pace::g_active || g_large_frame || first_row < 0 || rows <= 0 || px <= 0) return;
   frame_pace::g_lead.wrote(static_cast<uint32_t>(esp_timer_get_time()));

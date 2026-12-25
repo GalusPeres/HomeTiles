@@ -77,6 +77,10 @@ class Watch {
     place_ -= late / 4;
   }
 
+  // The pixel clock stood still for so long (rgb_pause.h): no frame ended
+  // meanwhile, and the next one ends that much later.
+  void stood(uint32_t us) { last_us_ += us; }
+
   // How many pixel clocks the end of a frame moved; 0 for a stream in step.
   int32_t slipped() const { return slipped_; }
 

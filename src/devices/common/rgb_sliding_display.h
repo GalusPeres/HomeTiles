@@ -13,6 +13,7 @@
 
 #include "src/devices/common/display_slide.h"
 #include "src/devices/common/rgb_page_slide.h"
+#include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/rgb_scanout_watch.h"
 #include "src/devices/common/turned_copy.h"
@@ -138,6 +139,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   // From the interrupt at the end of every picture. True: a task woke up.
   __attribute__((always_inline)) inline bool frameEnded() {
     const uint32_t now_us = static_cast<uint32_t>(esp_timer_get_time());
+    frames_ended_ = frames_ended_ + 1;
     watch_.frame(now_us);
     rgb_readout::noteFrameEnd(now_us);
     return rgb_page_slide::frame_done();
@@ -164,6 +166,23 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       static RgbSlidingDisplay* display = nullptr;
       display = this;
       display_slide::offer([] { return display->startSlides(); });
+      // Settings are written while the pixel clock stands still. The DMA is a
+      // few pixels ahead of the glass: a line later the last one is out.
+      rgb_pause::Panel panel;
+      panel.frames = &frames_ended_;
+      panel.period_us = periodUs();
+      panel.settle_us = stream_.line_clocks / (stream_.pclk_hz / 1000000U) + 20U;
+      panel.direct = true;
+      panel.ready = [] {
+        if (display->storage_transition_) return false;
+        display->endSlide(true);
+        return true;
+      };
+      panel.stood = [](uint32_t us) {
+        display->watch_.stood(us);
+        rgb_readout::stood(us);
+      };
+      rgb_pause::offer(panel);
     }
     straightenPicture();
   }
@@ -232,6 +251,10 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     const int32_t slipped = watch_.slipped();
     if (slipped && (!straightened_ms_ || now - straightened_ms_ >= kStraightenPauseMs)) {
       straightened_ms_ = now | 1U;
+      if (rgb_pause::just_ended()) {
+        rgb_pause::give_up();
+        Serial.println("[Display/S3] The picture slipped after a pause of the pixel clock: settings are written behind a dark screen until the restart");
+      }
       // A picture that slips with the sliding page twice is worse than none.
       if (slide_ended_ms_ && now - slide_ended_ms_ < 2000U && ++slide_slips_ >= 2 && !slide_off_) {
         slide_off_ = true;
@@ -254,6 +277,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   }
 
   Stream stream_;
+  volatile uint32_t frames_ended_ = 0;
   rgb_scanout::Watch watch_;
   uint32_t straightened_ms_ = 0;
   bool sliding_ = false;

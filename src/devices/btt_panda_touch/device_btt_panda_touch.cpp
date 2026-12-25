@@ -15,6 +15,7 @@
 
 #include "src/devices/common/frame_pair.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/touch_direct_log.h"
 #include "src/devices/common/turned_copy.h"
 
@@ -431,7 +432,24 @@ bool initDisplay() {
   syncRegion(g_framebuffers[0], 0, 0, kScreenWidth, kScreenHeight);
   syncRegion(g_framebuffers[1], 0, 0, kScreenWidth, kScreenHeight);
   g_display_ready = true;
-  if (g_pictures_counted) display_slide::offer(startSlides);
+  if (g_pictures_counted) {
+    display_slide::offer(startSlides);
+    // Settings are written while the pixel clock stands still. A frame's end is
+    // told when its last rows go into a bounce buffer: two buffers of 20 rows
+    // later the glass has them.
+    constexpr uint32_t kLineClocks = kScreenWidth + 4 + 8 + 8;
+    constexpr uint32_t kLines = kScreenHeight + 4 + 16 + 16;
+    constexpr uint32_t kMhz = kPanelPclkHz / 1000000U;
+    rgb_pause::Panel panel;
+    panel.frames = &g_pictures_taken;
+    panel.period_us = kLineClocks * kLines / kMhz;
+    panel.settle_us = 42U * kLineClocks / kMhz;
+    panel.ready = [] {
+      endSlide(true);
+      return true;
+    };
+    rgb_pause::offer(panel);
+  }
   Serial.printf("[Device/BTT Panda Touch] RGB panel up, %dx%d, pclk=%u MHz\n",
                 kScreenWidth, kScreenHeight,
                 static_cast<unsigned>(kPanelPclkHz / 1000000U));

@@ -40,14 +40,14 @@ for (const fn of cppFunctionDefinitions(configManager)) {
 
 requireMarker(
   s3Branch,
-  'inline constexpr bool kNeedsDisplayGuard = true;',
+  'inline constexpr Device::StorageWrite kNeedsDisplayGuard = Device::StorageWrite::Brief;',
   'ESP32-S3 RGB native NVS transaction display guard');
 requireMarker(
   s3Branch,
   'display_guard=1 result=%s(0x%X)',
   'ESP32-S3 RGB NVS diagnostic');
 
-if (s3Branch.includes('kNeedsDisplayGuard = false')) {
+if (/kNeedsDisplayGuard = (?!Device::StorageWrite::Brief;)/.test(s3Branch)) {
   throw new Error('ESP32-S3 RGB NVS writes must never bypass the display guard');
 }
 

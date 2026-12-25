@@ -36,7 +36,11 @@ bool giveWay() {
   const uint32_t before = esp_cpu_get_cycle_count();
   const uint32_t away = before - g_last_turn.load(std::memory_order_relaxed);
   g_last_turn.store(before, std::memory_order_relaxed);
-  if (away > g_longest_away.load(std::memory_order_relaxed)) {
+  // The first turn has none before it.
+  static bool turned = false;
+  if (!turned) {
+    turned = true;
+  } else if (away > g_longest_away.load(std::memory_order_relaxed)) {
     g_longest_away.store(away, std::memory_order_relaxed);
   }
   taskYIELD();

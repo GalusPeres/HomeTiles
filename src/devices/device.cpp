@@ -4,6 +4,14 @@
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #endif
 
+#if defined(DEVICE_ESP32_S3_RGB_480) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
+#define S3_STORAGE_GUARD 1
+#include "src/devices/common/rgb_pause.h"
+#include "src/devices/common/storage_guard.h"
+#else
+#define S3_STORAGE_GUARD 0
+#endif
+
 namespace Device {
 
 namespace {
@@ -227,17 +235,37 @@ fs::FS& storageFS() {
   return DeviceImpl::storageFS();
 }
 
-void storageWriteBegin() {
-#if defined(DEVICE_ESP32_S3_RGB_480) || \
-    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
-  DeviceImpl::storageWriteBegin();
+#if S3_STORAGE_GUARD
+namespace {
+
+struct GuardedPanel {
+  static bool pause() { return rgb_pause::begin(); }
+  static bool resume() {
+    uint32_t stood_us = 0;
+    const bool goes_on = rgb_pause::end(stood_us);
+    Serial.printf("[Display/S3] The pixel clock stood still for %lu us: %s\n", static_cast<unsigned long>(stood_us),
+                  goes_on ? "the picture goes on" : "no good on this panel, settings are written behind a dark screen until the restart");
+    return goes_on;
+  }
+  static void darken() { DeviceImpl::storageWriteBegin(); }
+  static void lighten() { DeviceImpl::storageWriteEnd(); }
+};
+StorageGuard<GuardedPanel> g_storage_guard;
+
+}  // namespace
+#endif
+
+void storageWriteBegin(StorageWrite kind) {
+#if S3_STORAGE_GUARD
+  g_storage_guard.begin(kind == StorageWrite::Brief);
+#else
+  (void)kind;
 #endif
 }
 
 void storageWriteEnd() {
-#if defined(DEVICE_ESP32_S3_RGB_480) || \
-    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
-  DeviceImpl::storageWriteEnd();
+#if S3_STORAGE_GUARD
+  g_storage_guard.end();
 #endif
 }
 

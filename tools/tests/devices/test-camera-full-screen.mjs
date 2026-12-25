@@ -146,14 +146,9 @@ assert.match(body(popup, 'static void start_camera_stream('), /if \(camera_strea
   'a new stream waits for the previous task (stop is asynchronous)');
 assert.match(body(popup, 'static void close_camera_popup('), /leave_full_screen\(false\);/);
 
-// Every stream asks for the transport camera_transport picks: 32 KB chunks
-// with two in flight (b319: the panel receives 28 Mbit/s, one 8 KB chunk at a
-// time gave 12), the 8 KB one-at-a-time protocol as the fallback.
+// Every stream asks for the transport camera_transport picks (its steps:
+// tools/tests/devices/test-camera-transport-steps.mjs).
 const transport = read('src/video/camera_transport.cpp');
-assert.match(transport, /constexpr uint32_t kFastChunkBytes = 32 \* 1024;\s*constexpr uint8_t kFastWindow = 2;\s*constexpr uint32_t kSafeChunkBytes = 8 \* 1024;\s*constexpr uint8_t kSafeWindow = 1;/);
-assert.match(transport, /if \(prefs\.getBool\(kRunKey, false\)\) \{\s*prefs\.putBool\(kRunKey, false\);\s*prefs\.putString\(kSafeKey, FW_VERSION\);\s*g_safe = true;/,
-  'a restart while a fast stream ran: 8 KB for this firmware');
-assert.match(transport, /prefs\.getString\(kSafeKey, ""\) == FW_VERSION/, 'a new firmware tries the fast transport again');
 // The quality and, from b504, the camera sound request follow the window.
 for (const fn of ['void mqttPublishCameraFullScreenOpen(', 'void mqttPublishCameraCommand(']) {
   assert.match(body(mqtt, fn), /\\"chunk\\":%u,\\"window\\":%u%s%s,/);
@@ -169,7 +164,7 @@ assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kJpegQuali
 // A restart the user or an update asked for clears the "fast stream runs"
 // mark (b327: an OTA during a stream fell back for the new firmware); the
 // recovery restarts (network wedge, display timeout) keep it.
-assert.match(transport, /void planned_restart\(\) \{\s*if \(g_run_marked\) write_run_mark\(false\);\s*\}/);
+assert.match(transport, /void planned_restart\(\) \{\s*if \(g_run_marked\) write_run_mark\(0\);\s*\}/);
 const handlerUtils = read('src/web/server/handlers/web_admin_handler_utils.h');
 assert.match(body(handlerUtils, 'inline void prepareDisplayForRestart('), /camera_transport::planned_restart\(\);/);
 const ino = read('HomeTiles.ino');
@@ -183,7 +178,7 @@ assert.match(body(stream, 'static void run_camera_task('), /chunk_bytes > kCamer
 assert.equal((body(stream, 'static void run_camera_task(').match(/g_transport_failed = !g_stop_requested;/g) || []).length, 4,
   'safety stop, receive, block and acknowledgement errors count as transport failures');
 assert.match(popup, /if \(camera_stream_take_transport_failure\(\) && g_camera_popup->stream_fast\) \{\s*g_camera_popup->stream_fast = false;\s*camera_transport::fall_back\(/,
-  'a fast stream ending in a transport error: 8 KB until restart, the same view again');
+  'a fast stream ending in a transport error: a step slower until restart, the same view again');
 assert.match(body(popup, 'static void close_camera_popup('), /camera_transport::popup_closed\(\);/);
 
 // Black instead of a still frame both ways (user, b320): the screen black

@@ -1920,8 +1920,8 @@ void process_camera_popup() {
     note_switch(g_camera_popup, g_camera_popup->full ? "first full-screen frame" : "first popup frame");
     g_camera_popup->switch_started_ms = 0;
   }
-  // A fast stream that ended in a transport error: the 8 KB transport until
-  // the next restart, and the same view again on it.
+  // A fast stream that ended in a transport error: the next slower transport
+  // until the next restart, and the same view again on it.
   if (camera_stream_take_transport_failure() && g_camera_popup->stream_fast) {
     g_camera_popup->stream_fast = false;
     camera_transport::fall_back("the stream ended in a transport error");

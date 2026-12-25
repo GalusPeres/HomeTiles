@@ -254,7 +254,7 @@ assert.doesNotMatch(connect, /options\.stop|send_timeout/,
   'The display stream keeps one uninterrupted connect select() and no send timeout');
 assert.match(bodyOf(cameraStream, 'socket_send_all'), /tcp_ack::sendAll\(fd, source, bytes, camera_stop_requested, nullptr\)/,
   'No deadline: EAGAIN stays an error for the display stream');
-assert.match(bodyOf(cameraStream, 'socket_receive_exact'), /tcp_ack::receiveExact\(fd, destination, bytes, camera_stop_requested,\s*nullptr\)/);
+assert.match(bodyOf(cameraStream, 'socket_receive_exact'), /tcp_ack::receiveExact\(fd, destination, bytes, camera_stop_requested,\s*nullptr, 0, first_bytes_us\)/);
 assert.match(cameraStream, /tcp_ack::DmaHeadroomGuard dma_guard\(kMinCameraDmaHeadroomBytes,\s*kDmaHeadroomGraceMs\);/);
 assert.match(bodyOf(socketCpp, 'waitConnected'), /if \(options\.stop\) \{[\s\S]*if \(!options\.stop \|\| selected < 0\) return false;/,
   'Without a stop callback the connect wait is a single select()');

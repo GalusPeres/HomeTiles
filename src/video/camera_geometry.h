@@ -40,10 +40,11 @@ inline constexpr uint16_t kCornerRadius =
 // The ESP32-S3 decodes in software (camera_stream.cpp, esp_new_jpeg since
 // b850, ~0.65 us per pixel): the popup's frame in 72-88 ms, the full screen's
 // in 87-99 ms. At the 8 asked for until b10 the panel ran at its request
-// (7.1-8.5 FPS, user log 2026-12-15), so it asks for 12 and the panel's log
-// shows what it holds. The Bridge thins its stream to this (user 2026-10-09:
-// "schauen wir einfach was möglich ist").
-inline constexpr uint8_t kFps = 12;
+// (7.1-8.5 FPS, user log 2026-12-15), so it asked for 12, and for 15 since
+// one decoder with internal work memory serves the whole stream (b61, not
+// measured yet); the panel's log shows what it holds. The Bridge thins its
+// stream to this (user 2026-10-09: "schauen wir einfach was möglich ist").
+inline constexpr uint8_t kFps = 15;
 inline constexpr uint8_t kFallbackFps = 8;
 inline constexpr uint16_t kSoftFullWidth = 480;
 inline constexpr uint16_t kSoftFullHeight = 480;

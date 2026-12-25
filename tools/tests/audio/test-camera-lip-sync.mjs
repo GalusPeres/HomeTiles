@@ -41,7 +41,7 @@ assert.match(camera, /auto present_due_frames = \[&\]\(\) -> bool \{\s*camera_sy
              'every due frame is shown, oldest first');
 const top = camera.slice(camera.indexOf('Serial.println("[CameraStream] Debug pause over, reading again");'),
                          camera.indexOf('uint8_t header[kCameraFrameHeaderBytes] = {};'));
-assert.match(top, /if \(!delay_line\.empty\(\)\) \{[\s\S]*stream_ok = present_due_frames\(\);[\s\S]*delay_line\.nextDue\(&due_ms\)[\s\S]*!tcp_ack::waitReadable\(socket_fd, static_cast<uint32_t>\(wait_ms\)\)\) \{\s*continue;/,
+assert.match(top, /if \(!delay_line\.empty\(\)\) \{[\s\S]*stream_ok = present_due_frames\(\);[\s\S]*delay_line\.nextDue\(&due_ms\)[\s\S]*const bool readable = tcp_ack::waitReadable\(socket_fd, static_cast<uint32_t>\(wait_ms\)\);[\s\S]{0,80}?if \(!readable\) continue;/,
              'a held frame goes out on time even while no new frame arrives');
 assert.match(camera, /heap_caps_malloc\(\s*camera_sync::kDelayRingBytes, MALLOC_CAP_SPIRAM \| MALLOC_CAP_8BIT\)/,
              'the waiting pictures sit in PSRAM, never in internal RAM');

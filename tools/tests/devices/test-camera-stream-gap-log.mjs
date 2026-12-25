@@ -27,8 +27,8 @@ const task = bodyOf('run_camera_task');
 // Every byte of the stream goes through the timed receive.
 assert.equal((task.match(/socket_receive_exact\(/g) || []).length, 2,
   'only the handshake and the timed receive call the socket directly');
-assert.match(task, /receive_data\(header, sizeof\(header\)\)/);
-assert.match(task, /receive_data\(input \+ received_bytes, receive_now\)/);
+assert.match(task, /receive_data\(header, sizeof\(header\), false\)/);
+assert.match(task, /receive_data\(input \+ received_bytes, receive_now, true\)/);
 assert.match(task,
   /if \(waited_ms < kDataGapLogMs\) return result;\s*if \(gap_logged_ms != 0 && now - gap_logged_ms < kDataGapLogIntervalMs\) \{\s*\+\+gaps_not_logged;/,
   'gaps of a second or more are logged at most once per interval, the rest counted');

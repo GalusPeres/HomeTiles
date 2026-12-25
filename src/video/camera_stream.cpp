@@ -64,6 +64,7 @@
 #include "src/network/transport/network_transport.h"
 #include "src/video/camera_geometry.h"
 #include "src/video/frame_delay_line.h"
+#include "src/video/stream_meter.h"
 #include "src/video/tcp_ack_socket.h"
 
 namespace {
@@ -548,30 +549,74 @@ static bool queue_full_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 // width. Both sides a multiple of 8: one MCU row a call, with a tick between
 // them, because the RGB panel scans its picture out of the same PSRAM.
 constexpr TickType_t kDecodeBreath = 1;
+// What esp_new_jpeg took for the first picture and where (its log line).
+size_t g_jpeg_internal_bytes = 0;
+size_t g_jpeg_psram_bytes = 0;
 
+// One decoder for a stream's pictures (b61). Until b60 every picture opened
+// two, one for its size and one to decode, each with its tables and work
+// memory anew. jpeg_dec_parse_header() lets go of what the picture before left
+// (Espressif's test_app decodes a stream of one size this way). Kept only for
+// whole pictures of one size; another size and block mode start anew. Camera
+// task only, closed at the stream's end.
 struct SoftJpegDecoder {
   jpeg_dec_handle_t handle = nullptr;
+  bool blocks = false;
+  uint16_t width = 0;
+  uint16_t height = 0;
   jpeg_dec_io_t io{};
-  jpeg_dec_header_info_t header{};
-  jpeg_error_t error = JPEG_ERR_OK;
-  SoftJpegDecoder(const uint8_t* jpeg, size_t jpeg_bytes, bool blocks) {
-    jpeg_dec_config_t config = DEFAULT_JPEG_DEC_CONFIG();
-    config.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
-    config.block_enable = blocks;
-    error = jpeg_dec_open(&config, &handle);
-    if (error != JPEG_ERR_OK) {
-      handle = nullptr;
-      return;
+
+  void close() {
+    if (handle) jpeg_dec_close(handle);
+    handle = nullptr;
+    width = 0;
+    height = 0;
+  }
+
+  // Ready for jpeg_dec_process(): the picture's size read, whole MCU rows in
+  // block mode.
+  jpeg_error_t begin(const uint8_t* jpeg, size_t jpeg_bytes) {
+    const uint16_t kept_width = blocks ? 0 : width;
+    const uint16_t kept_height = blocks ? 0 : height;
+    if (blocks) close();
+    jpeg_error_t error = parse(jpeg, jpeg_bytes, false);
+    if (error != JPEG_ERR_OK) return error;
+    const bool whole_mcus = width % 8U == 0U && height % 8U == 0U;
+    const bool other_size = kept_width && (kept_width != width || kept_height != height);
+    if (!whole_mcus && !other_size) return error;
+    close();
+    return parse(jpeg, jpeg_bytes, whole_mcus);
+  }
+
+ private:
+  jpeg_error_t parse(const uint8_t* jpeg, size_t jpeg_bytes, bool as_blocks) {
+    jpeg_error_t error = JPEG_ERR_OK;
+    if (!handle) {
+      jpeg_dec_config_t config = DEFAULT_JPEG_DEC_CONFIG();
+      config.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
+      config.block_enable = as_blocks;
+      blocks = as_blocks;
+      error = jpeg_dec_open(&config, &handle);
+      if (error != JPEG_ERR_OK) {
+        handle = nullptr;
+        return error;
+      }
     }
+    io = {};
     io.inbuf = const_cast<uint8_t*>(jpeg);
     io.inbuf_len = static_cast<int>(jpeg_bytes);
+    jpeg_dec_header_info_t header{};
     error = jpeg_dec_parse_header(handle, &io, &header);
+    if (error != JPEG_ERR_OK) {
+      close();
+      return error;
+    }
+    width = header.width;
+    height = header.height;
+    return error;
   }
-  ~SoftJpegDecoder() {
-    if (handle) jpeg_dec_close(handle);
-  }
-  bool ok() const { return handle && error == JPEG_ERR_OK; }
 };
+SoftJpegDecoder g_soft_decoder;
 
 static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
   if (!jpeg || jpeg_bytes < 4 || jpeg_bytes > INT32_MAX ||
@@ -590,17 +635,19 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 
   const uint32_t started_ms = millis();
   const uint32_t started_us = micros();
-  // The header first: block mode needs both sides in whole MCUs.
-  SoftJpegDecoder probe(jpeg, jpeg_bytes, false);
-  const uint16_t width = probe.ok() ? probe.header.width : 0;
-  const uint16_t height = probe.ok() ? probe.header.height : 0;
+  SoftJpegDecoder& decoder = g_soft_decoder;
+  jpeg_error_t error = decoder.begin(jpeg, jpeg_bytes);
+  const bool readable = error == JPEG_ERR_OK;
+  const uint16_t width = readable ? decoder.width : 0;
+  const uint16_t height = readable ? decoder.height : 0;
   // The popup's frames have exactly its size; the full screen's are the
   // whole picture without bars, any size within the screen (fit "inside",
   // Bridge b26: the bars were almost half of each 480 x 480 frame).
   const bool size_ok = g_full_mode
                            ? width <= g_frame_w && height <= g_frame_h
                            : width == g_frame_w && height == g_frame_h;
-  if (probe.ok() && !size_ok) {
+  if (readable && !size_ok) {
+    decoder.close();
     release_write_buffer(index);
     Serial.printf("[CameraStream] Invalid JPEG format: size=%ux%u, expected %ux%u\n",
                   static_cast<unsigned>(width), static_cast<unsigned>(height),
@@ -609,19 +656,15 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
     return false;
   }
 
-  const bool blocks = probe.ok() && width % 8U == 0U && height % 8U == 0U;
-  jpeg_error_t error = probe.ok() ? JPEG_ERR_OK : probe.error;
-  if (probe.ok()) {
+  const bool blocks = readable && decoder.blocks;
+  if (readable) {
     // Rows of 16 at most past the picture's last one (a last MCU row in
     // block mode): within the buffer, which holds the frame's size rounded
     // up to 16 rows (frame_buffer_bytes).
     const size_t needed = static_cast<size_t>(width) * ((height + 15U) & ~15U) * sizeof(uint16_t);
-    SoftJpegDecoder decoder(jpeg, jpeg_bytes, blocks);
     int count = 1;
     if (needed > g_pixel_bytes) {
       error = JPEG_ERR_NO_MEM;
-    } else if (!decoder.ok()) {
-      error = decoder.error;
     } else if (blocks) {
       error = jpeg_dec_get_process_count(decoder.handle, &count);
     }
@@ -640,6 +683,7 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
   g_decode_jpeg_bytes += jpeg_bytes;
   ++g_decode_timed;
   if (error != JPEG_ERR_OK) {
+    decoder.close();
     release_write_buffer(index);
     Serial.printf("[CameraStream] JPEG decode failed: esp_new_jpeg %d\n", static_cast<int>(error));
     set_status(camera_text().camera_decoder_error, true);
@@ -657,9 +701,11 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
   ++g_worker_frame_count;
   if (g_worker_frame_count == 1) {
     Serial.printf(
-        "[CameraStream] First image decoded (esp_new_jpeg, %s): jpeg=%u bytes %ux%u decode=%ums "
+        "[CameraStream] First image decoded (esp_new_jpeg, %s, %u bytes of its memory internal, "
+        "%u in PSRAM): jpeg=%u bytes %ux%u decode=%ums "
         "int=%uKB largest=%uKB psram=%uKB\n",
-        blocks ? "blocks" : "whole", static_cast<unsigned>(jpeg_bytes),
+        blocks ? "blocks" : "whole", static_cast<unsigned>(g_jpeg_internal_bytes),
+        static_cast<unsigned>(g_jpeg_psram_bytes), static_cast<unsigned>(jpeg_bytes),
         static_cast<unsigned>(width), static_cast<unsigned>(height),
         static_cast<unsigned>(millis() - started_ms),
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024U),
@@ -672,18 +718,33 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 
 // esp_new_jpeg asks for its tables and work buffers in internal RAM first
 // (its jpeg_calloc*). On the S3 that RAM is Wi-Fi's and lwIP's (about 50 KB
-// free in use, b847), so they come from PSRAM first. Linked in by
-// -Wl,--wrap for every S3 build (firmware.yml, build-firmware-local.ps1);
-// jpeg_free* release either kind with heap_caps_free.
-extern "C" void* __wrap_jpeg_calloc(size_t count, size_t size) {
-  return heap_caps_calloc_prefer(count, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
-                                 MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-}
-extern "C" void* __wrap_jpeg_calloc_inner(size_t size) { return __wrap_jpeg_calloc(1, size); }
-extern "C" void* __wrap_jpeg_calloc_align(size_t size, int aligned) {
-  void* memory = heap_caps_aligned_calloc(aligned, 1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+// free in use, b847), so until b60 they came from PSRAM first. A picture is
+// decoded through them pixel by pixel, though, while LVGL draws and the RGB
+// panel scans out of that same PSRAM: 0.65 to 0.75 us a pixel, four times
+// Espressif's own figure. Now they stay internal as long as kJpegReserve is
+// left (about 10 KB for a stream; 81 KB were free during one, user log
+// 2026-12-23), else PSRAM as before. Linked in by -Wl,--wrap for every S3
+// build (firmware.yml, build-firmware-local.ps1); jpeg_free* release either
+// kind with heap_caps_free.
+constexpr size_t kJpegReserve = 56 * 1024;
+
+static void* jpeg_memory(size_t size, size_t aligned) {
+  void* memory = nullptr;
+  if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) >= kJpegReserve + size) {
+    memory = heap_caps_aligned_calloc(aligned, 1, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (memory) g_jpeg_internal_bytes += size;
+  }
+  if (!memory) {
+    memory = heap_caps_aligned_calloc(aligned, 1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (memory) g_jpeg_psram_bytes += size;
+  }
   return memory ? memory
                 : heap_caps_aligned_calloc(aligned, 1, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+extern "C" void* __wrap_jpeg_calloc(size_t count, size_t size) { return jpeg_memory(count * size, 4); }
+extern "C" void* __wrap_jpeg_calloc_inner(size_t size) { return jpeg_memory(size, 4); }
+extern "C" void* __wrap_jpeg_calloc_align(size_t size, int aligned) {
+  return jpeg_memory(size, aligned > 4 ? static_cast<size_t>(aligned) : 4);
 }
 extern "C" void* __wrap_jpeg_calloc_align_inner(size_t size, int aligned) {
   return __wrap_jpeg_calloc_align(size, aligned);
@@ -1138,9 +1199,10 @@ using tcp_ack::SocketReadResult;
 
 static SocketReadResult socket_receive_exact(int fd,
                                              void* destination,
-                                             size_t bytes) {
+                                             size_t bytes,
+                                             uint32_t* first_bytes_us = nullptr) {
   return tcp_ack::receiveExact(fd, destination, bytes, camera_stop_requested,
-                               nullptr);
+                               nullptr, 0, first_bytes_us);
 }
 
 static uint16_t read_be16(const uint8_t* data) {
@@ -1516,6 +1578,9 @@ static void run_camera_task() {
   bool received_first_frame = false;
   uint32_t frame_count = 0;
   uint32_t last_fps_ms = millis();
+  // What the 2 s line names beside the rate: where each frame's time went.
+  camera_sync::StreamMeter meter;
+  uint32_t meter_started_us = micros();
   tcp_ack::DmaHeadroomGuard dma_guard(kMinCameraDmaHeadroomBytes,
                                       kDmaHeadroomGraceMs);
   uint32_t last_data_ms = millis();
@@ -1539,11 +1604,14 @@ static void run_camera_task() {
 
   // Receives exactly `bytes`. A wait of kDataGapLogMs or more is logged once
   // the bytes arrived; shorter waits log nothing.
-  auto receive_data = [&](void* destination, size_t bytes) {
+  auto receive_data = [&](void* destination, size_t bytes, bool inside_frame) {
     const uint32_t started_ms = millis();
+    const uint32_t started_us = micros();
+    uint32_t first_us = started_us;
     const SocketReadResult result =
-        socket_receive_exact(socket_fd, destination, bytes);
+        socket_receive_exact(socket_fd, destination, bytes, &first_us);
     if (result != SocketReadResult::Ok) return result;
+    meter.read(inside_frame, first_us - started_us, micros() - started_us);
     const uint32_t now = millis();
     const uint32_t waited_ms = now - started_ms;
     last_data_ms = now;
@@ -1614,16 +1682,18 @@ static void run_camera_task() {
       uint32_t due_ms = 0;
       if (delay_line.nextDue(&due_ms)) {
         const int32_t wait_ms = static_cast<int32_t>(due_ms - millis());
-        if (wait_ms > 0 &&
-            !tcp_ack::waitReadable(socket_fd, static_cast<uint32_t>(wait_ms))) {
-          continue;
+        if (wait_ms > 0) {
+          const uint32_t waiting_us = micros();
+          const bool readable = tcp_ack::waitReadable(socket_fd, static_cast<uint32_t>(wait_ms));
+          meter.waitedBefore(micros() - waiting_us);
+          if (!readable) continue;
         }
       }
     }
 
     uint8_t header[kCameraFrameHeaderBytes] = {};
     const SocketReadResult header_result =
-        receive_data(header, sizeof(header));
+        receive_data(header, sizeof(header), false);
     if (header_result != SocketReadResult::Ok) {
       if (header_result == SocketReadResult::Error) {
         g_transport_failed = !g_stop_requested;
@@ -1682,7 +1752,7 @@ static void run_camera_task() {
           static_cast<size_t>(chunk_bytes),
           static_cast<size_t>(jpeg_bytes) - received_bytes);
       const SocketReadResult chunk_result =
-          receive_data(input + received_bytes, receive_now);
+          receive_data(input + received_bytes, receive_now, true);
       if (chunk_result != SocketReadResult::Ok) {
         if (chunk_result == SocketReadResult::Error) {
           g_transport_failed = !g_stop_requested;
@@ -1713,6 +1783,7 @@ static void run_camera_task() {
       taskYIELD();
     }
     if (!stream_ok || g_stop_requested) break;
+    meter.frame();
 
     if (!received_first_frame) {
       received_first_frame = true;
@@ -1781,6 +1852,16 @@ static void run_camera_task() {
           static_cast<double>(g_decode_wait_total_us) / timed / 1000.0,
           static_cast<double>(g_decode_jpeg_bytes) / timed / 1024.0,
           static_cast<double>(g_decode_jpeg_bytes) * 8.0 / seconds / 1000000.0);
+      const uint32_t meter_now_us = micros();
+      const camera_sync::StreamMeter::PerFrame part = meter.perFrame(meter_now_us - meter_started_us);
+      Serial.printf(
+          "[CameraStream] Per frame: before=%.1fms inside=%.1fms reading=%.1fms own=%.1fms "
+          "(block=%uKB)\n",
+          static_cast<double>(part.before_ms), static_cast<double>(part.inside_ms),
+          static_cast<double>(part.reading_ms), static_cast<double>(part.own_ms),
+          static_cast<unsigned>(chunk_bytes / 1024U));
+      meter.clear();
+      meter_started_us = meter_now_us;
       frame_count = 0;
       g_no_write_buffer_drops = 0;
       g_decode_total_us = 0;
@@ -1823,6 +1904,9 @@ static void camera_task(void*) {
   // Keep all worker-owned objects inside this scope so cleanup completes
   // before FreeRTOS releases the PSRAM-backed task stack.
   run_camera_task();
+#if !CAMERA_STREAM_HW_JPEG
+  g_soft_decoder.close();
+#endif
 
   bool release_buffers = false;
   portENTER_CRITICAL(&g_state_mux);
@@ -1946,6 +2030,10 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
 #endif
   g_stop_requested = false;
   g_worker_frame_count = 0;
+#if !CAMERA_STREAM_HW_JPEG
+  g_jpeg_internal_bytes = 0;
+  g_jpeg_psram_bytes = 0;
+#endif
   g_no_write_buffer_drops = 0;
   g_presented_frame_count = 0;
   g_presented_fps_ms = millis();

@@ -9,41 +9,57 @@ namespace camera_transport {
 namespace {
 
 constexpr char kNamespace[] = "camstream";
-constexpr char kRunKey[] = "fast_run";
-constexpr char kSafeKey[] = "safe_fw";
-constexpr uint32_t kFastChunkBytes = 32 * 1024;
-constexpr uint8_t kFastWindow = 2;
-constexpr uint32_t kSafeChunkBytes = 8 * 1024;
-constexpr uint8_t kSafeWindow = 1;
+constexpr char kRunKey[] = "fast_run";    // the running level + 1, 0: none
+constexpr char kSafeKey[] = "safe_fw";    // the firmware kSafeLevelKey is for
+constexpr char kSafeLevelKey[] = "safe_lvl";
+
+// Fastest first; the last one is the safe way.
+constexpr Request kLevels[] = {
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+    {32 * 1024, 4, true},
+#endif
+    {32 * 1024, 2, true},
+    {8 * 1024, 1, false},
+};
+constexpr uint8_t kSafeLevel = sizeof(kLevels) / sizeof(kLevels[0]) - 1;
 
 bool g_ready = false;
-bool g_safe = false;
+uint8_t g_level = 0;
 bool g_run_marked = false;
 
-void write_run_mark(bool running) {
+uint8_t limited(uint8_t level) { return level < kSafeLevel ? level : kSafeLevel; }
+
+void write_run_mark(uint8_t mark) {
   Preferences prefs;
   if (!prefs.begin(kNamespace, false)) return;
-  prefs.putBool(kRunKey, running);
+  prefs.putUChar(kRunKey, mark);
   prefs.end();
-  g_run_marked = running;
+  g_run_marked = mark != 0;
+}
+
+void log_level(const char* why) {
+  Serial.printf("[CameraTransport] %u KB x %u: %s\n", static_cast<unsigned>(kLevels[g_level].chunk_bytes / 1024),
+                static_cast<unsigned>(kLevels[g_level].window), why);
 }
 
 // Once per boot: a mark left from the last boot means it ended while a fast
-// stream ran (a crash or wedge restart), so this firmware keeps 8 KB.
+// stream ran (a crash or wedge restart), so this firmware keeps the next
+// slower one.
 void ensure_ready() {
   if (g_ready) return;
   g_ready = true;
   Preferences prefs;
   if (!prefs.begin(kNamespace, false)) return;
-  if (prefs.getBool(kRunKey, false)) {
-    prefs.putBool(kRunKey, false);
+  // The mark names the level that ran by its number + 1: the next one's.
+  if (const uint8_t next = prefs.getUChar(kRunKey, 0)) {
+    g_level = limited(next);
+    prefs.putUChar(kRunKey, 0);
     prefs.putString(kSafeKey, FW_VERSION);
-    g_safe = true;
-    Serial.println("[CameraTransport] The last restart came while a fast stream ran; "
-                   "8 KB transport for this firmware");
+    prefs.putUChar(kSafeLevelKey, g_level);
+    log_level("the last restart came while a fast stream ran, kept for this firmware");
   } else if (prefs.getString(kSafeKey, "") == FW_VERSION) {
-    g_safe = true;
-    Serial.println("[CameraTransport] 8 KB transport for this firmware (a fast stream ended in a restart)");
+    g_level = limited(prefs.getUChar(kSafeLevelKey, kSafeLevel));
+    log_level("a fast stream ended in a restart of this firmware");
   }
   prefs.end();
 }
@@ -52,28 +68,29 @@ void ensure_ready() {
 
 Request request() {
   ensure_ready();
-  if (g_safe) return {kSafeChunkBytes, kSafeWindow, false};
-  return {kFastChunkBytes, kFastWindow, true};
+  return kLevels[g_level];
 }
 
 void stream_started(bool fast) {
   ensure_ready();
-  if (fast && !g_run_marked) write_run_mark(true);
+  if (fast && !g_run_marked) write_run_mark(g_level + 1);
 }
 
 void popup_closed() {
-  if (g_run_marked) write_run_mark(false);
+  if (g_run_marked) write_run_mark(0);
 }
 
 void planned_restart() {
-  if (g_run_marked) write_run_mark(false);
+  if (g_run_marked) write_run_mark(0);
 }
 
 void fall_back(const char* reason) {
   ensure_ready();
-  if (g_safe) return;
-  g_safe = true;
-  Serial.printf("[CameraTransport] Fast transport off until restart: %s\n", reason ? reason : "");
+  if (g_level >= kSafeLevel) return;
+  ++g_level;
+  // The stream that starts next marks its own level.
+  if (g_run_marked) write_run_mark(0);
+  log_level(reason ? reason : "");
 }
 
 }  // namespace camera_transport

@@ -149,7 +149,8 @@ bool sendAll(int fd, const void* source, size_t bytes, StopFn stop, void* contex
 }
 
 SocketReadResult receiveExact(int fd, void* destination, size_t bytes, StopFn stop,
-                              void* context, uint32_t deadline_ms) {
+                              void* context, uint32_t deadline_ms,
+                              uint32_t* first_bytes_us) {
   uint8_t* output = static_cast<uint8_t*>(destination);
   size_t received_bytes = 0;
   while (received_bytes < bytes) {
@@ -157,6 +158,7 @@ SocketReadResult receiveExact(int fd, void* destination, size_t bytes, StopFn st
     const int received =
         recv(fd, output + received_bytes, bytes - received_bytes, 0);
     if (received > 0) {
+      if (first_bytes_us && received_bytes == 0) *first_bytes_us = micros();
       received_bytes += static_cast<size_t>(received);
       continue;
     }

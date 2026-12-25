@@ -40,8 +40,10 @@ bool sendAll(int fd, const void* source, size_t bytes, StopFn stop, void* contex
 
 // Receives exactly bytes. EAGAIN from SO_RCVTIMEO yields and retries; with a
 // non-zero deadline_ms it returns Timeout once millis() reaches it.
+// first_bytes_us, when given, gets micros() of the first bytes' arrival.
 SocketReadResult receiveExact(int fd, void* destination, size_t bytes, StopFn stop,
-                              void* context, uint32_t deadline_ms = 0);
+                              void* context, uint32_t deadline_ms = 0,
+                              uint32_t* first_bytes_us = nullptr);
 
 // Waits at most timeout_ms for data on fd. False only on timeout: data, a
 // closed connection and an error all return true, the next recv() tells.

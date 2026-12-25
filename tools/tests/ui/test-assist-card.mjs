@@ -142,8 +142,8 @@ for (const [table, words] of [['kStringsDe', ['"Assist-Antwort",', '"Aktivierung
   ['kStringsEn', ['"Assist answer",', '"Wake word:",', '"Off",', '"Lower music",', '"Sounds",', '"Amount:",', '"Test",', '"Two tones",', '"Ping",', '"Three tones",', '"Wake word",']]]) {
   const start = i18n.indexOf(`static const Strings ${table} = {`);
   // The timer's two rows (user 2026-12-13) and the Display page's Advanced
-  // group (2026-12-16) follow them.
-  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-15, -4).map((l) => l.trim());
+  // group (2026-12-16) follow them, then its Night mode (#75).
+  const tail = i18n.slice(start, i18n.indexOf('\n};', start)).trimEnd().split('\n').slice(-23, -12).map((l) => l.trim());
   assert.deepEqual(tail, words, table);
 }
 

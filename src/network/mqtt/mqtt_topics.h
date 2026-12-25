@@ -72,6 +72,10 @@ enum class TopicKey : uint8_t {
   // An open popup's closing time (capability popup_close), like home_after.
   POPUP_AFTER_CMND,
   POPUP_AFTER_STAT,
+  // The night mode (#75, capability night_mode): its settings as one JSON
+  // object; a command holds the fields to change.
+  NIGHT_MODE_CMND,
+  NIGHT_MODE_STAT,
   // The Audio page's speakers and the sounds they play (audio_out.h): panel
   // -> Bridge requests, not retained.
   SOUND_STAT,

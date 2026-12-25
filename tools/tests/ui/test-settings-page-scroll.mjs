@@ -3,7 +3,8 @@
 // brightness off and could not be scrolled; LVGL scrolls what a touch lands
 // on or its parents, and the page's rows are no input). The real Settings
 // screen on host LVGL (tools/settings-preview.mjs): a finger on a row's name
-// drags 200 px up, the page reaches its end.
+// drags 200 px up, the page follows it (a little past its end while it swings
+// back).
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -26,5 +27,5 @@ const scroll = run.stdout.match(/page scroll (\d+) of (\d+)/);
 assert.ok(scroll, 'The drag reports the page scroll: ' + run.stdout.slice(0, 400));
 const [moved, end] = [Number(scroll[1]), Number(scroll[2])];
 assert.ok(end > 0, 'The S3 Display page is taller than its area (else nothing to check): ' + end);
-assert.equal(moved, end, 'The finger scrolls the page to its end: ' + moved + ' of ' + end);
+assert.ok(moved >= Math.min(end, 180), 'The page follows the finger: ' + moved + ' of ' + end);
 console.log(`Settings page scroll: the S3 Display page follows the finger (${moved} of ${end} px)`);

@@ -37,6 +37,10 @@ void note_sun(const weather_icons::SunTimes& sun);
 // The time zone is set (UIManager::serviceNtpSync): the clock tells the day.
 void note_time_zone();
 
+// The local time in minutes after midnight, -1 until the time zone is set and
+// the clock runs (the night mode asks it too, night_mode.h).
+int local_minute();
+
 // From the loop: Automatic switches at sunrise and sunset.
 void poll();
 

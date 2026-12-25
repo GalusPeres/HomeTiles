@@ -1110,6 +1110,17 @@ struct Strings {
   // open popup's closing time.
   const char* settings_advanced;
   const char* settings_popup_close;
+  // The Display page's Night mode group (#75): what the screen does at night
+  // (as always, dimmer, off), from when to when, the brightness after a touch
+  // and the time until it is dark again.
+  const char* settings_night;
+  const char* settings_night_normal;
+  const char* settings_night_dim;
+  const char* settings_night_off;
+  const char* settings_night_start;
+  const char* settings_night_end;
+  const char* settings_night_touch;
+  const char* settings_night_after;
 };
 
 // Locale-specific display rules and short runtime strings shared by

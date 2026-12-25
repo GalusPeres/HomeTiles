@@ -52,6 +52,29 @@ void popup_close_changed(int index, bool final);
 void saver_changed(int index, bool final);
 void saver_brightness_changed(int percent, bool final);
 void rotation_selected(uint8_t index);
+// The Night mode group (#75, night_mode.h): what the screen does at night (0 as
+// always, 1 dimmer, 2 off), the times in half hours, the brightness at night and
+// after a touch, the sleep steps without "never" for the time after a touch.
+struct NightValues {
+  uint8_t mode;
+  int brightness;
+  int brightness_min;
+  int touch_brightness;
+  int after_index;
+};
+NightValues night_values();
+void night_mode_selected(uint8_t mode);
+enum class NightTime : uint8_t { Start = 0, End };
+constexpr uint8_t kNightTimeOptions = 48;
+const char* night_time_text(NightTime which);
+// The option's text; the stored time's option, kNightTimeOptions when Home
+// Assistant set one between two half hours.
+const char* night_time_option(uint8_t index);
+uint8_t night_time_selected(NightTime which);
+void night_time_picked(NightTime which, uint8_t index);
+void night_brightness_changed(int percent, bool final);
+void night_touch_changed(int percent, bool final);
+void night_after_changed(int index, bool final);
 // The Sound group (#123): the speaker volume and the microphone switch, the
 // same values Home Assistant sets. Shown only where the board has a speaker;
 // the switch only where it has a microphone too.

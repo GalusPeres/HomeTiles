@@ -51,6 +51,8 @@ const MqttTopicRegistry::TopicDescriptor MqttTopicRegistry::kDescriptors[] = {
   {TopicKey::HOME_AFTER_STAT, TopicDomain::State, "home_after"},
   {TopicKey::POPUP_AFTER_CMND, TopicDomain::Command, "popup_after"},
   {TopicKey::POPUP_AFTER_STAT, TopicDomain::State, "popup_after"},
+  {TopicKey::NIGHT_MODE_CMND, TopicDomain::Command, "night_mode"},
+  {TopicKey::NIGHT_MODE_STAT, TopicDomain::State, "night_mode"},
   {TopicKey::SOUND_STAT, TopicDomain::State, "sound"},
 };
 

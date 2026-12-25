@@ -1304,6 +1304,44 @@ static void handlePopupAfterCommand(const char* payload, size_t) {
   mqttPublishDeviceSettings();
 }
 
+// The night mode from Home Assistant (#75): {"mode":"dim","start":"22:00",
+// "end":"07:00","brightness":5,"touch_brightness":40,"after":30}, any of them.
+static void handleNightModeCommand(const char* payload, size_t length) {
+  JsonDocument doc;
+  if (!payload || deserializeJson(doc, payload, length)) return;
+  night_mode::Settings night = configManager.getConfig().night;
+  if (!doc["mode"].isNull()) {
+    const int mode = night_mode::parse_mode(doc["mode"] | "");
+    if (mode < 0) return;
+    night.mode = static_cast<uint8_t>(mode);
+  }
+  const auto take_time = [&](const char* key, uint16_t& field) {
+    if (doc[key].isNull()) return true;
+    const int minute = night_mode::parse_time(doc[key] | "");
+    if (minute < 0) return false;
+    field = static_cast<uint16_t>(minute);
+    return true;
+  };
+  const auto take_percent = [&](const char* key, uint8_t& field) {
+    if (doc[key].isNull()) return true;
+    const int percent = doc[key] | 0;
+    if (percent < 1 || percent > 100) return false;
+    field = static_cast<uint8_t>(percent);
+    return true;
+  };
+  if (!take_time("start", night.start) || !take_time("end", night.end) ||
+      !take_percent("brightness", night.brightness_pct) || !take_percent("touch_brightness", night.touch_pct)) {
+    return;
+  }
+  if (!doc["after"].isNull()) {
+    const int seconds = doc["after"] | 0;
+    if (seconds < 5 || seconds > 3600) return;
+    night.after_seconds = static_cast<uint16_t>(seconds);
+  }
+  configManager.saveNight(night);
+  mqttPublishDeviceSettings();
+}
+
 static void handleSleepBatteryCommand(const char* payload, size_t) {
   bool enabled = false;
   uint16_t seconds = 0;
@@ -1462,6 +1500,7 @@ static const TopicRoute kRoutes[] = {
   {TopicKey::SCREENSAVER_AFTER_CMND, handleScreensaverAfterCommand, false},
   {TopicKey::HOME_AFTER_CMND, handleHomeAfterCommand, false},
   {TopicKey::POPUP_AFTER_CMND, handlePopupAfterCommand, false},
+  {TopicKey::NIGHT_MODE_CMND, handleNightModeCommand, false},
   {TopicKey::CAMERA_STAT, handleCameraStatus, true},
   // The answers carry the entity id (up to 255 bytes): an alarm panel's
   // answer outgrew SMALL_BUF, was cut off, failed to parse and the code entry
@@ -2476,6 +2515,9 @@ void mqttPublishDeviceSettings() {
                 sleepLabelFromConfig(cfg.home_return_enabled, cfg.home_return_seconds));
   publish_state(TopicKey::POPUP_AFTER_STAT,
                 sleepLabelFromConfig(cfg.popup_close_enabled, cfg.popup_close_seconds));
+  char night[128];
+  night_mode::state_json(night, sizeof(night), cfg.night);
+  publish_state(TopicKey::NIGHT_MODE_STAT, night);
 }
 
 void mqttServiceLocalSensors() {

@@ -9,7 +9,7 @@
 //        [--page=display|wifi|localization|system|setup] [--open=<row>] [--press=<row>]
 //        [--state=off|new|ap|eth|ethwifi|online|wait|code|ok|guide|mqtt] [--step=0..3]
 //        [--dialog=github|restart|unpair|password|pairing|leave]
-//        [--entry=manual|join] [--scroll=bottom] [--drag=up] [--no-mockup]
+//        [--entry=manual|join] [--scroll=bottom] [--drag=up] [--no-mockup] [--night=0|1|2]
 // --scroll=bottom shows a page taller than its area scrolled to its end;
 // --drag=up drags a finger 200 px up from a row of the page (real LVGL
 // input) and prints the page's scroll ("page scroll N"); with --page=setup
@@ -116,7 +116,7 @@ const time = new Intl.DateTimeFormat('en-US', {timeZone: 'Europe/Berlin', hour: 
 // MDI codepoints of the icons the screen uses, from the firmware's table.
 const mdi = read('src/tiles/icons/mdi_icons.cpp');
 const icons = ['cog', 'window-close', 'window-restore', 'animation', 'home-import-outline', 'monitor', 'wifi', 'wifi-off', 'access-point', 'translate', 'chip',
-  'brightness-6', 'power-sleep', 'screen-rotation', 'timer-outline', 'brightness-4', 'earth', 'clock-outline',
+  'brightness-6', 'power-sleep', 'screen-rotation', 'timer-outline', 'brightness-4', 'earth', 'clock-outline', 'clock-start', 'weather-night',
   'calendar-blank-outline', 'keyboard-outline', 'chevron-down', 'chevron-up', 'chevron-right', 'check', 'lan-connect',
   'link-variant', 'link-variant-off', 'form-textbox-password', 'rocket-launch-outline', 'restart', 'github', 'magnify',
   'download', 'wifi-strength-1-lock', 'wifi-strength-2', 'wifi-strength-2-lock', 'wifi-strength-3-lock',
@@ -303,6 +303,19 @@ void volume_changed(int, bool) {}
 void microphone_selected(bool) {}
 uint8_t theme_index() { return 0; }
 uint8_t theme_choice() { return 0; }
+NightValues night_values() { return {${Number(option('night') || 0)}, 5, 1, 40, 2}; }
+void night_mode_selected(uint8_t) {}
+const char* night_time_text(NightTime which) { return which == NightTime::Start ? "22:00" : "07:00"; }
+const char* night_time_option(uint8_t index) {
+  static char text[8];
+  snprintf(text, sizeof(text), "%02d:%02d", index / 2, index % 2 * 30);
+  return text;
+}
+uint8_t night_time_selected(NightTime which) { return which == NightTime::Start ? 44 : 14; }
+void night_time_picked(NightTime, uint8_t) {}
+void night_brightness_changed(int, bool) {}
+void night_touch_changed(int, bool) {}
+void night_after_changed(int, bool) {}
 bool page_slide_offered() { return true; }
 bool page_slide_on() { return true; }
 void page_slide_selected(bool) {}

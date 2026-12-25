@@ -377,6 +377,9 @@ String HaBridgeConfig::buildJsonPayload(const char* device_id,
   json += ",\"screensaver_control\":true";
   // Home Assistant's "Close popup after" select.
   json += ",\"popup_close\":true";
+  // The night mode's entities (#75): what the display does, from when to when,
+  // both brightnesses and the time after a touch.
+  json += ",\"night_mode\":true";
   // Home Assistant's timers on every board (voice_timers.h): a Bridge that
   // knows this passes them on also without the Assist satellite, with the
   // Timer sound and Timer volume settings (user 2026-12-12).

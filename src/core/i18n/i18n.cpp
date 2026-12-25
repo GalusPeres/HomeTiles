@@ -879,6 +879,14 @@ static const Strings kStringsDe = {
     "Timer-Lautstärke:",
     "Erweitert",
     "Popup schließen",
+    "Nachtmodus",
+    "Normal",
+    "Dunkler",
+    "Aus",
+    "Beginn",
+    "Ende",
+    "Bei Berührung",
+    "Dunkel nach",
 };
 
 static const Strings kStringsEn = {
@@ -1753,6 +1761,14 @@ static const Strings kStringsEn = {
     "Timer volume:",
     "Advanced",
     "Close popup",
+    "Night mode",
+    "Normal",
+    "Dimmed",
+    "Off",
+    "Start",
+    "End",
+    "On touch",
+    "Dark after",
 };
 
 static const Strings kStringsFr = {
@@ -2627,6 +2643,14 @@ static const Strings kStringsFr = {
     "Volume du minuteur :",
     "Avancé",
     "Fermer le popup",
+    "Mode nuit",
+    "Normal",
+    "Atténué",
+    "Éteint",
+    "Début",
+    "Fin",
+    "Au toucher",
+    "Sombre après",
 };
 
 static const LocaleProfile kLocaleDe = {
@@ -3922,6 +3946,14 @@ static const Strings kStringsPl = {
     "Głośność minutnika:",
     "Zaawansowane",
     "Zamknij popup",
+    "Tryb nocny",
+    "Zwykły",
+    "Ciemniej",
+    "Wył.",
+    "Początek",
+    "Koniec",
+    "Po dotknięciu",
+    "Ciemno po",
 };
 
 static const Strings kStringsCs = {
@@ -4766,6 +4798,14 @@ static const Strings kStringsCs = {
     "Hlasitost časovače:",
     "Pokročilé",
     "Zavřít popup",
+    "Noční režim",
+    "Běžný",
+    "Tlumený",
+    "Vypnuto",
+    "Začátek",
+    "Konec",
+    "Při dotyku",
+    "Ztlumit po",
 };
 
 static const Strings kStringsEs = {
@@ -5610,6 +5650,14 @@ static const Strings kStringsEs = {
     "Volumen del temporizador:",
     "Avanzado",
     "Cerrar popup",
+    "Modo nocturno",
+    "Normal",
+    "Tenue",
+    "Apagada",
+    "Inicio",
+    "Fin",
+    "Al tocar",
+    "Oscuro tras",
 };
 
 static const Strings kStringsSk = {
@@ -6454,6 +6502,14 @@ static const Strings kStringsSk = {
     "Hlasitosť časovača:",
     "Rozšírené",
     "Zavrieť popup",
+    "Nočný režim",
+    "Bežný",
+    "Tlmený",
+    "Vypnuté",
+    "Začiatok",
+    "Koniec",
+    "Pri dotyku",
+    "Stlmiť po",
 };
 
 static const Strings kStringsRu = {
@@ -7327,6 +7383,14 @@ static const Strings kStringsRu = {
     "Громкость таймера:",
     "Дополнительно",
     "Закрыть окно",
+    "Ночной режим",
+    "Обычно",
+    "Темнее",
+    "Выкл.",
+    "Начало",
+    "Конец",
+    "При касании",
+    "Темно через",
 };
 
 static const LocaleProfile kLocalePl = {
@@ -8756,6 +8820,14 @@ static const Strings kStringsIt = {
     "Volume del timer:",
     "Avanzate",
     "Chiudi popup",
+    "Modalità notte",
+    "Normale",
+    "Attenuato",
+    "Spento",
+    "Inizio",
+    "Fine",
+    "Al tocco",
+    "Scuro dopo",
 };
 
 static const LocaleProfile kLocaleIt = {

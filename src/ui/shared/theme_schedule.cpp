@@ -67,6 +67,14 @@ void note_sun(const weather_icons::SunTimes& sun) {
 
 void note_time_zone() { g_time_zone = true; }
 
+int local_minute() {
+  // Not getLocalTime(): it waits 10 ms for a clock that does not run yet.
+  const time_t seconds = time(nullptr);
+  struct tm now {};
+  if (!g_time_zone || !localtime_r(&seconds, &now) || now.tm_year < 2020 - 1900) return -1;
+  return now.tm_hour * 60 + now.tm_min;
+}
+
 void poll() {
   static uint32_t last = 0;
   const uint32_t now = millis();

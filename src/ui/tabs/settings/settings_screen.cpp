@@ -88,6 +88,16 @@ lv_obj_t* g_popup_close_value = nullptr;
 lv_obj_t* g_saver_value = nullptr;
 lv_obj_t* g_saver_brightness_value = nullptr;
 lv_obj_t* g_rotation_segment = nullptr;
+lv_obj_t* g_night_brightness_value = nullptr;
+lv_obj_t* g_night_touch_value = nullptr;
+lv_obj_t* g_night_after_value = nullptr;
+// The night's two times: dropdown rows like the Localization page's.
+struct NightTimeRow {
+  lv_obj_t* row;
+  lv_obj_t* value;
+  lv_obj_t* chevron;
+};
+NightTimeRow g_night_times[2] = {};
 
 // Localization page: one dropdown row per list.
 struct LocaleRow {
@@ -352,7 +362,7 @@ void build_category_tile(lv_obj_t* panel, uint8_t index, int x, int y, int w, in
 // ---------- Display page ----------
 // Screen: Brightness, Sleep, Rotation, Design, Swipe animation; Sound (boards with a speaker,
 // #123): Volume, Microphone; Screensaver: Starts after, Brightness (mockup
-// pageDisplay). All sliders start at the same x; the
+// pageDisplay); Night mode (#75). All sliders start at the same x; the
 // rotation offers the quarter turns where the panel supports them.
 
 void clear_display_refs() {
@@ -364,6 +374,10 @@ void clear_display_refs() {
   g_saver_value = nullptr;
   g_saver_brightness_value = nullptr;
   g_rotation_segment = nullptr;
+  g_night_brightness_value = nullptr;
+  g_night_touch_value = nullptr;
+  g_night_after_value = nullptr;
+  for (NightTimeRow& row : g_night_times) row = {};
 }
 
 void set_percent_text(lv_obj_t* label, int percent) {
@@ -410,6 +424,21 @@ void on_saver(lv_obj_t*, int32_t value, bool final) {
 void on_saver_brightness(lv_obj_t*, int32_t value, bool final) {
   set_percent_text(g_saver_brightness_value, value);
   settings_model::saver_brightness_changed(value, final);
+}
+
+void on_night_brightness(lv_obj_t*, int32_t value, bool final) {
+  set_percent_text(g_night_brightness_value, value);
+  settings_model::night_brightness_changed(value, final);
+}
+
+void on_night_touch(lv_obj_t*, int32_t value, bool final) {
+  set_percent_text(g_night_touch_value, value);
+  settings_model::night_touch_changed(value, final);
+}
+
+void on_night_after(lv_obj_t*, int32_t value, bool final) {
+  set_step_text(g_night_after_value, value);
+  settings_model::night_after_changed(value, final);
 }
 
 void on_volume(lv_obj_t*, int32_t value, bool final) {
@@ -475,7 +504,8 @@ int display_slider_width(int page_width) {
   const i18n::Strings& s = settings_model::text();
   int name = 0;
   for (const char* text : {s.settings_brightness, s.settings_volume, s.settings_sleep, s.settings_home_return,
-                           s.settings_starts_after, s.settings_popup_close}) {
+                           s.settings_starts_after, s.settings_popup_close, s.settings_night_touch,
+                           s.settings_night_after}) {
     const int width = settings_parts::text_width(settings_style::row_font(), text);
     if (width > name) name = width;
   }
@@ -500,6 +530,96 @@ lv_obj_t* display_slider_row(lv_obj_t* group, const char* icon, const char* titl
                                             tone.control, palette.card, on_change);
   *value_label = settings_parts::value_label(row.row, "");
   return slider;
+}
+
+// The night's times: a tap opens the half hours, like a Localization list.
+const char* night_option_text(uint8_t, uint8_t index) { return settings_model::night_time_option(index); }
+
+void set_night_chevron(uint8_t tag, bool up) {
+  if (tag < 2 && g_night_times[tag].chevron) {
+    lv_label_set_text(g_night_times[tag].chevron, getMdiChar(up ? "chevron-up" : "chevron-down").c_str());
+  }
+}
+
+void open_night_times(uint8_t tag);
+
+void on_night_options_closed(uint8_t tag, const lv_point_t* tapped) {
+  set_night_chevron(tag, false);
+  // The same tap on the other time opens its list right away.
+  lv_obj_t* other = tapped && tag < 2 ? g_night_times[1 - tag].row : nullptr;
+  if (!other) return;
+  lv_area_t area;
+  lv_obj_get_coords(other, &area);
+  if (tapped->x >= area.x1 && tapped->x <= area.x2 && tapped->y >= area.y1 && tapped->y <= area.y2) {
+    open_night_times(static_cast<uint8_t>(1 - tag));
+  }
+}
+
+void on_night_time_picked(uint8_t tag, uint8_t index) {
+  if (tag >= 2) return;
+  const auto which = static_cast<settings_model::NightTime>(tag);
+  settings_model::night_time_picked(which, index);
+  if (g_night_times[tag].value) lv_label_set_text(g_night_times[tag].value, settings_model::night_time_text(which));
+}
+
+void open_night_times(uint8_t tag) {
+  if (tag >= 2 || !g_night_times[tag].row || !g_page) return;
+  settings_parts::OptionList spec = {};
+  spec.host = g_panel;
+  spec.row = g_night_times[tag].row;
+  lv_obj_update_layout(g_panel);
+  lv_obj_get_coords(g_page, &spec.bounds);
+  spec.tag = tag;
+  spec.count = settings_model::kNightTimeOptions;
+  spec.selected = settings_model::night_time_selected(static_cast<settings_model::NightTime>(tag));
+  spec.card = g_built_card;
+  spec.selected_color = settings_style::tone(g_built_card, settings_style::kDisplayColor).disc;
+  spec.text_x = settings_style::kRowPadLeft + settings_parts::icon_width() + settings_style::kRowGap;
+  spec.handler = {night_option_text, on_night_time_picked, on_night_options_closed};
+  settings_parts::open_options(spec);
+  set_night_chevron(tag, true);
+}
+
+void on_night_time_clicked(lv_event_t* e) {
+  open_night_times(static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e))));
+}
+
+// Night mode (#75): Normal shows only the choice, Dimmed and Off what belongs
+// to them.
+void build_night_group(lv_obj_t* page, const Colors& palette, int width) {
+  const i18n::Strings& s = settings_model::text();
+  const settings_model::NightValues night = settings_model::night_values();
+  settings_parts::section(page, s.settings_night, false);
+  lv_obj_t* group = settings_parts::group(page, palette);
+  settings_parts::Row mode = settings_parts::row(group, "weather-night", s.settings_screen);
+  const char* const modes[] = {s.settings_night_normal, s.settings_night_dim, s.settings_night_off};
+  settings_parts::segment(mode.row, modes, 3, night.mode, palette.group, [](lv_obj_t*, uint8_t index) {
+    settings_model::night_mode_selected(index);
+    lv_async_call(rebuild_display_async, nullptr);
+  });
+  if (night.mode == 0) return;
+  for (uint8_t i = 0; i < 2; ++i) {
+    NightTimeRow& view = g_night_times[i];
+    settings_parts::Row time = settings_parts::row(group, i ? "clock-outline" : "clock-start",
+                                                   i ? s.settings_night_end : s.settings_night_start);
+    view.row = time.row;
+    view.value = settings_parts::trailing_text(
+        time.row, settings_model::night_time_text(static_cast<settings_model::NightTime>(i)), g_page_width / 2);
+    view.chevron = settings_parts::trailing_icon(time.row, "chevron-down");
+    settings_parts::make_tap(time.row, palette.button, on_night_time_clicked,
+                             reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+  }
+  if (night.mode == 1) {
+    display_slider_row(group, "brightness-4", s.settings_brightness, width, night.brightness_min, 100,
+                       night.brightness, on_night_brightness, &g_night_brightness_value);
+    set_percent_text(g_night_brightness_value, night.brightness);
+  }
+  display_slider_row(group, "brightness-6", s.settings_night_touch, width, night.brightness_min, 100,
+                     night.touch_brightness, on_night_touch, &g_night_touch_value);
+  set_percent_text(g_night_touch_value, night.touch_brightness);
+  display_slider_row(group, "timer-outline", s.settings_night_after, width, 0, settings_model::sleep_steps() - 1,
+                     night.after_index, on_night_after, &g_night_after_value);
+  set_step_text(g_night_after_value, night.after_index);
 }
 
 void build_display_page(lv_obj_t* page) {
@@ -557,6 +677,8 @@ void build_display_page(lv_obj_t* page) {
                      values.saver_brightness_max, values.saver_brightness, on_saver_brightness,
                      &g_saver_brightness_value);
   set_percent_text(g_saver_brightness_value, values.saver_brightness);
+
+  build_night_group(page, palette, width);
 
   // Advanced (user 2026-12-16, mockup popup-close): what the panel does by
   // itself after a time without a touch, at the page's end so the rows

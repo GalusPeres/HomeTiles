@@ -83,6 +83,7 @@ static bool persisted_config_equal(const DeviceConfig& a,
          a.home_return_seconds == b.home_return_seconds &&
          a.popup_close_enabled == b.popup_close_enabled &&
          a.popup_close_seconds == b.popup_close_seconds &&
+         night_mode::same(a.night, b.night) &&
          a.page_slide == b.page_slide &&
          a.auto_sleep_battery_enabled == b.auto_sleep_battery_enabled &&
          a.auto_sleep_battery_seconds == b.auto_sleep_battery_seconds &&
@@ -129,6 +130,22 @@ static uint16_t normalize_sleep_seconds(uint16_t seconds) {
     }
   }
   return closest;
+}
+
+// The night mode (#75) with the sleep steps for its time without a touch.
+static night_mode::Settings normalized_night(night_mode::Settings night) {
+  night = night_mode::normalized(night);
+  night.after_seconds = normalize_sleep_seconds(night.after_seconds);
+  return night;
+}
+
+static void put_night(BatchedNvsWrite::Preferences& prefs, const night_mode::Settings& night) {
+  prefs.putUChar("night_mode", night.mode);
+  prefs.putUShort("night_start", night.start);
+  prefs.putUShort("night_end", night.end);
+  prefs.putUChar("night_pct", night.brightness_pct);
+  prefs.putUChar("night_touch", night.touch_pct);
+  prefs.putUShort("night_after", night.after_seconds);
 }
 
 static uint8_t rotation_quarters_from_legacy(bool rotate_180) {
@@ -277,6 +294,7 @@ ConfigManager::ConfigManager() {
   // Off by default (user 2026-12-16): a popup stays until it is closed.
   config.popup_close_enabled = false;
   config.popup_close_seconds = 60;
+  config.night = night_mode::kDefaults;
   config.page_slide = false;
   config.auto_sleep_battery_enabled = config.auto_sleep_enabled;
   config.auto_sleep_battery_seconds = config.auto_sleep_seconds;
@@ -468,6 +486,13 @@ bool ConfigManager::load() {
   config.home_return_seconds = normalize_sleep_seconds(prefs.getUShort("home_ret_sec", 60));
   config.popup_close_enabled = prefs.getBool("popup_cl_en", false);
   config.popup_close_seconds = normalize_sleep_seconds(prefs.getUShort("popup_cl_sec", 60));
+  config.night.mode = prefs.getUChar("night_mode", night_mode::kDefaults.mode);
+  config.night.start = prefs.getUShort("night_start", night_mode::kDefaults.start);
+  config.night.end = prefs.getUShort("night_end", night_mode::kDefaults.end);
+  config.night.brightness_pct = prefs.getUChar("night_pct", night_mode::kDefaults.brightness_pct);
+  config.night.touch_pct = prefs.getUChar("night_touch", night_mode::kDefaults.touch_pct);
+  config.night.after_seconds = prefs.getUShort("night_after", night_mode::kDefaults.after_seconds);
+  config.night = normalized_night(config.night);
   config.page_slide = prefs.getBool("page_follow", false);
   config.auto_sleep_battery_enabled = prefs.isKey("sleep_bat_en")
                                       ? prefs.getBool("sleep_bat_en", config.auto_sleep_enabled)
@@ -779,6 +804,7 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
   prefs.putUShort("home_ret_sec", normalize_sleep_seconds(normalized.home_return_seconds));
   prefs.putBool("popup_cl_en", normalized.popup_close_enabled);
   prefs.putUShort("popup_cl_sec", normalize_sleep_seconds(normalized.popup_close_seconds));
+  put_night(prefs, normalized_night(normalized.night));
   prefs.putBool("page_follow", normalized.page_slide);
   prefs.putBool("sleep_bat_en", normalized.auto_sleep_battery_enabled);
   prefs.putUShort("sleep_bat_sec", normalized.auto_sleep_battery_seconds);
@@ -1007,6 +1033,21 @@ bool ConfigManager::savePopupClose(bool enabled, uint16_t seconds) {
 
   config.popup_close_enabled = enabled;
   config.popup_close_seconds = normalized_seconds;
+  return true;
+}
+
+bool ConfigManager::saveNight(const night_mode::Settings& night) {
+  const night_mode::Settings normalized = normalized_night(night);
+  if (night_mode::same(config.night, normalized)) return true;
+  Device::ScopedStorageWrite storage_write(BatchedNvsWrite::kNeedsDisplayGuard);
+  BatchedNvsWrite::Preferences prefs;
+  if (!prefs.begin(PREF_NAMESPACE, false)) {
+    Serial.println("ConfigManager: Failed to open night mode preferences");
+    return false;
+  }
+  put_night(prefs, normalized);
+  if (!BatchedNvsWrite::finish(prefs)) return false;
+  config.night = normalized;
   return true;
 }
 
@@ -1320,6 +1361,7 @@ void ConfigManager::clear() {
   config.head_messages = true;
   config.head_timers = true;
   config.head_mic_dot = true;
+  config.night = night_mode::kDefaults;
   config.page_slide = false;
   config.theme = 0;
   config.theme_auto_last = 0;

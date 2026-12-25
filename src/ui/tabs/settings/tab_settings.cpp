@@ -184,6 +184,12 @@ static void cancel_screensaver_brightness_preview() {
   screensaver_brightness_preview_timer = nullptr;
 }
 
+// A level that is not the display's now: shown while the finger sets it.
+static void preview_brightness(int percent) {
+  powerManager.previewDisplayBrightness(Device::backlightRawFromPercent(static_cast<uint8_t>(percent)));
+  schedule_screensaver_brightness_preview_restore();
+}
+
 // ---------- Settings model: Display (settings_model.h) ----------
 // The Settings screen (settings_screen.cpp) draws; these read and save the
 // real configuration.
@@ -258,7 +264,7 @@ uint32_t card_color() { return settings_tile_color(); }
 DisplayValues display_values() {
   const DeviceConfig& cfg = configManager.getConfig();
   DisplayValues values;
-  values.brightness = brightness_pct_from_raw(BoardHAL::getBrightness());
+  values.brightness = brightness_pct_from_raw(powerManager.normalBrightness());
   values.brightness_min = kSettingsBrightnessPctMin;
   values.brightness_max = kSettingsBrightnessPctMax;
   values.sleep_index = sleep_index_of(cfg.auto_sleep_enabled, cfg.auto_sleep_seconds);
@@ -301,7 +307,7 @@ uint8_t rotation_index() {
 
 void brightness_changed(int percent, bool final) {
   const uint8_t raw = brightness_raw_from_pct(percent);
-  BoardHAL::setBrightness(raw);
+  powerManager.previewDisplayBrightness(raw);
   if (!final) return;
   const DeviceConfig& cfg = configManager.getConfig();
   save_display_settings(raw, cfg.auto_sleep_enabled, cfg.auto_sleep_seconds);
@@ -348,8 +354,7 @@ void saver_changed(int index, bool final) {
 void saver_brightness_changed(int percent, bool final) {
   // Every touch previews the level, a tap on the current value too; one
   // second after the last one the normal UI returns to its own brightness.
-  powerManager.setDisplayBrightness(Device::backlightRawFromPercent(static_cast<uint8_t>(percent)));
-  schedule_screensaver_brightness_preview_restore();
+  preview_brightness(percent);
   if (!final) return;
   // A drag ending outside the slider (PRESS_LOST) commits like a release.
   if (configManager.saveScreensaverBrightness(static_cast<uint8_t>(percent))) {
@@ -369,6 +374,75 @@ void rotation_selected(uint8_t index) {
                              ? static_cast<uint8_t>((Device::kRotationDefault + index) & 0x03)
                              : (index ? Device::kRotationFlipped : Device::kRotationDefault));
 #endif
+}
+
+NightValues night_values() {
+  const night_mode::Settings& night = configManager.getConfig().night;
+  return {night.mode, night.brightness_pct, Device::kConfiguredBrightnessPercentMin, night.touch_pct,
+          static_cast<int>(sleep_index_from_seconds(night.after_seconds))};
+}
+
+// Every change is stored at once and heard by Home Assistant's entities.
+static void save_night(const night_mode::Settings& night) {
+  if (configManager.saveNight(night)) mqttPublishDeviceSettings();
+}
+
+void night_mode_selected(uint8_t mode) {
+  night_mode::Settings night = configManager.getConfig().night;
+  night.mode = mode;
+  save_night(night);
+}
+
+static uint16_t night_minute_of(NightTime which) {
+  const night_mode::Settings& night = configManager.getConfig().night;
+  return which == NightTime::Start ? night.start : night.end;
+}
+
+static const char* night_clock(int minute) {
+  static char text[16];
+  const DeviceConfig& cfg = configManager.getConfig();
+  clock_tile::format_time(text, sizeof(text), minute / 60, minute % 60,
+                          clock_tile::resolve_time_format(clock_tile::TIME_FORMAT_AUTO, cfg.global_time_format, cfg.language));
+  return text;
+}
+
+const char* night_time_text(NightTime which) { return night_clock(night_minute_of(which)); }
+
+const char* night_time_option(uint8_t index) { return night_clock(index * 30); }
+
+uint8_t night_time_selected(NightTime which) {
+  const uint16_t minute = night_minute_of(which);
+  return minute % 30 ? kNightTimeOptions : static_cast<uint8_t>(minute / 30);
+}
+
+void night_time_picked(NightTime which, uint8_t index) {
+  if (index >= kNightTimeOptions) return;
+  night_mode::Settings night = configManager.getConfig().night;
+  (which == NightTime::Start ? night.start : night.end) = static_cast<uint16_t>(index * 30);
+  save_night(night);
+}
+
+void night_brightness_changed(int percent, bool final) {
+  preview_brightness(percent);
+  if (!final) return;
+  night_mode::Settings night = configManager.getConfig().night;
+  night.brightness_pct = static_cast<uint8_t>(percent);
+  save_night(night);
+}
+
+void night_touch_changed(int percent, bool final) {
+  preview_brightness(percent);
+  if (!final) return;
+  night_mode::Settings night = configManager.getConfig().night;
+  night.touch_pct = static_cast<uint8_t>(percent);
+  save_night(night);
+}
+
+void night_after_changed(int index, bool final) {
+  if (!final) return;
+  night_mode::Settings night = configManager.getConfig().night;
+  night.after_seconds = sleep_seconds_from_index(index);
+  save_night(night);
 }
 
 SoundValues sound_values() {

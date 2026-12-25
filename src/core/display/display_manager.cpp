@@ -967,6 +967,15 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
 
   int16_t mapped_x = 0, mapped_y = 0;
   if (readTouch(mapped_x, mapped_y)) {
+    // At night the first touch only brightens the display (night_mode.h).
+    if (powerManager.nightTouch()) {
+      last_activity_time = millis();
+      powerManager.setHighPerformance(true);
+      g_ignore_touch_until_release = true;
+      drag_frames::released();
+      data->state = LV_INDEV_STATE_RELEASED;
+      return;
+    }
     page_slide::touch(true, mapped_x, mapped_y);
     data->state = page_slide::holds_touch() ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
     g_draw_at_release = true;

@@ -95,7 +95,7 @@ assert.match(handlers, /static void handlePopupAfterCommand\(const char\* payloa
 assert.match(handlers, /\{TopicKey::POPUP_AFTER_CMND, handlePopupAfterCommand, false\},/);
 assert.match(handlers, /publish_state\(TopicKey::POPUP_AFTER_STAT,\s*sleepLabelFromConfig\(cfg\.popup_close_enabled, cfg\.popup_close_seconds\)\);/);
 
-// The two texts in every language, the table's last entries.
+// The two texts in every language, before the Night mode's eight (#75).
 const expected = {
   De: ['Erweitert', 'Popup schließen'], En: ['Advanced', 'Close popup'], Fr: ['Avancé', 'Fermer le popup'],
   Pl: ['Zaawansowane', 'Zamknij popup'], Cs: ['Pokročilé', 'Zavřít popup'], Es: ['Avanzado', 'Cerrar popup'],
@@ -106,8 +106,8 @@ const tables = [...i18n.matchAll(/^static const Strings kStrings(\w+) = \{\n([\s
 assert.equal(tables.length, Object.keys(expected).length, 'every language');
 for (const [, code, body] of tables) {
   const lines = body.split('\n').map((line) => line.trim());
-  assert.deepEqual(lines.slice(-2), expected[code].map((text) => `"${text}",`), code);
+  assert.deepEqual(lines.slice(-10, -8), expected[code].map((text) => `"${text}",`), code);
 }
-assert.match(read('src/core/i18n/i18n.h'), /const char\* settings_advanced;\s*const char\* settings_popup_close;\s*\};/);
+assert.match(read('src/core/i18n/i18n.h'), /const char\* settings_advanced;\s*const char\* settings_popup_close;/);
 
 console.log('An open popup closes after inactivity, off by default: PASS');

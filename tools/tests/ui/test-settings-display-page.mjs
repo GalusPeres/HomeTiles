@@ -140,7 +140,7 @@ assert.match(style, /const uint32_t circle_card = hue \? from_icon_card\(card, c
 assert.match(style, /tone_color::g_from_icon_card\(color & 0xFFFFFF, pressed, 0\)/);
 // The slider rows share one length: the longest name x 1.3 (mockup applyProfile).
 const width = between(screen, 'int display_slider_width(int page_width) {', 'lv_obj_t* display_slider_row(');
-assert.match(width, /\{s\.settings_brightness, s\.settings_volume, s\.settings_sleep, s\.settings_home_return,\s*s\.settings_starts_after, s\.settings_popup_close\}/,
+assert.match(width, /\{s\.settings_brightness, s\.settings_volume, s\.settings_sleep, s\.settings_home_return,\s*s\.settings_starts_after, s\.settings_popup_close, s\.settings_night_touch,\s*s\.settings_night_after\}/,
   'the volume and Back to Home sliders start at the same x');
 assert.match(width, /name = name \* 13 \/ 10;/);
 assert.match(width, /3 \* settings_style::kRowGap -\s*settings_style::kValueWidth - name/);

@@ -30,9 +30,13 @@ struct String {
 };
 struct SerialShim { void printf(const char* format, ...); };
 extern SerialShim Serial;
+// A name of its own beside a C library that has one.
+#define strlcpy shim_strlcpy
 size_t strlcpy(char* out, const char* in, size_t size);
 #if defined(_WIN32)
 #define strcasecmp _stricmp
+#else
+#include <strings.h>
 #endif
 `,
   'esp_heap_caps.h': `#pragma once

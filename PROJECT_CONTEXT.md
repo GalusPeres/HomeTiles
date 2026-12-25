@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-24
+Last reviewed: 2026-12-25
 
 ## Sources of truth
 
@@ -14,23 +14,23 @@ Last reviewed: 2026-12-24
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b50` (SD/exFAT HW pending; `firmware_version.h`).
+- Test builds: `v0.9.12b51` (SD/exFAT HW pending; `firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- All v0.9.12 work: `experiment/p4-page-slide`, b48. Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
+- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b51, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
-- #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending.
+- #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other uneven clocks (51-52 MHz): `p4_dsi_line_timing.h`, HW pending.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
 - Power flow tile 28 (`src/types/power_flow/`): nodes in `/_tile_flow_entities` (lines 6/7: second sensor, HW pending), options in key_code; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
 - #119 (Guition V1): Helix (`src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
 - Status card, "Benachrichtigungen" (`src/ui/status/`), new message = middle card; Timer tile, V2 ok.
 - Audio page: 4 switches/speaker, limit #182, timer sound + boost 100-200 %. Wake sounds `timer_chime` 5-7 (mic shut 0.57 s). Card text needs Bridge >= b7; V2 card ok; HA STT often empty. HA 2025.10+ beeps for same-area devices.
-- Voice: mic/wake word off on a new panel (b500), on = listens (b852). Mic button: mockup first; #91 declined.
+- Voice: mic/wake word off on a new panel (b500), on = listens (b852). Mic button: mockup first.
 
 ## Do not retry (rejected with evidence)
 
@@ -50,9 +50,7 @@ Last reviewed: 2026-12-24
 ## Hardware validation
 
 - Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2).
-- P4 code is shared; panel/touch init, timings, revision and images stay profile-specific.
 - LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
-- JC4880P443 (PR #46): portrait 480x800, contributor-tested.
 - P4 v3 images (301-399): WS 10.1, 4B (#174), 4.3 (#135), JC8012 V3 = V2 code (#44), JC4880 owner ok; WS 7B (#41), 5, 7, 8 (#140), CrowPanel HW pending; 4B probes ST7703/JD9365DA (#173).
 - GS-T3E v2 owner ok (#93, S3, relays GPIO45/46/44); Waveshare 5-inch (#76, HX8394, own `dsi_driver`), CrowPanel V1.0 (#197, D0-D3 14-17, 1 bit) HW pending.
 - S3 800x480, HW pending: Waveshare 7-inch (PR #191), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on. 7B 1024x600, 21 MHz (PR #198, HW ok).
@@ -65,7 +63,7 @@ Last reviewed: 2026-12-24
 - Flash-write blue flash: IDF 6.1 DSI cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
 - #38: reporter SKU10153001-V2 vs ours SKU10153002-V2; exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails; any failed mount final until restart (`device.cpp`). Interrupt-WDT unproven.
 - #37: packets up to 65,535 bytes with bounded queues/ACKs; reporter confirmation pending.
-- lwIP TCP buffers in internal RAM (64 KB/socket): Web Admin pauses above 24 KB (`WebSendPacer`), 4 KB per write (b689 V2 ok; 512 B held the loop 1-6 s).
+- lwIP TCP buffers in internal RAM (64 KB/socket): large Web Admin answers leave by a task, 24 KB in flight (`web_background_send.h`), touch first (`web_touch_first.h`); b51 HW pending.
 
 ## Memory, flash, performance
 
@@ -76,7 +74,7 @@ Last reviewed: 2026-12-24
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; icon + text fonts unpack each glyph once (`glyph_cache.c`, P4 512 KB, S3 256, b599); a missing file downloads once from its release.
 - `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).
 - Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy (Tab5, 4B own).
-- Pending: artwork, sleep/wake, camera soak, memory minima, saver picture slots (b648).
+- Pending: camera soak, saver picture slots (b648).
 
 ## Camera
 
@@ -89,10 +87,10 @@ Last reviewed: 2026-12-24
 
 - One color rule (b378): color always from the icon; per tile only "Ausfuellen" (`tileFills`); own color only Clock/Text/Pixelanim; Light/Climate/Cover popups take the tile card and surface (b736/b789); light theme: filled tile kJewel, frame line per `frame_line`.
 - Radius fixed (b378): `tile_radius::kDefault`, circle 25 %, card per theme (dark `#1A1A1A`). Colors from `tone_color.h` (OKLCH); presses without theme recolor.
-- Half-grid: Sensor/Binary/Energy/Switch height 0.5, width >= 1 by 0.5; V7 size unchanged. Open: cross-grid import clamps whole tiles (HTTP 400), value fonts 32/40 clip in half tiles.
+- Half-grid: Sensor/Binary/Energy/Switch height 0.5, width >= 1 by 0.5; V7 size unchanged. Open: value fonts 32/40 clip in half tiles.
 - Titles: left beside the icon (#156/#169, b798), two lines, 255 bytes in `/_tile_titles`.
 - HW pending: radius reboot, screensaver child-click, Energy compact slots, Clock/Text border.
-- Layouts (`grid_layout.h`): classic, head bar landscape, upright; NVS `layout`; places `/_tile_grids/layouts.json`; folder entries (`grid_slots.h`, max 64), full storage blocks Save (`layoutStorageFull`); backups hold all three, import takes those its grid holds, a start keeps the choice (b509).
+- Layouts (`grid_layout.h`): classic, head bar landscape, upright; NVS `layout`; places `/_tile_grids/layouts.json`; folder entries (`grid_slots.h`, max 64), full storage blocks Save (`layoutStorageFull`); backups hold all three, import takes those its grid holds.
 - One look (b300): popup card margin 0, tiles one grid gap from the edge; popup header follows the head bar rule (`popup_layout.h`); card shadow width follows the radius (LVGL shadow cache, `shadow_width_for`, max 28 px).
 - Upright (b294): P4 panels upright under a landscape profile draw it directly (`drawUpright`); JC1060/7B upright, JC4880 landscape (b368) compile only.
 - Light theme: `ui_theme` roles + `SurfaceScope`; popups take the opener's surface. Screensaver Dark/Light: own screen (`tile_screen.h`), fills/popups like pages; b655 HW pending. Remembered LVGL objects clear on delete (9.6 `lv_obj_is_valid` reads freed ones).

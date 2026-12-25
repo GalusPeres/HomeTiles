@@ -452,6 +452,7 @@ void WebAdminServer::handleCoreDumpErase() {
     sendJsonError(server, 500, String("Erase failed: ") + esp_err_to_name(err));
     return;
   }
+  CrashLog::coreDumpErased();
   server.send(200, "application/json", "{\"success\":true}");
 }
 

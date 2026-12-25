@@ -49,6 +49,14 @@ bool isCrashReset(esp_reset_reason_t reason) {
   }
 }
 
+// The dump partition changes only in a crash, which restarts the panel, and by
+// the Web Admin's erase button. Asking again means reading and checksumming
+// the whole dump; every load of the Web Admin did it twice, in the UI loop,
+// and logged an error for a partition without a valid one.
+enum class StoredDump : uint8_t { Unknown, None, Valid };
+StoredDump g_stored_dump = StoredDump::Unknown;
+String g_stored_dump_line;
+
 // Identify a dump across reboots using PC, TCB, RA and its size.
 String dumpFingerprint(const esp_core_dump_summary_t& s) {
   size_t addr = 0;
@@ -145,11 +153,20 @@ void appendSummary(File& f, const esp_core_dump_summary_t& s) {
 namespace CrashLog {
 
 bool hasCoreDump() {
-  return esp_core_dump_image_check() == ESP_OK;
+  if (g_stored_dump == StoredDump::Unknown) {
+    g_stored_dump = esp_core_dump_image_check() == ESP_OK ? StoredDump::Valid : StoredDump::None;
+  }
+  return g_stored_dump == StoredDump::Valid;
+}
+
+void coreDumpErased() {
+  g_stored_dump = StoredDump::None;
+  g_stored_dump_line = String();
 }
 
 String coreDumpSummaryLine() {
   if (!hasCoreDump()) return String();
+  if (g_stored_dump_line.length()) return g_stored_dump_line;
   auto* s = static_cast<esp_core_dump_summary_t*>(
       calloc(1, sizeof(esp_core_dump_summary_t)));
   if (!s) return String();
@@ -170,6 +187,7 @@ String coreDumpSummaryLine() {
     line = buf;
   }
   free(s);
+  g_stored_dump_line = line;
   return line;
 }
 

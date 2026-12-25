@@ -25,8 +25,10 @@ constexpr const char* kLogPath = "/crashlog.txt";
 // logged yet, for example from a crash before this firmware revision.
 void logBootDiagnostics();
 
-// True when the coredump partition holds a valid core dump.
+// True when the coredump partition holds a valid core dump. Read once per run.
 bool hasCoreDump();
+// The Web Admin erased it.
+void coreDumpErased();
 
 // One-liner for the Web UI, for example "task=loopTask pc=0x4ff12345 ...".
 // Empty when no dump is present.

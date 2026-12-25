@@ -20,7 +20,7 @@ function form(values) {
 // --- Camera ---------------------------------------------------------------------------------------
 const camera = readRepoFile('src/types/camera/admin.js');
 const constants = camera.slice(camera.indexOf('const CAMERA_FITS'), camera.indexOf('function cameraEvery'));
-const cameraFunctions = ['cameraEvery', 'cameraTransparency', 'cameraPictureOptionsOf', 'cameraPictureOptions',
+const cameraFunctions = ['cameraEvery', 'cameraTransparency', 'cameraPictureOptionsOf', 'cameraPictureOptions', 'cameraDisplay',
   'saveCameraFields', 'loadCameraFields', 'cameraEditor', 'cameraText', 'cameraSourceOfKind', 'cameraFnv1a', 'cameraHex', 'cameraCoordinates',
   'cameraHundredths', 'cameraHttpsAddress', 'cameraEntryEntity', 'cameraEntryField', 'cameraParseRecord', 'cameraValidRows',
   'cameraRecordOf', 'cameraRowTitle', 'cameraTileIcon', 'cameraSyncTile', 'renderCameraEntries'].map(extractDeliveredFunction).join('\n');
@@ -44,11 +44,19 @@ cameraContext.loadCameraFields('t', clipboard);
 assert.deepEqual(['camera_entity', 'camera_display', 'camera_fit', 'camera_every', 'camera_transparency', 'camera_head', 'camera_tap']
   .map(field => pasted.value('t_' + field)), ['camera.door', '1', 'original', '25', '40', 'dark', '1'],
   'a pasted Camera tile keeps its picture options');
+// One that shows its video pastes as one.
+cameraContext.document = form({t_camera_entity: 'camera.door', t_camera_display: '2', t_camera_fit: 'fill', t_camera_every: '10',
+  t_camera_transparency: '0', t_camera_head: 'auto', t_camera_tap: '0'});
+sent.clear();
+cameraContext.saveCameraFields('t', {append: (key, value) => sent.set(key, value)});
+cameraContext.document = pasted;
+cameraContext.loadCameraFields('t', Object.fromEntries(sent));
+assert.equal(pasted.value('t_camera_display'), '2', 'a pasted Camera tile keeps its video');
 // The stored fields still load (GET /api/tiles).
 const stored = {sensor_entity: 'camera.door', sensor_display_mode: 1, sensor_decimals: 1, image_slideshow_sec: 20,
   key_code: 30, key_modifier: 1 | 2};
 assert.deepEqual({...cameraContext.cameraPictureOptionsOf(stored)},
-  {picture: true, fit: 'fit', every: 20, transparency: 30, head: 'light', tap: '1', shows: ''});
+  {picture: true, live: false, fit: 'fit', every: 20, transparency: 30, head: 'light', tap: '1', shows: ''});
 
 // --- Pixel animation ------------------------------------------------------------------------------
 const animation = readRepoFile('src/types/pixelanim/admin.js');

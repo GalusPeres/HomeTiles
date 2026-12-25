@@ -97,7 +97,8 @@ struct FS {
     return File{p, files.count(p) > 0};
   }
 } filesystem;
-FS& storageFS() { return filesystem; }
+namespace Device { FS& storageFS() { return filesystem; } }
+using Device::storageFS;
 bool storageReady() { return ready; }
 void yield() {}
 struct SerialPort {

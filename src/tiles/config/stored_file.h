@@ -14,7 +14,7 @@
 #if defined(DEVICE_LINUX)
 class StoredFile {
  public:
-  explicit StoredFile(const String& path) : file_(storageFS().open(path, FILE_READ)) {}
+  explicit StoredFile(const String& path) : file_(Device::storageFS().open(path, FILE_READ)) {}
   explicit operator bool() const { return file_ && !file_.isDirectory(); }
   size_t size() { return file_.size(); }
   size_t read(void* out, size_t bytes) { return file_.read(static_cast<uint8_t*>(out), bytes); }

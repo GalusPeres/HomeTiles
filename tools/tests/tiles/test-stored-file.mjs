@@ -27,6 +27,7 @@ const out = compileAndRun({
   harness: String.raw`
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -51,8 +52,15 @@ int searches = 0, next = 3, largest = 0;
 size_t piece = 1 << 20, breaks_at = static_cast<size_t>(-1);
 bool seek_fails = false;
 }
-using ssize_t = std::ptrdiff_t;
-#define off_t long long
+// Names of their own: a C library may bring the real ones along.
+using host_ssize_t = std::ptrdiff_t;
+using host_off_t = long long;
+#define ssize_t host_ssize_t
+#define off_t host_off_t
+#define open host_open
+#define close host_close
+#define lseek host_lseek
+#define read host_read
 #undef O_RDONLY
 #define O_RDONLY 0
 int open(const char* name, int mode) {

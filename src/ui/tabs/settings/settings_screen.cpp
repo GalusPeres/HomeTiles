@@ -109,6 +109,12 @@ struct NightTimeRow {
   lv_obj_t* chevron;
 };
 NightTimeRow g_night_times[2] = {};
+// What comes after the choice (its heading and row) belongs to the chosen mode.
+lv_obj_t* g_night_group = nullptr;
+uint32_t g_night_kept = 0;
+int g_night_width = 0;
+uint8_t g_night_mode_tapped = 0;
+lv_timer_t* g_night_timer = nullptr;
 
 // Localization page: one dropdown row per list.
 struct LocaleRow {
@@ -388,6 +394,7 @@ void clear_display_refs() {
   g_night_brightness_value = nullptr;
   g_night_touch_value = nullptr;
   g_night_after_value = nullptr;
+  g_night_group = nullptr;
   for (NightTimeRow& row : g_night_times) row = {};
 }
 
@@ -595,19 +602,9 @@ void on_night_time_clicked(lv_event_t* e) {
   open_night_times(static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e))));
 }
 
-// Night mode (#75): Normal shows only the choice, Dimmed and Off what belongs
-// to them.
-void build_night_group(lv_obj_t* page, const Colors& palette, int width) {
+void build_night_rows(lv_obj_t* group, const Colors& palette, int width) {
   const i18n::Strings& s = settings_model::text();
   const settings_model::NightValues night = settings_model::night_values();
-  settings_parts::section(page, s.settings_night, false);
-  lv_obj_t* group = settings_parts::group(page, palette);
-  settings_parts::Row mode = settings_parts::row(group, "weather-night", s.settings_screen);
-  const char* const modes[] = {s.settings_night_normal, s.settings_night_dim, s.settings_night_off};
-  settings_parts::segment(mode.row, modes, 3, night.mode, palette.group, [](lv_obj_t*, uint8_t index) {
-    settings_model::night_mode_selected(index);
-    lv_async_call(rebuild_display_async, nullptr);
-  });
   if (night.mode == 0) return;
   for (uint8_t i = 0; i < 2; ++i) {
     NightTimeRow& view = g_night_times[i];
@@ -631,6 +628,49 @@ void build_night_group(lv_obj_t* page, const Colors& palette, int width) {
   display_slider_row(group, "timer-outline", s.settings_night_after, width, 0, settings_model::sleep_steps() - 1,
                      night.after_index, on_night_after, &g_night_after_value);
   set_step_text(g_night_after_value, night.after_index);
+}
+
+// The tapped mode shows at once; stored and with its rows it comes a moment
+// later. Until b65 the whole page was built again before anything showed, 210
+// to 310 ms on the S3 (user log 2026-12-25).
+constexpr uint32_t kNightModeAfterMs = 40;
+uint32_t page_key(Category category);
+
+void apply_night_mode(lv_timer_t*) {
+  g_night_timer = nullptr;
+  settings_model::night_mode_selected(g_night_mode_tapped);
+  if (!g_night_group) return;  // the page has gone meanwhile
+  settings_parts::close_options();
+  while (lv_obj_get_child_count(g_night_group) > g_night_kept) lv_obj_delete(lv_obj_get_child(g_night_group, -1));
+  g_night_brightness_value = nullptr;
+  g_night_touch_value = nullptr;
+  g_night_after_value = nullptr;
+  for (NightTimeRow& row : g_night_times) row = {};
+  build_night_rows(g_night_group, colors(), g_night_width);
+  page_of(Category::Display).key = page_key(Category::Display);
+}
+
+// Night mode (#75): Normal shows only the choice, Dimmed and Off what belongs
+// to them.
+void build_night_group(lv_obj_t* page, const Colors& palette, int width) {
+  const i18n::Strings& s = settings_model::text();
+  settings_parts::section(page, s.settings_night, false);
+  g_night_group = settings_parts::group(page, palette);
+  g_night_width = width;
+  settings_parts::Row mode = settings_parts::row(g_night_group, "weather-night", s.settings_screen);
+  const char* const modes[] = {s.settings_night_normal, s.settings_night_dim, s.settings_night_off};
+  settings_parts::segment(mode.row, modes, 3, settings_model::night_values().mode, palette.group,
+                          [](lv_obj_t*, uint8_t index) {
+                            g_night_mode_tapped = index;
+                            if (g_night_timer) {
+                              lv_timer_reset(g_night_timer);
+                              return;
+                            }
+                            g_night_timer = lv_timer_create(apply_night_mode, kNightModeAfterMs, nullptr);
+                            lv_timer_set_repeat_count(g_night_timer, 1);
+                          });
+  g_night_kept = lv_obj_get_child_count(g_night_group);
+  build_night_rows(g_night_group, palette, width);
 }
 
 void build_display_page(lv_obj_t* page) {

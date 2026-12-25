@@ -221,6 +221,19 @@ const screen = read('src/ui/tabs/settings/settings_screen.cpp');
 const page = screen.slice(screen.indexOf('void build_display_page('));
 assert.ok(page.indexOf('s.settings_screensaver') < page.indexOf('build_night_group(page, palette, width);') &&
   page.indexOf('build_night_group(page, palette, width);') < page.indexOf('s.settings_advanced'), 'its place on the page');
+// A tapped mode shows at once: stored, and only the rows that belong to it built
+// anew, after the picture with it. The whole page came first until b65, 210 to
+// 310 ms on the S3 (user log 2026-12-25). The heading stands in the group too.
+const chosen = screen.slice(screen.indexOf('void apply_night_mode(lv_timer_t*) {'));
+assert.match(chosen, /settings_model::night_mode_selected\(g_night_mode_tapped\);\s*if \(!g_night_group\) return;/, 'stored also when the page has gone');
+assert.match(chosen, /while \(lv_obj_get_child_count\(g_night_group\) > g_night_kept\) lv_obj_delete\(lv_obj_get_child\(g_night_group, -1\)\);/);
+assert.match(chosen, /page_of\(Category::Display\)\.key = page_key\(Category::Display\);/, 'the kept page is current');
+const group = chosen.slice(chosen.indexOf('void build_night_group('), chosen.indexOf('\n}\n', chosen.indexOf('void build_night_group(')));
+assert.match(group, /g_night_mode_tapped = index;[\s\S]*lv_timer_create\(apply_night_mode, kNightModeAfterMs, nullptr\)/);
+assert.doesNotMatch(group, /night_mode_selected|rebuild_display_async/);
+assert.ok(group.indexOf('settings_parts::segment(') < group.indexOf('g_night_kept = lv_obj_get_child_count(g_night_group);') &&
+  group.indexOf('g_night_kept =') < group.indexOf('build_night_rows(g_night_group'));
+assert.match(screen, /void clear_display_refs\(\) \{[^}]*g_night_group = nullptr;/);
 const icons = read('tools/icons/core-icons.txt').split(/\r?\n/);
 for (const icon of ['weather-night', 'clock-start', 'clock-outline', 'brightness-4', 'brightness-6', 'timer-outline']) {
   assert.ok(screen.includes(`"${icon}"`) && icons.includes(icon), icon + ' is built in');

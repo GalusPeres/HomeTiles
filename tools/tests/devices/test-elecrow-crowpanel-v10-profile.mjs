@@ -79,7 +79,7 @@ assert.deepEqual([profile.key, profile.metadataDeviceKey, profile.define],
 for (const field of ['chipFamily', 'flashSize', 'siliconVariant', 'minimumRevision', 'maximumRevision', 'rxVariant', 'publish']) {
   assert.equal(profile[field], base[field], field);
 }
-assert.equal(profile.installer.status, 'validation-pending', 'nobody ran it yet');
+assert.equal(profile.installer.status, 'supported', 'an owner confirmed it (#197, 2026-12-24)');
 assert.match(profile.installer.hardwareCheck, /ESP32 P4-Advance HMI Display 10\.1 V1\.0/, 'the print on the board tells the versions apart');
 assert.match(base.installer.hardwareCheck, /board version V1\.2/);
 assert.ok(releaseAssetNames('v1.2.3').includes('hometiles_v1.2.3_elecrow_crowpanel_10_1_v10.bin'));

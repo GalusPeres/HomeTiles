@@ -124,4 +124,3 @@ Entity states use `<prefix>/<entity>/...`. The Bridge sends them itself; Home As
     | `<base>/stat/display_rotation` | Panel to HA | Rotation and steps, `{"degrees":90,"options":[0,90,180,270]}` |
     | `<base>/cmnd/io/{channel_id}` | HA to panel | Local Switch command (`ON` / `OFF`), or an LED strip's, `{"state":"on","rgb_color":[255,0,0],"effect":"rainbow"}` |
     | `<base>/stat/io/{channel_id}` | Panel to HA | Local Switch, temperature, humidity, or LED strip state, or an event of a push button or encoder, `{"event_type":"turn_right","steps":3}` |
-

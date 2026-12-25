@@ -47,7 +47,8 @@ function packageSize(size) {
   {cwd: root, encoding: 'utf8', env: {...process.env, HOMETILES_TEST_BUILD: 'false'}});
 }
 try {
-  fs.writeFileSync(path.join(directory, 'HomeTiles.ino.merged.bin'), image(0x10000 + 512, 0x10000));
+  // The factory image as the compiler leaves it, padded to the whole flash.
+  fs.writeFileSync(path.join(directory, 'HomeTiles.ino.merged.bin'), image(profile.flashSize, 0x10000));
   // The size rejected by CI and the exact OTA boundary are both valid.
   for (const size of [6702778, 0x680000]) {
     const result = packageSize(size);

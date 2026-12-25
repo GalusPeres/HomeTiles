@@ -98,7 +98,7 @@ assert.equal(installer.siliconVariant, 'pre_v3');
 assert.equal(installer.status, 'supported');
 
 for (const [file, marker] of [
-  ['README.md', 'https://galusperes.github.io/#device-support'],
+  ['README.md', 'https://galusperes.github.io/panels/'],
   ['docs/index.md', '| Guition JC4880P443 | 4.3" / 480×800 |'],
   ['docs/index.md', 'Support details for Guition JC4880P443'],
   ['RELEASING.md', '70 binaries'],

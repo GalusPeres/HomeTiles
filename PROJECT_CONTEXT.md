@@ -14,14 +14,14 @@ Last reviewed: 2026-12-25
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b64` (SD/exFAT HW pending; `firmware_version.h`).
+- Test builds: `v0.9.12b65` (SD/exFAT HW pending; `firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b64, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
+- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b65, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other uneven clocks (51-52 MHz): `p4_dsi_line_timing.h`, HW pending.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -38,7 +38,7 @@ Last reviewed: 2026-12-25
 - LVGL 2 draw threads: glyph artifacts.
 - LVGL drawing in PSRAM (b576).
 - Page pictures by CPU copy (b579), S3 wipe (b13), page turn in tile columns (b587): slow.
-- V2 band 100 KB (b588/b589): PPA hung.
+- V2 band 100 KB: PPA hung.
 - S3 bands by GDMA (b9, b11): the picture slips. P4 saver in bands. P4 DMA lists in PSRAM (b14), 16-bit reads (b19), popup/menu effects (b20-b23 slower, b29).
 - S3 GT911 config writes: fixed (version 250).
 - P4 OTA: throttling, PSRAM staging, TLS-to-flash streaming, Hosted restart, permanent SDIO buffers.
@@ -72,14 +72,15 @@ Last reviewed: 2026-12-25
 - b60, HW pending: `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram` (S3 20, P4 10 KB); unused draw formats dropped.
 - LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; other tables in PSRAM.
-- S3 mallocs > 32 B prefer PSRAM (b324).
+- S3 settings: pixel clock stopped (`rgb_pause.h`, b65); files dark.
+- S3 mallocs > 32 B prefer PSRAM.
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; glyphs unpacked once (`glyph_cache.c`); a missing file downloads once from its release.
 - `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).
 - Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy (Tab5, 4B own).
 
 ## Camera
 
-- Stream: one Bridge FFmpeg per camera/fps/quality (lingers 30 s), thinned first; Bridge branch `feature/camera-ready`: starts at the request, other view (`also`) from the same one; tcp-ack-v1, 32 KB chunks: P4 x4, others x2, a failure one step slower, last 8 KB x1 (b61 ok). P4 decodes in hardware, S3 with esp_new_jpeg beside receiving (`picture_beside.h`; b63 10 FPS).
+- Stream: one Bridge FFmpeg per camera/fps/quality (lingers 30 s), thinned first; Bridge b2: starts at the request, other view (`also`) from the same one; tcp-ack-v1, 32 KB chunks: P4 x4, others x2, a failure one step slower, last 8 KB x1 (b61 ok). P4 decodes in hardware, S3 with esp_new_jpeg beside receiving (`picture_beside.h`; b64 14.5 FPS).
 - Core 0 tasks (b64): one above idle, each calls `idle_gives_way::rest()`; without = watchdog (b62).
 - Full screen (#65): frames in the framebuffer's size and turn, decoded straight into it, black until the first, Bridge asked first (b64); V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
 - Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `local_camera_board.*`, opt-in `local_cam_en`. Bridge quarter turn = upright strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). IDF 6.1: CSI input RGB565, created on loop core. V2/8-inch ok (#56).
@@ -114,4 +115,4 @@ Last reviewed: 2026-12-25
 - Direct link: TCP 8140, Bridge = broker, frames sealed with pairing keys (`docs-dev/bridge-link.md`). The panel declares its entities; without a password only released ones and Energy Dashboard categories reach it. Picker: Recent/Favorites/All (b369).
 - Security: optional Web Admin password (PBKDF2 300k), sessions, CSRF; command channel pairing v2 (X25519, 6-digit code), `docs-dev/command-encryption.md`.
 - Stable tile IDs in reserved PackedTileV7 bytes.
-- Languages en/de/fr/pl/cs/es/it/sk/ru are data only; `test-i18n-panel-glyphs` checks all text sizes. Russian (PR #124): Cyrillic fallbacks (`generate-cyrillic-fonts.mjs`), JCUKEN keys. Fit cs/es/sk/ru pending.
+- Languages en/de/fr/pl/cs/es/it/sk/ru are data only; `test-i18n-panel-glyphs` checks all text sizes. Russian (PR #124): Cyrillic fallbacks (`generate-cyrillic-fonts.mjs`), JCUKEN keys.

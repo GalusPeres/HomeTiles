@@ -404,7 +404,7 @@ constexpr uint32_t kNotifyStream = 1u << 5;
 constexpr uint32_t kNotifyStreamStop = 1u << 6;
 
 constexpr uint32_t kWorkerStackBytes = 8192;
-// Same core as the MQTT worker and the HA camera's tasks, one below them (b62):
+// Same core and idle priority as the MQTT worker and the HA camera decoder:
 // never outrank the worker that has to upload the snapshot.
 constexpr UBaseType_t kWorkerPriority = tskIDLE_PRIORITY;
 constexpr uint32_t kPipelineIdleReleaseMs = 30000;

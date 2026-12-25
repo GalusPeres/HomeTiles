@@ -6,6 +6,7 @@
 #include "src/network/wifi_event_log_limit.h"
 #include "src/network/hosted_wifi_start_guard.h"
 #include "src/core/config/config_manager.h"
+#include "src/core/tasks/idle_gives_way.h"
 #include "src/network/mqtt/mqtt_handlers.h"
 #include "src/network/mqtt/mqtt_topics.h"
 #include "src/network/bridge/ha_bridge_config.h"
@@ -1375,6 +1376,8 @@ void HomeTilesNetworkManager::finishMqttConnect(const char* stat_topic) {
 
 // ========== Single-Owner MQTT: Worker ==========
 void HomeTilesNetworkManager::beginMqttWorker() {
+  // The worker's core, and the camera's (HomeTiles.ino).
+  idle_gives_way::begin(ARDUINO_RUNNING_CORE == 0 ? 1 : 0);
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
   Serial.println(
       "[Network] ESP-Hosted SDIO buffers: DMA-capable PSRAM preferred, "

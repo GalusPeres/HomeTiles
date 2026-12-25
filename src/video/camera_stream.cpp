@@ -9,6 +9,7 @@
 
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
+#include "src/core/tasks/idle_gives_way.h"
 #include "src/devices/device_select.h"
 #include "src/network/network_manager.h"
 #include "src/ui/shared/ui_theme.h"
@@ -87,14 +88,12 @@ constexpr size_t kCameraChunkBytes = tcp_ack::kChunkBytes;
 // The largest chunk a Bridge may announce (camera_transport asks for 32 KB;
 // the 8 KB of the wire contract stays the default and the fallback).
 constexpr size_t kCameraMaxChunkBytes = 32 * 1024;
-// One above idle, as the network worker on this core (HomeTiles.ino): neither
-// outranks the other, explicit yields within each frame share the CPU time.
-// Until b61 both ran at idle priority. The idle task never gives its turn up
-// (configIDLE_SHOULD_YIELD 0 in arduino-esp32 4.0) and sleeps through it, so
-// a task beside it got every other millisecond at best: a picture took the S3
-// 79 ms to decode (user log 2026-12-25). Whatever runs here pauses for a tick
-// after every frame, the idle task has to feed the watchdog.
-constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY + 1;
+// Never outrank the MQTT worker on this core. Both run at idle priority;
+// explicit yields within each frame share CPU time without slowing the JPEG/PPA
+// path. The idle task beside them gives way (idle_gives_way.h) and still feeds
+// the watchdog. Never above it: in b62 the camera's two tasks and the worker
+// kept it out for 5 s and the S3 restarted (core dump 2026-12-25).
+constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY;
 constexpr uint32_t kCameraTaskStackBytes = 16384;
 constexpr uint32_t kCameraConnectTimeoutMs = 4000;
 constexpr uint32_t kSocketPollTimeoutMs = 250;
@@ -1907,10 +1906,11 @@ static void run_camera_task() {
       const camera_sync::StreamMeter::PerFrame part = meter.perFrame(meter_now_us - meter_started_us);
       Serial.printf(
           "[CameraStream] Per frame: before=%.1fms inside=%.1fms reading=%.1fms own=%.1fms "
-          "(block=%uKB)\n",
+          "(block=%uKB) | idle task away %u ms at most\n",
           static_cast<double>(part.before_ms), static_cast<double>(part.inside_ms),
           static_cast<double>(part.reading_ms), static_cast<double>(part.own_ms),
-          static_cast<unsigned>(chunk_bytes / 1024U));
+          static_cast<unsigned>(chunk_bytes / 1024U),
+          static_cast<unsigned>(idle_gives_way::takeLongestAwayMs()));
       meter.clear();
       meter_started_us = meter_now_us;
       frames_logged = frames_now;

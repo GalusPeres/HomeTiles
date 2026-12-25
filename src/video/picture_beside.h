@@ -105,8 +105,7 @@ class PictureBeside {
       if (ending_.load()) break;
       if (!decode_(jpeg_, bytes_)) failed_.store(true);
       xSemaphoreGive(free_);
-      // Above the idle task, which feeds the watchdog of this core: a tick for
-      // it after every picture, however fast they come.
+      // A tick for whatever stands below, however fast the pictures come.
       vTaskDelay(1);
     }
     xSemaphoreGive(ended_);

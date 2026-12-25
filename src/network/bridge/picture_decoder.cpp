@@ -43,13 +43,11 @@ void task(void*) {
   }
 }
 
-// One above idle like the camera's and the network worker's on the same core:
-// none outranks the other, and the idle task no longer sleeps away half of the
-// time (camera_stream.cpp kCameraTaskPriority). It rests until the loop took a
-// picture and gave the next, so the idle task keeps its turns.
+// At idle priority like the camera's: it never holds up the network worker on
+// the same core. The idle task gives way to it (idle_gives_way.h).
 bool ensure_task() {
   if (g_task) return true;
-  if (xTaskCreatePinnedToCoreWithCaps(task, "pictures", kStackBytes, nullptr, tskIDLE_PRIORITY + 1, &g_task,
+  if (xTaskCreatePinnedToCoreWithCaps(task, "pictures", kStackBytes, nullptr, tskIDLE_PRIORITY, &g_task,
                                       ARDUINO_RUNNING_CORE == 0 ? 1 : 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) {
     return true;
   }

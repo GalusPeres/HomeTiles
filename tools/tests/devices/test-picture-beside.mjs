@@ -6,10 +6,7 @@
 // its buffer at once; the next one really comes in while the one before is
 // being decoded; a failure, a stop, no memory and no task all end well.
 //
-// And the tasks of the second core stand one above the idle task, together:
-// beside it they got every other millisecond at best (idle never yields in
-// arduino-esp32 4.0). So nothing there may wait without sleeping, or the idle
-// task misses the watchdog and the panel restarts.
+// Who gets the core meanwhile: test-idle-gives-way.mjs. Waiting there sleeps.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
@@ -295,17 +292,11 @@ assert.doesNotMatch(task.slice(starts, ends), /\breturn;/, 'no way out of the lo
 assert.match(stream, /if \(g_picture_beside\.running\(\)\) return g_picture_beside\.give\(jpeg, jpeg_bytes, stream_stop_requested\);\n#endif\n  return decode_and_keep\(jpeg, jpeg_bytes\);/);
 assert.equal([...stream.matchAll(/g_decode_times\b/g)].length, 7, 'its times only under the lock (note_decode, take_decode_times)');
 
-// Priorities: the camera's, the network worker's and the picture decoder's
-// tasks of the second core stand together, one above idle.
-assert.match(stream, /constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY \+ 1;/);
 assert.match(stream, /"cameraJpeg", kCameraTaskStackBytes, nullptr, kCameraTaskPriority,/);
 assert.match(stream, /start\("cameraDecode", kCameraTaskStackBytes, kCameraTaskPriority,/);
 const sketch = read('HomeTiles.ino');
-assert.match(sketch, /mqtt_worker_task, "mqttWorker", 12288,\s*nullptr, tskIDLE_PRIORITY \+ 1,/);
-assert.match(read('src/network/bridge/picture_decoder.cpp'), /"pictures", kStackBytes, nullptr, tskIDLE_PRIORITY \+ 1, &g_task,/);
 
-// The idle task's turns: a real pause in every loop of theirs. taskYIELD() and
-// yield() never reach a task below.
+// Waiting on this core sleeps, it never spins.
 assert.match(task.slice(loop, ends), /vTaskDelay\(1\);\n  \}\n/, 'after every frame');
 assert.match(sketch, /networkManager\.serviceMqttWorker\(\);\s*vTaskDelay\(pdMS_TO_TICKS\(2\)\);/);
 const mqtt = read('src/network/vendor/pubsubclient/PubSubClient.cpp');
@@ -315,4 +306,4 @@ assert.equal(waits.length, 2);
 for (const [, body] of waits) assert.match(body, /vTaskDelay\(1\);/, 'waiting for the broker sleeps');
 const link = read('src/network/link/bridge_link_client.cpp');
 assert.match(link, /if \(deadlinePassed\(deadline_ms\)\) return false;\s*vTaskDelay\(pdMS_TO_TICKS\(5\)\);/);
-console.log('Pictures decoded beside the receiving, the second core\'s tasks above idle with their pauses: PASS');
+console.log('Pictures decoded beside the receiving, in order and to the end: PASS');

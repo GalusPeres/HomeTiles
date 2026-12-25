@@ -10,6 +10,7 @@ namespace {
 
 constexpr char kNamespace[] = "camstream";
 constexpr char kRunKey[] = "fast_run";    // the running level + 1, 0: none
+constexpr char kRunFirmwareKey[] = "run_fw";  // the firmware kRunKey was set by
 constexpr char kSafeKey[] = "safe_fw";    // the firmware kSafeLevelKey is for
 constexpr char kSafeLevelKey[] = "safe_lvl";
 
@@ -32,6 +33,7 @@ uint8_t limited(uint8_t level) { return level < kSafeLevel ? level : kSafeLevel;
 void write_run_mark(uint8_t mark) {
   Preferences prefs;
   if (!prefs.begin(kNamespace, false)) return;
+  if (mark) prefs.putString(kRunFirmwareKey, FW_VERSION);
   prefs.putUChar(kRunKey, mark);
   prefs.end();
   g_run_marked = mark != 0;
@@ -44,16 +46,18 @@ void log_level(const char* why) {
 
 // Once per boot: a mark left from the last boot means it ended while a fast
 // stream ran (a crash or wedge restart), so this firmware keeps the next
-// slower one.
+// slower one. Another firmware's mark is none of this one's: b62 crashed, and
+// b63, installed before the next stream, went slow for it (2026-12-25).
 void ensure_ready() {
   if (g_ready) return;
   g_ready = true;
   Preferences prefs;
   if (!prefs.begin(kNamespace, false)) return;
   // The mark names the level that ran by its number + 1: the next one's.
-  if (const uint8_t next = prefs.getUChar(kRunKey, 0)) {
+  const uint8_t next = prefs.getUChar(kRunKey, 0);
+  if (next) prefs.putUChar(kRunKey, 0);
+  if (next && prefs.getString(kRunFirmwareKey, "") == FW_VERSION) {
     g_level = limited(next);
-    prefs.putUChar(kRunKey, 0);
     prefs.putString(kSafeKey, FW_VERSION);
     prefs.putUChar(kSafeLevelKey, g_level);
     log_level("the last restart came while a fast stream ran, kept for this firmware");

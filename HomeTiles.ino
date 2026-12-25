@@ -801,8 +801,10 @@ static bool tile_updates_held_for_touch() {
 //
 // Only this task accesses PubSubClient (connect/loop/publish/subscribe and
 // setBufferSize). Other tasks use outbound queues or volatile flags; see
-// network_manager.h. Idle priority lets IDLE0 service the watchdog, and a
-// PSRAM stack preserves scarce internal memory.
+// network_manager.h. One above the idle task, as the camera's tasks on this
+// core; every pass rests for it, IDLE0 services the watchdog
+// (src/core/tasks/idle_gives_way.h). A PSRAM stack preserves scarce internal
+// memory.
 static void mqtt_worker_task(void* param) {
   (void)param;
   for (;;) {
@@ -1213,7 +1215,7 @@ void setup() {
     networkManager.beginMqttWorker();
     const BaseType_t mqtt_worker_core = (ARDUINO_RUNNING_CORE == 0) ? 1 : 0;
     if (xTaskCreatePinnedToCoreWithCaps(mqtt_worker_task, "mqttWorker", 12288,
-                                        nullptr, tskIDLE_PRIORITY,
+                                        nullptr, tskIDLE_PRIORITY + 1,
                                         &g_mqtt_worker_handle, mqtt_worker_core,
                                         MALLOC_CAP_SPIRAM) == pdPASS) {
       Serial.printf("[Setup] Network worker started on core %d\n", (int)mqtt_worker_core);

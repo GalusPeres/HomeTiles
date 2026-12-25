@@ -21,6 +21,8 @@
 
 #include <atomic>
 
+#include "src/core/tasks/idle_gives_way.h"
+
 namespace camera_sync {
 
 class PictureBeside {
@@ -50,6 +52,7 @@ class PictureBeside {
   }
 
   bool running() const { return task_ != nullptr; }
+  TaskHandle_t task() const { return task_; }
 
   // Waits for the picture before, then hands this one over (copied, the
   // caller's buffer is free for the next). False once a picture could not be
@@ -107,6 +110,7 @@ class PictureBeside {
       xSemaphoreGive(free_);
       // A tick for whatever stands below, however fast the pictures come.
       vTaskDelay(1);
+      idle_gives_way::rest();
     }
     xSemaphoreGive(ended_);
   }

@@ -11,6 +11,7 @@ using namespace bridge_link;
 namespace {
 
 constexpr uint32_t kConnectTimeoutMs = 4000;
+constexpr uint32_t kAskSocketMs = 100;  // see connected()
 // Frames handled per loop() call; the worker keeps servicing its queues
 // between calls, as with the vendored PubSubClient.
 constexpr uint8_t kMaxFramesPerLoop = 8;
@@ -96,8 +97,15 @@ void BridgeLinkClient::disconnect() {
   fail(kDisconnected);
 }
 
+// Asking the socket whether the Bridge hung up peeks into it, four times in
+// every pass of the worker, every 2 ms: with the pass around it a sixth of the
+// S3's second core (core dump 2026-12-25, run time counters). Ten times a
+// second does as well; a write that fails says so at once.
 bool BridgeLinkClient::connected() {
   if (!connected_) return false;
+  const uint32_t now = millis();
+  if (client_ && static_cast<uint32_t>(now - last_asked_ms_) < kAskSocketMs) return true;
+  last_asked_ms_ = now;
   if (!client_ || !client_->connected()) {
     fail(kDisconnected);
     return false;
@@ -241,7 +249,7 @@ bool BridgeLinkClient::connect(const char* device_id, const char* base,
   pair_mode_ = !session;
   connected_ = true;
   state_ = kConnected;
-  last_rx_ms_ = last_tx_ms_ = last_ping_ms_ = millis();
+  last_rx_ms_ = last_tx_ms_ = last_ping_ms_ = last_asked_ms_ = millis();
   tx_since_rx_ = pings_since_rx_ = 0;
   return true;
 }

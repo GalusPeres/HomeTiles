@@ -20,7 +20,15 @@ assert.match(condition, /now - last_tx_ms_\) >= kPingIdleMs/, 'a ping after noth
 assert.match(condition, /now - last_rx_ms_\) >= kPingIdleMs/, 'a ping after nothing came back');
 assert.match(condition, /\|\|/, 'either silence is enough');
 assert.match(header, /uint32_t last_ping_ms_ = 0;/);
-assert.match(client, /last_rx_ms_ = last_tx_ms_ = last_ping_ms_ = millis\(\);/, 'a new connection starts the clocks');
+assert.match(client, /last_rx_ms_ = last_tx_ms_ = last_ping_ms_ = last_asked_ms_ = millis\(\);/, 'a new connection starts the clocks');
+
+// The socket is asked ten times a second whether the Bridge hung up, not in
+// every pass of the worker (every 2 ms, four times each: a sixth of the S3's
+// second core, core dump 2026-12-25). The first call after a connection never
+// answers from an older one, and a write that fails still says so at once.
+assert.match(client, /constexpr uint32_t kAskSocketMs = 100;/);
+assert.match(client, /bool BridgeLinkClient::connected\(\) \{\s*if \(!connected_\) return false;\s*const uint32_t now = millis\(\);\s*if \(client_ && static_cast<uint32_t>\(now - last_asked_ms_\) < kAskSocketMs\) return true;\s*last_asked_ms_ = now;\s*if \(!client_ \|\| !client_->connected\(\)\) \{\s*fail\(kDisconnected\);\s*return false;/);
+assert.match(client, /void BridgeLinkClient::fail\(int state\) \{[^}]*connected_ = false;/);
 
 // The rule on a timeline: the panel publishes every 2.6 s, the Bridge only
 // answers pings. The receive side must never stay silent for 45 s.

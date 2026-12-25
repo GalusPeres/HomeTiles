@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include "src/core/tasks/idle_gives_way.h"
 #include "src/ui/screensaver/image_screensaver.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32S31)
@@ -40,14 +41,15 @@ void task(void*) {
                                                              g_job.picture.width, g_job.picture.height);
     g_job.picture.took_ms = millis() - started_ms;
     g_stage.store(Stage::Done, std::memory_order_release);
+    idle_gives_way::rest();
   }
 }
 
-// At idle priority like the camera's: it never holds up the network worker on
-// the same core. The idle task gives way to it (idle_gives_way.h).
+// One above the idle task like the camera's: it never holds up the network
+// worker on the same core, and rests for the idle task (idle_gives_way.h).
 bool ensure_task() {
   if (g_task) return true;
-  if (xTaskCreatePinnedToCoreWithCaps(task, "pictures", kStackBytes, nullptr, tskIDLE_PRIORITY, &g_task,
+  if (xTaskCreatePinnedToCoreWithCaps(task, "pictures", kStackBytes, nullptr, tskIDLE_PRIORITY + 1, &g_task,
                                       ARDUINO_RUNNING_CORE == 0 ? 1 : 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) {
     return true;
   }

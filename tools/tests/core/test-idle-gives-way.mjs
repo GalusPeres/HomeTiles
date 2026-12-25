@@ -4,11 +4,15 @@
 // task of the highest priority, then to the end of its list; a new choice with
 // every tick, interrupt, yield and wait. The idle task's loop is ESP-IDF's: its
 // hooks, then sleep until the next interrupt if all of them allow it. The hook
-// is the real file. The times are the S3's (user logs 2026-12-25).
+// and rest() are the real file. The times are the S3's: the decoder's from the
+// run time counters of b62's core dump, the rest set so that the three builds
+// before come out as the panel showed them (user logs 2026-12-25).
 //
-// Three arrangements: until b61 the tasks shared with an idle task that slept
-// through its turns (half the core gone); b62 put them above it (the watchdog
-// restarted the panel, core dump 2026-12-25); now the idle task gives way.
+// Four arrangements: until b61 the tasks shared with an idle task that slept
+// through its turns (9.6 pictures a second); b62 put them above it (14.3, then
+// the watchdog restarted the panel); in b63 they shared with an idle task that
+// yields (11, its many short turns cost the rest). Now they stand above it and
+// rest together.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
@@ -26,8 +30,8 @@ inline SerialShim Serial;
 using UBaseType_t = unsigned;
 int esp_register_freertos_idle_hook_for_cpu(bool (*hook)(), UBaseType_t core);
 `,
-  'freertos/FreeRTOS.h': '#pragma once\n',
-  'freertos/task.h': '#pragma once\nvoid taskYIELD();\n',
+  'freertos/FreeRTOS.h': '#pragma once\n#include <cstdint>\ninline int xPortGetCoreID() { return 0; }\n',
+  'freertos/task.h': '#pragma once\n#include <cstdint>\nvoid taskYIELD();\nvoid vTaskDelay(uint32_t ticks);\n',
 };
 const harness = String.raw`
 #include <algorithm>
@@ -111,8 +115,8 @@ void event() {
     for (auto& task : g->tasks)
       if (task->waiting && task->wake_tick <= tick) { task->waiting = false; makeReady(task.get()); }
   } else {
-    g->now = g->next_wifi + 40 + g->random() % 80;
-    g->next_wifi = g->now + 800 + g->random() % 2500;
+    g->now = g->next_wifi + 180 + g->random() % 360;
+    g->next_wifi = g->now + 300 + g->random() % 900;
     while (g->next_tick <= g->now) g->next_tick += 1000;
     if (g->data_for && g->data_at <= g->now) { makeReady(g->data_for); g->data_for = nullptr; }
   }
@@ -136,6 +140,7 @@ void delay(uint64_t ticks) {
   me->wake_tick = g->now / 1000 + ticks;
   reschedule(me);
 }
+void vTaskDelay(uint32_t ticks) { delay(ticks); }
 void waitForData(uint64_t us) {
   Task* me = self();
   takeOff(me);
@@ -158,7 +163,7 @@ struct Semaphore {
 };
 
 struct Result { uint32_t pictures = 0; uint64_t longest_ms = 0; double idle = 0; };
-Result run(int priority, bool gives_way, uint32_t worker_us, uint32_t seconds) {
+Result run(int priority, bool gives_way, bool rests, uint32_t worker_us, uint32_t seconds) {
   Core core;
   g = &core;
   core.end = seconds * 1000000ULL;
@@ -167,6 +172,7 @@ Result run(int priority, bool gives_way, uint32_t worker_us, uint32_t seconds) {
   bool first = true;
   Semaphore free_, picture;
   free_.given = true;
+  auto rest = [&] { if (rests) idle_gives_way::rest(); };
   auto add = [&](int at, std::function<void()> body) {
     core.tasks.push_back(std::make_unique<Task>());
     core.tasks.back()->priority = at;
@@ -176,7 +182,7 @@ Result run(int priority, bool gives_way, uint32_t worker_us, uint32_t seconds) {
   };
   Task* idle = add(0, [&] {
     for (;;) {
-      work(4);
+      work(80);
       longest = std::max(longest, g->now - fed);   // the watchdog's own hook
       fed = g->now;
       const bool sleep = gives_way ? g_hook() : true;
@@ -189,15 +195,16 @@ Result run(int priority, bool gives_way, uint32_t worker_us, uint32_t seconds) {
     }
   });
   add(priority, [&] {   // cameraDecode (picture_beside.h)
-    for (;;) { picture.take(); work(38000 + core.random() % 6000); ++result.pictures; free_.give(); delay(1); }
+    for (;;) { picture.take(); work(31700 + core.random() % 3000); ++result.pictures; free_.give(); delay(1); rest(); }
   });
   add(priority, [&] {   // cameraJpeg: hand over, a tick, receive, acknowledge
     for (;;) {
-      free_.take(); work(500); picture.give(); work(150); delay(1);
-      work(100); waitForData(5000 + core.random() % 4000); work(500); work(250);
+      free_.take(); work(1200); picture.give(); work(600); delay(1); rest();
+      work(600);
+      for (int piece = 0; piece < 4; ++piece) { waitForData(1500 + core.random() % 2500); work(1000); }
     }
   });
-  add(priority, [&] { for (;;) { work(worker_us / 2 + core.random() % worker_us); delay(2); } });  // mqttWorker
+  add(priority, [&] { for (;;) { rest(); work(worker_us / 2 + core.random() % worker_us); delay(2); } });  // mqttWorker
   for (auto& task : core.tasks) {
     Task* me = task.get();
     me->thread = std::thread([&core, me] {
@@ -217,43 +224,59 @@ Result run(int priority, bool gives_way, uint32_t worker_us, uint32_t seconds) {
 int main() {
   idle_gives_way::begin(0);
   if (!g_hook) return 1;
-  for (const uint32_t worker_us : {300u, 700u, 1500u}) {
-    const Result old_way = run(0, false, worker_us, 60);
-    const Result above = run(1, false, worker_us, 60);
-    const Result now_way = run(0, true, worker_us, 60);
-    std::printf("%u %.1f %llu %.1f %llu %.1f %llu %u\n", worker_us, old_way.pictures / 60.0,
-                static_cast<unsigned long long>(old_way.longest_ms), above.pictures / 60.0,
-                static_cast<unsigned long long>(above.longest_ms), now_way.pictures / 60.0,
-                static_cast<unsigned long long>(now_way.longest_ms), idle_gives_way::takeLongestAwayMs());
+  auto show = [](const Result& result) {
+    std::printf("%.1f %llu ", result.pictures / 60.0, static_cast<unsigned long long>(result.longest_ms));
+  };
+  for (const uint32_t worker_us : {450u, 700u}) {
+    show(run(0, false, false, worker_us, 60));
+    show(run(1, false, false, worker_us, 60));
+    show(run(0, true, false, worker_us, 60));
+    idle_gives_way::takeLongestAwayMs();
+    show(run(1, true, true, worker_us, 60));
+    std::printf("%u ", idle_gives_way::takeLongestAwayMs());
+    // The worker asks its socket ten times a second instead of in every pass.
+    show(run(1, true, true, 100, 60));
+    // A worker with its hands full, as after a reconnect.
+    show(run(1, true, true, 6000, 60));
+    std::printf("\n");
   }
 }
 `;
-const ran = compileAndRun({label: 'The idle task gives way', harness, files, sources: ['src/core/tasks/idle_gives_way.cpp']});
+const ran = compileAndRun({label: "The idle task's turns", harness, files, sources: ['src/core/tasks/idle_gives_way.cpp']});
 if (ran !== null) {
   const runs = ran.trim().split('\n').map(line => line.split(' ').map(Number));
-  assert.equal(runs.length, 3);
-  for (const [worker, oldFps, oldGap, aboveFps, aboveGap, fps, gap, logged] of runs) {
-    const what = `worker ${worker} us: ${oldFps} (${oldGap} ms), ${aboveFps} (${aboveGap} ms), ${fps} (${gap} ms)`;
-    // The model is worth something: it shows what the panel showed, about 10
-    // pictures a second in b61, and an idle task shut out for seconds in b62.
-    assert.ok(oldFps > 7 && oldFps < 12, what);
-    assert.ok(aboveGap > 1000, what);
-    // Now: as fast as b62, and the idle task comes round within a few ticks.
-    assert.ok(fps > 1.6 * oldFps && fps > 0.95 * aboveFps, what);
-    assert.ok(gap <= 10, what);
+  assert.equal(runs.length, 2);
+  for (const [b61, , b62, b62Gap, b63, , fps, gap, logged, lean, leanGap, , fullGap] of runs) {
+    const what = `b61 ${b61}, b62 ${b62} (${b62Gap} ms), b63 ${b63}, now ${fps} (${gap} ms), lean worker ${lean} (${leanGap} ms), full hands ${fullGap} ms`;
+    // The model is worth something: it shows what the panel showed.
+    assert.ok(b61 > 7 && b61 < 10.5, what);
+    assert.ok(b62 > 12.5 && b62 < 15.5 && b62Gap > 1000, what);
+    assert.ok(b63 > 10 && b63 < 12.5 && b63 < b62, what);
+    // Now: b62's rate, and the idle task is never out for long (the watchdog
+    // waits 5 s), whatever the worker has to do.
+    assert.ok(fps > 0.97 * b62, what);
+    assert.ok(lean > 1.08 * fps, what);
+    assert.ok(Math.max(gap, leanGap, fullGap) < 500, what);
     assert.ok(Math.abs(logged - gap) <= 1, `the log names it: ${logged} ms, ${what}`);
   }
 }
 
-// The hook stands before the tasks it is for, on their core, and no task of
-// theirs stands above the idle task again.
+// The hook stands before the tasks it is for, on their core, and every task
+// above the idle task on that core rests in its loop.
 const manager = read('src/network/network_manager.cpp');
 assert.match(manager, /void HomeTilesNetworkManager::beginMqttWorker\(\) \{\n[^\n]*\n  idle_gives_way::begin\(ARDUINO_RUNNING_CORE == 0 \? 1 : 0\);/);
 const sketch = read('HomeTiles.ino');
 assert.ok(sketch.indexOf('networkManager.beginMqttWorker();') < sketch.indexOf('xTaskCreatePinnedToCoreWithCaps(mqtt_worker_task'));
-assert.match(sketch, /mqtt_worker_task, "mqttWorker", 12288,\s*nullptr, tskIDLE_PRIORITY,/);
-assert.match(read('src/video/camera_stream.cpp'), /constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY;/);
-assert.match(read('src/network/bridge/picture_decoder.cpp'), /"pictures", kStackBytes, nullptr, tskIDLE_PRIORITY, &g_task,/);
+assert.match(sketch, /mqtt_worker_task, "mqttWorker", 12288,\s*nullptr, tskIDLE_PRIORITY \+ 1,/);
+assert.match(manager, /void HomeTilesNetworkManager::serviceMqttWorker\(\) \{\n  idle_gives_way::rest\(\);/);
+const stream = read('src/video/camera_stream.cpp');
+assert.match(stream, /constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY \+ 1;/);
+assert.match(stream, /vTaskDelay\(1\);\n    idle_gives_way::rest\(\);\n/, 'the camera task, every picture');
+assert.match(read('src/video/picture_beside.h'), /vTaskDelay\(1\);\n      idle_gives_way::rest\(\);\n/, 'the decoder, every picture');
+const pictures = read('src/network/bridge/picture_decoder.cpp');
+assert.match(pictures, /"pictures", kStackBytes, nullptr, tskIDLE_PRIORITY \+ 1, &g_task,/);
+assert.match(pictures, /g_stage\.store\(Stage::Done, std::memory_order_release\);\n    idle_gives_way::rest\(\);/);
+// The built-in camera's stay beside the idle task, which yields to them.
 assert.match(read('src/video/local_camera/local_camera.cpp'), /constexpr UBaseType_t kWorkerPriority = tskIDLE_PRIORITY;/);
 assert.match(read('src/video/local_camera/local_camera_upload.cpp'), /constexpr UBaseType_t kSenderPriority = tskIDLE_PRIORITY;/);
-console.log(`The idle task gives way${ran === null ? '' : `:\n${ran.trimEnd()}`}\nPASS`);
+console.log(`The idle task's turns${ran === null ? '' : `:\n${ran.trimEnd()}`}\nPASS`);

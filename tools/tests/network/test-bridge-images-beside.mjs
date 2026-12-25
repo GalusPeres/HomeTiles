@@ -64,6 +64,7 @@ void ulTaskNotifyTake(int, uint32_t);
 #include "freertos/task.h"
 int xTaskCreatePinnedToCoreWithCaps(void (*run)(void*), const char*, uint32_t, void*, int, TaskHandle_t* out, int, uint32_t);
 `,
+  'src/core/tasks/idle_gives_way.h': '#pragma once\nnamespace idle_gives_way { inline void rest() {} }\n',
   'src/network/mqtt/mqtt_handlers.h': '#pragma once\n#include <cstdint>\ninline uint32_t mqttLastMediaCommandMs() { return 0; }\n',
   'src/network/mqtt/mqtt_topics.h': '#pragma once\n#include <Arduino.h>\nstruct Topics { String prefix; const String& haPrefix() const { return prefix; } };\ninline Topics mqttTopics;\n',
   'src/tiles/config/grid_layout.h': '#pragma once\nnamespace grid_layout { inline int screen_w() { return 480; } inline int screen_h() { return 480; } }\n',
@@ -263,7 +264,7 @@ if (process.env.VERBOSE) console.log(ran);
 // for the finished pixels first.
 const decoder = read('src/network/bridge/picture_decoder.cpp');
 assert.match(decoder, /#if defined\(CONFIG_IDF_TARGET_ESP32S3\) \|\| defined\(CONFIG_IDF_TARGET_ESP32S31\)/);
-assert.match(decoder, /"pictures", kStackBytes, nullptr, tskIDLE_PRIORITY, &g_task,/, 'never above the network worker on that core');
+assert.match(decoder, /"pictures", kStackBytes, nullptr, tskIDLE_PRIORITY \+ 1, &g_task,/, 'never above the network worker on that core');
 assert.match(read('src/ui/screensaver/image_screensaver.cpp'), /if \(uint16_t\* ready = bridge_images::takePixels\(data, true, out_w, out_h\)\) return ready;/);
 assert.match(read('src/tiles/runtime/tile_renderer.cpp'), /if \(uint16_t\* ready = bridge_images::takePixels\(data, false, ctx\.w, ctx\.h\)\) return ready;/);
 assert.match(read('src/types/camera/picture.cpp'), /void service\(\) \{\s*bridge_images::service\(\);/);

@@ -1424,6 +1424,8 @@ size_t HomeTilesNetworkManager::mqttDmaReserveBytes() const {
 
 // Worker task body: the only post-init owner of mqtt_client.
 void HomeTilesNetworkManager::serviceMqttWorker() {
+  idle_gives_way::rest();
+
   // A waiting stream must never outlive the connection it was meant for.
   if (g_stream_state.load() == kStreamPending &&
       (mqtt_reconfig_requested || mqtt_transport_recovery_requested ||

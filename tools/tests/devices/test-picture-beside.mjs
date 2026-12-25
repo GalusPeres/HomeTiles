@@ -14,6 +14,7 @@ import {readRepoFile} from '../../lib/admin-source.mjs';
 const read = file => readRepoFile(file).replace(/\r\n/g, '\n');
 const files = {
   'src/video/picture_beside.h': read('src/video/picture_beside.h'),
+  'src/core/tasks/idle_gives_way.h': '#pragma once\nnamespace idle_gives_way { inline void rest() {} }\n',
   'esp_heap_caps.h': `#pragma once
 #include <cstddef>
 #include <cstdint>
@@ -297,7 +298,7 @@ assert.match(stream, /start\("cameraDecode", kCameraTaskStackBytes, kCameraTaskP
 const sketch = read('HomeTiles.ino');
 
 // Waiting on this core sleeps, it never spins.
-assert.match(task.slice(loop, ends), /vTaskDelay\(1\);\n  \}\n/, 'after every frame');
+assert.match(task.slice(loop, ends), /vTaskDelay\(1\);\n    idle_gives_way::rest\(\);\n  \}\n/, 'after every frame');
 assert.match(sketch, /networkManager\.serviceMqttWorker\(\);\s*vTaskDelay\(pdMS_TO_TICKS\(2\)\);/);
 const mqtt = read('src/network/vendor/pubsubclient/PubSubClient.cpp');
 assert.doesNotMatch(mqtt, /\byield\(\);/);

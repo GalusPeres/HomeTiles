@@ -171,11 +171,20 @@ int main(int argc, char** argv) {
   boot = panel(p4);
   boot('b61', 'start', 'restart');
   assert.equal(boot('b61', 'show'), '32x4f');
-  // The mark of a build before b61 (a bool): its transport was today's second.
+  // The mark of another firmware (b62 crashed, b63 was installed before the
+  // next stream and went slow for it) or of one before b64, which did not say
+  // whose it was: none of this one's, and gone for good.
+  boot = panel(p4);
+  boot('b62', 'start');
+  assert.equal(boot('b63', 'show'), '32x4f');
+  assert.equal(boot('b62', 'show'), '32x4f');
   boot = panel(p4);
   const old = path.join(work, 'old.txt');
   fs.writeFileSync(old, 'n fast_run 1\n');
-  assert.equal(spawnSync(p4, [old, 'b61', 'show'], {encoding: 'utf8'}).stdout.trim(), '32x2f');
+  assert.equal(spawnSync(p4, [old, 'b64', 'show'], {encoding: 'utf8'}).stdout.trim(), '32x4f');
+  // Its own next crash counts as ever.
+  spawnSync(p4, [old, 'b64', 'start'], {encoding: 'utf8'});
+  assert.equal(spawnSync(p4, [old, 'b64', 'show'], {encoding: 'utf8'}).stdout.trim(), '32x2f');
 
   const s3 = panel(build('s3', []));
   assert.equal(s3('b61', 'show', 'start', 'fail', 'show'), '32x2f 8x1s');

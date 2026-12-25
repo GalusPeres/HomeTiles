@@ -14,14 +14,14 @@ Last reviewed: 2026-12-25
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b51` (SD/exFAT HW pending; `firmware_version.h`).
+- Test builds: `v0.9.12b52` (SD/exFAT HW pending; `firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b51, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
+- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b52, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other uneven clocks (51-52 MHz): `p4_dsi_line_timing.h`, HW pending.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -60,10 +60,11 @@ Last reviewed: 2026-12-25
 
 - ESP-Hosted 2.13.1 has the old backports; ours: RX drain wait/empty windows (#181/#168), padding (b828), RPC NULL checks, PSRAM pool, RPC sync. V2/V3 ok (3.3.7), JC4880 open.
 - #30 (v0.6.10): exact V1 keeps 1-bit/40 MHz, large RX split into 512-byte CMD53 reads.
+- Start (b52, HW pending): a Wi-Fi join that leaves by itself (V2, every restart) retries after 1 s, not 28; the direct link asks for graphs at once, not after 8 s.
 - Flash-write blue flash: IDF 6.1 DSI cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
 - #38: reporter SKU10153001-V2 vs ours SKU10153002-V2; exact-V2 fixes `e1a9297`. SD (#55): reporter card init fails; any failed mount final until restart (`device.cpp`). Interrupt-WDT unproven.
 - #37: packets up to 65,535 bytes with bounded queues/ACKs; reporter confirmation pending.
-- lwIP TCP buffers in internal RAM (64 KB/socket): large Web Admin answers leave by a task, 24 KB in flight (`web_background_send.h`), touch first (`web_touch_first.h`); b51 HW pending.
+- lwIP TCP buffers in internal RAM (64 KB/socket): large Web Admin answers leave by a task, 24 KB in flight (`web_background_send.h`), touch first (`web_touch_first.h`); HW pending.
 
 ## Memory, flash, performance
 
@@ -94,8 +95,8 @@ Last reviewed: 2026-12-25
 - One look (b300): popup card margin 0, tiles one grid gap from the edge; popup header follows the head bar rule (`popup_layout.h`); card shadow width follows the radius (LVGL shadow cache, `shadow_width_for`, max 28 px).
 - Upright (b294): P4 panels upright under a landscape profile draw it directly (`drawUpright`); JC1060/7B upright, JC4880 landscape (b368) compile only.
 - Light theme: `ui_theme` roles + `SurfaceScope`; popups take the opener's surface. Screensaver Dark/Light: own screen (`tile_screen.h`), fills/popups like pages; b655 HW pending. Remembered LVGL objects clear on delete (9.6 `lv_obj_is_valid` reads freed ones).
-- Settings: 4 pages, Display with a Sound group on speaker boards (#123); setup in the popup card.
-- Lights (#130, b554): HA colors in both themes; Fill fills while on (white grey); Switch tiles off unfilled. HW pending.
+- Settings: 4 pages, Display with a Sound group on speaker boards; setup in the popup card.
+- Lights (#130, b554): HA colors in both themes; Fill fills while on (white grey); Switch tiles off unfilled.
 - Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; popup close time (b8, Bridge b16); HW pending.
 - Units (b551): a step smaller after the number, digit tops level (`value_unit.h`, `.tile-unit`, `unitTextHtml`): tiles, state lines, popups; two units in one line keep one size.
 
@@ -104,13 +105,13 @@ Last reviewed: 2026-12-25
 - Editable tiles 21 Number, 22 Select, 23 Date/Time reuse Sensor persistence/popups (`PackedTileV7` unchanged); drafts coalesce 600 ms, sliders publish on release. Open: S3 froze adding Number to an active screensaver.
 - Lock/Alarm/Fan (24-26, `src/types/device/`): sealed commands need pairing + Web Admin password; HW ok.
 - Calendar 27 (PR #127, `docs-dev/calendar.md`): Bridge `events` (`entity_search` 5); V2 HW pending.
-- Sensor graph (#131): pictures (`area_graph.h`), circle-color area fading low, 1 px 8 % lines; tile 24 h; numeric popup 30D/7D/24H/6H/1H. HW ok b613.
-- Energy: popup Year/Month/Week/Today; tile mode 2 = today's bars, every 5 min; week start: Localization.
-- Sensor looks: modes 3-14 (`sensor_look.h`, `look_view.cpp`, `admin-look.js`), A8 masks rebuilt on value change; Switch-like menu; b570 HW pending.
+- Sensor graph (#131): pictures (`area_graph.h`), circle-color area fading low, 1 px 8 % lines; tile 24 h; numeric popup 30D/7D/24H/6H/1H.
+- Energy: popup Year/Month/Week/Today; tile mode 2 = today's bars, every 5 min.
+- Sensor looks: modes 3-14 (`sensor_look.h`, `look_view.cpp`, `admin-look.js`), A8 masks rebuilt on value change; Switch-like menu.
 - Rule icons (b574): stop/state colors may carry an MDI icon (`RRGGBB,<icon>`); `tile_rule_icon.h` swaps/restores the glyph (renderers: `set_glyph`), popup head too; Switch & co. own rules b575. HW pending.
 - Switch layouts `sensor_decimals` 0-3, 4-6 upright bar (`bar_orientation.h`; Fan upright = 1; sim ok, HW pending); `command_pacer.h` pacing: reporter test pending (#11).
 - Scene tile is "Button": picker searches scenes/scripts/buttons (`entity_search` 4), entity in `sensor_entity`.
 - Direct link: TCP 8140, Bridge = broker, frames sealed with pairing keys (`docs-dev/bridge-link.md`). The panel declares its entities; without a password only released ones and Energy Dashboard categories reach it. Picker: Recent/Favorites/All (b369).
 - Security: optional Web Admin password (PBKDF2 300k), sessions, CSRF; command channel pairing v2 (X25519, 6-digit code), `docs-dev/command-encryption.md`.
-- Commands validate targets/availability/features and ignore retained commands; stable tile IDs in reserved PackedTileV7 bytes.
+- Stable tile IDs in reserved PackedTileV7 bytes.
 - Languages en/de/fr/pl/cs/es/it/sk/ru are data only; `test-i18n-panel-glyphs` checks all text sizes. Russian (PR #124): Cyrillic fallbacks (`generate-cyrillic-fonts.mjs`), JCUKEN keys. Fit cs/es/sk/ru pending.

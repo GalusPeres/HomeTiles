@@ -8,8 +8,8 @@
 //
 // A copy is always the file's content: a write drops it before it touches the
 // file and keeps the new one only after the file is in place. A read that a
-// write overtook (a save runs beside the loop task) is not kept. Without room
-// in PSRAM nothing is kept and the file is read as before.
+// write overtook (a save runs beside the loop task) is not kept. With little
+// PSRAM free nothing new is kept and the file is read as before.
 
 #include <stddef.h>
 #include <stdint.h>

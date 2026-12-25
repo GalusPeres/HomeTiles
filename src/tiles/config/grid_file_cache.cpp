@@ -5,6 +5,8 @@
 #include <freertos/semphr.h>
 #include <string.h>
 
+#include "src/core/memory/psram_budget.h"
+
 namespace grid_file_cache {
 namespace {
 
@@ -46,6 +48,13 @@ Copy* find(uint16_t folder_id) {
   return nullptr;
 }
 
+// Pictures come first. The screensaver leaves a picture out when less than a
+// quarter of the PSRAM would stay free, on the S3 (8 MB) below 2.5 MB with the
+// picture; 2.7 MB were free there (logs 2026-12-23).
+bool room_for(size_t bytes) {
+  return heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >= bytes + psram_budget::fractionCapped(3U * 1024U * 1024U, 3U);
+}
+
 void drop(Copy& copy) {
   heap_caps_free(copy.data);
   copy = Copy();
@@ -68,7 +77,9 @@ void keep(uint16_t folder_id, const void* data, size_t bytes) {
       }
       if (copy.used < place->used) place = &copy;
     }
+    // The old copy's room goes to the new one.
     if (place->data) drop(*place);
+    else if (!room_for(bytes)) return;
   }
   if (!place->data) {
     place->data = static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));

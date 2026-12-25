@@ -224,6 +224,34 @@ int main() {
   assert(copies == 0 && !load(200, got));
   grid_file_cache::keep_read(200, got.data(), got.size() * sizeof(got[0]), before);
   assert(copies == 0 && !load(200, got));
+  // Little PSRAM free (the S3's 8 MB): the pages are read, no copy is added.
+  no_psram = false;
+  total_psram = 8u << 20;
+  free_psram = 2700u << 10;
+  put_file(201, grid(0x51));
+  for (int i = 0; i < 2; ++i) {
+    lookups = 0;
+    assert(load(201, got) && same(got, grid(0x51)) && lookups > 0 && copies == 0);
+  }
+  // With room it is, and stays when the room is gone again; a save keeps it new.
+  free_psram = 3000u << 10;
+  assert(load(201, got) && copies == 1);
+  free_psram = 2700u << 10;
+  assert(save(201, grid(0x52)));
+  lookups = 0;
+  assert(load(201, got) && same(got, grid(0x52)) && copies <= 1);
+  // Every place taken: the oldest copy makes room for the new one.
+  free_psram = 9u << 20;
+  for (uint16_t id = 300; id < 300 + grid_file_cache::kMaxFolders; ++id) {
+    put_file(id, grid(0x60));
+    assert(load(id, got));
+  }
+  assert(copies == static_cast<int>(grid_file_cache::kMaxFolders));
+  free_psram = 1u << 20;
+  put_file(400, grid(0x61));
+  assert(load(400, got) && copies == static_cast<int>(grid_file_cache::kMaxFolders));
+  lookups = 0;
+  assert(load(400, got) && same(got, grid(0x61)) && lookups == 0);
   std::cout << "ok\n";
 }
 `;
@@ -235,6 +263,9 @@ const files = {
 #define MALLOC_CAP_8BIT 2
 inline bool no_psram = false;
 inline int copies = 0;
+inline size_t total_psram = 32u << 20, free_psram = 9u << 20;
+inline size_t heap_caps_get_total_size(int) { return total_psram; }
+inline size_t heap_caps_get_free_size(int) { return free_psram; }
 inline void* heap_caps_malloc(size_t bytes, int) {
   if (no_psram) return nullptr;
   ++copies;

@@ -373,20 +373,22 @@ int main() {
       using namespace DeviceGuitionJC1060F570C;
       uint16_t width = 0, height = 0, turned = 9;
       if (!displayFullFrameInfo(width, height, turned) || width != W || height != 592 || turned != (turn ? 180 : 0)) return fail("frame info", height);
-      // Turned: with the last picture (full_frame_paint.h) instead of black, and
-      // back with one in the UI.
+      // Turned: the UI stays until the first frame (full_frame_paint.h) instead
+      // of black, and back it has a picture in it.
       const bool still = turn != 0;
-      if (still) full_frame_paint::g_paint = [](uint16_t* pixels, void*) { for (int i = 0; i < 592 * W; ++i) pixels[i] = 0x1234; };
+      full_frame_paint::g_keep = still;
       if (!displayBeginFullFrames()) return fail("full screen");
-      full_frame_paint::g_paint = nullptr;
+      full_frame_paint::g_keep = false;
       if (display_slide::ready(PageWay::FromLeft)) return fail("a slide under the camera");
       delay(60);
       const auto* first = reinterpret_cast<const uint16_t*>(g_shown.data());
-      for (int i = 0; i < W * H; ++i) if (first[i] != (still && i >= 4 * W && i < 596 * W ? 0x1234 : 0)) return fail(still ? "the last picture first" : "black first", i / W);
+      if (still) { if (!all(1)) return fail("the UI until the first frame"); }
+      else for (int i = 0; i < W * H; ++i) if (first[i]) return fail("black first", i / W);
       draw(3, 0, 0, W, 40);  // the UI's clock goes on, out of sight
       static int value; static bool torn; static int seen; value = 0; torn = false; seen = 0;
       g_look = [] {
         const auto* p = reinterpret_cast<const uint16_t*>(g_shown.data());
+        if (value < 2) return;  // the UI until then, or black
         for (int i = 0; i < 4 * W; ++i) if (p[i] || p[W * H - 1 - i]) torn = true;
         for (int i = 4 * W; i < 596 * W; ++i) if (p[i] != p[4 * W]) torn = true;
         if (p[4 * W]) ++seen;

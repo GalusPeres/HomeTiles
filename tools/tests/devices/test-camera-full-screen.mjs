@@ -4,8 +4,8 @@
 // scaling). Enlarging the 752 x 424 stream by PPA reached 30 FPS on the V2
 // (b314) but looked pixelated, missed the screen edge by the PPA's 1/16
 // steps and built the black cover up through LVGL in ~0.5 s. Entering keeps
-// a copy of the UI and swaps in the last picture at once (test-camera-switch-
-// picture.mjs), without one black; leaving swaps the copy back.
+// a copy of the UI, which stays on screen until the first full frame; leaving
+// swaps the copy back with the popup's first picture in it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,10 +36,8 @@ assert.match(presenter, /present\([\s\S]*?\{\s*\/\/ Full-screen frames own both 
   'no PPA frame may land in a full-screen framebuffer');
 
 const begin = body(presenter, 'bool Presenter::beginFullFrames(');
-assert.match(begin, /const bool painted = fullFrameRows\(top, rows\) && full_frame_paint::into\(inactive \+ top \* row_pixels\);/,
-  'the last picture where the full frames lie');
-assert.match(begin, /\} else \{\s*std::memset\(inactive, 0, bytes\);\s*\}\s*const bool shown = syncCache\(inactive, bytes, false\) && swapTo\(inactive\);/,
-  'without one black; written back, swapped in');
+assert.match(begin, /const bool black = !full_frame_paint::keep\(\);\s*bool ok = true;\s*if \(black\) \{\s*std::memset\(inactive, 0, bytes\);\s*ok = syncCache\(inactive, bytes, false\) && swapTo\(inactive\);\s*\}/,
+  'the UI stays, or black at once: cleared, written back, swapped in');
 assert.ok(begin.indexOf('swapTo(inactive)') < begin.indexOf('startCopy(ui_copy_, active)'),
   'the UI is kept beside that (test-presenter-copy-beside.mjs runs it)');
 assert.match(body(presenter, 'uint16_t* Presenter::acquireFullFrame('),
@@ -48,7 +46,7 @@ assert.match(body(presenter, 'uint16_t* Presenter::acquireFullFrame('),
 assert.match(body(presenter, 'bool Presenter::submitFullFrame('),
   /syncCache\(frame, framebufferBytes\(\), true\)\) return false;\s*return swapTo\(frame\);/);
 const end = body(presenter, 'void Presenter::endFullFrames(');
-assert.match(end, /std::memcpy\(inactive, ui_copy_, framebufferBytes\(\)\);\s*full_frame_paint::into\(inactive\);\s*if \(syncCache\(inactive, framebufferBytes\(\), false\)\) swapTo\(inactive\);/);
+assert.match(end, /if \(!readied \|\| !settled\) std::memcpy\(inactive, ui_copy_, framebufferBytes\(\)\);\s*full_frame_paint::into\(inactive\);\s*if \(syncCache\(inactive, framebufferBytes\(\), false\)\) swapTo\(inactive\);/);
 assert.match(end, /double_buffer_active_ = false;/, 'a later popup frame copies the whole UI again');
 
 // Every P4 panel (user 09.10.: all devices) and the ESP32-S31's, which decodes
@@ -139,16 +137,16 @@ const enter = body(popup, 'static void enter_full_screen(');
 // popup must not have a hole there, nor the panel show one.
 const order = ['lv_refr_now(display);', 'lv_display_enable_invalidation(display, false);',
   'lv_image_set_src(ctx->image, nullptr);', 'lv_obj_add_flag(ctx->image, LV_OBJ_FLAG_HIDDEN);',
-  'take_popup_picture(ctx, picture);', 'camera_stream_stop();', 'mqttPublishCameraFullScreenOpen(',
-  'Device::displayBeginFullFrames(', 'free(picture.owned);', 'ctx->full = true;'];
+  'take_popup_picture(ctx, ctx->last_picture);', 'camera_stream_stop();', 'mqttPublishCameraFullScreenOpen(',
+  'Device::displayBeginFullFrames(taken)', 'ctx->full = true;'];
 for (let i = 1; i < order.length; ++i) {
   assert.ok(enter.indexOf(order[i - 1]) < enter.indexOf(order[i]), `${order[i - 1]} before ${order[i]}`);
 }
 const leave = body(popup, 'static void leave_full_screen(');
-assert.ok(leave.indexOf('Device::displayEndFullFrames(') < leave.indexOf('lv_display_enable_invalidation(display, true);'));
-for (const [first, then] of [['camera_stream_take_shown(picture);', 'camera_stream_stop();'],
-  ['camera_stream_stop();', 'open_popup_stream(ctx);'], ['open_popup_stream(ctx);', 'keep_full_picture('],
-  ['keep_full_picture(', 'Device::displayEndFullFrames(']]) {
+const back = body(popup, 'static void bring_popup_back(');
+assert.ok(back.indexOf('Device::displayEndFullFrames(') < back.indexOf('lv_display_enable_invalidation(display, true);'));
+for (const [first, then] of [['camera_stream_take_shown(ctx->last_picture);', 'camera_stream_stop();'],
+  ['camera_stream_stop();', 'open_popup_stream(ctx);'], ['open_popup_stream(ctx);', 'Device::displayReadyUi();']]) {
   assert.ok(leave.indexOf(first) > 0 && leave.indexOf(first) < leave.indexOf(then), `back: ${first} before ${then}`);
 }
 // A quick tap back: the answer to the first request comes when the other view
@@ -203,11 +201,12 @@ assert.match(popup, /if \(camera_stream_take_transport_failure\(\) && g_camera_p
   'a fast stream ending in a transport error: a step slower until restart, the same view again');
 assert.match(body(popup, 'static void close_camera_popup('), /camera_transport::popup_closed\(\);/);
 
-// The last picture both ways (b67, user 2026-12-25: the black in between showed
-// at every change; test-camera-switch-views.mjs runs both). From b321 to b66 the
-// screen was black, then for a second and more; the popup's old picture never
-// comes back with it: without a new one its place is drawn again.
-assert.match(leave, /if \(!still && \(seen \|\| !ctx->resuming\)\) lv_obj_invalidate\(ctx->video\);/);
+// Never black in between (b67/b68, user 2026-12-25: the black showed at every
+// change). The view that ends stays until the other one's first picture, or for
+// kSwitchStillMs; test-camera-switch-views.mjs runs both. The popup's old
+// picture never comes back: without a new one its place is drawn again.
+assert.match(popup, /constexpr uint32_t kSwitchStillMs = 250;/);
+assert.match(leave, /if \(seen \|\| !ctx->resuming\) lv_obj_invalidate\(ctx->video\);/);
 assert.match(presenter, /void Presenter::end\(\) \{\s*\/\/ A stream stopping under the full screen leaves it to endFullFrames\(\)\.\s*if \(full_frames_ \|\| !double_buffer_active_\) return;/);
 
 // Back from the full screen: only the screen outside the popup is drawn
@@ -217,8 +216,8 @@ assert.match(presenter, /void Presenter::end\(\) \{\s*\/\/ A stream stopping und
 // needs the whole screen again before it shows.
 const skippedRedraw = /if \(ctx->shell_skipped\) lv_obj_invalidate\(lv_screen_active\(\)\);/;
 assert.match(leave, skippedRedraw);
-assert.doesNotMatch(leave.replace(skippedRedraw, ''), /lv_obj_invalidate\(lv_screen_active\(\)\)/);
-assert.match(leave, /lv_obj_invalidate_area\(lv_screen_active\(\), &area\)/);
+assert.doesNotMatch(leave.replace(skippedRedraw, '') + back, /lv_obj_invalidate\(lv_screen_active\(\)\)/);
+assert.match(back, /lv_obj_invalidate_area\(lv_screen_active\(\), &area\)/);
 assert.match(leave, /ctx->resuming = reopen && ctx->visible;/);
 assert.match(popup, /g_camera_popup->resuming \? nullptr : g_camera_popup->status/);
 assert.match(body(popup, 'void camera_popup_set_status('),

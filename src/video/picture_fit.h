@@ -202,6 +202,22 @@ inline bool draw(const uint16_t* from, const Plane& from_plane, const Rect& from
   if (out_back) start += row_step * (out_count - 1);
   const int32_t to_stride = row_step < 0 ? -row_step : row_step;
 
+  if (in_count == in_from && out_count == out_from && corner <= 0) {
+    // The same size: only turned.
+    const int32_t begin = in_back ? (in_count - 1) * in_step : 0;
+    const int32_t step = in_back ? -in_step : in_step;
+    for (int32_t row = 0; row < out_count; ++row) {
+      const uint16_t* pixel = first + (out_back ? out_count - 1 - row : row) * out_step + begin;
+      uint16_t* const out = to + start + row * to_stride;
+      if (swapped) {
+        for (int32_t i = 0; i < in_count; ++i, pixel += step) out[i] = static_cast<uint16_t>(*pixel << 8 | *pixel >> 8);
+      } else {
+        for (int32_t i = 0; i < in_count; ++i, pixel += step) out[i] = *pixel;
+      }
+    }
+    return true;
+  }
+
   uint32_t* lines[2] = {static_cast<uint32_t*>(work), static_cast<uint32_t*>(work) + in_count};
   Sample* const samples = reinterpret_cast<Sample*>(lines[1] + in_count);
   int32_t held[2] = {-1, -1};

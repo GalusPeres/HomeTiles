@@ -2179,6 +2179,37 @@ bool camera_stream_take_shown(CameraPicture& picture) {
   return picture.pixels != nullptr;
 }
 
+bool camera_stream_show_first(lv_obj_t* image, CameraPicture& picture) {
+  picture = CameraPicture{};
+  if (!image || g_full_mode || g_stop_requested) return false;
+  int8_t ready = -1;
+  portENTER_CRITICAL(&g_state_mux);
+  for (uint8_t i = 0; i < kFrameBufferCount; ++i) {
+    if (g_frame_states[i] != FrameState::Ready) continue;
+    if (ready >= 0) g_frame_states[ready] = FrameState::Free;
+    ready = static_cast<int8_t>(i);
+  }
+  if (ready >= 0) {
+    if (g_displayed_index >= 0 && g_frame_states[g_displayed_index] == FrameState::Displayed) {
+      g_frame_states[g_displayed_index] = FrameState::Free;
+    }
+    g_frame_states[ready] = FrameState::Displayed;
+    g_displayed_index = ready;
+  }
+  portEXIT_CRITICAL(&g_state_mux);
+  if (ready < 0) return false;
+  set_image_source_without_redraw(image, &g_images[ready]);
+  lv_obj_clear_flag(image, LV_OBJ_FLAG_HIDDEN);
+  if (!g_first_shown_ms) g_first_shown_ms = millis();
+  note_presented_frame();
+  picture.pixels = g_pixels[ready];
+  picture.width = g_images[ready].header.w;
+  picture.height = g_images[ready].header.h;
+  picture.stride = g_images[ready].header.stride / sizeof(uint16_t);
+  picture.swapped = CAMERA_STREAM_DIRECT;
+  return true;
+}
+
 void camera_stream_stop() {
   const bool was_active = task_is_active();
   g_stop_requested = true;
@@ -2523,6 +2554,7 @@ bool camera_stream_start(const char*, uint32_t, bool, uint16_t, uint16_t) {
 }
 
 bool camera_stream_take_shown(CameraPicture&) { return false; }
+bool camera_stream_show_first(lv_obj_t*, CameraPicture&) { return false; }
 void camera_stream_stop() {}
 void camera_stream_process_ui(lv_obj_t*, lv_obj_t*) {}
 void camera_stream_set_external_status(const char*, bool) {}

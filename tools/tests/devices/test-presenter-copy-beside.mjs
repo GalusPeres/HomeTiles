@@ -252,47 +252,61 @@ int main() {
   }
   g_refuses = g_hangs = false;
 
-  // With the last picture (full_frame_paint.h, b67): it is what the panel shows
-  // first, no black before it, and back the UI has the popup's in it at once.
-  {
+  // The UI stays until the first full frame (b68), and the full screen's last one
+  // until the popup's first picture is in the UI: one swap each, nothing black,
+  // the 2 MB copied beside.
+  for (const int how : {0, 1, 2, 3}) {   // the DMA; refused; hangs; not readied
+    g_refuses = how == 1; g_hangs = how == 2;
     fresh();
-    using full_frame_paint::g_context;
     using full_frame_paint::g_paint;
-    static const void* on_screen;
-    on_screen = g_scanned;
-    g_paint = [](uint16_t* pixels, void* context) {
-      // Painted out of sight, whole.
-      if (pixels == g_scanned || g_scanned != on_screen) std::abort();
-      for (int i = 0; i < kW * kH; ++i) pixels[i] = *static_cast<const uint16_t*>(context);
-    };
-    uint16_t still = 0x1357;
-    g_context = &still;
+    const void* before = g_scanned;
+    full_frame_paint::g_keep = true;
     CHECK(presenter.beginFullFrames());
-    g_paint = nullptr;
-    CHECK(g_scanned != on_screen);
-    for (int i = 0; i < kW * kH; ++i) CHECK(static_cast<const uint16_t*>(g_scanned)[i] == 0x1357);
+    full_frame_paint::g_keep = false;
+    CHECK(g_scanned == before && shows(false));
+    step(500);
+    CHECK(g_scanned == before && shows(false));
     size_t bytes = 0;
     uint16_t* frame = presenter.acquireFullFrame(bytes);
-    CHECK(frame && frame != g_scanned);
+    CHECK(frame && frame != g_scanned && !g_running && shows(false));
     for (int i = 0; i < kW * kH; ++i) frame[i] = 0x4242;
     CHECK(presenter.submitFullFrame());
-    // The caller fits that frame before the UI is back: it is still there.
-    CHECK(frame == g_scanned && frame[9] == 0x4242);
+    frame = presenter.acquireFullFrame(bytes);
+    for (int i = 0; i < kW * kH; ++i) frame[i] = 0x4343;
+    CHECK(presenter.submitFullFrame() && frame == g_scanned);
+    before = g_scanned;
+    if (how != 3) p4_dsi_camera_presenter::readyUi();
+    CHECK(g_running == (how == 0 || how == 2));
+    step(700);
+    // Still there, for the panel and for the caller who may fit it.
+    CHECK(g_scanned == before);
+    for (int i = 0; i < kW * kH; ++i) CHECK(frame[i] == 0x4343);
+    static const void* on_screen;
     on_screen = g_scanned;
     for (auto& pixel : g_video) pixel = 0x2468;
     g_paint = [](uint16_t* pixels, void*) {
-      if (pixels == g_scanned || g_scanned != on_screen) std::abort();
+      if (pixels == g_scanned || g_scanned != on_screen || g_running) std::abort();
       for (int y = 24; y < 40; ++y) for (int x = 8; x < 24; ++x) pixels[y * kW + x] = 0x2468;
     };
     presenter.endFullFrames();
     g_paint = nullptr;
     CHECK(g_scanned != on_screen && shows(true) && g_blocks == 0);
-    // The popup's stream lands on it.
+    // The popup's stream goes on from it.
     p4_dsi_camera_presenter::prepareStream();
     CHECK(shows(true));
     CHECK(present(0x5555) && shows(true));
     presenter.end();
+    CHECK(!g_running);
   }
+  g_refuses = g_hangs = false;
+  // Back before a frame came.
+  fresh();
+  full_frame_paint::g_keep = true;
+  CHECK(presenter.beginFullFrames());
+  full_frame_paint::g_keep = false;
+  p4_dsi_camera_presenter::readyUi();
+  presenter.endFullFrames();
+  CHECK(shows(false) && g_blocks == 0 && !g_running);
 
   // Left before a frame came: the UI, whole, though its copy was not done.
   fresh();

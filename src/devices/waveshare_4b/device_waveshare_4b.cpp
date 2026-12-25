@@ -540,12 +540,14 @@ bool DeviceWaveshare4B::displayBeginFullFrames() {
   // Arduino_GFX writes through the cache and writes it back: the cache holds
   // the UI as shown.
   memcpy(g_full_ui_copy, framebuffer, bytes);
-  // The last picture in the full screen's place, or black.
-  const bool painted = full_frame_paint::into(framebuffer);
-  if (!painted) memset(framebuffer, 0, bytes);
-  g_gfx->flush(true);
+  // Black where the UI may not stay until the first full frame.
+  const bool black = !full_frame_paint::keep();
+  if (black) {
+    memset(framebuffer, 0, bytes);
+    g_gfx->flush(true);
+  }
   g_full_active = true;
-  Serial.printf("[Device/Waveshare4B] Full screen: UI kept, %s\n", painted ? "the last picture shown" : "screen black");
+  Serial.printf("[Device/Waveshare4B] Full screen: UI kept, %s\n", black ? "screen black" : "on screen until the first frame");
   return true;
 }
 

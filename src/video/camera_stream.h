@@ -28,6 +28,10 @@ struct CameraPicture {
   bool swapped = false;
 };
 bool camera_stream_take_shown(CameraPicture& picture);
+// The popup's newest picture as the one shown, though nothing of it is on the
+// panel yet: the caller paints it. `image` has it without being drawn. False
+// while there is none. Only where the full screen has its own frames (P4, S31).
+bool camera_stream_show_first(lv_obj_t* image, CameraPicture& picture);
 void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label);
 void camera_stream_set_external_status(const char* text, bool error = false);
 // The last status was an error (the popup shows it over the picture).

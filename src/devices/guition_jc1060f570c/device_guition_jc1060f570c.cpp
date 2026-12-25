@@ -524,6 +524,8 @@ static_assert(kFullTop * kPanelWidth * sizeof(uint16_t) % kFrameAlign == 0, "the
 // A frame that has just begun: the decoder is faster than the panel reads and
 // stays ahead of it.
 constexpr uint32_t kFrameBegunUs = 800;
+// Above and below them the framebuffer is black.
+bool g_full_beside_black = false;
 }  // namespace
 
 bool DeviceGuitionJC1060F570C::displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw) {
@@ -546,19 +548,15 @@ bool DeviceGuitionJC1060F570C::displayBeginFullFrames() {
   for (const uint32_t started = millis(); !rgb_page_slide::left() && millis() - started < 100;) delay(1);
   std::memcpy(g_second, g_framebuffer, kFrameBytes);
   writeBack(g_second, 0, kPanelHeight);
-  // The last picture in the full screen's place, or black.
-  constexpr size_t kTopPixels = static_cast<size_t>(kFullTop) * kPanelWidth;
-  constexpr size_t kBottomPixels = static_cast<size_t>(kFullTop + kFullRows) * kPanelWidth;
-  const bool painted = full_frame_paint::into(g_framebuffer + kTopPixels);
-  if (painted) {
-    std::memset(g_framebuffer, 0, kTopPixels * sizeof(uint16_t));
-    std::memset(g_framebuffer + kBottomPixels, 0, kFrameBytes - kBottomPixels * sizeof(uint16_t));
-  } else {
+  // Black where the UI may not stay until the first full frame.
+  const bool black = !full_frame_paint::keep();
+  if (black) {
     std::memset(g_framebuffer, 0, kFrameBytes);
+    writeBack(g_framebuffer, 0, kPanelHeight);
   }
-  writeBack(g_framebuffer, 0, kPanelHeight);
+  g_full_beside_black = black;
   g_full_frames = true;
-  Serial.printf("%s Full screen: UI kept, %s\n", kLogTag, painted ? "the last picture shown" : "screen black");
+  Serial.printf("%s Full screen: UI kept, %s\n", kLogTag, black ? "screen black" : "on screen until the first frame");
   return true;
 }
 
@@ -571,6 +569,17 @@ uint16_t* DeviceGuitionJC1060F570C::displayAcquireFullFrame(size_t& bytes) {
     const uint32_t wait_us = kFramePeriodUs - gone_us;
     if (wait_us > 2000) delay(wait_us / 1000 - 1);
     for (const uint32_t started = micros(); since_us(g_vsync_us) > kFrameBegunUs && micros() - started < 3000;) delayMicroseconds(50);
+  }
+  if (!g_full_beside_black) {
+    // The rows the frames do not cover still show the UI.
+    constexpr int32_t kBottom = kFullTop + kFullRows;
+    constexpr int32_t kBelow = kPanelHeight - kBottom;
+    std::memset(g_framebuffer, 0, static_cast<size_t>(kFullTop) * kPanelWidth * sizeof(uint16_t));
+    std::memset(g_framebuffer + static_cast<size_t>(kBottom) * kPanelWidth, 0,
+                static_cast<size_t>(kBelow) * kPanelWidth * sizeof(uint16_t));
+    writeBack(g_framebuffer, 0, kFullTop);
+    writeBack(g_framebuffer, kBottom, kBelow);
+    g_full_beside_black = true;
   }
   bytes = static_cast<size_t>(kFullRows) * kPanelWidth * sizeof(uint16_t);
   return g_framebuffer + static_cast<size_t>(kFullTop) * kPanelWidth;

@@ -136,9 +136,10 @@ class Presenter {
   // orientation go straight from the JPEG decoder into the inactive
   // framebuffer and are swapped in, without the PPA. fullFrameInfo gives that
   // size and the clockwise turn the Bridge applies (the PPA's turn for this
-  // rotation). beginFullFrames keeps a copy of the UI shown now and shows the
-  // caller's picture (full_frame_paint.h) or black until the first full frame;
-  // endFullFrames puts the copy back at once. LVGL must not draw in between.
+  // rotation). beginFullFrames keeps a copy of the UI shown now, which stays on
+  // screen until the first full frame or turns black (full_frame_paint.h);
+  // endFullFrames puts the copy back at once, sooner after readyUi(), which
+  // copies it beside. LVGL must not draw in between.
   bool fullFrameInfo(uint8_t rotation, uint16_t& width, uint16_t& height,
                      uint16_t& turn_cw) const;
   bool beginFullFrames();
@@ -146,6 +147,7 @@ class Presenter {
   // frame's size in bytes; a frame lower than the panel sits centred in black.
   uint16_t* acquireFullFrame(size_t& bytes);
   bool submitFullFrame();
+  void readyUi();
   void endFullFrames();
   bool fullFramesActive() const { return full_frames_; }
 
@@ -236,6 +238,8 @@ class Presenter {
 
 // The board's one presenter: prepare() for a stream that was started.
 void prepareStream();
+// And readyUi(), before the full screen ends.
+void readyUi();
 
 }  // namespace p4_dsi_camera_presenter
 

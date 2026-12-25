@@ -2,6 +2,10 @@
 
 #include "src/devices/common/full_frame_paint.h"
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S31)
+#include <esp_cache.h>
+#endif
+
 #if defined(DEVICE_P4_IDF_DSI)
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #endif
@@ -92,12 +96,25 @@ void displayPrepareFramePreview() {
 bool displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw) {
   return DeviceImpl::displayFullFrameInfo(width, height, turn_cw);
 }
-bool displayBeginFullFrames(void (*paint)(uint16_t*, void*), void* context) {
-  full_frame_paint::g_paint = paint;
-  full_frame_paint::g_context = context;
+bool displayBeginFullFrames(bool keep_shown) {
+  full_frame_paint::g_keep = keep_shown;
   const bool begun = DeviceImpl::displayBeginFullFrames();
-  full_frame_paint::g_paint = nullptr;
+  full_frame_paint::g_keep = false;
   return begun;
+}
+bool displayPaintFullFrame(void (*paint)(uint16_t*, void*), void* context) {
+  size_t bytes = 0;
+  uint16_t* const frame = DeviceImpl::displayAcquireFullFrame(bytes);
+  if (!frame || !paint) return false;
+  paint(frame, context);
+  // Into memory, where the decoder would have written it.
+  if (esp_cache_msync(frame, bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED) != ESP_OK) return false;
+  return DeviceImpl::displaySubmitFullFrame();
+}
+void displayReadyUi() {
+#if defined(DEVICE_P4_IDF_DSI)
+  p4_dsi_camera_presenter::readyUi();
+#endif
 }
 uint16_t* displayAcquireFullFrame(size_t& bytes) {
   return DeviceImpl::displayAcquireFullFrame(bytes);
@@ -111,7 +128,9 @@ void displayEndFullFrames(void (*paint)(uint16_t*, void*), void* context) {
 }
 #else
 bool displayFullFrameInfo(uint16_t&, uint16_t&, uint16_t&) { return false; }
-bool displayBeginFullFrames(void (*)(uint16_t*, void*), void*) { return false; }
+bool displayBeginFullFrames(bool) { return false; }
+bool displayPaintFullFrame(void (*)(uint16_t*, void*), void*) { return false; }
+void displayReadyUi() {}
 uint16_t* displayAcquireFullFrame(size_t& bytes) {
   bytes = 0;
   return nullptr;

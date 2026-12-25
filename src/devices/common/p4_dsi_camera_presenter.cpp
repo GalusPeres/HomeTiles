@@ -806,22 +806,15 @@ bool Presenter::beginFullFrames() {
                   config_.device_name ? config_.device_name : "P4");
     return false;
   }
-  // The last picture in the full screen's place, or black, until the first
-  // full frame: into the inactive framebuffer, written back, shown.
-  int32_t top = 0;
-  int32_t rows = 0;
-  const size_t row_pixels = static_cast<size_t>(config_.panel_width);
-  const bool painted = fullFrameRows(top, rows) && full_frame_paint::into(inactive + top * row_pixels);
-  if (painted) {
-    // The rows full frames do not cover.
-    std::memset(inactive, 0, top * row_pixels * sizeof(uint16_t));
-    std::memset(inactive + (top + rows) * row_pixels, 0,
-                (config_.panel_height - top - rows) * row_pixels * sizeof(uint16_t));
-  } else {
+  // Without a picture that may stay: black until the first full frame, in the
+  // inactive framebuffer, written back, shown.
+  const bool black = !full_frame_paint::keep();
+  bool ok = true;
+  if (black) {
     std::memset(inactive, 0, bytes);
+    ok = syncCache(inactive, bytes, false) && swapTo(inactive);
   }
-  const bool shown = syncCache(inactive, bytes, false) && swapTo(inactive);
-  bool ok = shown;
+  const bool shown = black && ok;
   // The UI is kept beside that (until b63 before it, 60 ms): nothing writes
   // into its framebuffer before the first full frame (acquireFullFrame()).
   if (ok && !startCopy(ui_copy_, active)) {
@@ -844,7 +837,7 @@ bool Presenter::beginFullFrames() {
   full_frames_ = true;
   Serial.printf("[CameraDisplay/%s] Full screen: UI kept, %s\n",
                 config_.device_name ? config_.device_name : "P4",
-                painted ? "the last picture shown" : "screen black");
+                black ? "screen black" : "on screen until the first frame");
   return true;
 }
 
@@ -886,14 +879,25 @@ bool Presenter::submitFullFrame() {
   return swapTo(frame);
 }
 
+void Presenter::readyUi() {
+  if (!full_frames_ || !ui_copy_ || !settleCopy()) return;
+  finishPendingSwap();
+  startCopy(inactiveFramebuffer(), ui_copy_);
+}
+
+void readyUi() {
+  if (g_presenter) g_presenter->readyUi();
+}
+
 void Presenter::endFullFrames() {
   if (!full_frames_) return;
   full_frames_ = false;
-  settleCopy();
-  finishPendingSwap();
   uint16_t* inactive = inactiveFramebuffer();
+  const bool readied = copy_to_ && copy_to_ == inactive && copy_from_ == ui_copy_;
+  const bool settled = settleCopy();
+  finishPendingSwap();
   if (ui_copy_ && inactive) {
-    std::memcpy(inactive, ui_copy_, framebufferBytes());
+    if (!readied || !settled) std::memcpy(inactive, ui_copy_, framebufferBytes());
     full_frame_paint::into(inactive);
     if (syncCache(inactive, framebufferBytes(), false)) swapTo(inactive);
   }

@@ -991,15 +991,17 @@ bool DeviceM5StacksTab5::displayBeginFullFrames() {
     Serial.println("[Device/M5StacksTab5] Full screen: no memory for the UI copy");
     return false;
   }
-  // The UI as the panel scans it (PPA writes reach memory only), then the last
-  // picture in the full screen's place, or black.
+  // The UI as the panel scans it (PPA writes reach memory only), then black where
+  // it may not stay until the first full frame.
   sync_panel_fb(true);
   std::memcpy(g_full_ui_copy, g_panel_fb, kPanelFrameBytes);
-  const bool painted = full_frame_paint::into(g_panel_fb);
-  if (!painted) std::memset(g_panel_fb, 0, kPanelFrameBytes);
-  sync_panel_fb(false);
+  const bool black = !full_frame_paint::keep();
+  if (black) {
+    std::memset(g_panel_fb, 0, kPanelFrameBytes);
+    sync_panel_fb(false);
+  }
   g_full_active = true;
-  Serial.printf("[Device/M5StacksTab5] Full screen: UI kept, %s\n", painted ? "the last picture shown" : "screen black");
+  Serial.printf("[Device/M5StacksTab5] Full screen: UI kept, %s\n", black ? "screen black" : "on screen until the first frame");
   return true;
 }
 

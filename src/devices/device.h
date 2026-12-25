@@ -88,11 +88,14 @@ void displayPrepareFramePreview();
 // Camera full screen (#65; the P4 panels and the S31's, false/nullptr elsewhere):
 // frames in the panel's own size and orientation (the clockwise turn the
 // Bridge applies) go from the JPEG decoder straight into the framebuffer.
-// Begin keeps the UI and shows what `paint` writes into the first frame
-// (without one the screen turns black), End puts the UI back, with `paint`
-// into it before it shows (common/full_frame_paint.h).
+// Begin keeps a copy of the UI; what the panel shows stays until the first frame
+// (keep_shown) or turns black. End puts the UI back, with `paint` into it
+// before it shows; ReadyUi before that readies it beside everything else, where
+// the board can. PaintFullFrame: a frame painted by the CPU instead of decoded.
 bool displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw);
-bool displayBeginFullFrames(void (*paint)(uint16_t* pixels, void* context) = nullptr, void* context = nullptr);
+bool displayBeginFullFrames(bool keep_shown = false);
+bool displayPaintFullFrame(void (*paint)(uint16_t* pixels, void* context), void* context);
+void displayReadyUi();
 uint16_t* displayAcquireFullFrame(size_t& bytes);
 bool displaySubmitFullFrame();
 void displayEndFullFrames(void (*paint)(uint16_t* pixels, void* context) = nullptr, void* context = nullptr);

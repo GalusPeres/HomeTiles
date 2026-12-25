@@ -189,6 +189,27 @@ void sendHead(WebServer& server, int code, const char* content_type, size_t leng
   server.send(code, content_type, "");
 }
 
+// Below this the packing gains nothing a person would notice.
+constexpr size_t kPackFromBytes = 8U * 1024U;
+
+// Every browser takes gzip (admin.js is stored that way). `?nogzip=1` behind the
+// address asks for the page as it is, should packing ever go wrong.
+bool wantsPacked(WebServer& server) {
+  return server.header("Accept-Encoding").indexOf("gzip") >= 0 && !server.hasArg("nogzip");
+}
+
+// The length of a packed answer is known only at its end. For HTTP/1.1 the
+// WebServer announces chunks then, and would end them itself when the handler
+// returns; the task writes them and their end instead.
+struct ChunkedAnswer : WebServer {
+  static bool takeOver(WebServer& server) {
+    bool& chunked = server.*(&ChunkedAnswer::_chunked);
+    const bool announced = chunked;
+    chunked = false;
+    return announced;
+  }
+};
+
 void sendPieces(WebServer& server, const char* data, size_t len, size_t chunk_size) {
   WebSendPacer pacer;
   for (size_t offset = 0; offset < len; offset += chunk_size) {
@@ -220,6 +241,13 @@ void sendChunkedResponse(WebServer& server,
 void sendBesideDisplay(WebServer& server, int code, const char* content_type, String&& body) {
   if (body.length() <= kWebSendPieceBytes) {
     server.send(code, content_type, body);
+    return;
+  }
+  if (body.length() >= kPackFromBytes && wantsPacked(server) && web_background_send::take_packed(std::move(body))) {
+    server.sendHeader("Content-Encoding", "gzip");
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(code, content_type, "");
+    web_background_send::go_packed(server.client(), ChunkedAnswer::takeOver(server));
     return;
   }
   sendHead(server, code, content_type, body.length());

@@ -89,6 +89,12 @@ namespace web_background_send {
 bool start(const NetworkClient& connection, String&& body);
 // The same for a file in flash.
 bool start(const NetworkClient& connection, const uint8_t* flash, size_t size);
+// Packed as gzip on its way (web_gzip.h). Its head says so and is written in
+// between: take_packed() takes the body over (false: it stays with the caller,
+// untouched, and is sent as it is), then go_packed() sends it. `chunked`: the
+// head announced chunks (HTTP/1.1).
+bool take_packed(String&& body);
+void go_packed(const NetworkClient& connection, bool chunked);
 // Ends every transfer (the server stops).
 void stop();
 

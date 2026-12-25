@@ -85,6 +85,8 @@ bool WebAdminServer::start() {
         // Optional Web Admin password: session cookie and CSRF header.
         "Cookie",
         "X-HomeTiles-CSRF",
+        // Large answers go packed (sendBesideDisplay).
+        "Accept-Encoding",
     };
     server.collectHeaders(request_headers,
                           sizeof(request_headers) / sizeof(request_headers[0]));

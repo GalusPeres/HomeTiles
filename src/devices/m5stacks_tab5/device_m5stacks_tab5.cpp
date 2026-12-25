@@ -17,6 +17,7 @@
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_engine.h"
+#include "src/devices/common/p4_dsi_writeback.h"
 #include "src/devices/page_slide_select.h"
 #include <LittleFS.h>
 #include <M5Unified.h>
@@ -644,19 +645,15 @@ void push_pixels_with_ppa_fallback(int32_t x, int32_t y, int32_t w, int32_t h,
     if (!g_hidden_active) p4_dsi_readout::beforeWrite(dst_y, h);
     const uint32_t copy_start_us = micros();
     p4_dsi_cpu_rotate::copy_into(fb, kPanelWidth, kPanelWidth, kPanelHeight, x, y, w, h, data, flipped, true);
-    for (int32_t row = 0; row < h; ++row) {
-      flush_cache_for_dma(fb + static_cast<size_t>(dst_y + row) * kPanelWidth + dst_x,
-                          static_cast<size_t>(w) * sizeof(uint16_t));
-    }
+    p4_dsi_writeback::rect(fb, kPanelWidth, dst_x, dst_y, w, h, flush_cache_for_dma);
     p4_dsi_readout::afterWrite(h, micros() - copy_start_us);
     return;
   }
 
   // Landscape areas below the PPA's width: turned by the CPU straight into
   // the panel framebuffer, bytes swapped, at the PPA's places (the V2's and
-  // 8-inch's way, p4_dsi_cpu_rotate.h) instead of through M5GFX. Each touched
-  // row is written back for the DMA (a sync over the whole span measured
-  // slower on the V2).
+  // 8-inch's way, p4_dsi_cpu_rotate.h) instead of through M5GFX, and
+  // written back for the DMA (p4_dsi_writeback.h).
   if (uint16_t* const fb = ui_fb()) {
     const bool flipped = (g_rotation & 0x02) != 0;
     const int32_t dst_x = flipped ? y : kLogicalHeight - y - h;
@@ -664,10 +661,7 @@ void push_pixels_with_ppa_fallback(int32_t x, int32_t y, int32_t w, int32_t h,
     if (!g_hidden_active) p4_dsi_readout::beforeWrite(dst_y, w);
     const uint32_t copy_start_us = micros();
     p4_dsi_cpu_rotate::rotate_into(fb, kPanelWidth, dst_x, dst_y, w, h, data, flipped, true);
-    for (int32_t row = 0; row < w; ++row) {
-      flush_cache_for_dma(fb + static_cast<size_t>(dst_y + row) * kPanelWidth + dst_x,
-                          static_cast<size_t>(h) * sizeof(uint16_t));
-    }
+    p4_dsi_writeback::rect(fb, kPanelWidth, dst_x, dst_y, h, w, flush_cache_for_dma);
     p4_dsi_readout::afterWrite(w, micros() - copy_start_us);
     return;
   }

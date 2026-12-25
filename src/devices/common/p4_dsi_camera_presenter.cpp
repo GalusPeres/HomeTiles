@@ -1,6 +1,7 @@
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_page_slide.h"
+#include "src/devices/common/p4_dsi_writeback.h"
 #include "src/devices/common/p4_frame_copier.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
@@ -189,15 +190,12 @@ bool Presenter::flushFramebufferRect(const uint16_t* framebuffer, int32_t x,
       !rectInside(x, y, w, h, config_.panel_width, config_.panel_height)) {
     return false;
   }
-  const size_t row_bytes = static_cast<size_t>(w) * sizeof(uint16_t);
-  for (int32_t row = 0; row < h; ++row) {
-    if (!syncCache(framebuffer +
-                       static_cast<size_t>(y + row) * config_.panel_width + x,
-                   row_bytes, false)) {
-      return false;
-    }
-  }
-  return true;
+  bool synced = true;
+  p4_dsi_writeback::rect(framebuffer, config_.panel_width, x, y, w, h,
+                         [&](const uint16_t* first, size_t bytes) {
+                           synced = syncCache(first, bytes, false) && synced;
+                         });
+  return synced;
 }
 
 void Presenter::resetMirrorDirty() {

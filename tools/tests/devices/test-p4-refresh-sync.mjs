@@ -57,9 +57,15 @@ assert.ok(noteFrame, 'noteFrame');
 const isLarge = new Function('dirty_pixels', 'screen_pixels', `return ${noteFrame[1].replace('screen_pixels / 4', 'Math.floor(screen_pixels / 4)')};`);
 const screen = 1280 * 800;
 assert.equal(isLarge(830 * 800 + 194 * 152, screen), true, 'an opening popup');
-assert.equal(isLarge(160 * 400, screen), false, 'a dragged brightness bar still waits');
-assert.equal(isLarge(404 * 320, screen), false, 'a pressed tile still waits');
-assert.match(readout, /inline void beforeWrite\(int32_t first_row, int32_t rows\) \{\s*if \(g_large_frame\) return;/, 'a large frame does not wait');
+assert.equal(isLarge(160 * 400, screen), false, 'a dragged brightness bar is not large: it waits while it is dragged');
+// More than two bands without a dragged control (a tile lights up): every
+// band of it lies on the same rows on a turned panel and waited again.
+const twoBands = readout.match(/constexpr uint32_t kTwoBands = ([^;]+);/);
+assert.equal(new Function('return ' + twoBands[1])(), 40960);
+assert.match(readout, /g_many_bands = dirty_pixels > kTwoBands;/);
+assert.ok(404 * 320 > 40960 && 299 * 152 > 40960, 'a pressed tile goes at once');
+assert.ok(426 * 48 + 90 * 45 < 40960, 'a bar with its number waits in any case');
+assert.match(readout, /inline void beforeWrite\(int32_t first_row, int32_t rows\) \{\s*if \(g_large_frame \|\| \(g_many_bands && !frame_pace::g_active\)\) return;/, 'a large frame does not wait, many bands only while a control is dragged');
 const areaJoin = read('src/ui/shared/area_join.cpp');
 assert.match(areaJoin, /if \(!display->inv_area_joined\[i\]\) pixels \+= lv_area_get_size\(&display->inv_areas\[i\]\);/);
 assert.match(areaJoin, /#if defined\(AREA_JOIN_NOTES_FRAME\)\s*lv_display_add_event_cb\(display, note_frame_size, LV_EVENT_REFR_START, nullptr\);\s*#endif/);

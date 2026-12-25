@@ -46,8 +46,17 @@ inline void setPanelRows(uint32_t rows) { g_panel_rows = rows; }
 // opening against 4.5 ms closing, 664000 px both). Noted when LVGL starts a
 // frame (area_join.cpp).
 inline bool g_large_frame = false;
+// A frame of more than two bands (area_join.cpp's pixels, 40 KB of RGB565 a
+// band) without a dragged control: a tile lights up under the finger, nothing
+// in it moves. Its bands reach the panel over several of its frames either
+// way, and each of them lies on the same rows where the UI is turned, so each
+// waited again: 5 to 9 ms of the 42 ms a 404x320 tile took to light up (V2
+// b41, reckoned with the wait below).
+constexpr uint32_t kTwoBands = 2 * 20480;
+inline bool g_many_bands = false;
 inline void noteFrame(uint32_t dirty_pixels, uint32_t screen_pixels) {
   g_large_frame = dirty_pixels >= screen_pixels / 4;
+  g_many_bands = dirty_pixels > kTwoBands;
 }
 
 // From the driver's refresh-done interrupt.
@@ -66,7 +75,7 @@ inline bool narrow(int32_t width, int32_t panel_width) {
 // Waits until the read-out is clear of framebuffer rows first_row and the
 // rows after it (Presenter::BeforeWrite). Nothing is known yet: no wait.
 inline void beforeWrite(int32_t first_row, int32_t rows) {
-  if (g_large_frame) return;
+  if (g_large_frame || (g_many_bands && !frame_pace::g_active)) return;
   if (frame_pace::g_active) frame_pace::g_lead.wrote(static_cast<uint32_t>(esp_timer_get_time()));
   const uint32_t period_us = g_refresh_period_us;
   const uint32_t phase_us = since_us(g_last_refresh_us);

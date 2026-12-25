@@ -23,6 +23,7 @@
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
+#include "src/devices/common/p4_dsi_writeback.h"
 #include "src/devices/waveshare_touch_lcd_5/dsi_driver/vendor/gt911.h"
 #include "src/devices/waveshare_touch_lcd_5/dsi_driver/vendor/i2c.h"
 #include "src/devices/waveshare_touch_lcd_5/dsi_driver/waveshare_p4_dsi_board_select.h"
@@ -285,16 +286,7 @@ void mark_dirty_rect(int32_t x, int32_t y, int32_t w, int32_t h) {
 }
 
 void flush_framebuffer_rect(const uint16_t* fb, int32_t x, int32_t y, int32_t w, int32_t h) {
-  if (!fb || w <= 0 || h <= 0) {
-    return;
-  }
-
-  const size_t stride = panel_cfg.width;
-  const size_t row_bytes = static_cast<size_t>(w) * sizeof(uint16_t);
-  for (int32_t row = 0; row < h; ++row) {
-    flush_cache_for_dma(fb + (static_cast<size_t>(y + row) * stride) + static_cast<size_t>(x),
-                        row_bytes);
-  }
+  p4_dsi_writeback::rect(fb, panel_cfg.width, x, y, w, h, flush_cache_for_dma);
 }
 
 void copy_rect_to_fb(uint16_t* dst, int32_t x, int32_t y, int32_t w, int32_t h,

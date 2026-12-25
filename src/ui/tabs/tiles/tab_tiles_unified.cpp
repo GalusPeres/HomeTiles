@@ -31,6 +31,7 @@
 #include "src/tiles/icons/mdi_icon_cache.h"
 #include "src/tiles/runtime/tile_icon_source.h"
 #include "src/tiles/runtime/tile_rule_icon.h"
+#include "src/ui/tabs/settings/tab_settings.h"
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/page_preview.h"
 #include <misc/cache/instance/lv_image_cache.h>
@@ -1512,6 +1513,25 @@ static bool add_further_navigation_target() {
   return false;
 }
 
+// Settings opens as it is, like a page: once every page is prepared, under the
+// same conditions and a part at a time. Looked after now and then only, its
+// values rarely change while it is closed.
+static void prepare_settings_while_resting() {
+  constexpr uint32_t kLookMs = 5000;
+  static uint32_t not_before_ms = 0;
+  const uint32_t now = millis();
+  if (static_cast<int32_t>(now - not_before_ms) < 0 || !g_navigation_further_closed ||
+      g_navigation_preload_cursor < g_navigation_preload_target_count || g_folder_switch_pending ||
+      powerManager.isInSleep() || is_image_screensaver_visible() ||
+      now - displayManager.getLastActivityTime() < kNavigationPreloadIdleMs ||
+      mqttInboundBusy(kNavigationPreloadQuietMs)) {
+    return;
+  }
+  const bool built = settings_prepare_ahead();
+  not_before_ms = millis() + (built ? kNavigationPreloadStepGapMs : kLookMs);
+  if (built) Serial.printf("[Settings] A part built ahead in %lu ms\n", static_cast<unsigned long>(millis() - now));
+}
+
 static void process_navigation_preload() {
   const bool plan_done = g_navigation_preload_cursor >= g_navigation_preload_target_count;
   if ((plan_done && g_navigation_further_closed) ||
@@ -2922,6 +2942,7 @@ void tiles_process_reload_requests() {
     return;
   }
   if (!did_reload) process_navigation_preload();
+  if (!did_reload) prepare_settings_while_resting();
   if (!did_reload) prefill_page_picture();
 }
 

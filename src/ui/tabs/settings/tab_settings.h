@@ -12,6 +12,9 @@ void build_settings_tab(lv_obj_t *tab, hotspot_callback_t hotspot_cb = nullptr);
 // page with current values) and after it hid (releases the page).
 void settings_prepare_show();
 void settings_did_hide();
+// The panel rests: one part of the closed Settings is built ahead. False when
+// nothing is left to do.
+bool settings_prepare_ahead();
 
 // Registered by the sketch to request main-loop Wi-Fi reconnection
 // with the currently saved credentials, without restarting the device.

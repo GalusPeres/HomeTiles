@@ -28,6 +28,9 @@
 // WiFi: --state=ap = the hotspot on, eth / ethwifi = a panel that can use
 // Ethernet in Ethernet or WiFi mode (mockup eth=eth|wifi); --entry opens the
 // network entry (mockup sheet=manual|pass).
+// --kept: opens, closes and prepares Settings 400 times at random while the
+// values change, and holds every opened page against the same page built anew
+// (test-settings-kept-pages.mjs); prints "kept OK" or the first difference.
 // Output: build/settings-preview/<panel>-<page>.png (firmware render) and
 //         build/settings-preview/<panel>-<page>-compare.png (mockup | firmware | difference).
 import fs from 'node:fs';
@@ -267,7 +270,17 @@ ${strip(read('src/ui/tabs/settings/settings_entry.cpp'))}
 ${strip(read('src/ui/tabs/settings/setup_screen.h'))}
 ${strip(read('src/ui/tabs/settings/settings_screen.cpp'))}
 ${strip(read('src/ui/tabs/settings/setup_screen.cpp'))}
-// The mockup's example state.
+// The mockup's example state; --kept changes it.
+static struct Vary {
+  uint32_t card = 0x1A1A1A;
+  int brightness = 80, sleep = 4, home = 8, popup = 8, saver = 3, saver_brightness = 20;
+  int volume = 45, mic = 1, theme = 0, slide = 1, rotation = 0;
+  int night = ${Number(option('night') || 0)}, night_brightness = 5, night_touch = 40, night_after = 2;
+  int night_start = 44, night_end = 14;
+  int locale[5] = {0, 2, 0, 0, 0};
+  bool connected = true;
+  const char* version = "";
+} g_vary;
 namespace settings_model {
 const i18n::Strings& text() { return i18n::kStrings${Code}; }
 uint8_t language_count() { return ${codes.length}; }
@@ -275,8 +288,10 @@ const i18n::Strings& text_of(uint8_t language) {
   static const i18n::Strings* const kTables[] = {${codes.map(code => `&i18n::kStrings${code}`).join(', ')}};
   return *kTables[language < ${codes.length} ? language : 0];
 }
-uint32_t card_color() { return 0x1A1A1A; }
-DisplayValues display_values() { return {80, 1, 100, 4, 8, 8, 3, 20, 1, 100}; }
+uint32_t card_color() { return g_vary.card; }
+DisplayValues display_values() {
+  return {g_vary.brightness, 1, 100, g_vary.sleep, g_vary.home, g_vary.popup, g_vary.saver, g_vary.saver_brightness, 1, 100};
+}
 int saved_brightness() { return 80; }
 int saved_sleep_index() { return 4; }
 int sleep_steps() { return 8; }
@@ -285,7 +300,7 @@ unsigned sleep_step_seconds(int index) {
   return kSteps[index < 0 ? 0 : index > 7 ? 7 : index];
 }
 bool quarter_turns() { return ${p.quarter ? 'true' : 'false'}; }
-uint8_t rotation_index() { return 0; }
+uint8_t rotation_index() { return static_cast<uint8_t>(g_vary.rotation); }
 void brightness_changed(int, bool) {}
 void sleep_changed(int, bool) {}
 void home_return_changed(int, bool) {}
@@ -297,27 +312,31 @@ void rotation_selected(uint8_t) {}
 // 480x480 S3 has neither.
 SoundValues sound_values() {
   const bool p4 = ${p.W === 480 && p.H === 480 ? 'false' : 'true'};
-  return SoundValues{p4, p4, 45, true};
+  return SoundValues{p4, p4, g_vary.volume, g_vary.mic != 0};
 }
 void volume_changed(int, bool) {}
 void microphone_selected(bool) {}
 uint8_t theme_index() { return 0; }
-uint8_t theme_choice() { return 0; }
-NightValues night_values() { return {${Number(option('night') || 0)}, 5, 1, 40, 2}; }
+uint8_t theme_choice() { return static_cast<uint8_t>(g_vary.theme); }
+NightValues night_values() {
+  return {static_cast<uint8_t>(g_vary.night), g_vary.night_brightness, 1, g_vary.night_touch, g_vary.night_after};
+}
 void night_mode_selected(uint8_t) {}
-const char* night_time_text(NightTime which) { return which == NightTime::Start ? "22:00" : "07:00"; }
 const char* night_time_option(uint8_t index) {
   static char text[8];
   snprintf(text, sizeof(text), "%02d:%02d", index / 2, index % 2 * 30);
   return text;
 }
-uint8_t night_time_selected(NightTime which) { return which == NightTime::Start ? 44 : 14; }
+uint8_t night_time_selected(NightTime which) {
+  return static_cast<uint8_t>(which == NightTime::Start ? g_vary.night_start : g_vary.night_end);
+}
+const char* night_time_text(NightTime which) { return night_time_option(night_time_selected(which)); }
 void night_time_picked(NightTime, uint8_t) {}
 void night_brightness_changed(int, bool) {}
 void night_touch_changed(int, bool) {}
 void night_after_changed(int, bool) {}
 bool page_slide_offered() { return true; }
-bool page_slide_on() { return true; }
+bool page_slide_on() { return g_vary.slide != 0; }
 void page_slide_selected(bool) {}
 void theme_selected(uint8_t) {}
 // A new panel's first setup on a panel that is not square (--state=again:
@@ -352,7 +371,7 @@ const char* locale_option(LocaleList list, uint8_t index) {
   }
   return "";
 }
-uint8_t locale_selected(LocaleList list) { return list == LocaleList::TimeZone ? 2 : 0; }
+uint8_t locale_selected(LocaleList list) { return static_cast<uint8_t>(g_vary.locale[static_cast<int>(list)]); }
 void locale_selected_changed(LocaleList, uint8_t) {}
 // System: paired, password on (mockup st.sec), or --state=off; --dialog=pairing
 // shows the number.
@@ -365,9 +384,9 @@ SystemValues system_values() {
     : dialog === 'pairing' ? 'PairState::Compare'
     // Paired means the direct link: a panel on MQTT offers Pair.
     : state === 'mqtt' ? 'PairState::NotPaired' : 'off ? PairState::NotPaired : PairState::Paired'};
-  return {UpdateState::Idle, 0, !off, pairing, 119, !off, ${state === 'off' ? 'true' : 'false'}, 119};
+  return {g_vary.version[0] ? UpdateState::Available : UpdateState::Idle, 0, !off && g_vary.connected, pairing, 119, !off, ${state === 'off' ? 'true' : 'false'}, 119};
 }
-const char* latest_version() { return ""; }
+const char* latest_version() { return g_vary.version; }
 const char* device_name() { return "${p.name}"; }
 bool panel_address(char* buf, size_t len) { snprintf(buf, len, "${state === 'ap' ? '192.168.4.1' : '192.168.1.50'}"); return true; }
 // The way to Home Assistant: the direct link, or MQTT with --state=mqtt.
@@ -459,6 +478,129 @@ static void drag_up(lv_display_t* display, lv_obj_t* target, int x, int y0) {
   std::printf("page scroll %d of %d\n", static_cast<int>(lv_obj_get_scroll_y(target)),
               static_cast<int>(lv_obj_get_scroll_y(target) + lv_obj_get_scroll_bottom(target)));
 }
+${args.includes('--kept') ? String.raw`
+// ---- --kept ----
+#include <chrono>
+#include <random>
+using settings_screen::Category;
+static std::vector<uint32_t> shown_now(lv_display_t* display) {
+  lv_obj_invalidate(lv_screen_active());
+  lv_refr_now(display);
+  return *static_cast<std::vector<uint32_t>*>(lv_display_get_user_data(display));
+}
+static uint32_t objects_of(lv_obj_t* obj) {
+  uint32_t count = 1;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) count += objects_of(lv_obj_get_child(obj, static_cast<int32_t>(i)));
+  return count;
+}
+static int check_kept(lv_display_t* display, lv_obj_t* panel) {
+  std::mt19937 random(11);
+  const auto pick = [&](int count) { return static_cast<int>(random() % static_cast<unsigned>(count)); };
+  const auto change = [&] {
+    static const char* const kVersions[] = {"", "v0.9.0", "v0.9.1"};
+    switch (pick(20)) {
+      case 0: g_vary.brightness = 1 + pick(100); break;
+      case 1: g_vary.sleep = pick(9); break;
+      case 2: g_vary.home = pick(9); break;
+      case 3: g_vary.popup = pick(9); break;
+      case 4: g_vary.saver = pick(9); break;
+      case 5: g_vary.saver_brightness = 1 + pick(100); break;
+      case 6: g_vary.volume = pick(101); break;
+      case 7: g_vary.mic ^= 1; break;
+      case 8: g_vary.theme = pick(3); break;
+      case 9: g_vary.slide ^= 1; break;
+      case 10: g_vary.rotation = pick(2); break;
+      case 11: g_vary.night = pick(3); break;
+      case 12: g_vary.night_brightness = 1 + pick(100); break;
+      case 13: g_vary.night_touch = 1 + pick(100); break;
+      case 14: g_vary.night_after = pick(8); break;
+      case 15: g_vary.night_start = pick(48); break;
+      case 16: g_vary.night_end = pick(48); break;
+      case 17: g_vary.locale[1 + pick(4)] = pick(3); break;
+      case 18: g_vary.connected = !g_vary.connected; g_vary.version = kVersions[pick(3)]; break;
+      case 19: g_vary.card = pick(2) ? 0x1A1A1A : 0x243040; break;
+    }
+  };
+  bool open = true;
+  int opened = 0, kept = 0;
+  double kept_us = 0, built_us = 0;
+  for (int step = 0; step < 400; ++step) {
+    bool look = false;
+    const int action = pick(6);
+    if (action == 0) {
+      change();
+    } else if (action == 1 && open) {
+      // The open page's own tab changes nothing.
+      const Category to = static_cast<Category>(pick(4));
+      look = to != settings_screen::g_category;
+      settings_screen::select_category(to);
+    } else if (action == 2 && open) {
+      lv_obj_scroll_by(settings_screen::g_page, 0, -pick(120), LV_ANIM_OFF);
+    } else if (action == 3 && !open) {
+      // The panel rests: everything is prepared.
+      for (int i = 0; i < 8 && settings_screen::prepare_ahead(); ++i) {}
+      if (settings_screen::prepare_ahead()) {
+        std::printf("step %d: never done preparing\n", step);
+        return 1;
+      }
+    } else if (action >= 4) {
+      if (open) {
+        // A finger that swipes back from a row.
+        if (lv_obj_t* row = lv_obj_get_child(settings_screen::g_page, 0)) lv_obj_add_state(row, LV_STATE_PRESSED);
+        lv_obj_add_flag(panel, LV_OBJ_FLAG_HIDDEN);
+        settings_screen::did_hide();
+        open = false;
+        continue;
+      }
+      const uint8_t category = static_cast<uint8_t>(settings_screen::g_category);
+      lv_obj_t* first = settings_screen::g_pages[category].built ? lv_obj_get_child(settings_screen::g_page, 0) : nullptr;
+      // Marked: a page built again lies at the same address now and then.
+      if (first) lv_obj_add_flag(first, LV_OBJ_FLAG_USER_4);
+      const bool current = settings_screen::page_current(settings_screen::g_category) && !settings_screen::frame_outdated();
+      const auto started = std::chrono::steady_clock::now();
+      settings_screen::prepare_show();
+      lv_obj_remove_flag(panel, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_update_layout(panel);
+      const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count();
+      lv_obj_t* top = lv_obj_get_child(settings_screen::g_page, 0);
+      if (current != (top && lv_obj_has_flag(top, LV_OBJ_FLAG_USER_4))) {
+        std::printf("step %d: page %d %s\n", step, category, current ? "was built again" : "kept old values");
+        return 1;
+      }
+      open = true;
+      look = true;
+      ++opened;
+      kept += current;
+      (current ? kept_us : built_us) += us;
+    }
+    if (!look) continue;
+    const std::vector<uint32_t> now = shown_now(display);
+    // The same page built anew.
+    settings_screen::build_page();
+    lv_obj_update_layout(panel);
+    lv_obj_scroll_to_y(settings_screen::g_page, 0, LV_ANIM_OFF);
+    const std::vector<uint32_t> anew = shown_now(display);
+    if (now != anew) {
+      size_t at = 0;
+      while (now[at] == anew[at]) ++at;
+      std::printf("step %d: page %d differs from a new one at %d,%d\n", step, static_cast<int>(settings_screen::g_category),
+                  static_cast<int>(at % kShownW), static_cast<int>(at / kShownW));
+      return 1;
+    }
+  }
+  if (open) settings_screen::did_hide();
+  lv_obj_add_flag(panel, LV_OBJ_FLAG_HIDDEN);
+  lv_mem_monitor_t before, after;
+  for (settings_screen::Page& page : settings_screen::g_pages) { if (page.built) lv_obj_clean(page.body); page.built = false; }
+  lv_mem_monitor(&before);
+  while (settings_screen::prepare_ahead()) {}
+  lv_mem_monitor(&after);
+  std::printf("kept OK: %d of %d openings as they were, %.0f us against %.0f us built; %u objects, %u KB kept\n", kept, opened,
+              kept_us / LV_MAX(kept, 1), built_us / LV_MAX(opened - kept, 1),
+              objects_of(settings_screen::g_card), static_cast<unsigned>((before.free_size - after.free_size) / 1024));
+  return kept * 3 < opened ? 1 : 0;
+}
+` : ''}
 int main(int argc, char** argv) {
   tone_color::g_from_icon_card = &host_from_icon_card;
   ${upright ? 'grid_layout::g_shown = grid_layout::layout_grid(grid_layout::Layout::kPortrait);' : ''}
@@ -492,6 +634,7 @@ int main(int argc, char** argv) {
   lv_obj_set_style_pad_bottom(panel, GRID_PAD_BOTTOM, 0);
   settings_screen::build(panel);
   settings_screen::prepare_show();
+  ${args.includes('--kept') ? 'return check_kept(display, panel);' : ''}
   ${setup ? `
   ${state === 'guide' ? 'setup_screen::g_guide = true; setup_screen::build_body();' : ''}
   ${open === undefined ? '' : `setup_screen::open_locale_list(${Number(open)});`}
@@ -619,6 +762,7 @@ for (const key of panels) {
     process.exit(1);
   }
   if (option('drag')) process.stdout.write(run.stdout);
+  if (args.includes('--kept')) { process.stdout.write(`${key}: ${run.stdout}`); continue; }
   const xrgb = fs.readFileSync(raw);
   const shownW = upright ? p.H : p.W, shownH = upright ? p.W : p.H;
   const firmware = Buffer.alloc(shownW * shownH * 3);

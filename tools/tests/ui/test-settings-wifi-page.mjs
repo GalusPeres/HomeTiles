@@ -76,7 +76,7 @@ assert.match(mode, /if \(v\.restart_needed\)/);
 // The way back to DHCP stays while a static address is in use.
 assert.match(page, /if \(v\.ip_mode_offered\) ip_mode_row\(group, v, palette\);/);
 // Opening the page searches; its own rebuilds do not.
-const build = between(screen, 'void build_page() {', 'void clear_refs() {');
+const build = between(screen, 'void build_page_of(Category category) {', 'void build_page() {');
 assert.match(build, /if \(!g_wifi_quiet_rebuild\) settings_model::wifi_scan\(\);/);
 assert.match(build, /g_page_timer = lv_timer_create\(on_page_timer, 500, nullptr\);/);
 // The category: "Network" on Ethernet panels.

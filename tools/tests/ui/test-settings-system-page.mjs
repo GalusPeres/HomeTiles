@@ -150,7 +150,7 @@ assert.match(page, /2 \* corner > settings_style::kSystemButtonMin \? 2 \* corne
 assert.match(page, /settings_style::apply_tile_radius\(b\);/);
 assert.doesNotMatch(page, /head_height \+ free/, 'the head no longer stretches to push the buttons down');
 // The page follows the state while it shows.
-assert.match(between(screen, 'void build_page() {', 'void clear_refs() {'),
+assert.match(between(screen, 'void show_page(bool again) {', 'void build_page() {'),
   /g_page_timer = lv_timer_create\(on_page_timer, 500, nullptr\);/);
 assert.match(between(screen, 'void did_hide() {', 'void refresh_lines() {'), /stop_page_timer\(\);/);
 

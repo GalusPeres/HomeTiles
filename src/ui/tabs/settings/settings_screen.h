@@ -13,10 +13,13 @@ namespace settings_screen {
 // carries the grid margins as its padding.
 void build(lv_obj_t* panel);
 // Before the panel shows: rebuilds the frame after a change of tile color,
-// Circle strength or language, then builds the open page.
+// Circle strength or language, then the open page if its values changed.
 void prepare_show();
-// After the panel hid: releases the page.
+// After the panel hid: releases what belongs to the open screen.
 void did_hide();
+// While the panel rests and Settings is closed: the next part that is missing
+// or shows old values, one a call. False: Settings opens as it is.
+bool prepare_ahead();
 // The category lines and icons (brightness, network, time, update).
 void refresh_lines();
 // The rotation segment follows a rotation changed elsewhere.

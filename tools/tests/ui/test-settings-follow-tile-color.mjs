@@ -21,7 +21,7 @@ assert.match(build, /g_built_card = settings_model::card_color\(\) & 0xFFFFFF;/,
 // No card behind the page: its groups are the surfaces, in the global tile
 // color like the category tiles (one grey); in the setup's card they sit one
 // control step above it (settings_style::colors).
-assert.match(build, /settings_parts::mark_surface_page\(g_page\);/, 'the page groups are the surfaces');
+assert.match(build, /settings_parts::mark_surface_page\(body\);/, 'the page groups are the surfaces');
 const parts = maskCpp(readRepoFile('src/ui/tabs/settings/settings_parts.cpp'));
 assert.match(parts, /lv_obj_set_style_bg_color\(g, lv_color_hex\(colors\.group\), 0\);/,
   'groups in a card sit one step above the global tile color');
@@ -34,9 +34,9 @@ assert.match(style, /!selected\s+\? card\s+: ui_theme::light\(\) \? tile_tint::m
   'the open category is a "From icon" tile, the others keep the card color');
 
 const show = screen.slice(screen.indexOf('void prepare_show() {'), screen.indexOf('void did_hide() {'));
-assert.match(show, /\(settings_model::card_color\(\) & 0xFFFFFF\) != g_built_card/,
+assert.match(screen, /bool frame_outdated\(\) \{\s*return \(settings_model::card_color\(\) & 0xFFFFFF\) != g_built_card/,
   'a changed global color rebuilds the screen when Settings opens');
-assert.match(show, /build_frame\(\);/);
+assert.match(show, /if \(frame_outdated\(\)\) \{\s*build_frame\(\);/);
 
 // Option lists, dialogs and the network entry sit on the same card color.
 assert.match(screen, /spec\.card = g_built_card;/, 'option lists use the card color');

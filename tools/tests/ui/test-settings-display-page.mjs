@@ -173,7 +173,7 @@ assert.match(style, /return inner_left\(\) \+ \(popup_layout::kCloseButtonSize -
 assert.match(style, /inline int body_top\(\) \{ return popup_layout::kCardMargin \+ 2 \* GRID_GAP \+ popup_layout::kCloseButtonSize; \}/);
 const frame = between(screen, 'void build_frame() {', 'void select_category(Category category) {');
 assert.doesNotMatch(frame, /page_title_font|g_card_title/, 'no large page title: the selected category names the page');
-assert.match(frame, /lv_obj_set_style_pad_row\(g_page, GRID_GAP, 0\);/, 'one grid gap between the groups');
+assert.match(frame, /lv_obj_set_style_pad_row\(body, GRID_GAP, 0\);/, 'one grid gap between the groups');
 // The firmware saves through the model: the screensaver brightness starts at
 // the device floor.
 assert.match(model, /values\.saver_brightness_min = Device::kConfiguredBrightnessPercentMin;/);

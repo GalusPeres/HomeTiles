@@ -72,8 +72,8 @@ assert.doesNotMatch(page, /save|preview/i, 'no Save button and no Preview group'
 const click = between(screen, 'void on_category_clicked(lv_event_t* e) {', 'void build_category_tile(');
 assert.match(click, /select_category\(static_cast<Category>\(raw\)\);/, 'every category opens its page');
 assert.doesNotMatch(click, /open_category_popup/, 'no category opens a popup');
-assert.match(between(screen, 'void build_page() {', 'void clear_refs() {'),
-  /if \(g_category == Category::Localization\) build_localization_page\(g_page\);/);
+assert.match(between(screen, 'void build_page_of(Category category) {', 'void show_page(bool again) {'),
+  /if \(category == Category::Localization\) build_localization_page\(page\.body\);/);
 // The open list: the selected option in the Localization circle tone, labels aligned.
 const open = between(screen, 'void open_locale_list(uint8_t index) {', 'void on_locale_row_clicked(');
 assert.match(open, /spec\.selected_color = settings_style::tone\(g_built_card, settings_style::kLocalizationColor\)\.disc;/);
@@ -84,7 +84,7 @@ const closed = between(screen, 'void on_options_closed(uint8_t tag, const lv_poi
 assert.match(closed, /open_locale_list\(i\);/);
 // Leaving the page or Settings closes the list.
 assert.match(between(screen, 'void clear_locale_refs() {', 'const char* locale_title('), /settings_parts::close_options\(\);/);
-assert.match(between(screen, 'void did_hide() {', 'void refresh_lines() {'), /clear_locale_refs\(\);/);
+assert.match(between(screen, 'void did_hide() {', 'void refresh_lines() {'), /settings_parts::close_options\(\);/);
 
 // --- Option list (mockup .ddl and placeDropdown) ---------------------------------------------
 for (const [name, big, small] of [['kOptionHeight', 56, 37], ['kOptionInset', 8, 5]]) {

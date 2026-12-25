@@ -11,10 +11,10 @@ import {spawnSync} from 'node:child_process';
 import {readRepoFile, repoRoot} from '../../lib/admin-source.mjs';
 
 const screen = readRepoFile('src/ui/tabs/settings/settings_screen.cpp');
-assert.match(screen, /lv_obj_add_flag\(g_page, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_SCROLLABLE \| LV_OBJ_FLAG_CLICKABLE\)\);\s*lv_obj_set_scroll_dir\(g_page, LV_DIR_VER\);\s*lv_obj_set_scrollbar_mode\(g_page, LV_SCROLLBAR_MODE_OFF\);/);
-assert.match(screen, /lv_obj_add_event_cb\(g_page, \[\]\(lv_event_t\*\) \{ settings_parts::close_options\(\); \}, LV_EVENT_SCROLL_BEGIN, nullptr\);/,
+assert.match(screen, /lv_obj_add_flag\(body, static_cast<lv_obj_flag_t>\(LV_OBJ_FLAG_SCROLLABLE \| LV_OBJ_FLAG_CLICKABLE\)\);\s*lv_obj_set_scroll_dir\(body, LV_DIR_VER\);\s*lv_obj_set_scrollbar_mode\(body, LV_SCROLLBAR_MODE_OFF\);/);
+assert.match(screen, /lv_obj_add_event_cb\(body, \[\]\(lv_event_t\*\) \{ settings_parts::close_options\(\); \}, LV_EVENT_SCROLL_BEGIN, nullptr\);/,
   'An open option list closes when the page scrolls');
-assert.match(screen, /if \(g_page\) lv_obj_scroll_to_y\(g_page, 0, LV_ANIM_OFF\);\s*build_page\(\);/, 'Another page starts at its top');
+assert.match(screen, /lv_obj_scroll_to_y\(g_page, 0, LV_ANIM_OFF\);\s*lv_obj_remove_flag\(g_page, LV_OBJ_FLAG_HIDDEN\);\s*show_page\(false\);/, 'Another page starts at its top');
 
 const run = spawnSync(process.execPath, [path.join(repoRoot, 'tools/settings-preview.mjs'), 's3', '--page=display', '--no-mockup', '--drag=up'],
   {encoding: 'utf8', timeout: 240000});

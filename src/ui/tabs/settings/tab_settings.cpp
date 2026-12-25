@@ -1301,6 +1301,8 @@ void settings_prepare_show() {
   settings_screen::prepare_show();
 }
 
+bool settings_prepare_ahead() { return settings_screen::prepare_ahead(); }
+
 // After Settings hid: a running brightness preview ends, the page goes.
 void settings_did_hide() {
   if (screensaver_brightness_preview_timer) {

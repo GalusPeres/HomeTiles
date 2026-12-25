@@ -22,7 +22,7 @@ body:
         - Waveshare Touch LCD 7 inch (ESP32-P4 before v3.0)
         - Waveshare Touch LCD 7 inch (ESP32-P4 v3.1 or newer, experimental)
         - Waveshare Touch LCD 7B / 7B-C (ESP32-P4 before v3.0)
-        - Waveshare Touch LCD 7B / 7B-C (ESP32-P4 v3.1 or newer, experimental)
+        - Waveshare Touch LCD 7B / 7B-C (ESP32-P4 v3.1 or newer)
         - Waveshare Touch LCD 8 inch (ESP32-P4 before v3.0)
         - Waveshare Touch LCD 8 inch (ESP32-P4 v3.1 or newer, experimental)
         - Waveshare Touch LCD 10.1 inch
@@ -30,7 +30,7 @@ body:
         - Waveshare ESP32-S3 Touch LCD 4 (Rev 4.0)
         - Waveshare ESP32-S3 Touch LCD 4B
         - Waveshare ESP32-S3 Touch LCD 7 (experimental)
-        - Waveshare ESP32-S3 Touch LCD 7B (experimental)
+        - Waveshare ESP32-S3 Touch LCD 7B
         - Guition JC8012P4A1 V1
         - Guition JC8012P4A1 V2
         - Guition JC8012P4A1 V3 (ESP32-P4 v3.1 or newer)
@@ -44,7 +44,7 @@ body:
         - BIGTREETECH Panda Touch (5 inch)
         - Elecrow CrowPanel Advanced 10.1 (ESP32-P4 before v3.0)
         - Elecrow CrowPanel Advanced 10.1 (ESP32-P4 v3.1 or newer, experimental)
-        - Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0, experimental)
+        - Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0)
         - Golden Security GS-T3E v2 (PCB v2.3)
         - Golden Security GS-T3E v2.4 (PCB v2.4)
         - Panlee ZX3D95CE01S (V12)

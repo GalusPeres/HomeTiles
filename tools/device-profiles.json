@@ -440,7 +440,7 @@
       "legacySlug": "waveshare-touch-lcd-7b",
       "installer": {
         "label": "Waveshare Touch LCD 7B / 7B-C (ESP32-P4 before v3.0)",
-        "status": "validation-pending",
+        "status": "supported",
         "hardwareCheck": "The rear label says ESP32-P4-WIFI6-Touch-LCD-7B or 7B-C and the ESP32-P4 revision is before v3.0.",
         "acceptsLegacyDescriptor": true,
         "explicitMetadataKey": true
@@ -463,8 +463,8 @@
       "ciLabel": "Waveshare 7B / 7B-C (ESP32-P4 v3.1 or newer, experimental)",
       "legacySlug": "waveshare-touch-lcd-7b-rev3",
       "installer": {
-        "label": "Waveshare Touch LCD 7B / 7B-C (ESP32-P4 v3.1 or newer, experimental)",
-        "status": "validation-pending",
+        "label": "Waveshare Touch LCD 7B / 7B-C (ESP32-P4 v3.1 or newer)",
+        "status": "supported",
         "hardwareCheck": "The rear label says ESP32-P4-WIFI6-Touch-LCD-7B or 7B-C and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
         "acceptsLegacyDescriptor": false,
         "explicitMetadataKey": true
@@ -646,8 +646,8 @@
       "ciLabel": "Waveshare ESP32-S3 Touch LCD 7B",
       "legacySlug": "waveshare-s3-touch-lcd-7b",
       "installer": {
-        "label": "Waveshare ESP32-S3 Touch LCD 7B (experimental)",
-        "status": "validation-pending",
+        "label": "Waveshare ESP32-S3 Touch LCD 7B",
+        "status": "supported",
         "hardwareCheck": "The rear silkscreen says Waveshare 1024x600 Pixels ESP32-S3-Touch-LCD-7B (ESP32-S3 with CH32V003 helper MCU, not the ESP32-P4 7B)."
       }
     },
@@ -781,8 +781,8 @@
       "ciLabel": "Elecrow CrowPanel Advanced 10.1 V1.0 (experimental)",
       "legacySlug": "elecrow-crowpanel-10-1-v10",
       "installer": {
-        "label": "Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0, experimental)",
-        "status": "validation-pending",
+        "label": "Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0)",
+        "status": "supported",
         "hardwareCheck": "The circuit board of the Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600, model DHE04310D) is printed \"ESP32 P4-Advance HMI Display 10.1 V1.0\" and its ESP32-P4 is below revision v3.0. Boards from V1.1 on have their own firmware.",
         "acceptsLegacyDescriptor": true
       }

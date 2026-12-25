@@ -121,6 +121,20 @@ constexpr size_t kS3InternalMallocMax = 32;
 constexpr size_t kP4InternalMallocMax = 1024;
 #endif
 
+// The start waited two seconds before its first line, for a computer to open
+// the port and, after a cold start, for the board's chips. A restart (update,
+// Web Admin, settings) finds every chip powered for long, and a UART's port
+// stays open through it: no reason to keep the panel dark for that. A USB port
+// of the chip itself (Tab5) comes back only with the restart and keeps the
+// wait, and so does every start after a crash, a watchdog or a power cut.
+static uint32_t boot_settle_ms() {
+#if ARDUINO_USB_CDC_ON_BOOT
+  return 2000;
+#else
+  return esp_reset_reason() == ESP_RST_SW ? 50 : 2000;
+#endif
+}
+
 static void log_memory_status(const char* tag) {
   const uint32_t heap_free = ESP.getFreeHeap();
   const uint32_t heap_min = ESP.getMinFreeHeap();
@@ -130,7 +144,7 @@ static void log_memory_status(const char* tag) {
   const uint32_t dma_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
   const uint32_t psram_free = ESP.getFreePsram();
   const uint32_t psram_largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
-  Serial.printf("[Mem] %s | Heap free=%u KB | Heap min=%u KB | Int free=%u KB | Int largest=%u KB | DMA free=%u KB | DMA largest=%u KB | PSRAM free=%u KB | PSRAM largest=%u KB | PSRAM total=%u KB\n",
+  Serial.printf("[Mem] %s | Heap free=%u KB | Heap min=%u KB | Int free=%u KB | Int largest=%u KB | DMA free=%u KB | DMA largest=%u KB | PSRAM free=%u KB | PSRAM largest=%u KB | PSRAM total=%u KB | at %u ms\n",
                 tag ? tag : "?",
                 heap_free / 1024,
                 heap_min / 1024,
@@ -140,7 +154,8 @@ static void log_memory_status(const char* tag) {
                 dma_largest / 1024,
                 psram_free / 1024,
                 psram_largest / 1024,
-                ESP.getPsramSize() / 1024);
+                ESP.getPsramSize() / 1024,
+                static_cast<unsigned>(millis()));
 #if defined(DEVICE_ESP32_S3_RGB_480)
   // The loop task's 16 KB stack is internal RAM: how much of it was ever used.
   Serial.printf("[Mem] %s | Loop stack never below %u B free of %u B\n", tag ? tag : "?",
@@ -809,7 +824,7 @@ void setup() {
   Serial.setTxBufferSize(4096);
 #endif
   Serial.begin(115200);
-  delay(2000);
+  delay(boot_settle_ms());
   Serial.println("\n\n=== HOMETILES STARTUP ===");
   Serial.printf("[Setup] Firmware: hometiles-%s-%s\n", FW_VERSION, Device::profile().key);
 #if defined(DEVICE_ESP32_S3_RGB_480)

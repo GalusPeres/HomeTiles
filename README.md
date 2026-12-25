@@ -44,7 +44,7 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
 | **10.1&nbsp;inch** | **Guition JC8012P4A1** · Waveshare LCD-10.1 (P4) · Elecrow CrowPanel Advanced 10.1 |
 | **8&nbsp;inch** | **Waveshare LCD-8 (P4)** |
 | **7&nbsp;inch** | Guition JC1060P470C · Waveshare LCD-7B (P4 and S3) · Guition JC1060F570C\* · Waveshare LCD-7 (P4 and S3)\* |
-| **5&nbsp;inch** | **M5Stack Tab5** · BIGTREETECH Panda Touch · Waveshare LCD-5 (P4)\* |
+| **5&nbsp;inch** | **M5Stack Tab5** · BIGTREETECH Panda Touch · Waveshare LCD-5 (P4) |
 | **4.3&nbsp;inch** | Guition JC4880P443 · Waveshare LCD-4.3 (P4) |
 | **4&nbsp;inch** | **Waveshare LCD-4B (P4)** · Waveshare LCD-4B (S3) · Waveshare LCD-4 (S3) · Waveshare 86 Panel ETH-2RO · **Guition ESP32-4848S040** · Golden Security GS-T3E · Panlee ZX3D95CE01S |
 

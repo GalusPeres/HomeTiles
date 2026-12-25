@@ -66,10 +66,8 @@
 .md-typeset table:not([class]){display:table;width:100%;font-weight:300}
 .md-typeset table:not([class]) td{vertical-align:top}
 .md-typeset table:not([class]) td:first-child strong{font-weight:600}
-/* Status words in the panel list. */
-.ht-state-tested{color:#4ade80}.ht-state-partial,.ht-state-experimental{color:#fbbf24}.ht-state-pending{color:var(--ht-tx2)}
-/* The maintainer's own panels: the start page's green badge (.f-own). */
-.ht-state-own{display:inline-block;font:500 12px/20px "HomeTiles Inter",Inter,sans-serif;padding:0 8px;border-radius:10px;white-space:nowrap;color:#8be6a3;background:rgba(111,220,140,.17)}
+/* Status words in the panel list and in the list of what they mean. */
+.md-typeset :is(.ht-state-own,.ht-state-tested){color:#4ade80}.md-typeset :is(.ht-state-partial,.ht-state-experimental){color:#fbbf24}.md-typeset .ht-state-pending{color:var(--ht-tx2)}
 .md-typeset .ht-panels table:not([class]){table-layout:fixed;min-width:600px}
 .md-typeset .ht-panels th:nth-child(1){width:44%}.md-typeset .ht-panels th:nth-child(2){width:17%}.md-typeset .ht-panels th:nth-child(3){width:10%}.md-typeset .ht-panels th:nth-child(4){width:19%}.md-typeset .ht-panels th:nth-child(5){width:10%}
 .md-typeset .ht-panels table:not([class]) th,.md-typeset .ht-panels table:not([class]) td{padding:8px 12px;white-space:nowrap;vertical-align:middle}

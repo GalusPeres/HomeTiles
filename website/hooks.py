@@ -55,7 +55,7 @@ inch-4 | size-4 | 72 | 4 inches
 | Upright | Yes | Only the 7-inch ones |
 | Voice assistant | Yes, with speaker and microphone | No |
 
-For a new panel, the **ESP32-P4** is the better choice. The ESP32-S31 is new and still experimental.
+For a new panel, the **ESP32-P4** is the better choice. The ESP32-S31 is new, with one panel so far.
 
 | You want | Look at |
 | --- | --- |
@@ -70,17 +70,17 @@ For a new panel, the **ESP32-P4** is the better choice. The ESP32-S31 is new and
 Besides the panel you need a USB data cable, a computer with Chrome or Edge, and Home Assistant 2025.11 or newer.
 
 """
-# The maintainer's own panels, tested with every version; the same badge as on
-# the start page (index.html, OWN).
+# The maintainer's own panels, tested with every version (start/index.html, OWN);
+# their status is a word like the others.
 OWN = ["Guition JC8012P4A1 V2", "Waveshare LCD-8 (P4)", "M5Stack Tab5", "Waveshare LCD-4B (P4)", "Guition ESP32-4848S040C_I"]
 STATES = """
 ## What the status means { #status }
 
-- <span class="ht-state-own">maintainer’s</span> one of the maintainer's own panels. Every version is tested on it completely.
-- **Tested:** runs on a real panel, confirmed by the maintainer or an owner.
-- **Partial:** runs, but one part is missing or not checked. The **i** says which.
-- **Experimental:** new, and not confirmed on a real panel yet, or only in parts.
-- **Pending:** built, but nobody has reported back.
+- **Maintainer’s:**{ .ht-state-own } one of the maintainer's own panels. Every version is tested on it completely.
+- **Tested:**{ .ht-state-tested } runs on a real panel, confirmed by the maintainer or an owner.
+- **Partial:**{ .ht-state-partial } runs, but one part is missing or not checked. The **i** says which.
+- **Experimental:**{ .ht-state-experimental } new, and not confirmed on a real panel yet, or only in parts.
+- **Pending:**{ .ht-state-pending } built, but nobody has reported back.
 
 If you own a panel that is not confirmed yet, tell us how it runs [on GitHub](https://github.com/GalusPeres/HomeTiles/discussions).
 """
@@ -102,7 +102,7 @@ def _panels(text):
         inch, resolution = [c.strip() for c in cells[1].replace('"', "").split("/")]
         state = re.search(r'ht-device-state">(\w+)', cells[2]).group(1)
         own = cells[0] in OWN
-        shown = cells[2].replace('ht-device-state">' + state, 'ht-device-state"><span class="ht-state-own">maintainer’s</span>', 1) if own else cells[2].replace('ht-device-state">' + state, f'ht-device-state"><span class="ht-state-{state.lower()}">{state}</span>', 1)
+        shown = cells[2].replace('ht-device-state">' + state, 'ht-device-state"><span class="ht-state-own">Maintainer’s</span>', 1) if own else cells[2].replace('ht-device-state">' + state, f'ht-device-state"><span class="ht-state-{state.lower()}">{state}</span>', 1)
         rows.append((min(SIZES, key=lambda s: abs(float(s) - float(inch))), cells[0], inch, resolution.replace("×", " × "), chip, shown, cells[3]))
     by_name = {r[1]: r for r in rows}
     own = [by_name[name] for name in OWN]  # a KeyError: a name changed in index.md

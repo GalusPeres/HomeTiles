@@ -325,7 +325,7 @@ for (const marker of ['ESP32-P4-WIFI6-Touch-LCD-5', '`waveshare_5`', '`waveshare
 }
 const docs = read('docs/index.md');
 requireMarker(docs, '| Waveshare LCD-5 (P4 pre-v3) | 5" / 1280×720 | <span class="ht-device-state">Pending', 'Device list');
-requireMarker(docs, '| Waveshare LCD-5 (P4 v3.x) | 5" / 1280×720 | <span class="ht-device-state">Experimental', 'Device list');
+requireMarker(docs, '| Waveshare LCD-5 (P4 v3.x) | 5" / 1280×720 | <span class="ht-device-state">Tested', 'Device list');
 requireMarker(docs, 'https://github.com/GalusPeres/HomeTiles/issues/76', 'Device list issue link');
 requireMarker(read('BOARD_SETTINGS.md'), '## Waveshare Touch LCD 5', 'Board settings');
 

@@ -6,6 +6,8 @@
 #include "src/web/server/assets/web_admin_fonts.h"
 #include "src/web/server/web_admin_utils.h"
 #include "src/web/server/web_background_send.h"
+#include "src/web/server/web_touch_first.h"
+#include "src/core/display/display_manager.h"
 #include "src/web/server/auth/web_admin_auth.h"
 #include "src/core/diagnostics/loop_stall.h"
 #include "src/network/transport/network_transport.h"
@@ -383,6 +385,11 @@ void WebAdminServer::stop() {
 
 void WebAdminServer::handle() {
   if (!running) return;
+  static WebTouchFirst s_touch_first;
+  if (s_touch_first.waits(millis(), displayManager.getLastActivityTime())) {
+    webAdminServiceOta();
+    return;
+  }
   // The heap watch of the request handlers (start()) names a request that
   // lowers the lowest internal heap since boot; a drop outside any handler
   // (accepting, reading the request) is logged here.

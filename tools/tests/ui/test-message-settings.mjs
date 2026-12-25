@@ -44,7 +44,7 @@ assert.match(settings, /const uint8_t id = own >= 0 && own < timer_chime::kTimer
 // the rule has no message or opens a camera's full screen.
 assert.match(settings, /const int index = panel_message::ruleIndex\(message\.id\);\n\s+if \(index >= 0 && index < s\.rule_count\) rule = &s\.rules\[index\];/);
 assert.match(settings, /const bool opens = rule && rule->open\[0\] && viewNavigationOpenTarget\(rule->open, rule->close_s\);/);
-assert.match(settings, /if \(wake\) \*wake = s\.wake \|\| opens;/);
+assert.match(settings, /\n {2}\*wake = s\.wake \|\| opens;/);
 assert.match(settings, /if \(\(!rule \|\| rule->message\) && !full\) message_banner::show\(message\);/);
 // Rules stored before b787 keep their message and open nothing.
 assert.match(settings, /out->message = true;\n\s+if \(!read_bool\(object, "message", &out->message\)\) return false;\n\s+long chime = panel_message::kRuleChimeDefault;/);
@@ -105,7 +105,8 @@ for (const key of ['message', 'chime', 'open', 'close']) {
   // One message at the top carries no "1" (user 2026-12-16).
   assert.match(read('src/ui/status/head_stack.cpp'), /if \(!parent \|\| count < 2\) return nullptr;/);
   assert.match(read('src/ui/status/head_stack.cpp'), /count_badge\(bar, x \+ pile_w, top, g_count\);/);
-  assert.match(settings, /announce\(nullptr\);\n\s+message_banner::service\(\);/);
+  // Awake, a message that wakes the display brightens one that is dim at night.
+  assert.match(settings, /if \(announce\(&wake\) && wake\) powerManager\.wakeFromDisplaySleep\("message"\);\n\s+message_banner::service\(\);/);
   // Switched off in the Web Admin: no card, the message only comes to the head.
   assert.match(banner, /if \(card_s == message_settings::kCardOff\) \{\n\s+g_wanted = false;\n\s+card_drop\(\);\n\s+return;/);
   assert.match(read('src/ui/status/message_settings.h'), /constexpr int16_t kCardOff = -1;/);

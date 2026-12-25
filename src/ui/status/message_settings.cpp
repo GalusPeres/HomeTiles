@@ -315,7 +315,7 @@ bool announce(bool* wake) {
     Serial.printf("%s Rule view %s not opened\n", kLogPrefix, rule->open);
   }
   // A view that opens is seen: it always wakes the display.
-  if (wake) *wake = s.wake || opens;
+  *wake = s.wake || opens;
   // Over the camera's full screen nothing can stand (message_banner.h).
   const bool full = (opens && strncmp(rule->open, "full:", 5) == 0) || (!rule && g_test_full);
   g_test_full = false;
@@ -467,7 +467,9 @@ bool testRule(bool sound, int8_t own_chime, const char* open, uint16_t close_s) 
 
 void service() {
   sync();
-  announce(nullptr);
+  // The display is on: this only brightens one that is dim at night.
+  bool wake = false;
+  if (announce(&wake) && wake) powerManager.wakeFromDisplaySleep("message");
   message_banner::service();
 }
 

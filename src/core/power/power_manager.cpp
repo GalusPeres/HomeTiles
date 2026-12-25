@@ -229,7 +229,12 @@ void PowerManager::enterDisplaySleep() {
 }
 
 void PowerManager::wakeFromDisplaySleep(const char* reason) {
-  if (!is_display_sleeping) return;
+  if (!is_display_sleeping) {
+    // Whoever wakes the display wants it seen (a message, a command from Home
+    // Assistant): one the night keeps dim brightens like after a touch.
+    if (night_level == night_mode::Level::Resting) displayManager.resetActivityTimer();
+    return;
+  }
   Serial.printf("[Power] Wake (%s)\n", reason ? reason : "unknown");
 
   BoardHAL::setBrightness(0);

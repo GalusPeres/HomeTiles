@@ -131,6 +131,13 @@ int main() {
   expect(touch(), "a touch ends the screensaver");
   saver = false; power.setDisplayBrightness(config.display_brightness);
   expect(light == pct(40), "and the page comes back brighter for a while");
+  // A message that wakes the display, or Home Assistant's command, is seen; it
+  // takes no touch from the tiles.
+  run(35); expect(light == pct(5), "dim before the message");
+  power.wakeFromDisplaySleep("message"); run(1);
+  expect(light == pct(40), "a message brightens the display");
+  expect(touch(), "and the next touch is for the tiles");
+  run(35); expect(light == pct(5) && !sleeps, "for its time");
   // A slider in Settings shows its level under the finger; Home Assistant's change does not light the room.
   touch(); power.previewDisplayBrightness(230);
   expect(light == 230, "the slider is seen");
@@ -140,6 +147,9 @@ int main() {
   expect(light == pct(5) && power.normalBrightness() == 180, "a change from Home Assistant waits for the day");
   at(6, 59); run(90);
   expect(light == 180, "the day brings the normal brightness");
+  const uint32_t touched = displayManager.last;
+  power.wakeFromDisplaySleep("message"); run(1);
+  expect(light == 180 && displayManager.last == touched, "by day a message changes nothing");
   expect(!sleeps, "Dim never sleeps");
   // Never brighter than the day.
   config.night.touch_pct = 100; config.night.brightness_pct = 90; power.setDisplayBrightness(60);

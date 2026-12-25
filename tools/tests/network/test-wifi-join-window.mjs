@@ -5,6 +5,10 @@
 // station event log names the disconnect reason, and each kind of line prints
 // at most once a minute: with the router off the events repeat for as long
 // as it is off.
+//
+// A join that ended by itself counts as failed, too: on the V2 the first one
+// after every restart left after 2.8 s, and the panel stood without a network
+// for the rest of its 30 s (14 of 14 boot logs, 2026-12-23).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,9 +33,9 @@ assert.match(connect, /wifi_join_window_open = true;\n\s*WiFi\.setScanMethod\(WI
 assert.match(connect, /wifi_retry_at = millis\(\) \+ \(5000UL << shift\);\n\s*wifi_join_window_open = false;  \/\/ Keep the backoff\./,
   'a slow Hosted RPC keeps its backoff');
 const update = body('HomeTilesNetworkManager::update');
-assert.match(update, /const uint32_t join_failed_ms = wifi_join_failed_ms\.exchange\(0\);\n\s*if \(join_failed_ms != 0 && wifi_join_window_open\.load\(\)\) \{\n\s*const uint32_t early = join_failed_ms \+ kWifiRetryAfterFailureMs;\n\s*if \(\(int32_t\)\(wifi_retry_at - early\) > 0\) wifi_retry_at = early;/,
+assert.match(update, /const uint32_t join_failed_ms = wifi_join_failed_ms\.exchange\(0\);\n\s*if \(join_failed_ms != 0 && wifi_join_window_open\.load\(\)\) \{\n\s*const uint32_t early = join_failed_ms \+ wifi_join_retry_wait_ms\.load\(\);\n\s*if \(\(int32_t\)\(wifi_retry_at - early\) > 0\) wifi_retry_at = early;/,
   'a failed join is retried 5 s after the failure, never later than the window');
-assert.match(update, /wifi_start_failures = 0;\n\s*wifi_join_window_open = false;/, 'a later drop of a live connection is no failed join');
+assert.match(update, /wifi_start_failures = 0;\n\s*wifi_join_window_open = false;[^\n]*\n\s*wifi_join_left_once = false;/, 'a later drop of a live connection is no failed join');
 
 // The event log: the failure is recorded before the rate limit, and every
 // line goes through it.
@@ -39,11 +43,97 @@ const log = body('logWifiEvent');
 const allow = log.indexOf('wifi_event_log_limiter.allow(');
 assert.ok(allow > 0, 'the event log uses the rate limit');
 assert.ok(log.indexOf('wifi_join_failed_ms = millis() | 1u;') < allow, 'a failed join counts even when its line is left out');
-assert.match(log, /reason != WIFI_REASON_ASSOC_LEAVE && wifi_join_window_open\.load\(\)/, 'ASSOC_LEAVE is no failed join');
+assert.match(log, /\(!left \|\| since >= kWifiAbortedLeaveMs\) && wifi_join_window_open\.load\(\)/, 'the attempt a new WiFi.begin() aborts is no failed join');
 assert.doesNotMatch(log.slice(0, allow), /Serial\./, 'nothing prints before the rate limit');
 assert.equal((log.slice(allow).match(/Serial\.printf\(/g) || []).length, 2, 'one line, with or without the left-out count');
 assert.match(log, /wifi_event_log::key\(static_cast<uint32_t>\(event\), reason\)/, 'each disconnect reason is its own kind');
 assert.match(body('HomeTilesNetworkManager::init'), /if \(!wifi_event_log_registered\) \{\n\s*WiFi\.onEvent\(logWifiEvent\);/, 'registered once');
+
+// When the next attempt starts: the real event handler and the real lines of
+// update(), with a station that answers after its times.
+const state = source.slice(source.indexOf('static constexpr uint32_t kWifiJoinWindowMs'), source.indexOf('// One line per station event'));
+const retry = update.slice(update.indexOf('const uint32_t join_failed_ms = wifi_join_failed_ms.exchange(0);'));
+const retryLines = retry.slice(0, retry.indexOf('\n    }\n') + 7);
+const times = compileAndRun({
+  label: 'Wi-Fi join retries',
+  harness: String.raw`
+#include <atomic>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include "src/network/wifi_event_log_limit.h"
+static uint32_t now = 0;
+static uint32_t millis() { return now; }
+enum arduino_event_id_t { ARDUINO_EVENT_WIFI_STA_START, ARDUINO_EVENT_WIFI_STA_STOP, ARDUINO_EVENT_WIFI_SCAN_DONE, ARDUINO_EVENT_WIFI_STA_CONNECTED,
+  ARDUINO_EVENT_WIFI_STA_DISCONNECTED, ARDUINO_EVENT_WIFI_STA_GOT_IP, ARDUINO_EVENT_WIFI_STA_LOST_IP };
+enum wifi_err_reason_t { WIFI_REASON_ASSOC_LEAVE = 8, WIFI_REASON_NO_AP_FOUND = 201 };
+struct arduino_event_info_t { struct { unsigned reason; int rssi; } wifi_sta_disconnected; struct { unsigned number; } wifi_scan_done;
+  struct { unsigned channel, authmode; } wifi_sta_connected; struct { struct { struct { uint32_t addr; } ip; } ip_info; } got_ip; };
+struct IPAddress { explicit IPAddress(uint32_t) {} std::string toString() const { return "ip"; } };
+struct { const char* disconnectReasonName(wifi_err_reason_t) { return "?"; } } WiFi;
+struct { template <typename... A> void printf(const char*, A...) {} } Serial;
+${state}
+static wifi_event_log::Limiter wifi_event_log_limiter;
+${body('logWifiEvent')}
+// Starts of the attempts until one connects: attempt n ends at leave[n] ms
+// with reason[n], 0 ms connects.
+static void run(const char* name, const uint32_t* leave, const unsigned* reason) {
+  uint32_t wifi_retry_at = now, begin = 0;
+  int attempt = -1;
+  bool over = true;
+  wifi_join_left_once = false;
+  wifi_join_window_open = false;
+  std::printf("%s", name);
+  const uint32_t start = now;
+  for (; now - start < 200000; now += 5) {
+    if (!over && now - begin >= (leave[attempt] ? leave[attempt] : 3700)) {
+      if (!leave[attempt]) break;
+      over = true;
+      arduino_event_info_t info = {};
+      info.wifi_sta_disconnected.reason = reason[attempt];
+      logWifiEvent(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, info);
+    }
+    ${retryLines}
+    if (static_cast<int32_t>(now - wifi_retry_at) >= 0) {
+      const bool aborts = !over;
+      ++attempt;
+      begin = now;
+      over = false;
+      wifi_join_started_ms = millis();
+      wifi_join_failed_ms = 0;
+      wifi_join_window_open = true;
+      wifi_retry_at = millis() + kWifiJoinWindowMs;
+      std::printf(" %u", static_cast<unsigned>(now - start));
+      if (aborts) {  // The attempt before leaves at once.
+        now += 40;
+        arduino_event_info_t info = {};
+        info.wifi_sta_disconnected.reason = WIFI_REASON_ASSOC_LEAVE;
+        logWifiEvent(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, info);
+      }
+    }
+  }
+  std::printf(" there %u\n", static_cast<unsigned>(now - start));
+  now += 100000;
+}
+int main() {
+  now = 1000;
+  { const uint32_t t[] = {2845, 0}; const unsigned r[] = {8, 0}; run("restart", t, r); }
+  { const uint32_t t[] = {2845, 2845, 2845, 0}; const unsigned r[] = {8, 8, 8, 0}; run("leaves", t, r); }
+  { const uint32_t t[] = {2500, 2500, 0}; const unsigned r[] = {201, 201, 0}; run("router", t, r); }
+  { const uint32_t t[] = {2845, 2500, 2500, 0}; const unsigned r[] = {8, 201, 201, 0}; run("mixed", t, r); }
+  { const uint32_t t[] = {400000, 0}; const unsigned r[] = {8, 0}; run("silent", t, r); }
+}
+`,
+});
+if (times !== null) {
+  assert.deepEqual(times.trim().split('\n'), [
+    'restart 0 3845 there 7545',               // 33.7 s before
+    'leaves 0 3850 11700 19550 there 23250',   // only the first one comes back that soon
+    'router 0 7500 15000 there 18700',         // 5 s after each failure, as before
+    'mixed 0 3850 11350 18850 there 22550',
+    'silent 0 30000 there 33700',              // the window's end; its aborted attempt does not count
+  ]);
+}
 
 // The rate limit itself, compiled on the host.
 const output = compileAndRun({

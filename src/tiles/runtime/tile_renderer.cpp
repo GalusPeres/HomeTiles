@@ -4844,6 +4844,176 @@ static bool keep_tile_graph_day(const char* payload, String& entity_id) {
   return true;
 }
 
+// The day's values on every graph tile of the grid that shows the entity.
+static void fill_tile_graphs(const TileGridConfig& grid, SensorTileWidgets* sensors, const String& entity_id,
+                             const String& json) {
+  for (uint8_t i = 0; i < TILES_PER_GRID; ++i) {
+    const Tile& tile = grid.tiles[i];
+    if (tile.type != TILE_SENSOR) continue;
+    if (tile.sensor_display_mode != 2) continue;  // Only graph mode
+    if (!tile.sensor_entity.equalsIgnoreCase(entity_id)) continue;
+
+    SensorTileWidgets& w = sensors[i];
+    if (!w.chart || !w.series) continue;
+
+    // Extract values array
+    String values_str;
+    int start = json.indexOf("\"values\"");
+    if (start < 0) continue;
+    int arr_start = json.indexOf('[', start);
+    int arr_end = json.indexOf(']', arr_start);
+    if (arr_start < 0 || arr_end < arr_start) continue;
+    values_str = json.substring(arr_start + 1, arr_end);
+
+    // Count and parse values
+    std::vector<float> values;
+    values.reserve(100);
+    const char* ptr = values_str.c_str();
+    while (*ptr) {
+      while (*ptr && (*ptr == ' ' || *ptr == ',')) ++ptr;
+      if (!*ptr) break;
+
+      // Handle "null" or "unavailable"
+      if (strncmp(ptr, "null", 4) == 0) {
+        values.push_back(NAN);
+        ptr += 4;
+        continue;
+      }
+      if (*ptr == '"') {
+        // Skip string values like "unavailable"
+        ++ptr;
+        while (*ptr && *ptr != '"') ++ptr;
+        if (*ptr == '"') ++ptr;
+        values.push_back(NAN);
+        continue;
+      }
+
+      char* end = nullptr;
+      float val = hometiles_json::listNumber(ptr, &end);
+      if (end == ptr) {
+        ++ptr;
+        continue;
+      }
+      ptr = end;
+      if (isfinite(val)) {
+        values.push_back(val);
+      } else {
+        values.push_back(NAN);
+      }
+    }
+
+    if (values.empty()) {
+      lv_chart_set_point_count(w.chart, 1);
+      lv_chart_set_value_by_id(w.chart, w.series, 0, LV_CHART_POINT_NONE);
+      lv_chart_refresh(w.chart);
+      Serial.printf("[TileGraph] History cleared for %s (0 points)\n", entity_id.c_str());
+      continue;
+    }
+
+    // Fill missing buckets as HA does: carry the last valid value forward,
+    // and fill the leading gap with the first valid value.
+    size_t first_valid = values.size();
+    for (size_t j = 0; j < values.size(); ++j) {
+      if (isfinite(values[j])) {
+        first_valid = j;
+        break;
+      }
+    }
+    if (first_valid < values.size()) {
+      float last = values[first_valid];
+      for (size_t j = 0; j < first_valid; ++j) {
+        values[j] = last;
+      }
+      for (size_t j = first_valid + 1; j < values.size(); ++j) {
+        if (!isfinite(values[j])) {
+          values[j] = last;
+        } else {
+          last = values[j];
+        }
+      }
+    }
+
+    // One point per four pixels of the graph's width (the mean of each run,
+    // about the mockup's 96 points on a two-cell tile): the area below the
+    // line draws one rect and one triangle per segment (area_graph.h), and
+    // the line stays a calm line instead of LVGL's crowded mode of upright
+    // strokes. The popup keeps every point.
+    const int32_t graph_w = lv_obj_get_content_width(w.chart);
+    const size_t target = graph_w > 8 ? static_cast<size_t>(graph_w / 4) : 96;
+    if (values.size() > target && target >= 2) {
+      std::vector<float> reduced(target);
+      for (size_t j = 0; j < target; ++j) {
+        const size_t from = j * values.size() / target;
+        const size_t to = std::max(from + 1, (j + 1) * values.size() / target);
+        float sum = 0.0f;
+        size_t valid = 0;
+        for (size_t k = from; k < to; ++k) {
+          if (!isfinite(values[k])) continue;
+          sum += values[k];
+          ++valid;
+        }
+        reduced[j] = valid ? sum / valid : NAN;
+      }
+      values.swap(reduced);
+    }
+
+    // Calculate min/max for range
+    float min_v = 0.0f, max_v = 0.0f;
+    bool has_range = false;
+    for (float v : values) {
+      if (!isfinite(v)) continue;
+      if (!has_range) {
+        min_v = max_v = v;
+        has_range = true;
+      } else {
+        if (v < min_v) min_v = v;
+        if (v > max_v) max_v = v;
+      }
+    }
+
+    // Determine scale factor
+    int scale = 1;
+    if (has_range) {
+      float span = max_v - min_v;
+      if (span <= 10.0f) {
+        scale = 100;
+      } else if (span <= 100.0f) {
+        scale = 10;
+      }
+      float max_abs = fmaxf(fabsf(min_v), fabsf(max_v));
+      while (scale > 1 && (max_abs * scale) > 30000.0f) {
+        scale /= 10;
+      }
+    }
+
+    // Update chart
+    lv_chart_set_point_count(w.chart, static_cast<uint16_t>(values.size()));
+    for (size_t j = 0; j < values.size(); ++j) {
+      float v = values[j];
+      if (!isfinite(v)) {
+        lv_chart_set_value_by_id(w.chart, w.series, static_cast<uint16_t>(j), LV_CHART_POINT_NONE);
+      } else {
+        lv_chart_set_value_by_id(w.chart, w.series, static_cast<uint16_t>(j),
+                                 static_cast<lv_coord_t>(lroundf(v * scale)));
+      }
+    }
+
+    // Set range
+    if (has_range) {
+      if (min_v == max_v) {
+        min_v -= 1.0f;
+        max_v += 1.0f;
+      }
+      lv_chart_set_range(w.chart, LV_CHART_AXIS_PRIMARY_Y,
+                         static_cast<lv_coord_t>(floorf(min_v * scale)),
+                         static_cast<lv_coord_t>(ceilf(max_v * scale)));
+    }
+
+    lv_chart_refresh(w.chart);
+    Serial.printf("[TileGraph] History applied for %s (%zu points)\n", entity_id.c_str(), values.size());
+  }
+}
+
 static void apply_tile_graph_history(const char* target_entity, const char* payload) {
   if (!payload || !*payload) return;
 
@@ -4862,174 +5032,7 @@ static void apply_tile_graph_history(const char* target_entity, const char* payl
                                  {image_screensaver_tile_grid(), g_screensaver_sensors}};
   for (const GraphTarget& target : targets) {
     if (!target.grid || !target.sensors) continue;
-    const TileGridConfig& grid = *target.grid;
-    SensorTileWidgets* sensors = target.sensors;
-
-    for (uint8_t i = 0; i < TILES_PER_GRID; ++i) {
-      const Tile& tile = grid.tiles[i];
-      if (tile.type != TILE_SENSOR) continue;
-      if (tile.sensor_display_mode != 2) continue;  // Only graph mode
-      if (!tile.sensor_entity.equalsIgnoreCase(entity_id)) continue;
-
-      SensorTileWidgets& w = sensors[i];
-      if (!w.chart || !w.series) continue;
-
-      // Extract values array
-      String values_str;
-      int start = json.indexOf("\"values\"");
-      if (start < 0) continue;
-      int arr_start = json.indexOf('[', start);
-      int arr_end = json.indexOf(']', arr_start);
-      if (arr_start < 0 || arr_end < arr_start) continue;
-      values_str = json.substring(arr_start + 1, arr_end);
-
-      // Count and parse values
-      std::vector<float> values;
-      values.reserve(100);
-      const char* ptr = values_str.c_str();
-      while (*ptr) {
-        while (*ptr && (*ptr == ' ' || *ptr == ',')) ++ptr;
-        if (!*ptr) break;
-
-        // Handle "null" or "unavailable"
-        if (strncmp(ptr, "null", 4) == 0) {
-          values.push_back(NAN);
-          ptr += 4;
-          continue;
-        }
-        if (*ptr == '"') {
-          // Skip string values like "unavailable"
-          ++ptr;
-          while (*ptr && *ptr != '"') ++ptr;
-          if (*ptr == '"') ++ptr;
-          values.push_back(NAN);
-          continue;
-        }
-
-        char* end = nullptr;
-        float val = hometiles_json::listNumber(ptr, &end);
-        if (end == ptr) {
-          ++ptr;
-          continue;
-        }
-        ptr = end;
-        if (isfinite(val)) {
-          values.push_back(val);
-        } else {
-          values.push_back(NAN);
-        }
-      }
-
-      if (values.empty()) {
-        lv_chart_set_point_count(w.chart, 1);
-        lv_chart_set_value_by_id(w.chart, w.series, 0, LV_CHART_POINT_NONE);
-        lv_chart_refresh(w.chart);
-        Serial.printf("[TileGraph] History cleared for %s (0 points)\n", entity_id.c_str());
-        continue;
-      }
-
-      // Fill missing buckets as HA does: carry the last valid value forward,
-      // and fill the leading gap with the first valid value.
-      size_t first_valid = values.size();
-      for (size_t j = 0; j < values.size(); ++j) {
-        if (isfinite(values[j])) {
-          first_valid = j;
-          break;
-        }
-      }
-      if (first_valid < values.size()) {
-        float last = values[first_valid];
-        for (size_t j = 0; j < first_valid; ++j) {
-          values[j] = last;
-        }
-        for (size_t j = first_valid + 1; j < values.size(); ++j) {
-          if (!isfinite(values[j])) {
-            values[j] = last;
-          } else {
-            last = values[j];
-          }
-        }
-      }
-
-      // One point per four pixels of the graph's width (the mean of each run,
-      // about the mockup's 96 points on a two-cell tile): the area below the
-      // line draws one rect and one triangle per segment (area_graph.h), and
-      // the line stays a calm line instead of LVGL's crowded mode of upright
-      // strokes. The popup keeps every point.
-      const int32_t graph_w = lv_obj_get_content_width(w.chart);
-      const size_t target = graph_w > 8 ? static_cast<size_t>(graph_w / 4) : 96;
-      if (values.size() > target && target >= 2) {
-        std::vector<float> reduced(target);
-        for (size_t j = 0; j < target; ++j) {
-          const size_t from = j * values.size() / target;
-          const size_t to = std::max(from + 1, (j + 1) * values.size() / target);
-          float sum = 0.0f;
-          size_t valid = 0;
-          for (size_t k = from; k < to; ++k) {
-            if (!isfinite(values[k])) continue;
-            sum += values[k];
-            ++valid;
-          }
-          reduced[j] = valid ? sum / valid : NAN;
-        }
-        values.swap(reduced);
-      }
-
-      // Calculate min/max for range
-      float min_v = 0.0f, max_v = 0.0f;
-      bool has_range = false;
-      for (float v : values) {
-        if (!isfinite(v)) continue;
-        if (!has_range) {
-          min_v = max_v = v;
-          has_range = true;
-        } else {
-          if (v < min_v) min_v = v;
-          if (v > max_v) max_v = v;
-        }
-      }
-
-      // Determine scale factor
-      int scale = 1;
-      if (has_range) {
-        float span = max_v - min_v;
-        if (span <= 10.0f) {
-          scale = 100;
-        } else if (span <= 100.0f) {
-          scale = 10;
-        }
-        float max_abs = fmaxf(fabsf(min_v), fabsf(max_v));
-        while (scale > 1 && (max_abs * scale) > 30000.0f) {
-          scale /= 10;
-        }
-      }
-
-      // Update chart
-      lv_chart_set_point_count(w.chart, static_cast<uint16_t>(values.size()));
-      for (size_t j = 0; j < values.size(); ++j) {
-        float v = values[j];
-        if (!isfinite(v)) {
-          lv_chart_set_value_by_id(w.chart, w.series, static_cast<uint16_t>(j), LV_CHART_POINT_NONE);
-        } else {
-          lv_chart_set_value_by_id(w.chart, w.series, static_cast<uint16_t>(j),
-                                   static_cast<lv_coord_t>(lroundf(v * scale)));
-        }
-      }
-
-      // Set range
-      if (has_range) {
-        if (min_v == max_v) {
-          min_v -= 1.0f;
-          max_v += 1.0f;
-        }
-        lv_chart_set_range(w.chart, LV_CHART_AXIS_PRIMARY_Y,
-                           static_cast<lv_coord_t>(floorf(min_v * scale)),
-                           static_cast<lv_coord_t>(ceilf(max_v * scale)));
-      }
-
-      lv_chart_refresh(w.chart);
-      Serial.printf("[TileGraph] History applied for %s (%zu points)\n", entity_id.c_str(), values.size());
-    }
+    fill_tile_graphs(*target.grid, target.sensors, entity_id, json);
   }
 }
 
@@ -5152,6 +5155,24 @@ void tile_graph_show_kept_days(uint32_t hidden_ms) {
     if (!empty && age_ms >= hidden_ms) continue;
     apply_tile_graph_history(tile->sensor_entity.c_str(), kept);
     if (age_ms >= 2 * kTileGraphRefreshMs) g_tile_graph_due[i] = kTileGraphMissing;
+  }
+}
+
+// The graphs of a page that is prepared but not shown: the kept days that
+// came since `hidden_ms` ago, as its showing would take them, about 1.5 ms
+// each before its first frame (V2 log 2026-12-23: 7 ms with five graphs).
+void tile_graph_fill_hidden(const TileGridConfig& grid, SensorTileWidgets* sensors, uint32_t hidden_ms) {
+  const uint32_t now = millis();
+  for (uint8_t i = 0; sensors && i < TILES_PER_GRID; ++i) {
+    const Tile& tile = grid.tiles[i];
+    if (tile.type != TILE_SENSOR || tile.sensor_display_mode != 2 || !sensors[i].chart ||
+        !tile.sensor_entity.length()) {
+      continue;
+    }
+    uint32_t age_ms = 0;
+    const char* kept = tile_graph_days::day(tile.sensor_entity.c_str(), now, age_ms);
+    if (!kept || (age_ms >= hidden_ms && tile_graph_has_day(sensors[i]))) continue;
+    fill_tile_graphs(grid, sensors, tile.sensor_entity, String(kept));
   }
 }
 

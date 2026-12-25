@@ -13,14 +13,14 @@ import {readRepoFile, repoRoot} from '../../lib/admin-source.mjs';
 
 // The loop prepares it only while the panel rests, after every page.
 const tiles = readRepoFile('src/ui/tabs/tiles/tab_tiles_unified.cpp');
-const from = tiles.indexOf('static void prepare_settings_while_resting() {');
+const from = tiles.indexOf('static void prepare_the_rest_while_resting() {');
 const body = tiles.slice(from, tiles.indexOf('\n}\n', from));
 for (const reason of ['!g_navigation_further_closed', 'g_navigation_preload_cursor < g_navigation_preload_target_count',
   'g_folder_switch_pending', 'powerManager.isInSleep()', 'is_image_screensaver_visible()',
   'displayManager.getLastActivityTime() < kNavigationPreloadIdleMs', 'mqttInboundBusy(kNavigationPreloadQuietMs)']) {
   assert.ok(body.includes(reason), 'waits: ' + reason);
 }
-assert.match(tiles, /if \(!did_reload\) process_navigation_preload\(\);\s*if \(!did_reload\) prepare_settings_while_resting\(\);/);
+assert.match(tiles, /if \(!did_reload\) process_navigation_preload\(\);\s*if \(!did_reload\) prepare_the_rest_while_resting\(\);/);
 
 // Every value a page shows is in its key: what the builders read of the model.
 const screen = readRepoFile('src/ui/tabs/settings/settings_screen.cpp');

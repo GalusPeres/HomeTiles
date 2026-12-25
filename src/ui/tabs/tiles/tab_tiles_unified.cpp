@@ -22,6 +22,7 @@
 #include "src/types/cover/renderer.h"
 #include "src/types/media/state_icon.h"
 #include "src/types/binary_sensor/renderer.h"
+#include "src/types/sensor/renderer.h"
 #include "src/types/energy/energy_data.h"
 #include "src/types/power_flow/flow_updates.h"
 #include "src/types/power_flow/renderer.h"
@@ -138,6 +139,7 @@ struct FolderCacheEntry {
   TileGridConfig grid_config{};
   TileWidgetCache widgets{};
   uint32_t last_used_ms = 0;
+  uint32_t days_ms = 0;  // its graphs took the days that came until then
   uint32_t icon_generation = 0;
 };
 
@@ -1513,11 +1515,29 @@ static bool add_further_navigation_target() {
   return false;
 }
 
-// Settings opens as it is, like a page: once every page is prepared, under the
-// same conditions and a part at a time. Looked after now and then only, its
-// values rarely change while it is closed.
-static void prepare_settings_while_resting() {
-  constexpr uint32_t kLookMs = 5000;
+// How long the page's graphs have not looked for a newer day: since the page
+// was left or prepared, or since they were filled ahead. A day that came in
+// that very millisecond counts as newer.
+static uint32_t graphs_waited_ms(const FolderCacheEntry& entry, uint32_t now) {
+  const uint32_t left_ms = entry.last_used_ms - 1;
+  return now - (static_cast<int32_t>(entry.days_ms - left_ms) > 0 ? entry.days_ms : left_ms);
+}
+
+static void fill_hidden_graphs() {
+  for (size_t i = 0; g_folder_cache && i < g_folder_cache_slot_count; ++i) {
+    FolderCacheEntry& entry = g_folder_cache[i];
+    if (&entry == g_active_cache || !entry.grid || !entry.loaded || !entry.widgets_valid || entry.dirty) continue;
+    const uint32_t now = millis();
+    tile_graph_fill_hidden(entry.grid_config, entry.widgets.sensors, graphs_waited_ms(entry, now));
+    entry.days_ms = now - 1;  // one that comes in this millisecond is taken next time
+  }
+}
+
+// The prepared pages' graphs and Settings are kept ready to show, once every
+// page is prepared, under the same conditions and a part at a time. Looked
+// after now and then only, they rarely change while they are not shown.
+static void prepare_the_rest_while_resting() {
+  constexpr uint32_t kLookMs = 2000;
   static uint32_t not_before_ms = 0;
   const uint32_t now = millis();
   if (static_cast<int32_t>(now - not_before_ms) < 0 || !g_navigation_further_closed ||
@@ -1527,9 +1547,14 @@ static void prepare_settings_while_resting() {
       mqttInboundBusy(kNavigationPreloadQuietMs)) {
     return;
   }
-  const bool built = settings_prepare_ahead();
-  not_before_ms = millis() + (built ? kNavigationPreloadStepGapMs : kLookMs);
-  if (built) Serial.printf("[Settings] A part built ahead in %lu ms\n", static_cast<unsigned long>(millis() - now));
+  fill_hidden_graphs();
+  const bool graph = sensor_graph_prepare_hidden();
+  const bool settings = !graph && settings_prepare_ahead();
+  not_before_ms = millis() + (graph ? 20 : settings ? kNavigationPreloadStepGapMs : kLookMs);
+  if (graph || settings) {
+    Serial.printf("[Tiles] %s ready ahead in %lu ms\n", graph ? "A graph's pictures" : "A part of Settings",
+                  static_cast<unsigned long>(millis() - now));
+  }
 }
 
 static void process_navigation_preload() {
@@ -2811,7 +2836,7 @@ void tiles_process_reload_requests() {
         // never nest a full-screen refresh inside the cache transaction.
         lv_obj_invalidate(target->grid);
         // Since the page was left (snapshot_active_cache) or prepared.
-        const uint32_t hidden_ms = target == previous ? 0 : millis() - target->last_used_ms;
+        const uint32_t hidden_ms = target == previous ? 0 : graphs_waited_ms(*target, millis());
         target->last_used_ms = millis();
         // Graph tiles whose day came while this page was hidden take it
         // before the page's first frame; one that has none asks again.
@@ -2942,7 +2967,7 @@ void tiles_process_reload_requests() {
     return;
   }
   if (!did_reload) process_navigation_preload();
-  if (!did_reload) prepare_settings_while_resting();
+  if (!did_reload) prepare_the_rest_while_resting();
   if (!did_reload) prefill_page_picture();
 }
 

@@ -139,6 +139,8 @@ int main() {
   lv_obj_set_style_size(chart, 0, 0, LV_PART_INDICATOR);
   lv_chart_set_all_value(chart, series, LV_CHART_POINT_NONE);
   auto* area = new SensorGraphArea();
+  area->chart = chart;
+  g_graphs.push_back(area);
   lv_obj_add_event_cb(chart, sensor_graph_area_cb,
                       static_cast<lv_event_code_t>(LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS), area);
 
@@ -180,6 +182,29 @@ int main() {
   lv_chart_refresh(chart);
   draw_frames(display, screen);
   CHECK(g_lookups == 4 && drawn_pixels(screen) > 2000, "a new day after an empty graph is drawn (%d lookups)", g_lookups);
+
+  // A page that is not shown gets its history: the resting panel computes the
+  // pictures, the page's first frame does not (V2: 109 ms with five graphs, 54
+  // ms every time after). What it shows is what the frame itself had computed.
+  CHECK(!sensor_graph_prepare_hidden() && g_lookups == 4, "a shown graph follows with its frame");
+  for (int round = 0; round < 3; ++round) {
+    for (int i = 0; i < kPoints; ++i) values[i] = round == 1 ? LV_CHART_POINT_NONE : 15 + (i * (round + 5)) % 70;
+    lv_obj_add_flag(frame, LV_OBJ_FLAG_HIDDEN);
+    lv_chart_refresh(chart);
+    draw_frames(display, screen);
+    const int before = g_lookups;
+    CHECK(sensor_graph_prepare_hidden() && g_lookups == before + 1, "the hidden graph is prepared once");
+    CHECK(!sensor_graph_prepare_hidden() && g_lookups == before + 1, "then nothing is left to do");
+    lv_obj_remove_flag(frame, LV_OBJ_FLAG_HIDDEN);
+    lv_draw_buf_t* ahead = lv_snapshot_take(screen, LV_COLOR_FORMAT_XRGB8888);
+    CHECK(g_lookups == before + 1, "its first frame computes nothing");
+    area->built = false;
+    lv_draw_buf_t* itself = lv_snapshot_take(screen, LV_COLOR_FORMAT_XRGB8888);
+    CHECK(g_lookups == before + 2, "computed by the frame itself");
+    CHECK(std::memcmp(ahead->data, itself->data, ahead->data_size) == 0, "both show the same");
+    lv_draw_buf_destroy(ahead);
+    lv_draw_buf_destroy(itself);
+  }
 
   std::printf("ok %d\n", draws);
   return 0;

@@ -747,7 +747,9 @@ if (!host) {
 }
 for (const key of panels) {
   const p = PANELS[key];
-  const source = path.join(out, `${key}.cpp`), binary = path.join(out, `${key}.exe`), raw = path.join(out, `${key}.raw`);
+  // --kept runs beside the other tests with files of its own.
+  const name = args.includes('--kept') ? `${key}-kept` : key;
+  const source = path.join(out, `${name}.cpp`), binary = path.join(out, `${name}.exe`), raw = path.join(out, `${name}.raw`);
   fs.writeFileSync(source, harness(p));
   const defines = [`-DSCREEN_WIDTH=${p.W}`, `-DSCREEN_HEIGHT=${p.H}`,
     ...(p.cls === 'mid' ? ['-DDEVICE_LAYOUT_1024X600'] : p.cls === 'small' ? ['-DDEVICE_LAYOUT_480X480'] : [])];

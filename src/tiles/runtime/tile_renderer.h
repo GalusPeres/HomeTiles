@@ -164,6 +164,8 @@ void tile_graph_request_soon();
 // hidden_ms (how long the shown page was hidden) also the page's graphs whose
 // kept day came in that time.
 void tile_graph_show_kept_days(uint32_t hidden_ms = 0);
+// The same for a page that is prepared but not shown, while the panel rests.
+void tile_graph_fill_hidden(const TileGridConfig& grid, SensorTileWidgets* sensors, uint32_t hidden_ms);
 void request_tile_graph_history(const char* entity_id);  // Request history for an entity.
 
 void tile_renderer_snapshot_tab0(TileWidgetCache* out);

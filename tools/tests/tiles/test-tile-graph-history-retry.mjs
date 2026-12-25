@@ -18,6 +18,8 @@ const fn = (name) => {
   assert.ok(found, name);
   return found.source;
 };
+const tabs = readRepoFile('src/ui/tabs/tiles/tab_tiles_unified.cpp');
+const fn2 = (name) => cppFunctionDefinitions(tabs).find((f) => f.name === name).source;
 const slice = (from, to) => {
   const start = renderer.indexOf(from);
   const end = renderer.indexOf(to, start);
@@ -52,6 +54,7 @@ struct Tile {
 struct TileGridConfig { Tile tiles[TILES_PER_GRID]; };
 struct { TileGridConfig grid; const TileGridConfig& getActiveGrid() const { return grid; } } tileConfig;
 struct SensorTileWidgets { void* chart = nullptr; bool day = false; };
+struct FolderCacheEntry { uint32_t last_used_ms = 0, days_ms = 0; };
 SensorTileWidgets sensors[TILES_PER_GRID];
 SensorTileWidgets* g_tab0_sensors = sensors;
 // An open screensaver's tiles (image_screensaver_tile_grid).
@@ -80,6 +83,11 @@ ${slice('constexpr uint32_t kTileGraphRefreshMs', 'static bool g_tile_graph_page
 ${fn('tile_graph_slot')}
 ${fn('tile_graph_request_soon')}
 ${fn('tile_graph_show_kept_days')}
+static void fill_tile_graphs(const TileGridConfig&, SensorTileWidgets*, const String& entity, const String& json) {
+  applied.push_back(entity.text + " " + json.text);
+}
+${fn('tile_graph_fill_hidden')}
+${fn2('graphs_waited_ms')}
 ${fn('tile_graph_service_periodic')}
 
 int main() {
@@ -264,6 +272,46 @@ int main() {
   tile_graph_show_kept_days(5000);
   std::printf("hidden %zu %zu %zu\n", shown_plain, shown_older, applied.size());
   applied.clear();
+  // A page that is prepared but not shown (tab_tiles_unified.cpp
+  // fill_hidden_graphs): looked after at any moment, every newer day reaches
+  // its graph, once, also one that comes in the same millisecond.
+  {
+    TileGridConfig page;
+    SensorTileWidgets page_sensors[TILES_PER_GRID];
+    page.tiles[0] = {TILE_SENSOR, 2, "sensor.pv"};
+    page.tiles[1] = {TILE_SENSOR, 0, "sensor.pv"};  // its value, no graph
+    int chart = 0;
+    page_sensors[0] = {&chart, true};
+    page_sensors[1] = {nullptr, false};
+    FolderCacheEntry entry;
+    entry.last_used_ms = now_ms;
+    unsigned seed = 5, came = 0;
+    bool twice = false, lost = false;
+    applied.clear();
+    for (int step = 0; step < 4000; ++step) {
+      seed = seed * 1103515245u + 12345u;
+      const unsigned pick = (seed >> 16) % 8;
+      if (pick < 2) {
+        char text[96];
+        std::snprintf(text, sizeof(text), "{\"values\":[%u]}", ++came);
+        // The one before it was taken, or replaced before anybody looked.
+        tile_graph_days::keep("sensor.pv", text, now_ms);
+      } else if (pick < 5) {
+        now_ms += 1 + (seed >> 20) % 50;
+      } else {
+        const size_t before = applied.size();
+        tile_graph_fill_hidden(page, page_sensors, graphs_waited_ms(entry, now_ms));
+        entry.days_ms = now_ms - 1;
+        twice = twice || applied.size() > before + 1;
+        char newest[32];
+        std::snprintf(newest, sizeof(newest), "[%u]", came);
+        lost = lost || (came && (applied.empty() || applied.back().find(newest) == std::string::npos));
+      }
+    }
+    // Far fewer fills than looks: an unchanged day is not filled again.
+    std::printf("ahead_fill %d %d %d\n", lost ? 1 : 0, twice ? 1 : 0, applied.size() <= came * 2 ? 1 : 0);
+  }
+  applied.clear();
   // Two answers in one loop pass: both applied, oldest first; then empty.
   queue_tile_graph_history("sensor.a", "first", 5);
   queue_tile_graph_history("sensor.b", "second", 6);
@@ -319,6 +367,7 @@ if (output !== null) {
   assert.ok(renderer.includes('if (age_ms >= 2 * kTileGraphRefreshMs) g_tile_graph_due[i] = kTileGraphMissing;'),
     'only a kept day that missed two rounds is asked for again at once');
   assert.deepEqual(rows.old, ['0', '1'], 'a kept day is asked for again ahead once it is older than a round');
+  assert.deepEqual(rows.ahead_fill, ['0', '0', '1'], 'a prepared page takes every newer day once, while it is not shown');
   assert.deepEqual(rows.hidden, ['0', '0', '1'], 'a graph with its day takes a kept day that came while hidden');
   const switched = readRepoFile('src/ui/tabs/tiles/tab_tiles_unified.cpp');
   assert.ok(switched.indexOf('tile_graph_show_kept_days(hidden_ms);') > 0 &&

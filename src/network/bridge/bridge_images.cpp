@@ -231,8 +231,8 @@ bool handleMqttMessage(const char* topic, const uint8_t* payload, size_t length)
   const char* prefix = configured.length() ? configured.c_str() : "ha/statestream";
   char entity[sizeof(Picture::entity_id)];
   uint16_t width = 0, height = 0;
-  uint8_t fit = kFill;
-  if (!entityFromTopic(topic, prefix, entity, sizeof(entity), &width, &height, &fit)) return false;
+  uint8_t fit = kFill, every = 0;
+  if (!entityFromTopic(topic, prefix, entity, sizeof(entity), &width, &height, &fit, &every)) return false;
 
   if (length == 0) {
     forgetWaiting(entity, width, height, fit);
@@ -250,6 +250,11 @@ bool handleMqttMessage(const char* topic, const uint8_t* payload, size_t length)
     return true;
   }
   const size_t jpeg_length = length - header.jpeg_offset;
+  // A tile's video keeps no picture here and writes no line for each.
+  if (every == kEveryLive) {
+    camera_picture::video_arrived(topic, entity, width, height, fit, payload + header.jpeg_offset, jpeg_length);
+    return true;
+  }
   uint8_t* jpeg = static_cast<uint8_t*>(
       heap_caps_malloc(jpeg_length, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!jpeg) {

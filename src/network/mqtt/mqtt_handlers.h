@@ -117,6 +117,9 @@ void mqttSetLivePicture(const char* entity_id, uint8_t fit, uint8_t every);
 // now. New ones are subscribed, dropped ones unsubscribed (link only); kept
 // across reconnects.
 void mqttSetTilePictures(const String* entities, const String* suffixes, size_t count);
+// A picture of a tile's video (types/camera/tile_video.h) was shown or given up:
+// the Bridge may send the next one on `topic`.
+void mqttPublishTileVideoShown(const char* topic);
 void mqttServiceDynamicSlotsReload();
 // Boot scan for setup(): is there a media tile in the stored configuration? The
 // result sets the initial size of the MQTT receive buffer, because cover

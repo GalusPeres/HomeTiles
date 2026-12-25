@@ -71,7 +71,7 @@ int xTaskCreatePinnedToCoreWithCaps(void (*run)(void*), const char*, uint32_t, v
   'src/tiles/runtime/tile_renderer.h': '#pragma once\nvoid tile_renderer_media_picture_arrived(const char* entity);\n',
   'src/ui/popups/media/media_popup_layout.h': '#pragma once\nnamespace media_popup_layout { constexpr int kLeftCoverSide = 218; }\n',
   'src/ui/popups/popup_layout.h': '#pragma once\n',
-  'src/types/camera/picture.h': '#pragma once\nnamespace camera_picture { void arrived(const char* entity); }\n',
+  'src/types/camera/picture.h': '#pragma once\n#include <cstddef>\n#include <cstdint>\nnamespace camera_picture { void arrived(const char* entity); inline void video_arrived(const char*, const char*, uint16_t, uint16_t, uint8_t, const uint8_t*, size_t) {} }\n',
   'src/types/media/cover_size.h': '#pragma once\nnamespace media_layout { constexpr int largest_tile_cover() { return 251; } }\n',
   'src/types/vacuum/vacuum_map.h': '#pragma once\nnamespace vacuum_map { void arrived(const char* entity); }\n',
   'src/ui/screensaver/image_screensaver.h': `#pragma once

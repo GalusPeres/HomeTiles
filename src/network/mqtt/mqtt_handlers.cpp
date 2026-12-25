@@ -1572,6 +1572,10 @@ void mqttSetTilePictures(const String* entities, const String* suffixes, size_t 
   g_tile_picture_topics.swap(topics);
 }
 
+void mqttPublishTileVideoShown(const char* topic) {
+  networkManager.mqttEnqueuePublish((mqttTopics.deviceBase() + "/stat/tile_video").c_str(), topic, false);
+}
+
 static void rebuildDynamicRoutes(std::vector<DynamicSensorRoute>& routes) {
   routes.clear();
   vacuum_map::prefetch_clear();
@@ -2085,7 +2089,9 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
   }
 
   QueueHandle_t q = mqttInboundQueue();
-  g_last_inbound_ms = millis();
+  // A tile's video never ends: it does not keep work waiting that waits for a
+  // quiet moment (mqttInboundBusy).
+  if (!bridge_images::isVideoTopic(topic)) g_last_inbound_ms = millis();
   bool invalid = false;
   const size_t packet_capacity = networkManager.getMqttBufferSize();
   MqttInboundMsg* msg =
@@ -2152,7 +2158,7 @@ void mqttStreamCallback(const char* topic, uint8_t* data, size_t length) {
   msg->payload = data;
   msg->length = static_cast<unsigned int>(length);
   msg->external = data;
-  g_last_inbound_ms = millis();
+  if (!bridge_images::isVideoTopic(topic)) g_last_inbound_ms = millis();
   if (xQueueSend(q, &msg, pdMS_TO_TICKS(50)) != pdTRUE) {
     mqttFreeInbound(msg);
     Serial.printf("[%s] Inbound queue full -> streamed message dropped: %s\n", networkManager.bridgeLogName(), topic);

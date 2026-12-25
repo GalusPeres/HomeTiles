@@ -22,7 +22,8 @@ zeros. Two optional segments follow the size, in this order:
 - the placement: none = fill (cover w x h, cut what stands out), `/fit` (the
   whole picture as large as it fits, black bars), `/original` (1:1 in the
   middle when smaller than w x h, else like fit);
-- `/<n>s`: a camera's still every n seconds, 3 to 60 (none = every 10).
+- `/<n>s`: a camera's still every n seconds, 3 to 60 (none = every 10), or
+  `/live`: its video, on a Camera tile (below).
 
 Anything else after the size is not a picture topic. Each combination is its
 own picture with its own retained message. A panel subscribes to the picture it shows in the size it shows it; the
@@ -66,6 +67,32 @@ colour behind the card (no clipping layer) and keeps its own RGB565 copy; it
 shows its icon look until the first picture and keeps the last picture when
 its JPEG later makes room for others. Half-height Camera tiles and panels on
 MQTT keep the icon.
+
+### Video
+
+A Camera tile set to "Live" (`image_slideshow_sec` 1; firmware before it takes
+that for its shortest interval) asks for its camera's video: the same topic
+with `/live` at its end, only for a camera, only while the tile is on screen
+and no popup covers it, and only from a Bridge that announced `"tile_video": 1`
+in its configuration (an older one gets `/3s`). Both sides are rounded up to
+steps of 16, as the JPEG decoders take them; the picture lies evenly over the
+card, which cuts what stands out.
+
+The Bridge (`tile_video.py`) joins the camera's shared FFmpeg
+(`camera_stream.py`) in the tile's size, 15 pictures a second, and sends each
+panel the newest one in the message below. The messages are not retained and
+their key only counts. The panel sets the pace: for each picture, shown or
+given up, it publishes the picture topic on `<base>/stat/tile_video`; at most
+two pictures are on their way. A panel that says nothing for 3 s gets another
+one. A camera without a stream sends its still every 3 s the same way. FFmpeg
+goes on for 10 s after the last tile left.
+
+On the panel (`src/types/camera/tile_video.*`) the newest picture waits, is
+decoded in a task of its own beside the display
+(`src/video/tile_video_decoder.*`: JPEG hardware on the P4 and S31,
+esp_new_jpeg on the S3), gets the card's corners there and is shown by the
+loop. Nothing is decoded while a page moves or, on the S3, a finger touches the
+screen. The popup's and the full screen's stream are not involved.
 
 ## Message
 

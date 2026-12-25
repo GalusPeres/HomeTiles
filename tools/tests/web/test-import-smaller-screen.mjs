@@ -120,6 +120,7 @@ function loadPage(panel) {
     SCREENSAVER_FOLDER_ID: SAVER, tabByFolder: {}, currentTileTab: 'folder0', normalizeIconName: value => String(value || ''),
     ssClamp: (value, min, max) => Math.max(min, Math.min(max, Number(value))), devicePreviewKind: () => 'lock', getClimateLayoutPayload: value => value || 0,
     cameraPictureOptionsOf: () => ({picture: false, fit: 'cover', every: 0, transparency: 0, head: 'none', tap: 'popup'}),
+    cameraDisplay: () => '0',
     t: key => ({layoutParkedTiles: '**{n} tiles** in the storage', layoutParkedTile: '**1 tile** in the storage', importConflict: 'CONFLICT {tile} | {folder}'}[key] || key),
     showNotification: (text, ok = true) => notifications.push({text, ok}), localStorage: {removeItem() {}}, location: {reload() {}},
     document: {getElementById: () => null, querySelector: () => null}, fetch: panel.fetch,

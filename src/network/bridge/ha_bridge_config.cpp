@@ -637,6 +637,12 @@ bool HaBridgeConfig::applyJson(const char* json_payload, bool* out_reload, bool*
       break;
     }
   }
+  {
+    const int key = json.indexOf("\"tile_video\"");
+    int at = key >= 0 ? key + 12 : -1;
+    while (at >= 0 && at < static_cast<int>(json.length()) && (json[at] == ':' || json[at] == ' ')) ++at;
+    tile_video_ = at > 0 && at < static_cast<int>(json.length()) && json[at] >= '1' && json[at] <= '9' ? 1 : 0;
+  }
   // Live values must be in the blob before it is copied and the indexes are
   // rebuilt from the merged copy.
   if (values_blob_dirty_) materializeValuesBlob();

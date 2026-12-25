@@ -1,9 +1,10 @@
   // The Camera tile's picture (src/types/camera/picture.h), kept in fields
   // the tile does not use otherwise: sensor_display_mode 1 = the picture,
   // sensor_decimals its placement (0 fill, 1 fit, 2 original), image_slideshow_sec
-  // a camera's interval, key_code the transparency of the circle and the
+  // a camera's interval or 1 for its video, key_code the transparency of the circle and the
   // title pill, key_modifier bit 0 a tap opens the full screen, bit 1 the
-  // light and bit 2 the dark head (neither: the design's). The form sends camera_display, camera_fit,
+  // light and bit 2 the dark head (neither: the design's). The form sends camera_display
+  // (0 icon, 1 picture, 2 video), camera_fit,
   // camera_every, camera_transparency, camera_head and camera_tap
   // (web_handler.cpp).
   const CAMERA_FITS = ['fill', 'fit', 'original'];
@@ -12,6 +13,10 @@
   const CAMERA_HEAD_DARK = 4;
   // With several entries the tile shows the one last chosen in the popup.
   const CAMERA_LAST_CHOSEN = 8;
+
+  const CAMERA_SHOWS_LIVE = '2';
+  // image_slideshow_sec of a tile that shows the camera's video (picture.h live()).
+  const CAMERA_EVERY_LIVE = 1;
 
   function cameraEvery(value) {
     const seconds = Math.round(Number(value));
@@ -29,7 +34,8 @@
     // (saveCameraFields); a stored tile its packed fields.
     if (tile && tile.camera_display !== undefined) {
       return {
-        picture: String(tile.camera_display) === '1',
+        picture: ['1', CAMERA_SHOWS_LIVE].includes(String(tile.camera_display)),
+        live: String(tile.camera_display) === CAMERA_SHOWS_LIVE,
         fit: CAMERA_FITS.includes(tile.camera_fit) ? tile.camera_fit : 'fill',
         every: cameraEvery(tile.camera_every),
         transparency: cameraTransparency(tile.camera_transparency),
@@ -41,6 +47,7 @@
     const flags = Number(tile?.key_modifier) || 0;
     return {
       picture: Number(tile?.sensor_display_mode) === 1,
+      live: Number(tile?.sensor_display_mode) === 1 && Number(tile?.image_slideshow_sec) === CAMERA_EVERY_LIVE,
       fit: CAMERA_FITS[Number(tile?.sensor_decimals)] || 'fill',
       every: cameraEvery(tile?.image_slideshow_sec),
       transparency: cameraTransparency(tile?.key_code),
@@ -48,6 +55,10 @@
       tap: (flags & CAMERA_TAP_FULL) ? '1' : '0',
       shows: (flags & CAMERA_LAST_CHOSEN) ? 'last' : ''
     };
+  }
+
+  function cameraDisplay(options) {
+    return !options?.picture ? '0' : options.live ? CAMERA_SHOWS_LIVE : '1';
   }
 
   // key_modifier of the options (picture.h kTapFullScreen, kHeadLight, kHeadDark).
@@ -61,7 +72,8 @@
     const value = field => document.getElementById(tab + '_' + field)?.value;
     const fit = value('camera_fit');
     return {
-      picture: value('camera_display') === '1',
+      picture: ['1', CAMERA_SHOWS_LIVE].includes(value('camera_display')),
+      live: value('camera_display') === CAMERA_SHOWS_LIVE,
       fit: CAMERA_FITS.includes(fit) ? fit : 'fill',
       every: cameraEvery(value('camera_every')),
       transparency: cameraTransparency(value('camera_transparency')),
@@ -71,15 +83,19 @@
     };
   }
 
-  // The rows of a picture show only with "Picture"; the interval only with a Home
-  // Assistant camera in the list (an image entity sends each new picture at once,
-  // the Bridge's own cameras too).
+  // The rows of a picture show only with "Picture" and "Live"; the interval and
+  // "Live" only with a Home Assistant camera in the list (an image entity sends
+  // each new picture at once, the Bridge's own cameras too).
   function syncCameraFields(tab) {
-    const options = cameraPictureOptions(tab);
     const editor = cameraEditor(tab);
     const camera = editor.tile === 'h' && editor.rows.h.some(row => String(row.value).startsWith('camera.'));
+    const display = document.getElementById(tab + '_camera_display');
+    if (display && !camera && display.value === CAMERA_SHOWS_LIVE) display.value = '1';
+    const live = Array.from(display?.options || []).find(option => option.value === CAMERA_SHOWS_LIVE);
+    if (live) live.hidden = !camera;
+    const options = cameraPictureOptions(tab);
     document.getElementById(tab + '_camera_picture_fields')?.classList.toggle('hidden', !options.picture);
-    document.getElementById(tab + '_camera_every_row')?.classList.toggle('hidden', !camera);
+    document.getElementById(tab + '_camera_every_row')?.classList.toggle('hidden', !camera || options.live);
     const output = document.getElementById(tab + '_camera_transparency_value');
     if (output) output.textContent = options.transparency + ' %';
     if (typeof syncSwitchChoices === 'function') syncSwitchChoices(tab);
@@ -112,7 +128,7 @@
       const input = document.getElementById(tab + '_' + field);
       if (input) input.value = String(value);
     };
-    set('camera_display', options.picture ? '1' : '0');
+    set('camera_display', cameraDisplay(options));
     set('camera_fit', options.fit);
     set('camera_every', options.every);
     set('camera_transparency', options.transparency);
@@ -132,7 +148,7 @@
     formData.append('camera_source', editor.tile);
     formData.append('camera_shows', editor.shows[editor.tile] === 'last' ? 'last' : '');
     const options = cameraPictureOptions(tab);
-    formData.append('camera_display', options.picture ? '1' : '0');
+    formData.append('camera_display', cameraDisplay(options));
     formData.append('camera_fit', options.fit);
     formData.append('camera_every', String(options.every));
     formData.append('camera_transparency', String(options.transparency));

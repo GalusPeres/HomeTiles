@@ -4,7 +4,8 @@
 // platform-independent parts, run by tools/tests/network/test-bridge-images.mjs.
 // A picture message on "<ha_prefix>/<domain>/<object>/image/<w>x<h>" (domain
 // media_player, image or camera, optionally followed by "/fit" or
-// "/original" and by "/<n>s", a camera's interval of 3..60 s) is
+// "/original" and by "/<n>s", a camera's interval of 3..60 s, or "/live", a
+// tile's video) is
 //   "HTIMG1 <16 hex key> <w>x<h>\n" followed by a baseline JPEG of w x h;
 // an empty message clears the picture.
 
@@ -21,6 +22,8 @@ constexpr uint16_t kMaxEdge = 1280;
 constexpr uint8_t kEveryDefault = 10;
 constexpr uint8_t kEveryMin = 3;
 constexpr uint8_t kEveryMax = 60;
+// In place of an interval: the camera's video, on a Camera tile.
+constexpr uint8_t kEveryLive = 1;
 
 // How the Bridge places a picture on w x h: filled and cut, whole with black
 // bars, or 1:1 when smaller (else like Contain). Stored values.
@@ -79,7 +82,8 @@ inline bool parseHeader(const uint8_t* data, size_t length, Header& out) {
 // The options after a picture topic's size, exactly: "", "/fit",
 // "/original", each optionally followed by "/on-rrggbb" (the color shown
 // behind the picture: the Bridge puts transparent parts and the bars of fit
-// on it) and "/<n>s" (3..60). `every` is 0 without an interval.
+// on it) and "/<n>s" (3..60) or "/live" (kEveryLive). `every` is 0 without an
+// interval.
 inline bool readOptions(const char* p, const char* end, uint8_t& fit, uint8_t& every) {
   fit = kFill;
   every = 0;
@@ -99,6 +103,10 @@ inline bool readOptions(const char* p, const char* end, uint8_t& fit, uint8_t& e
     p += 10;
   }
   if (p == end) return true;
+  if (end - p == 5 && strncmp(p, "/live", 5) == 0) {
+    every = kEveryLive;
+    return true;
+  }
   if (*p++ != '/' || p >= end || *p < '1' || *p > '9') return false;
   uint32_t seconds = 0;
   while (p < end && *p >= '0' && *p <= '9') {
@@ -115,7 +123,8 @@ inline bool readOptions(const char* p, const char* end, uint8_t& fit, uint8_t& e
 // image entity or a camera still ("<domain>.<object>"), and the picture's
 // size and placement; false for any other topic.
 inline bool entityFromTopic(const char* topic, const char* prefix, char* entity, size_t entity_size,
-                            uint16_t* width, uint16_t* height, uint8_t* fit = nullptr) {
+                            uint16_t* width, uint16_t* height, uint8_t* fit = nullptr,
+                            uint8_t* interval = nullptr) {
   static const char* const kDomains[] = {"media_player", "image", "camera"};
   static const char kImage[] = "/image/";
   if (!topic || !prefix || !entity || entity_size == 0) return false;
@@ -156,7 +165,14 @@ inline bool entityFromTopic(const char* topic, const char* prefix, char* entity,
   if (width) *width = w;
   if (height) *height = h;
   if (fit) *fit = placement;
+  if (interval) *interval = every;
   return true;
+}
+
+// Whether a message on this topic is one picture of a tile's video.
+inline bool isVideoTopic(const char* topic) {
+  const size_t length = topic ? strlen(topic) : 0;
+  return length > 5 && strcmp(topic + length - 5, "/live") == 0;
 }
 
 // No backdrop: the Bridge's black.
@@ -164,14 +180,16 @@ constexpr int32_t kNoBackdrop = -1;
 
 // The route suffix of a picture: "image/<w>x<h>" with its placement, the
 // color behind it (`backdrop` 0xRRGGBB, kNoBackdrop: none) and a camera's
-// interval (`every` 0 or the default: none). False when `out` is too small.
+// interval (`every` 0 or the default: none, kEveryLive: its video). False when
+// `out` is too small.
 inline bool pictureSuffix(char* out, size_t out_size, uint16_t width, uint16_t height, uint8_t fit,
                           uint8_t every, int32_t backdrop = kNoBackdrop) {
   const char* placement = fit == kContain ? "/fit" : fit == kOriginal ? "/original" : "";
   char on[12] = "";
   if (backdrop >= 0) snprintf(on, sizeof(on), "/on-%06lx", static_cast<unsigned long>(backdrop & 0xFFFFFF));
   char interval[8] = "";
-  if (every && every != kEveryDefault) snprintf(interval, sizeof(interval), "/%us", static_cast<unsigned>(every));
+  if (every == kEveryLive) snprintf(interval, sizeof(interval), "/live");
+  else if (every && every != kEveryDefault) snprintf(interval, sizeof(interval), "/%us", static_cast<unsigned>(every));
   const int n = snprintf(out, out_size, "image/%ux%u%s%s%s", static_cast<unsigned>(width),
                          static_cast<unsigned>(height), placement, on, interval);
   return n > 0 && static_cast<size_t>(n) < out_size;

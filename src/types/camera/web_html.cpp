@@ -32,8 +32,10 @@ void append_camera_fields_html(String& html, const String& tab_id) {
   html += "              <div class=\"camera-entries-wrap\" data-tab=\"" + tab_id + "\"><div class=\"camera-entries\" id=\"" +
           tab_id + "_camera_list\"></div><button type=\"button\" class=\"camera-entry-add\" id=\"" + tab_id +
           "_camera_add\" data-camera-add></button></div>\n              </div>\n";
-  const SwitchChoice shows[] = {{"0", tr.camera_show_icon}, {"1", tr.camera_show_picture}};
-  append_switch_choice(html, tab_id, "camera_display", tr.camera_show, shows, 2);
+  // "Live" only with a Home Assistant camera (syncCameraFields).
+  const SwitchChoice shows[] = {
+      {"0", tr.camera_show_icon}, {"1", tr.camera_show_picture}, {"2", tr.camera_live}};
+  append_switch_choice(html, tab_id, "camera_display", tr.camera_show, shows, 3);
   // Which entry the tile shows, only with more than one (cameraRenderShows).
   html += "              <div class=\"camera-shows-row hidden\" id=\"" + tab_id + "_camera_shows_row\"><label for=\"" + tab_id +
           "_camera_shows\">";

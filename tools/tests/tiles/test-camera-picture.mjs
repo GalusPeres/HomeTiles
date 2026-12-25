@@ -109,7 +109,7 @@ if (output !== null) {
 // ---- Web Admin: the same rule, the fields and their stored values ----
 const names = ['cameraEvery', 'cameraTransparency', 'cameraPictureOptionsOf', 'cameraPictureOptions',
   'syncCameraFields', 'loadCameraFields', 'saveCameraFields', 'resetCameraFields', 'cameraPictureHead',
-  'cameraTitleMetric', 'cameraExtent', 'cameraHeadSurface', 'cameraHeadBackground', 'cameraOptionFlags',
+  'cameraDisplay', 'cameraTitleMetric', 'cameraExtent', 'cameraHeadSurface', 'cameraHeadBackground', 'cameraOptionFlags',
   'cameraEditor', 'cameraText', 'cameraSourceOfKind', 'cameraFnv1a', 'cameraHex', 'cameraCoordinates',
   'cameraHundredths', 'cameraHttpsAddress', 'cameraEntryEntity', 'cameraEntryField', 'cameraParseRecord', 'cameraValidRows',
   'cameraRecordOf', 'cameraRowTitle', 'cameraTileIcon', 'cameraSyncTile', 'renderCameraEntries'];
@@ -140,6 +140,8 @@ const context = {
   CAMERA_HEAD_LIGHT: 2,
   CAMERA_HEAD_DARK: 4,
   CAMERA_LAST_CHOSEN: 8,
+  CAMERA_SHOWS_LIVE: '2',
+  CAMERA_EVERY_LIVE: 1,
   CAMERA_MAX_ENTRIES: 8,
   CAMERA_PLACE_KINDS: ['r', 'c'],
   cameraEditors: new Map(),
@@ -176,6 +178,23 @@ assert.equal(context.cameraOptionFlags({head: 'light', tap: '1'}), 3);
 assert.equal(context.cameraOptionFlags({head: 'dark', tap: '0'}), 4);
 assert.equal(context.cameraOptionFlags({head: 'auto', tap: '0'}), 0);
 assert.equal(context.cameraOptionFlags({head: 'auto', tap: '0', shows: 'last'}), 8);
+// The camera's video ("Live"): stored as an interval of 1, which older firmware
+// takes for its shortest; no interval to choose, the other picture rows stay.
+elements.get('t_camera_display').options = ['0', '1', '2'].map(value => ({value, hidden: false}));
+const liveHidden = () => elements.get('t_camera_display').options[2].hidden;
+context.loadCameraFields('t', {sensor_entity: 'camera.door', sensor_display_mode: 1, sensor_decimals: 0,
+                               image_slideshow_sec: 1, key_code: 0});
+assert.deepEqual([value('camera_display'), value('camera_every')], ['2', '10']);
+assert.deepEqual([hidden('camera_picture_fields'), hidden('camera_every_row'), liveHidden()], [false, true, false]);
+const liveForm = new FormData();
+context.saveCameraFields('t', liveForm);
+assert.equal(liveForm.get('camera_display'), '2');
+assert.equal(plain(context.cameraPictureOptionsOf(Object.fromEntries(liveForm.entries()))).live, true, 'a draft or copy keeps it');
+// Only a Home Assistant camera has a video.
+context.loadCameraFields('t', {sensor_entity: 'image.vacuum_map', sensor_display_mode: 1, image_slideshow_sec: 1});
+assert.deepEqual([value('camera_display'), liveHidden()], ['1', true]);
+// The icon look with a leftover interval is no video.
+assert.equal(plain(context.cameraPictureOptionsOf({sensor_display_mode: 0, image_slideshow_sec: 1})).live, false);
 // An image entity sends each new picture at once: no interval.
 context.loadCameraFields('t', {sensor_entity: 'image.vacuum_map', sensor_display_mode: 1});
 assert.equal(hidden('camera_every_row'), true);
@@ -189,7 +208,7 @@ assert.deepEqual([value('camera_display'), value('camera_fit'), value('camera_ev
 assert.equal(hidden('camera_picture_fields'), true);
 assert.deepEqual(plain(context.cameraPictureOptionsOf({sensor_display_mode: 1, sensor_decimals: 2, image_slideshow_sec: 99,
                                                  key_code: 250})),
-  {picture: true, fit: 'original', every: 10, transparency: 100, head: 'auto', tap: '0', shows: ''});
+  {picture: true, live: false, fit: 'original', every: 10, transparency: 100, head: 'auto', tap: '0', shows: ''});
 context.resetCameraFields('t');
 assert.deepEqual([value('camera_entity'), value('camera_display'), value('camera_fit'), value('camera_every'),
                   value('camera_transparency'), value('camera_head'), value('camera_tap')],
@@ -233,7 +252,8 @@ for (const pattern of [
 ]) assert.match(options, pattern);
 
 const handler = readRepoFile('src/types/camera/web_handler.cpp');
-assert.match(handler, /tile\.sensor_display_mode =\s*server\.arg\("camera_display"\)\.toInt\(\) == camera_picture::kShowPicture/);
+assert.match(handler, /const bool live = display == "2";\s*tile\.sensor_display_mode = live \|\| display == "1" \? camera_picture::kShowPicture : camera_picture::kShowIcon;/);
+assert.match(handler, /tile\.image_slideshow_sec = live \? bridge_images::kEveryLive : static_cast<uint16_t>\(every\);/);
 assert.match(handler, /tile\.sensor_decimals = placement == "fit"\s*\? bridge_images::kContain\s*: placement == "original" \? bridge_images::kOriginal\s*: bridge_images::kFill;/);
 assert.match(handler, /if \(every < bridge_images::kEveryMin \|\| every > bridge_images::kEveryMax\) every = bridge_images::kEveryDefault;/);
 assert.match(handler, /tile\.key_code = static_cast<uint8_t>\(transparency\);/);
@@ -246,9 +266,9 @@ assert.match(renderer, /if \(grid_type != GridType::SCREENSAVER && shown_entity\
 
 const picture = readRepoFile('src/types/camera/picture.cpp');
 assert.match(picture, /const bool awake = !powerManager\.isInSleep\(\) && !image_screensaver_covers_ui\(\) && !camera_popup_is_busy\(\);/);
-assert.match(picture, /if \(camera && !\(awake && on_screen\(tile->card\)\)\) continue;/,
+assert.match(picture, /const bool shown = awake && on_screen\(tile->card\);[\s\S]{0,250}if \(\(camera && !shown\) \|\| \(plays && !tile->plays\)\) continue;/,
   'a camera still only while its tile is on screen, the display awake and no stream runs');
-assert.match(picture, /bridge_images::pictureSuffix\(suffix, sizeof\(suffix\), tile->width, tile->height, tile->fit,\s*camera \? tile->every : 0\)/,
+assert.match(picture, /bridge_images::pictureSuffix\(suffix, sizeof\(suffix\), tile->picture_w, tile->picture_h, tile->fit,\s*camera \? every : 0\)/,
   'the picture in the tile\'s size, a camera at its interval');
 assert.match(picture, /show\(\*tile, \*picture\);\s*break;/, 'one decode per loop pass');
 assert.match(picture, /tile_icon_disc::mark_surface\(obj\);\s*lv_obj_set_style_bg_opa\(obj, static_cast<lv_opa_t>\(\(kTransparencyMax - transparency\) \* 255 \/ kTransparencyMax\), 0\);/,
@@ -303,9 +323,9 @@ const scripts = readRepoFile('src/types/camera/web_scripts.cpp');
 assert.match(scripts, /for \(uint32_t code = 0x20; code <= 0x17F; \+\+code\) \{/);
 assert.match(scripts, /lv_font_get_glyph_width\(font, code, 0\)/, 'advances without kerning, like title_metric');
 assert.match(scripts, /const lv_font_t\* font = tile_layout::header_title_font\(\);/);
-assert.match(picture, /camera_picture_layout::round_corners\(pixels, w, h,/, 'the corners are part of the picture, no clipping layer');
+assert.match(picture, /camera_picture_layout::round_corners\(pixels \+ static_cast<uint32_t>\(tile\.top\(\)\) \* w \+ tile\.left\(\), tile\.width,\s*tile\.height,/, 'the corners are part of the picture, no clipping layer');
 assert.doesNotMatch(picture, /shadow|grad|clip_corner/, 'no shadow, no gradient, no clipping layer');
-assert.match(picture, /dsc->header\.cf = LV_COLOR_FORMAT_RGB565;/);
+assert.match(readRepoFile('src/types/camera/tile_video.cpp'), /image->header\.cf = LV_COLOR_FORMAT_RGB565;/);
 assert.match(readRepoFile('src/ui/screensaver/image_screensaver.cpp'),
   /pixels = hw_decode_jpeg\(data, len, out_w, out_h, native, want_w, want_h\);[\s\S]*?return pixels \? pixels : image_screensaver_decode_software\(data, len, true, out_w, out_h\);/,
   'tiles share the screensaver\'s decoders and hardware engine');
@@ -338,7 +358,8 @@ for (const text of ['"Transparenz von Kreis und Titel"', '"Circle and title tran
 }
 const html = readRepoFile('src/types/camera/web_html.cpp');
 assert.match(html, /append_switch_choice\(html, tab_id, "camera_source", tr\.media_source, sources, 3\);/);
-assert.match(html, /append_switch_choice\(html, tab_id, "camera_display", tr\.camera_show, shows, 2\);/);
+assert.match(html, /append_switch_choice\(html, tab_id, "camera_display", tr\.camera_show, shows, 3\);/);
+assert.match(html, /\{"2", tr\.camera_live\}/);
 assert.match(html, /append_switch_choice\(html, tab_id, "camera_fit", tr\.screensaver_picture_fit, fits, 3\);/);
 assert.match(html, /_camera_transparency" min="0" max="100" step="5" value="0">/);
 assert.match(html, /append_switch_choice\(html, tab_id, "camera_head", tr\.camera_head, heads, 3\);/);

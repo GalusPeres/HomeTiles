@@ -140,9 +140,10 @@
     }
     // The Camera tile's picture options in their stored fields (types/camera/admin.js).
     if (Number(tile.type) === 18 && snapshot && Object.prototype.hasOwnProperty.call(snapshot, 'camera_display')) {
-      tile.sensor_display_mode = String(snapshot.camera_display) === '1' ? 1 : 0;
-      tile.sensor_decimals = Math.max(0, CAMERA_FITS.indexOf(String(snapshot.camera_fit)));
-      tile.image_slideshow_sec = cameraEvery(snapshot.camera_every);
+      const camera = cameraPictureOptionsOf(snapshot);
+      tile.sensor_display_mode = camera.picture ? 1 : 0;
+      tile.sensor_decimals = Math.max(0, CAMERA_FITS.indexOf(camera.fit));
+      tile.image_slideshow_sec = camera.live ? CAMERA_EVERY_LIVE : camera.every;
       tile.key_code = cameraTransparency(snapshot.camera_transparency);
       tile.key_modifier = cameraOptionFlags({head: snapshot.camera_head, tap: snapshot.camera_tap, shows: snapshot.camera_shows});
       tile.camera_entries = snapshot.camera_entries || '';

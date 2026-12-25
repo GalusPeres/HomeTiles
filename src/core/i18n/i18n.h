@@ -548,7 +548,7 @@ struct Strings {
   const char* camera_ha_url_unavailable;
   const char* camera_setup_failed;
   const char* camera_input_buffer_full;
-  const char* camera_live;              // the head of a running live camera
+  const char* camera_live;              // the head of a running live camera, a Camera tile's video
   const char* camera_synced_fmt;  // %s = the newest picture's time
   const char* camera_source_ha;
   const char* camera_source_radar;

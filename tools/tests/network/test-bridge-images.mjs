@@ -80,6 +80,14 @@ int main() {
   CHECK(pictureSuffix(suffix, sizeof(suffix), 480, 480, kOriginal, 5) && strcmp(suffix, "image/480x480/original/5s") == 0);
   CHECK(pictureSuffix(suffix, sizeof(suffix), 480, 480, kFill, 3) && strcmp(suffix, "image/480x480/3s") == 0);
   CHECK(!pictureSuffix(suffix, 12, 1280, 800, kOriginal, 5));
+  // A Camera tile's video.
+  uint8_t every = 9;
+  CHECK(pictureSuffix(suffix, sizeof(suffix), 416, 304, kContain, kEveryLive) && strcmp(suffix, "image/416x304/fit/live") == 0);
+  CHECK(entityFromTopic("ha/statestream/camera/tuer/image/416x304/fit/live", "ha/statestream", entity, sizeof(entity), &w, &hh, &fit, &every) && fit == kContain && every == kEveryLive && w == 416);
+  CHECK(entityFromTopic("ha/statestream/camera/tuer/image/416x304/5s", "ha/statestream", entity, sizeof(entity), &w, &hh, &fit, &every) && every == 5);
+  CHECK(!entityFromTopic("ha/statestream/camera/tuer/image/416x304/live/3s", "ha/statestream", entity, sizeof(entity), &w, &hh, &fit, &every));
+  CHECK(!entityFromTopic("ha/statestream/camera/tuer/image/416x304/1s", "ha/statestream", entity, sizeof(entity), &w, &hh, &fit, &every));
+  CHECK(isVideoTopic("ha/statestream/camera/tuer/image/416x304/live") && !isVideoTopic("ha/statestream/camera/live/state") && !isVideoTopic("/live") && !isVideoTopic(nullptr));
   CHECK(pictureSuffix(suffix, sizeof(suffix), 400, 400, kContain, 3, 0x1A2B3C) && strcmp(suffix, "image/400x400/fit/on-1a2b3c/3s") == 0);
   CHECK(pictureSuffix(suffix, sizeof(suffix), 400, 400, kFill, 0, 0) && strcmp(suffix, "image/400x400/on-000000") == 0);
   CHECK(pictureSuffix(suffix, sizeof(suffix), 400, 400, kFill, 0, kNoBackdrop) && strcmp(suffix, "image/400x400") == 0);
@@ -122,7 +130,7 @@ assert.equal((readRepoFile('src/tiles/runtime/tile_renderer.cpp').match(/const u
 assert.match(readRepoFile('src/ui/popups/media/media_popup.cpp'),
   /ctx->cover_dsc = make_media_popup_cover_dsc\(cover_dsc, static_cast<uint16_t>\(ctx->cover_side\)\);/,
   'the popup scales the cover to its own size');
-assert.match(images, /if \(!entityFromTopic\(topic, prefix, entity, sizeof\(entity\), &width, &height, &fit\)\) return false;/);
+assert.match(images, /if \(!entityFromTopic\(topic, prefix, entity, sizeof\(entity\), &width, &height, &fit, &every\)\) return false;/);
 assert.match(images, /if \(!parseHeader\(payload, length, header\) \|\| header\.width != width \|\| header\.height != height\) \{/,
   'a picture has exactly the size its topic asked for');
 // One entity in several sizes (a camera on a tile and on the screensaver):

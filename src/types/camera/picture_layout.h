@@ -100,16 +100,18 @@ inline uint16_t blend565(uint16_t over, uint16_t under, uint8_t coverage) {
 // picture covers its whole card, so it carries the card's corner itself and
 // needs no clipping layer. `coverage(x, y, w, h, radius)` gives 0..16
 // (wallpaper_cover::rounded_pixel_coverage); only corner pixels are visited.
+// `stride`: pixels from one row to the next where the card is a part of a
+// larger picture (tile_video.h), 0 for w.
 template <typename Coverage>
 inline void round_corners(uint16_t* pixels, uint16_t w, uint16_t h, uint16_t radius, uint16_t under,
-                          Coverage coverage) {
+                          Coverage coverage, uint32_t stride = 0) {
   if (!pixels || radius == 0 || w < 2 * radius || h < 2 * radius) return;
   for (uint16_t y = 0; y < h; ++y) {
     if (y >= radius && y < h - radius) {
       y = static_cast<uint16_t>(h - radius - 1);
       continue;
     }
-    uint16_t* row = pixels + static_cast<uint32_t>(y) * w;
+    uint16_t* row = pixels + static_cast<uint32_t>(y) * (stride ? stride : w);
     for (uint16_t x = 0; x < radius; ++x) {
       row[x] = blend565(row[x], under, coverage(x, y, w, h, radius));
       const uint16_t right = static_cast<uint16_t>(w - 1 - x);
@@ -123,7 +125,7 @@ inline void round_corners(uint16_t* pixels, uint16_t w, uint16_t h, uint16_t rad
 // each corner pixel's own color is recovered from its old blend.
 template <typename Coverage>
 inline void reround_corners(uint16_t* pixels, uint16_t w, uint16_t h, uint16_t radius, uint16_t old_under,
-                            uint16_t new_under, Coverage coverage) {
+                            uint16_t new_under, Coverage coverage, uint32_t stride = 0) {
   if (!pixels || old_under == new_under || radius == 0 || w < 2 * radius || h < 2 * radius) return;
   auto unblend = [](int value, int under, int c, int max) {
     const int own = (value * 16 - under * (16 - c) + c / 2) / c;
@@ -145,7 +147,7 @@ inline void reround_corners(uint16_t* pixels, uint16_t w, uint16_t h, uint16_t r
       y = static_cast<uint16_t>(h - radius - 1);
       continue;
     }
-    uint16_t* row = pixels + static_cast<uint32_t>(y) * w;
+    uint16_t* row = pixels + static_cast<uint32_t>(y) * (stride ? stride : w);
     for (uint16_t x = 0; x < radius; ++x) {
       turn(row[x], coverage(x, y, w, h, radius));
       const uint16_t right = static_cast<uint16_t>(w - 1 - x);

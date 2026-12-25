@@ -13,7 +13,8 @@
 // otherwise, so Tile and PackedTileV7 stay unchanged:
 //   sensor_display_mode  1 = the picture, 0 = the icon (as before)
 //   sensor_decimals      its placement (bridge_images::Fit; 0xFF = fill)
-//   image_slideshow_sec  a camera's interval, 3..60 s
+//   image_slideshow_sec  a camera's interval, 3..60 s; 1 its video
+//                        (tile_video.h; firmware before it takes that for 3 s)
 //   key_code             transparency of the circle and the title pill over
 //                        the picture in percent (0 opaque .. 100 none)
 //   key_modifier         bit 0: a tap opens the camera straight in full
@@ -57,6 +58,9 @@ inline uint8_t every(const Tile& tile) {
   return static_cast<uint8_t>(seconds);
 }
 
+// The camera's video instead of stills.
+inline bool live(const Tile& tile) { return tile.image_slideshow_sec == bridge_images::kEveryLive; }
+
 inline uint8_t transparency(const Tile& tile) {
   return tile.key_code > kTransparencyMax ? kTransparencyMax : tile.key_code;
 }
@@ -97,6 +101,11 @@ void show_entity(lv_obj_t* card, const String& entity);
 
 // A picture of `entity_id` arrived or was cleared (bridge_images.cpp).
 void arrived(const char* entity_id);
+
+// A picture of a tile's video came on `topic`: exactly width x height, placed
+// like `fit` (bridge_images.cpp).
+void video_arrived(const char* topic, const char* entity_id, uint16_t width, uint16_t height, uint8_t fit,
+                   const uint8_t* jpeg, size_t length);
 
 // Loop task: keeps the picture subscriptions to the tiles that show them (a
 // camera only while its tile is on screen and the display is awake) and

@@ -9,6 +9,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
+import {readTextFileOverFs} from '../../lib/stored-file.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const source = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.cpp'), 'utf8');
 const header = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.h'), 'utf8');
@@ -72,8 +73,7 @@ struct Tile {TileType type=TILE_EMPTY;String weather_temperature_sensor;String w
 struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 static constexpr size_t kWeatherSensorEntityMax = 128;
 ` + ['normalizeWeatherSensorEntity', 'normalizeWeatherSensors', 'weatherSensorsRecord', 'applyWeatherSensorsRecord']
-  .map(name => fnIn(header, name)).join('\n') + '\nstatic constexpr size_t kWeatherSensorRecordMax = 2 * kWeatherSensorEntityMax;\n' +
-['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
+  .map(name => fnIn(header, name)).join('\n') + '\nstatic constexpr size_t kWeatherSensorRecordMax = 2 * kWeatherSensorEntityMax;\n' + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
  'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp',
  'weatherSensorPathFile', 'readWeatherSensorsSd', 'writeWeatherSensorsSd', 'applyWeatherSensorsFromSd'].map(fn).join('\n') + String.raw`
 void reboot(){g_sidecar_index_built=false;g_weather_sensor_sidecar_keys.clear();g_weather_sensor_sidecar_texts.clear();}

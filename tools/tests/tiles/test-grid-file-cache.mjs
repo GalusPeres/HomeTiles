@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
+import {storedFileOverFs} from '../../lib/stored-file.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
 
 const source = readRepoFile('src/tiles/config/tile_config.cpp').replace(/\r\n?/g, '\n');
@@ -58,6 +59,7 @@ struct File {
   String path;
   bool valid = false;
   explicit operator bool() const { return valid; }
+  bool isDirectory() const { return false; }
   size_t size() const { return files[path].size(); }
   size_t read(uint8_t* out, size_t bytes) {
     const std::vector<uint8_t> held = files[path];
@@ -107,7 +109,7 @@ struct PackedQuarterGridV7 {
   uint8_t version, quarter_index, reserved[2];
   uint8_t tiles[960];
 };
-` + ['removeIfThere', 'dirReady', 'tmpPathFor', 'backupPathFor', 'ensureTileGridDir', 'replaceFileWithPreparedTmp', 'promoteRecoveryFile',
+` + storedFileOverFs + ['removeIfThere', 'dirReady', 'tmpPathFor', 'backupPathFor', 'ensureTileGridDir', 'replaceFileWithPreparedTmp', 'promoteRecoveryFile',
   'tileGridFile', 'writeGridSd', 'readPackedGridFileV7', 'readGridFilesSd', 'readGridSd'].map(fn).join('\n') + String.raw`
 using Grid = std::vector<PackedQuarterGridV7>;
 Grid grid(uint8_t mark) {

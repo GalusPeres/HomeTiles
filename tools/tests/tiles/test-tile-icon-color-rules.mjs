@@ -14,6 +14,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {spawnSync} from 'node:child_process';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
+import {readTextFileOverFs} from '../../lib/stored-file.mjs';
 import {readAdminDeliverySource, readRepoFile, repoRoot, inlineScriptSafe} from '../../lib/admin-source.mjs';
 import {runDomHarness} from '../../lib/headless-dom.mjs';
 
@@ -324,7 +325,7 @@ SidecarTexts g_image_sidecar_texts,g_entity_sidecar_texts,g_title_sidecar_texts,
 struct SidecarTextsGuard{SidecarTextsGuard(){}~SidecarTextsGuard(){}};
 struct Tile {TileType type=TILE_EMPTY;String icon_colors;};struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 ${normalizeTile}
-` + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor', 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt',
+` + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor', 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt',
     'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp', 'iconColorPathFile', 'readIconColorsSd',
     'writeIconColorsSd', 'applyIconColorsFromSd'].map(fn).join('\n') + String.raw`
 std::string norm(const char* in,bool bar,bool rows){char out[tile_icon_colors::kMaxRecordBytes+1];tile_icon_colors::normalize(in,out,sizeof(out),bar,rows);return out;}

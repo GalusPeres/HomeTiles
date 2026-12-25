@@ -11,6 +11,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
+import {readTextFileOverFs} from '../../lib/stored-file.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const source = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.cpp'), 'utf8');
 const header = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.h'), 'utf8');
@@ -93,8 +94,7 @@ static constexpr size_t kWeatherSensorEntityMax = 128;
   ['tileKeepsFlowEntities', 'normalizeFlowEntities', 'flowEntityAt'].map(name => fnIn(header, name)).join('\n') +
   '\nstatic constexpr uint8_t kFlowHeaderBit = 0x01;\nstatic constexpr uint8_t kFlowNoCardBit = 0x02;\n' +
   fnIn(header, 'powerFlowOption') +
-  '\nstatic constexpr size_t kFlowEntityRecordMax = camera_entries::kMaxRecord;\n' +
-['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
+  '\nstatic constexpr size_t kFlowEntityRecordMax = camera_entries::kMaxRecord;\n' + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
  'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp',
  'flowEntityPathFile', 'readFlowEntitiesSd', 'writeFlowEntitiesSd', 'applyFlowEntitiesFromSd'].map(fn).join('\n') + String.raw`
 void reboot(){g_sidecar_index_built=false;g_flow_entity_sidecar_keys.clear();g_flow_entity_sidecar_texts.clear();}

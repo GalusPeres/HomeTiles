@@ -4,6 +4,7 @@
 #include "src/types/sensor/sensor_look.h"
 #include "src/tiles/config/tile_layouts.h"
 #include "src/tiles/config/grid_file_cache.h"
+#include "src/tiles/config/stored_file.h"
 #include "src/devices/device.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/i18n/i18n.h"
@@ -588,6 +589,9 @@ static void promoteRecoveryFile(const String& candidatePath, const String& fileP
   if (storageFS().exists(badPath)) storageFS().remove(badPath);
 }
 
+// More than any image path, address or entity id.
+static constexpr size_t kPathFileMax = 4096;
+
 static String imagePathFile(uint16_t folder_id, size_t index) {
   char buf[64];
   snprintf(buf, sizeof(buf), "%s/f%u_%02u.url", kImagePathDir, static_cast<unsigned>(folder_id), static_cast<unsigned>(index));
@@ -826,53 +830,35 @@ static bool packedGridMatchesStored(uint16_t folder_id,
                                     const PackedQuarterGridV7* packed,
                                     size_t count) {
   if (!storageReady() || !packed || count == 0) return false;
-  const String file_path = tileGridFile(folder_id);
-  File file = storageFS().open(file_path, FILE_READ);
+  StoredFile file(tileGridFile(folder_id));
   if (!file) return false;
 
   const size_t expected = count * sizeof(PackedQuarterGridV7);
-  if (static_cast<size_t>(file.size()) != expected) {
-    file.close();
-    return false;
-  }
+  if (file.size() != expected) return false;
 
   const uint8_t* source = reinterpret_cast<const uint8_t*>(packed);
   uint8_t chunk[256];
   size_t offset = 0;
   while (offset < expected) {
     const size_t wanted = min(sizeof(chunk), expected - offset);
-    const size_t read = file.read(chunk, wanted);
-    if (read != wanted || memcmp(chunk, source + offset, wanted) != 0) {
-      file.close();
-      return false;
-    }
+    if (file.read(chunk, wanted) != wanted || memcmp(chunk, source + offset, wanted) != 0) return false;
     offset += wanted;
   }
-  file.close();
   return true;
 }
 #endif
 
 static bool readPackedGridFileV7(const String& filePath, PackedQuarterGridV7* packed, size_t count) {
-  // No separate exists() pre-check: open() already returns a falsy File when
-  // the path doesn't exist (checked right below), and exists()+open() were
-  // each doing a full LittleFS directory lookup -- measured at ~30ms combined
-  // per grid, now ~half that with just the one open() lookup.
-  File f = storageFS().open(filePath, FILE_READ);
+  StoredFile f(filePath);
   if (!f) return false;
   // A file from before the storage entries holds only the classic cells: it
   // reads as it is and the rest of the list stays empty (grid_slots.h).
   const size_t quarters = grid_slots::readableQuarters(
-      static_cast<size_t>(f.size()), sizeof(PackedQuarterGridV7), count,
+      f.size(), sizeof(PackedQuarterGridV7), count,
       count == QUARTERS_PER_GRID ? LEGACY_QUARTERS_PER_GRID : count);
-  if (quarters == 0) {
-    f.close();
-    return false;
-  }
+  if (quarters == 0) return false;
   const size_t expected = quarters * sizeof(PackedQuarterGridV7);
-  size_t read = f.read(reinterpret_cast<uint8_t*>(packed), expected);
-  f.close();
-  if (read != expected) return false;
+  if (f.read(packed, expected) != expected) return false;
   for (size_t q = 0; q < quarters; ++q) {
     if (packed[q].version != 7 || packed[q].quarter_index != static_cast<uint8_t>(q)) {
       return false;
@@ -887,7 +873,6 @@ static bool readPackedGridFileV7(const String& filePath, PackedQuarterGridV7* pa
 }
 
 static bool readPackedGridFileV6(const String& filePath, PackedQuarterGridV6* packed, size_t count) {
-  // See readPackedGridFileV7() above: open() alone already handles "doesn't exist".
   File f = storageFS().open(filePath, FILE_READ);
   if (!f) return false;
   const size_t expected = count * sizeof(PackedQuarterGridV6);
@@ -975,16 +960,11 @@ static bool writeImagePathSd(uint16_t folder_id, size_t index, const String& pat
     String current;
     if (sidecarTextCached(g_image_sidecar_texts, key, current)) {
       if (current == path) return true;
-    } else {
-      File current_file = storageFS().open(filePath, FILE_READ);
-      if (current_file) {
-        current = current_file.readString();
-        current_file.close();
-        current.trim();
-        if (current == path) {
-          sidecarTextStore(g_image_sidecar_texts, key, current);
-          return true;
-        }
+    } else if (readTextFile(filePath, 1, kPathFileMax, current)) {
+      current.trim();
+      if (current == path) {
+        sidecarTextStore(g_image_sidecar_texts, key, current);
+        return true;
       }
     }
   }
@@ -1008,10 +988,7 @@ static bool readImagePathSd(uint16_t folder_id, size_t index, String& out) {
   const uint32_t key = sidecarKey(folder_id, index);
   if (sidecarKeyPresent(g_image_sidecar_keys, key)) {
     if (sidecarTextCached(g_image_sidecar_texts, key, out)) return out.length() > 0;
-    File f = storageFS().open(imagePathFile(folder_id, index), FILE_READ);
-    if (f) {
-      out = f.readString();
-      f.close();
+    if (readTextFile(imagePathFile(folder_id, index), 1, kPathFileMax, out)) {
       out.trim();
       if (out.length() > 0) {
         sidecarTextStore(g_image_sidecar_texts, key, out);
@@ -1051,16 +1028,11 @@ static bool writeLongEntityIdSd(uint16_t folder_id, size_t index, const String& 
     String current;
     if (sidecarTextCached(g_entity_sidecar_texts, key, current)) {
       if (current == entity) return true;
-    } else {
-      File current_file = storageFS().open(filePath, FILE_READ);
-      if (current_file) {
-        current = current_file.readString();
-        current_file.close();
-        current.trim();
-        if (current == entity) {
-          sidecarTextStore(g_entity_sidecar_texts, key, current);
-          return true;
-        }
+    } else if (readTextFile(filePath, 1, kPathFileMax, current)) {
+      current.trim();
+      if (current == entity) {
+        sidecarTextStore(g_entity_sidecar_texts, key, current);
+        return true;
       }
     }
   }
@@ -1092,15 +1064,8 @@ static bool readLongTitleSd(uint16_t folder_id, size_t index, String& out) {
   if (sidecarTextCached(g_title_sidecar_texts, key, out)) return true;
   const String path = titlePathFile(folder_id, index);
   for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    File file = storageFS().open(candidate, FILE_READ);
-    if (!file) continue;
-    const size_t size = file.size();
-    if (size < TITLE_MAX || size > hometiles_title::kMaxBytes) { file.close(); continue; }
-    String value = file.readString();
-    file.close();
-    if (value.length() != size) continue;
-    out = value;
-    sidecarTextStore(g_title_sidecar_texts, key, value);
+    if (!readTextFile(candidate, TITLE_MAX, hometiles_title::kMaxBytes, out)) continue;
+    sidecarTextStore(g_title_sidecar_texts, key, out);
     return true;
   }
   return false;
@@ -1169,15 +1134,8 @@ static bool readIconColorsSd(uint16_t folder_id, size_t index, String& out) {
   if (sidecarTextCached(g_icon_color_sidecar_texts, key, out)) return true;
   const String path = iconColorPathFile(folder_id, index);
   for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    File file = storageFS().open(candidate, FILE_READ);
-    if (!file) continue;
-    const size_t size = file.size();
-    if (size == 0 || size > tile_icon_colors::kMaxRecordBytes) { file.close(); continue; }
-    String value = file.readString();
-    file.close();
-    if (value.length() != size) continue;
-    out = value;
-    sidecarTextStore(g_icon_color_sidecar_texts, key, value);
+    if (!readTextFile(candidate, 1, tile_icon_colors::kMaxRecordBytes, out)) continue;
+    sidecarTextStore(g_icon_color_sidecar_texts, key, out);
     return true;
   }
   return false;
@@ -1245,15 +1203,8 @@ static bool readWeatherSensorsSd(uint16_t folder_id, size_t index, String& out) 
   if (sidecarTextCached(g_weather_sensor_sidecar_texts, key, out)) return true;
   const String path = weatherSensorPathFile(folder_id, index);
   for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    File file = storageFS().open(candidate, FILE_READ);
-    if (!file) continue;
-    const size_t size = file.size();
-    if (size == 0 || size > kWeatherSensorRecordMax) { file.close(); continue; }
-    String value = file.readString();
-    file.close();
-    if (value.length() != size) continue;
-    out = value;
-    sidecarTextStore(g_weather_sensor_sidecar_texts, key, value);
+    if (!readTextFile(candidate, 1, kWeatherSensorRecordMax, out)) continue;
+    sidecarTextStore(g_weather_sensor_sidecar_texts, key, out);
     return true;
   }
   return false;
@@ -1323,15 +1274,8 @@ static bool readFlowEntitiesSd(uint16_t folder_id, size_t index, String& out) {
   if (sidecarTextCached(g_flow_entity_sidecar_texts, key, out)) return true;
   const String path = flowEntityPathFile(folder_id, index);
   for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    File file = storageFS().open(candidate, FILE_READ);
-    if (!file) continue;
-    const size_t size = file.size();
-    if (size == 0 || size > kFlowEntityRecordMax) { file.close(); continue; }
-    String value = file.readString();
-    file.close();
-    if (value.length() != size) continue;
-    out = value;
-    sidecarTextStore(g_flow_entity_sidecar_texts, key, value);
+    if (!readTextFile(candidate, 1, kFlowEntityRecordMax, out)) continue;
+    sidecarTextStore(g_flow_entity_sidecar_texts, key, out);
     return true;
   }
   return false;
@@ -1387,10 +1331,8 @@ static bool sidecarTextMatches(bool has_sidecar, const String& file_path,
                                bool sidecar_required) {
   if (!sidecar_required) return !has_sidecar;
   if (!has_sidecar) return false;
-  File file = storageFS().open(file_path, FILE_READ);
-  if (!file) return false;
-  String current = file.readString();
-  file.close();
+  String current;
+  if (!readTextFile(file_path, 1, kPathFileMax, current)) return false;
   current.trim();
   return current == expected;
 }
@@ -1452,10 +1394,7 @@ static bool readLongEntityIdSd(uint16_t folder_id, size_t index, String& out) {
   const uint32_t key = sidecarKey(folder_id, index);
   if (sidecarKeyPresent(g_entity_sidecar_keys, key)) {
     if (sidecarTextCached(g_entity_sidecar_texts, key, out)) return out.length() > 0;
-    File f = storageFS().open(entityPathFile(folder_id, index), FILE_READ);
-    if (f) {
-      out = f.readString();
-      f.close();
+    if (readTextFile(entityPathFile(folder_id, index), 1, kPathFileMax, out)) {
       out.trim();
       if (out.length() > 0) {
         sidecarTextStore(g_entity_sidecar_texts, key, out);

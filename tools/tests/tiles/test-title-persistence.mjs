@@ -4,6 +4,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
+import {readTextFileOverFs} from '../../lib/stored-file.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 const source=fs.readFileSync(path.join(root,'src/tiles/config/tile_config.cpp'),'utf8');
 const fn=name=>{const f=cppFunctionDefinitions(source).find(f=>f.name===name);assert(f,name);return f.source;};
@@ -51,7 +52,7 @@ using PsString=std::string;struct SidecarText{uint32_t key;PsString text;};using
 SidecarTexts g_image_sidecar_texts,g_entity_sidecar_texts,g_title_sidecar_texts,g_icon_color_sidecar_texts,g_weather_sensor_sidecar_texts,g_flow_entity_sidecar_texts;
 struct SidecarTextsGuard{SidecarTextsGuard(){}~SidecarTextsGuard(){}};
 struct Tile {int type=0;String title;};struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
-`+['removeIfThere','dirReady','sidecarKey','legacySidecarKey','sidecarKeyPresent','sidecarKeyAdd','sidecarTextCached','sidecarTextStore','sidecarTextForget','sidecarTextsFor','sidecarKeyRemove','scanSidecarDir','ensureSidecarIndexBuilt',
+`+ readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey','sidecarKeyPresent','sidecarKeyAdd','sidecarTextCached','sidecarTextStore','sidecarTextForget','sidecarTextsFor','sidecarKeyRemove','scanSidecarDir','ensureSidecarIndexBuilt',
  'tmpPathFor','backupPathFor','replaceFileWithPreparedTmp','titlePathFile','readLongTitleSd','writeLongTitleSd','applyLongTitlesFromSd'].map(fn).join('\n')+String.raw`
 void reboot(){g_sidecar_index_built=false;g_title_sidecar_keys.clear();g_image_sidecar_texts.clear();g_entity_sidecar_texts.clear();g_title_sidecar_texts.clear();g_icon_color_sidecar_texts.clear();}
 int main(){

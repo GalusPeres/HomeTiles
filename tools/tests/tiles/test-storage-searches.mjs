@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
+import {readTextFileOverFs} from '../../lib/stored-file.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
 
 const source = readRepoFile('src/tiles/config/tile_config.cpp').replace(/\r\n?/g, '\n');
@@ -111,7 +112,7 @@ struct SerialPort { template <typename... A> void printf(const char*, A...) {} }
 namespace grid_file_cache {
 struct Write { explicit Write(uint16_t) {} void written(const void*, size_t) {} };
 }
-constexpr size_t ENTITY_MAX = 64, TILES_PER_GRID = 64;
+constexpr size_t ENTITY_MAX = 64, TILES_PER_GRID = 64, kPathFileMax = 4096;
 struct PackedQuarterGridV7 { uint8_t bytes[964]; };
 const char *kTileGridDir = "/_tile_grids", *kTitlePathDir = "/_tile_titles", *kImagePathDir = "/_tile_links",
            *kEntityPathDir = "/_tile_entities", *kIconColorPathDir = "/_tile_icon_colors",
@@ -125,7 +126,7 @@ using SidecarTexts = std::vector<SidecarText>;
 SidecarTexts g_image_sidecar_texts, g_entity_sidecar_texts, g_title_sidecar_texts, g_icon_color_sidecar_texts,
     g_weather_sensor_sidecar_texts, g_flow_entity_sidecar_texts;
 struct SidecarTextsGuard { SidecarTextsGuard() {} ~SidecarTextsGuard() {} };
-` + ['removeIfThere', 'dirReady', 'ensureImagePathDir', 'ensureEntityPathDir', 'ensureTileGridDir', 'tmpPathFor', 'backupPathFor',
+` + readTextFileOverFs + ['removeIfThere', 'dirReady', 'ensureImagePathDir', 'ensureEntityPathDir', 'ensureTileGridDir', 'tmpPathFor', 'backupPathFor',
     'replaceFileWithPreparedTmp', 'tileGridFile', 'writeGridSd', 'imagePathFile', 'imagePathFileLegacy', 'entityPathFile',
     'entityPathFileLegacy', 'sidecarKey', 'legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached',
     'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor', 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt',

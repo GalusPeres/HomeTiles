@@ -46,6 +46,12 @@ const removal = remove.indexOf('removeFileManagerPathRecursive(');
 assert.ok(scoped >= 0 && release > scoped && removal > release,
   'the icon file is released under the write guard before it is deleted');
 assert.match(remove, /path == mdi_icon_store::file_path\(\)/, 'only the icon file path releases the icon file');
+// What the panel remembers of its folders and page files goes with it, also
+// when a folder was deleted only in part.
+assert.match(remove, /const bool removed = removeFileManagerPathRecursive\([^;]*;[^;]*if \(internal\) TileConfig::filesDeletedByHand\(\);\s*if \(!removed\)/);
+const forget = cppFunctionDefinitions(readRepoFile('src', 'tiles', 'config', 'tile_config.cpp'))
+  .find(item => item.name === 'TileConfig::filesDeletedByHand').body;
+assert.match(forget, /dirReady\(nullptr\);\s*grid_file_cache::clear\(\);/);
 
 // The list reports the internal storage's size and use.
 const list = body('handleFileManagerList');

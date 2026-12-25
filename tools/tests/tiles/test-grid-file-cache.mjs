@@ -216,6 +216,14 @@ int main() {
   lookups = 0;
   assert(load(200, got) && same(got, grid(0x7A)) && lookups > 0);
   assert(load(200, got) && same(got, grid(0x7A)));
+  // Deleted by hand: no copy answers for a file that is gone, and a read
+  // under way at that moment is not kept.
+  files.erase(tileGridFile(200));
+  const uint32_t before = grid_file_cache::changes();
+  grid_file_cache::clear();
+  assert(copies == 0 && !load(200, got));
+  grid_file_cache::keep_read(200, got.data(), got.size() * sizeof(got[0]), before);
+  assert(copies == 0 && !load(200, got));
   std::cout << "ok\n";
 }
 `;

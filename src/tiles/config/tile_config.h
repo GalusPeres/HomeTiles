@@ -977,6 +977,10 @@ struct SettingsTileSnapshot;
 
 class TileConfig {
 public:
+  // A test build's file manager deleted something of the internal storage:
+  // folders and page files are looked for again.
+  static void filesDeletedByHand();
+
   // Stand-alone grid for the screensaver. Its reserved storage ID is not a
   // folder, so it appears neither in the folder list nor in the navigation. It
   // is still stored in exactly the same packed LittleFS format as every normal

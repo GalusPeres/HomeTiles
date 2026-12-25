@@ -501,15 +501,25 @@ static void removeIfThere(const String& path) {
   storageFS().remove(path);
 }
 
-// A directory found or made once stays for the whole run.
+// A directory found or made once stays for the whole run; nullptr: look for
+// all of them again.
 static bool dirReady(const char* dir) {
   static const char* ready[8] = {};
+  if (!dir) {
+    std::fill(std::begin(ready), std::end(ready), nullptr);
+    return true;
+  }
   const char** place = std::find_if(std::begin(ready), std::end(ready),
                                     [dir](const char* known) { return !known || strcmp(known, dir) == 0; });
   if (place != std::end(ready) && *place) return true;
   if (!storageFS().exists(dir) && !storageFS().mkdir(dir)) return false;
   if (place != std::end(ready)) *place = dir;
   return true;
+}
+
+void TileConfig::filesDeletedByHand() {
+  dirReady(nullptr);
+  grid_file_cache::clear();
 }
 
 static bool ensureImagePathDir() {

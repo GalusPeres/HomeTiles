@@ -172,6 +172,12 @@ int main() {
   assert(searches == 5);
   assert(files["/_tile_grids/f00003_v7.bin"].size() == 16 * 964 && files["/_tile_grids/f00003_v7.bin"][0] == 9);
   assert(!files.count("/_tile_grids/f00003_v7.bin.bak") && !files.count("/_tile_grids/f00003_v7.bin.tmp"));
+  // A folder deleted by hand (a test build's file manager): the next long
+  // entity makes it again.
+  directories.erase("/_tile_entities");
+  assert(dirReady(nullptr) && writeLongEntityIdSd(5, 1, entity) && directories.count("/_tile_entities"));
+  searches = 0;
+  assert(dirReady("/_tile_entities") && searches == 0);
   std::cout << "ok\n";
 }
 `,

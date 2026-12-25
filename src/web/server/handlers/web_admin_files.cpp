@@ -9,6 +9,7 @@
 #include <lwip/sockets.h>
 #include <LittleFS.h>
 #include "src/core/firmware/firmware_version.h"
+#include "src/tiles/config/tile_config.h"
 #include "src/tiles/icons/mdi_icon_store.h"
 #include "src/web/server/handlers/web_admin_handler_utils.h"
 
@@ -496,7 +497,10 @@ void WebAdminServer::handleFileManagerDelete() {
   const bool icon_file = internal && path == mdi_icon_store::file_path();
   if (icon_file) mdi_icon_store::release_file();
 
-  if (!removeFileManagerPathRecursive(*fs, path, error)) {
+  const bool removed = removeFileManagerPathRecursive(*fs, path, error);
+  // Also after a failure: part of a folder may be gone.
+  if (internal) TileConfig::filesDeletedByHand();
+  if (!removed) {
     sendJsonError(server, 500, error.length() ? error : String("Delete failed"));
     return;
   }

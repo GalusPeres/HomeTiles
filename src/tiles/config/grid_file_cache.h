@@ -26,6 +26,9 @@ bool read(uint16_t folder_id, void* out, size_t bytes);
 uint32_t changes();
 void keep_read(uint16_t folder_id, const void* data, size_t bytes, uint32_t changes_before);
 
+// Every copy goes: files were deleted past the tile configuration.
+void clear();
+
 // Around every change of a folder's file. written() only after it succeeded.
 class Write {
  public:

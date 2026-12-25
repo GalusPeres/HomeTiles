@@ -103,6 +103,14 @@ void keep_read(uint16_t folder_id, const void* data, size_t bytes, uint32_t chan
   keep(folder_id, data, bytes);
 }
 
+void clear() {
+  Guard guard;
+  ++g_changes;
+  for (Copy& copy : g_copies) {
+    if (copy.data) drop(copy);
+  }
+}
+
 Write::Write(uint16_t folder_id) : folder_id_(folder_id) {
   Guard guard;
   ++g_changes;

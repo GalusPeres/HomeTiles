@@ -14,14 +14,14 @@ Last reviewed: 2026-12-25
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b62` (SD/exFAT HW pending; `firmware_version.h`).
+- Test builds: `v0.9.12b63` (SD/exFAT HW pending; `firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b62, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
+- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b63, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other uneven clocks (51-52 MHz): `p4_dsi_line_timing.h`, HW pending.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -81,7 +81,7 @@ Last reviewed: 2026-12-25
 ## Camera
 
 - Stream: one Bridge FFmpeg per camera/size/fps/quality (lingers 30 s), thinned to the panel's rate first; tcp-ack-v1, 32 KB chunks: P4 x4, others x2, a failure one step slower, last 8 KB x1 (b61 ok). P4 decodes in hardware, S3 with esp_new_jpeg (b61 9.6 FPS; b62 beside receiving: `picture_beside.h`).
-- Core 0 tasks run above idle (it never yields, b62): sleep in every wait, else watchdog.
+- Core 0 tasks: idle priority, idle gives way (`idle_gives_way.h`); above it (b62) = watchdog.
 - Full screen (#65): frames in the framebuffer's size and turn, decoded straight into it, black until the first; V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
 - Tile picture (#50, b377) HW pending.
 - Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `local_camera_board.*`, opt-in `local_cam_en`. Bridge quarter turn = upright strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). IDF 6.1: CSI input RGB565, created on loop core. V2/8-inch ok (#56).

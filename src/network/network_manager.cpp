@@ -51,6 +51,10 @@ static constexpr uint16_t kMqttBufferNormal = 16 * 1024;
 static constexpr uint16_t kMqttBufferMedia = 24 * 1024;
 static constexpr uint16_t kMqttBufferLarge = 32 * 1024;
 static constexpr uint32_t kMqttPostConnectQuietMs = 3000;
+// The direct link needs no such pause: its own Bridge answers, and one message
+// is one bounded frame. The tiles' live values came 3 to 6.5 s after the
+// connection until then (71 subscriptions on the V2).
+static constexpr uint32_t kLinkPostConnectQuietMs = 1000;
 static constexpr uint32_t kWiredDhcpWaitMs = 10000;
 // While Ethernet has carrier, delay Wi-Fi until this no-IP timeout.
 // Starting Hosted consumes the DMA memory the Ethernet backend needs
@@ -95,6 +99,9 @@ static constexpr uint32_t kMqttDmaRecoveryCooldownMs = 30000;
 // space these control packets so SDIO RX can forward each response to the
 // MQTT inbound queue and release its DMA buffer.
 static constexpr uint32_t kMqttSdioControlQuietMs = 50;
+// Over the direct link. A page being built holds the loop for up to 0.5 s:
+// its queue takes 64 messages.
+static constexpr uint32_t kLinkSdioControlQuietMs = 20;
 
 // A Wi-Fi join over ESP-Hosted (all-channel scan, association, 4-way
 // handshake, DHCP) can take longer than the 5 s retry period on the P4, and
@@ -1357,7 +1364,8 @@ void HomeTilesNetworkManager::finishMqttConnect(const char* stat_topic) {
   // subscriptions, discovery, device settings and snapshot code access
   // flash, LVGL and battery I2C, which must not run on the worker. Their
   // publishes/subscribes return here through the outbound queue.
-  mqtt_post_connect_ready_at = mqtt_connected_at + kMqttPostConnectQuietMs;
+  mqtt_post_connect_ready_at =
+      mqtt_connected_at + (mqtt_client.resizableBuffer() ? kMqttPostConnectQuietMs : kLinkPostConnectQuietMs);
   mqtt_post_connect_pending = true;
 
   // Bridge requests are handled by the background refresh. The retained
@@ -1669,7 +1677,8 @@ void HomeTilesNetworkManager::drainOutboundQueues(uint8_t max_commands) {
       }
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
       if (networkTransport.isSdioWifiActive()) {
-        g_mqtt_sdio_control_quiet_until = millis() + kMqttSdioControlQuietMs;
+        g_mqtt_sdio_control_quiet_until =
+            millis() + (mqtt_client.resizableBuffer() ? kMqttSdioControlQuietMs : kLinkSdioControlQuietMs);
       }
 #endif
       return;

@@ -103,4 +103,9 @@ if (out !== null) {
     'mqtt 3000:state 8000:d/history/request 8000:c/energy/request 8000:b/history/request 8000:a/history/request 8000:bridge/config',
   ]);
 }
+// The live values: subscribed for 1 s after the connection instead of 3, on the
+// P4 20 ms apart instead of 50, and only over the direct link.
+assert.equal(constant('kLinkPostConnectQuietMs'), 'static constexpr uint32_t kLinkPostConnectQuietMs = 1000;');
+assert.match(source, /mqtt_connected_at \+ \(mqtt_client\.resizableBuffer\(\) \? kMqttPostConnectQuietMs : kLinkPostConnectQuietMs\);/);
+assert.match(source, /millis\(\) \+ \(mqtt_client\.resizableBuffer\(\) \? kMqttSdioControlQuietMs : kLinkSdioControlQuietMs\);/);
 console.log('First graphs: asked for at once over the direct link, one every 250 ms');

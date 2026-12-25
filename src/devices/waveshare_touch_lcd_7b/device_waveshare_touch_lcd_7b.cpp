@@ -24,7 +24,6 @@
 
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
-#include "src/devices/common/p4_dsi_line_timing.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/common/p4_dsi_writeback.h"
 #include "src/devices/waveshare_touch_lcd_7b/vendor/displays_config.h"
@@ -665,7 +664,6 @@ bool init_display() {
     Serial.printf("[Device/Waveshare Touch LCD 7B] EK79007 panel create failed err=%d\n", static_cast<int>(err));
     return false;
   }
-  p4_dsi_line_timing::match(dpi_cfg, bus_cfg.lane_bit_rate_mbps);
   // IDF 6 switches DMA2D copies on at the created DPI panel (was the
   // use_dma2d flag of its configuration).
   err = esp_lcd_dpi_panel_enable_dma2d(g_panel);

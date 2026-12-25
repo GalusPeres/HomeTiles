@@ -6,6 +6,7 @@
 #include <initializer_list>
 
 #include "src/ui/shared/drag_frames.h"
+#include "src/ui/shared/slider_strip.h"
 
 // An lv_slider whose knob follows the finger's way from the first pixel
 // (user 2026-12-11, Media volume: "springt am Anfang", b799: "bewegt sich am
@@ -19,13 +20,15 @@
 // to that value. A press away from the knob (further than its width from its
 // middle) puts the knob there at once and drags on from there (user
 // 2026-12-11 on b800: a tap on the bar must move it); a tap on the knob
-// changes nothing.
+// changes nothing. Every step draws only the knob's old and new place
+// (slider_strip.h).
 namespace slider_follow {
 
 struct State {
   int32_t press_x = 0;
   int32_t press_value = 0;
   bool pressed = false;
+  uint32_t marked = 0;  // slider_strip::mark before LVGL's step
 };
 
 // The value for the finger at `x`: the press value moved by the finger's way.
@@ -92,7 +95,9 @@ inline void on_event(lv_event_t* e) {
     if (lv_indev_get_scroll_obj(indev)) return;
     const int32_t value = value_at(*state, slider, point.x);
     if (value == lv_slider_get_value(slider)) return;
+    state->marked = slider_strip::mark(slider);
     lv_slider_set_value(slider, value, LV_ANIM_OFF);
+    slider_strip::narrow(slider, state->marked);
     lv_obj_send_event(slider, LV_EVENT_VALUE_CHANGED, nullptr);
     return;
   }
@@ -101,7 +106,14 @@ inline void on_event(lv_event_t* e) {
     // to the finger's way.
     const int32_t value = value_at(*state, slider, point.x);
     if (value != lv_slider_get_value(slider)) lv_slider_set_value(slider, value, LV_ANIM_OFF);
+    slider_strip::narrow(slider, state->marked);
   }
+}
+
+// Before LVGL's own step.
+inline void on_pressing(lv_event_t* e) {
+  static_cast<State*>(lv_event_get_user_data(e))->marked =
+      slider_strip::mark(static_cast<lv_obj_t*>(lv_event_get_current_target(e)));
 }
 
 // Call right after lv_slider_create, before adding the slider's own handlers
@@ -115,6 +127,7 @@ inline void attach(lv_obj_t* slider) {
   drag_frames::attach(slider);
   lv_obj_remove_flag(slider, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE));
   State* state = new State();
+  lv_obj_add_event_cb(slider, on_pressing, static_cast<lv_event_code_t>(LV_EVENT_PRESSING | LV_EVENT_PREPROCESS), state);
   for (lv_event_code_t code : {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_VALUE_CHANGED, LV_EVENT_RELEASED,
                                LV_EVENT_PRESS_LOST, LV_EVENT_DELETE}) {
     lv_obj_add_event_cb(slider, on_event, code, state);

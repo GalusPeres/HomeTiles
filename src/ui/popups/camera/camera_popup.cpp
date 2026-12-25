@@ -1,4 +1,5 @@
 #include "src/ui/shared/drag_frames.h"
+#include "src/ui/shared/slider_strip.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/popups/popup_surface.h"
 #include "src/ui/popups/popup_shell.h"
@@ -1322,6 +1323,7 @@ static void build_controls(CameraPopupContext* ctx) {
   lv_obj_set_style_bg_opa(ctx->bar_cap, LV_OPA_COVER, 0);
   ctx->bar = lv_slider_create(ctx->root);
   drag_frames::attach(ctx->bar);
+  slider_strip::attach(ctx->bar);
   lv_obj_remove_style_all(ctx->bar);
   lv_obj_set_pos(ctx->bar, kBarLeft, bar_y);
   lv_obj_set_size(ctx->bar, width, ml::kSeekHeight);

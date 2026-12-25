@@ -5,6 +5,7 @@
 #include "src/web/server/assets/web_admin_assets.h"
 #include "src/web/server/assets/web_admin_fonts.h"
 #include "src/web/server/web_admin_utils.h"
+#include "src/web/server/web_background_send.h"
 #include "src/web/server/auth/web_admin_auth.h"
 #include "src/core/diagnostics/loop_stall.h"
 #include "src/network/transport/network_transport.h"
@@ -375,6 +376,7 @@ bool WebAdminServer::start() {
 void WebAdminServer::stop() {
   if (!running) return;
   server.stop();
+  web_background_send::stop();
   running = false;
   Serial.println("[WebAdmin] Server stopped");
 }
@@ -404,10 +406,10 @@ void WebAdminServer::handleRoot() {
     const String cookie = server.header("Cookie");
     if (web_admin_auth::checkRequest(cookie.c_str(), nullptr, false) !=
         web_admin_auth::AccessResult::Allowed) {
-      sendChunkedResponse(server, 200, "text/html; charset=utf-8", getLoginPage());
+      sendBesideDisplay(server, 200, "text/html; charset=utf-8", getLoginPage());
       return;
     }
   }
-  sendChunkedResponse(server, 200, "text/html; charset=utf-8", getAdminPage());
+  sendBesideDisplay(server, 200, "text/html; charset=utf-8", getAdminPage());
   webAdminMarkActivity();
 }

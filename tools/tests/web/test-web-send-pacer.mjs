@@ -52,18 +52,15 @@ assert.ok(dtor.includes('if (waited_ms_ < 10) return;') &&
 // Both senders write 4 KB at a time and pace every piece.
 assert.ok(header.includes('constexpr size_t kWebSendPieceBytes = 4096;') &&
   header.includes('size_t chunk_size = kWebSendPieceBytes);'), 'one piece size for pages, API answers and files');
-const chunked = fn(utils, 'sendChunkedResponse');
+const chunked = fn(utils, 'sendHead') + fn(utils, 'sendPieces') + fn(utils, 'sendChunkedResponse');
 // The length in the header makes a piece one socket write from the body:
 // chunked transfer wrote its length, a copy of it and a line end.
-assert.ok(chunked.includes('server.setContentLength(len);') && !chunked.includes('CONTENT_LENGTH_UNKNOWN') &&
+assert.ok(chunked.includes('server.setContentLength(length);') && !chunked.includes('CONTENT_LENGTH_UNKNOWN') &&
   !chunked.includes('substring(') && !chunked.includes('server.sendContent("")'), 'one write per piece, no copy');
 assert.ok(chunked.indexOf('WebSendPacer pacer;') < chunked.indexOf('for (size_t offset = 0;') &&
   /server\.sendContent\(data \+ offset, length\);\s*delay\(2\);\s*yield\(\);\s*pacer\.wait\(offset \+ length\);/.test(chunked),
   'pages and API answers');
-const assets = read('src/web/server/assets/web_admin_assets.cpp');
-assert.ok(assets.includes('#include "src/web/server/web_admin_utils.h"'));
-const asset = fn(assets, 'sendGzipProgmemAsset');
-assert.ok(asset.indexOf('WebSendPacer pacer;') < asset.indexOf('for (size_t offset = 0;') &&
-  /delay\(2\);\s*yield\(\);\s*pacer\.wait\(offset \+ length\);/.test(asset) &&
-  assets.includes('size_t chunk_size = kWebSendPieceBytes) {'), 'the Web Admin script and style files');
+// The script, the style and the fonts leave beside the display, or by the
+// same loop (test-web-background-send.mjs).
+assert.ok(fn(utils, 'sendFlashBesideDisplay').includes('sendPieces(server, reinterpret_cast<const char*>(data), size, kWebSendPieceBytes);'));
 console.log('Web Admin: large responses wait for the network instead of filling internal RAM');

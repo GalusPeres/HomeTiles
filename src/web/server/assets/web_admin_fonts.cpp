@@ -1,5 +1,7 @@
 #include "src/web/server/assets/web_admin_fonts.h"
 
+#include "src/web/server/web_admin_utils.h"
+
 namespace {
 
 // Latin subset of Inter 4.1. The matching OFL-1.1 license is stored in
@@ -14,8 +16,7 @@ static const uint8_t kInterSemiboldWoff2[] PROGMEM = {
 
 void sendFont(WebServer& server, const uint8_t* data, size_t size) {
   server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
-  server.send_P(200, PSTR("font/woff2"),
-                reinterpret_cast<PGM_P>(data), size);
+  sendFlashBesideDisplay(server, "font/woff2", data, size);
 }
 
 }  // namespace

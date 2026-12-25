@@ -425,7 +425,7 @@ void WebAdminServer::handleFileManagerList() {
     json += "}";
   }
   json += "]}";
-  sendChunkedResponse(server, 200, "application/json", json);
+  sendBesideDisplay(server, 200, "application/json", std::move(json));
 }
 
 void WebAdminServer::handleFileManagerDownload() {

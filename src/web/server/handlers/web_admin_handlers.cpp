@@ -606,7 +606,7 @@ void WebAdminServer::handleBridgeRefresh() {
 
 void WebAdminServer::handleStatus() {
   webAdminMarkActivity();
-  sendChunkedResponse(server, 200, "application/json", getStatusJSON());
+  sendBesideDisplay(server, 200, "application/json", getStatusJSON());
 }
 
 // The same code as the page's <html lang>, so the page compares like with

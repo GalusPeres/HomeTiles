@@ -1699,9 +1699,13 @@ bool buildAdminFolderTabFragments(uint16_t folder_id, String& button_html, Strin
   WebSendPacer::addStorageMs(millis() - load_started_ms);
   tab_id = "folder" + String(folder_id);
   button_html = buildFolderTabButtonHtml(*folder);
+  // As large as the last folder's, so it does not grow piece by piece.
+  static size_t s_folder_bytes = 192U * 1024U;
   tab_html = "";
+  tab_html.reserve(s_folder_bytes);
   appendTileTabHTML(tab_html, folder_id, *folder, grid, formatSensorValue,
                     navigateOptionsHtml);
+  s_folder_bytes = tab_html.length() + 4096U;
   return true;
 }
 
@@ -2932,10 +2936,11 @@ String WebAdminServer::getAdminPage() {
   }
 
   String html;
-  // The shell still contains Home, settings and the screensaver editor. A
-  // realistic reserve avoids repeated reallocations while the other folders
-  // are loaded on demand by the browser.
-  html.reserve(192 * 1024);
+  // The shell still contains Home, settings and the screensaver editor; the
+  // browser loads the other folders on demand. As large as the last one, so it
+  // does not grow piece by piece.
+  static size_t s_page_bytes = 512U * 1024U;
+  html.reserve(s_page_bytes);
   html += "<!DOCTYPE html>\n<html lang=\"";
   html += tr.html_lang;
   // The panel's theme (ui_theme.h): the preview paints with its roles
@@ -3090,6 +3095,7 @@ onclick="switchTab('tab-network')">
 </html>
 )html";
 
+  s_page_bytes = html.length() + 4096U;
   return html;
 }
 

@@ -48,9 +48,8 @@ assert.match(page, /"icon-color-segmented choice-row tile-color-modes"/);
 assert.match(read('src/web/server/web_admin.cpp'), /"\/api\/mdi_icons", HTTP_GET,\s*guarded\(\[this\]\(\) \{ this->handleGetMdiIcons\(\); \}\)\)/);
 const handler = read('src/web/server/handlers/web_admin_tiles.cpp');
 const icons = handler.slice(handler.indexOf('void WebAdminServer::handleGetMdiIcons()'), handler.indexOf('// ========== Folder API'));
-assert.match(icons, /setContentLength\(CONTENT_LENGTH_UNKNOWN\)/, 'The list is streamed');
-assert.match(icons, /chunk \+= mdiIconName\(i\);\s*chunk \+= '\\n';/);
-assert.match(icons, /chunk\.length\(\) >= 1400/, 'Small chunks, no list copy in RAM');
+assert.match(icons, /names\.reserve\(count \* 20U\);[\s\S]*names \+= mdiIconName\(i\);\s*names \+= '\\n';/);
+assert.match(icons, /sendBesideDisplay\(server, 200, "text\/plain; charset=utf-8", std::move\(names\)\);/, 'The list leaves beside the display');
 assert.ok(JSON.parse(read('src/web/admin/bundle.json')).sources.includes('src/web/admin/tiles/tile-head.js'));
 const scripts = read('src/web/server/render/web_admin_scripts.cpp');
 const keys = ['iconPickerAuto', 'iconPickerAutoHint', 'iconPickerNone', 'iconPickerNoneHint', 'iconPickerNoMatch',

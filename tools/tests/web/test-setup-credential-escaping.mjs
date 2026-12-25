@@ -13,6 +13,8 @@ function productionFunction(file, name) {
   assert.ok(definition, `Missing production function: ${name}`);
   return definition.source;
 }
+const utils = fs.readFileSync(path.join(root, 'src/web/server/web_admin_utils.h'), 'utf8').replace(/\r\n/g, '\n');
+const escapedText = utils.slice(utils.indexOf('class EscapedText {'), utils.indexOf('\n};', utils.indexOf('class EscapedText {')) + 4);
 const source = `
 #include <iostream>
 #include <string>
@@ -21,6 +23,7 @@ struct String : std::string {
   using std::string::string;
   String(const std::string& value) : std::string(value) {}
   char charAt(size_t index) const { return at(index); }
+  bool concat(const char* text, unsigned int length) { append(text, length); return true; }
 };
 struct DeviceConfig { String wifi_ssid; String wifi_pass; String language; };
 namespace web_admin_auth {
@@ -41,6 +44,7 @@ struct ConfigManager {
 namespace Device { const char* displayName() { return "HomeTiles test panel"; } }
 void appendWebFontFaceStyles(String&) {}
 struct WebConfigServer { String getConfigPage(); };
+${escapedText}
 ${productionFunction('src/web/server/web_admin_utils.cpp', 'appendHtmlEscaped')}
 ${productionFunction('src/web/setup/web_config.cpp', 'WebConfigServer::getConfigPage')}
 String fromHex(const char* input) {

@@ -16,6 +16,31 @@ struct SceneOption {
 // Safely copy a String to a char buffer with null termination
 void copyToBuffer(char* dest, size_t max_len, const String& value);
 
+// Collects escaped text and hands it to `out` in parts: a String grows and
+// copies with every single character added to it, and a folder's page is
+// 240 KB of them, twice.
+class EscapedText {
+ public:
+  explicit EscapedText(String& out) : out_(out) {}
+  ~EscapedText() { flush(); }
+  void add(char c) {
+    if (used_ == sizeof(part_)) flush();
+    part_[used_++] = c;
+  }
+  void add(const char* text, size_t length) {
+    while (length--) add(*text++);
+  }
+
+ private:
+  void flush() {
+    if (used_) out_.concat(part_, static_cast<unsigned int>(used_));
+    used_ = 0;
+  }
+  String& out_;
+  char part_[256];
+  size_t used_ = 0;
+};
+
 // Append HTML-escaped version of value to out
 void appendHtmlEscaped(String& out, const String& value);
 void appendTileTitleHtml(String& out, const String& value);
@@ -68,6 +93,13 @@ void sendChunkedResponse(WebServer& server,
                          const char* content_type,
                          const String& body,
                          size_t chunk_size = kWebSendPieceBytes);
+
+// The same for the Web Admin's large answers: the body leaves beside the
+// display (web_background_send.h), the loop goes on at once. Written here
+// like above when there is no room for it.
+void sendBesideDisplay(WebServer& server, int code, const char* content_type, String&& body);
+// A file in flash, its headers already set with sendHeader().
+void sendFlashBesideDisplay(WebServer& server, const char* content_type, const uint8_t* data, size_t size);
 
 // lwIP keeps a socket's unsent and unacknowledged data in internal RAM, up to
 // 64 KB per socket (CONFIG_LWIP_TCP_SND_BUF_DEFAULT; the Arduino libraries do

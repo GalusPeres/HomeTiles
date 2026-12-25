@@ -1,5 +1,7 @@
 #include "src/web/server/handlers/web_admin_handler_utils.h"
 
+#include "src/web/server/web_admin_utils.h"
+
 namespace web_admin_handlers {
 
 bool endsWithIgnoreCase(const String& value, const char* suffix) {
@@ -12,19 +14,15 @@ bool endsWithIgnoreCase(const String& value, const char* suffix) {
 }
 
 void appendJsonEscaped(String& out, const String& value) {
-  for (size_t i = 0; i < value.length(); ++i) {
-    char c = value.charAt(i);
-    if (c == '\"' || c == '\\') {
-      out += '\\';
-      out += c;
-    } else if (c == '\n') {
-      out += "\\n";
-    } else if (c == '\r') {
-      out += "\\r";
-    } else if (c == '\t') {
-      out += "\\t";
-    } else {
-      out += c;
+  EscapedText text(out);
+  for (const char *c = value.c_str(), *end = c + value.length(); c < end; ++c) {
+    switch (*c) {
+      case '"': text.add("\\\"", 2); break;
+      case '\\': text.add("\\\\", 2); break;
+      case '\n': text.add("\\n", 2); break;
+      case '\r': text.add("\\r", 2); break;
+      case '\t': text.add("\\t", 2); break;
+      default: text.add(*c); break;
     }
   }
 }

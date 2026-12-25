@@ -1,8 +1,10 @@
 #include "src/web/server/web_admin_utils.h"
+#include "src/web/server/web_background_send.h"
 #include "src/core/text/title_text.h"
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <algorithm>
+#include <utility>
 #include <vector>
 #include <ctype.h>
 
@@ -29,14 +31,14 @@ void copyToBuffer(char* dest, size_t max_len, const String& value) {
 }
 
 void appendHtmlEscaped(String& out, const String& value) {
-  for (size_t i = 0; i < value.length(); ++i) {
-    char c = value.charAt(i);
-    switch (c) {
-      case '&': out += "&amp;"; break;
-      case '<': out += "&lt;"; break;
-      case '>': out += "&gt;"; break;
-      case '"': out += "&quot;"; break;
-      default: out += c; break;
+  EscapedText text(out);
+  for (const char *c = value.c_str(), *end = c + value.length(); c < end; ++c) {
+    switch (*c) {
+      case '&': text.add("&amp;", 5); break;
+      case '<': text.add("&lt;", 4); break;
+      case '>': text.add("&gt;", 4); break;
+      case '"': text.add("&quot;", 6); break;
+      default: text.add(*c); break;
     }
   }
 }
@@ -176,6 +178,30 @@ String lookupKeyValue(const String& text, const String& key) {
   return "";
 }
 
+namespace {
+
+// With the length in the header the WebServer writes a piece as it is.
+// Without it (chunked transfer) every piece went out as three packets: its
+// length, a copy of the piece and a line end.
+void sendHead(WebServer& server, int code, const char* content_type, size_t length) {
+  server.sendHeader("Connection", "close");
+  server.setContentLength(length);
+  server.send(code, content_type, "");
+}
+
+void sendPieces(WebServer& server, const char* data, size_t len, size_t chunk_size) {
+  WebSendPacer pacer;
+  for (size_t offset = 0; offset < len; offset += chunk_size) {
+    const size_t length = std::min(chunk_size, len - offset);
+    server.sendContent(data + offset, length);
+    delay(2);
+    yield();
+    pacer.wait(offset + length);
+  }
+}
+
+}  // namespace
+
 void sendChunkedResponse(WebServer& server,
                          int code,
                          const char* content_type,
@@ -187,23 +213,24 @@ void sendChunkedResponse(WebServer& server,
     return;
   }
 
-  // With the length in the header the WebServer writes a piece as it is.
-  // Without it (chunked transfer) every piece went out as three packets: its
-  // length, a copy of the piece and a line end.
-  const size_t len = body.length();
-  server.sendHeader("Connection", "close");
-  server.setContentLength(len);
-  server.send(code, content_type, "");
+  sendHead(server, code, content_type, body.length());
+  sendPieces(server, body.c_str(), body.length(), chunk_size);
+}
 
-  WebSendPacer pacer;
-  const char* data = body.c_str();
-  for (size_t offset = 0; offset < len; offset += chunk_size) {
-    const size_t length = std::min(chunk_size, len - offset);
-    server.sendContent(data + offset, length);
-    delay(2);
-    yield();
-    pacer.wait(offset + length);
+void sendBesideDisplay(WebServer& server, int code, const char* content_type, String&& body) {
+  if (body.length() <= kWebSendPieceBytes) {
+    server.send(code, content_type, body);
+    return;
   }
+  sendHead(server, code, content_type, body.length());
+  if (web_background_send::start(server.client(), std::move(body))) return;
+  sendPieces(server, body.c_str(), body.length(), kWebSendPieceBytes);
+}
+
+void sendFlashBesideDisplay(WebServer& server, const char* content_type, const uint8_t* data, size_t size) {
+  sendHead(server, 200, content_type, size);
+  if (web_background_send::start(server.client(), data, size)) return;
+  sendPieces(server, reinterpret_cast<const char*>(data), size, kWebSendPieceBytes);
 }
 
 namespace {

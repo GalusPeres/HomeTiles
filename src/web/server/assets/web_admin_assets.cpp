@@ -2,8 +2,6 @@
 
 #include "src/web/server/web_admin_utils.h"
 
-#include <algorithm>
-
 #include "src/web/generated/admin_assets_meta.h"
 
 namespace {
@@ -37,39 +35,21 @@ struct GzipWebAsset {
   const char* etag;
 };
 
-void sendGzipProgmemAsset(WebServer& server,
-                          const GzipWebAsset& asset,
-                          size_t chunk_size = kWebSendPieceBytes) {
-  if (chunk_size < 256) chunk_size = 256;
-
+void sendGzipProgmemAsset(WebServer& server, const GzipWebAsset& asset) {
   server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
   server.sendHeader("ETag", asset.etag);
   server.sendHeader("Vary", "Accept-Encoding");
   server.sendHeader("Content-Encoding", "gzip");
   server.sendHeader("X-Content-Type-Options", "nosniff");
-  // A 304 may carry the Content-Length the corresponding 200 response would
-  // have had. WebServer otherwise emits an incorrect zero length here.
-  server.setContentLength(asset.size);
-
   const String if_none_match = server.header("If-None-Match");
   if (if_none_match == asset.etag || if_none_match == "*") {
+    // A 304 may carry the Content-Length the corresponding 200 response would
+    // have had. WebServer otherwise emits an incorrect zero length here.
+    server.setContentLength(asset.size);
     server.send(304, asset.content_type, "");
     return;
   }
-
-  server.send(200, asset.content_type, "");
-
-  WebSendPacer pacer;
-  for (size_t offset = 0; offset < asset.size; offset += chunk_size) {
-    const size_t length = std::min(chunk_size, asset.size - offset);
-    server.sendContent_P(
-        reinterpret_cast<PGM_P>(asset.data + offset), length);
-    // One write, then the same pause as every large Web Admin response
-    // (kWebSendPieceBytes).
-    delay(2);
-    yield();
-    pacer.wait(offset + length);
-  }
+  sendFlashBesideDisplay(server, asset.content_type, asset.data, asset.size);
 }
 
 }  // namespace

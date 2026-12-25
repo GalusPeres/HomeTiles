@@ -95,7 +95,7 @@ static constexpr size_t kWeatherSensorEntityMax = 128;
   '\nstatic constexpr uint8_t kFlowHeaderBit = 0x01;\nstatic constexpr uint8_t kFlowNoCardBit = 0x02;\n' +
   fnIn(header, 'powerFlowOption') +
   '\nstatic constexpr size_t kFlowEntityRecordMax = camera_entries::kMaxRecord;\n' + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
- 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp',
+ 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp','writeTextFile','readStoredText','removeStoredText',
  'flowEntityPathFile', 'readFlowEntitiesSd', 'writeFlowEntitiesSd', 'applyFlowEntitiesFromSd'].map(fn).join('\n') + String.raw`
 void reboot(){g_sidecar_index_built=false;g_flow_entity_sidecar_keys.clear();g_flow_entity_sidecar_texts.clear();}
 Tile flow(const char* record){Tile tile;tile.type=TILE_POWER_FLOW;tile.flow_entities=record;return tile;}

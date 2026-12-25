@@ -53,7 +53,7 @@ SidecarTexts g_image_sidecar_texts,g_entity_sidecar_texts,g_title_sidecar_texts,
 struct SidecarTextsGuard{SidecarTextsGuard(){}~SidecarTextsGuard(){}};
 struct Tile {int type=0;String title;};struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 `+ readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey','sidecarKeyPresent','sidecarKeyAdd','sidecarTextCached','sidecarTextStore','sidecarTextForget','sidecarTextsFor','sidecarKeyRemove','scanSidecarDir','ensureSidecarIndexBuilt',
- 'tmpPathFor','backupPathFor','replaceFileWithPreparedTmp','titlePathFile','readLongTitleSd','writeLongTitleSd','applyLongTitlesFromSd'].map(fn).join('\n')+String.raw`
+ 'tmpPathFor','backupPathFor','replaceFileWithPreparedTmp','writeTextFile','readStoredText','removeStoredText','titlePathFile','readLongTitleSd','writeLongTitleSd','applyLongTitlesFromSd'].map(fn).join('\n')+String.raw`
 void reboot(){g_sidecar_index_built=false;g_title_sidecar_keys.clear();g_image_sidecar_texts.clear();g_entity_sidecar_texts.clear();g_title_sidecar_texts.clear();g_icon_color_sidecar_texts.clear();}
 int main(){
  String full="A deliberately long first line\nSecond title line with temperature ";full+="\xC2\xB0";full+="C";

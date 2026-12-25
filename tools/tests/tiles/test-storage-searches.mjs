@@ -127,7 +127,7 @@ SidecarTexts g_image_sidecar_texts, g_entity_sidecar_texts, g_title_sidecar_text
     g_weather_sensor_sidecar_texts, g_flow_entity_sidecar_texts;
 struct SidecarTextsGuard { SidecarTextsGuard() {} ~SidecarTextsGuard() {} };
 ` + readTextFileOverFs + ['removeIfThere', 'dirReady', 'ensureImagePathDir', 'ensureEntityPathDir', 'ensureTileGridDir', 'tmpPathFor', 'backupPathFor',
-    'replaceFileWithPreparedTmp', 'tileGridFile', 'writeGridSd', 'imagePathFile', 'imagePathFileLegacy', 'entityPathFile',
+    'replaceFileWithPreparedTmp', 'writeTextFile', 'readStoredText', 'removeStoredText', 'tileGridFile', 'writeGridSd', 'imagePathFile', 'imagePathFileLegacy', 'entityPathFile',
     'entityPathFileLegacy', 'sidecarKey', 'legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached',
     'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor', 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt',
     'readImagePathSd', 'writeImagePathSd', 'readLongEntityIdSd', 'writeLongEntityIdSd'].map(fn).join('\n') + String.raw`
@@ -154,9 +154,10 @@ int main() {
     assert(writeLongEntityIdSd(3, i, "sensor.short") && writeImagePathSd(3, i, ""));
   }
   assert(searches == 0);
-  // The folder goes: its one file is found and removed.
+  // The folder goes: its one file is found and removed, with what a power cut
+  // may have left beside it.
   for (size_t i = 0; i < TILES_PER_GRID; ++i) assert(writeImagePathSd(3, i, "") && writeLongEntityIdSd(3, i, ""));
-  assert(searches == 1 && !files.count("/_tile_entities/f3_02.ent"));
+  assert(searches == 3 && !files.count("/_tile_entities/f3_02.ent"));
   assert(!readLongEntityIdSd(3, 2, got));
   // A new long entity and its change.
   assert(writeLongEntityIdSd(4, 1, entity) && readLongEntityIdSd(4, 1, got) && got == entity);

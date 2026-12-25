@@ -74,7 +74,7 @@ struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 static constexpr size_t kWeatherSensorEntityMax = 128;
 ` + ['normalizeWeatherSensorEntity', 'normalizeWeatherSensors', 'weatherSensorsRecord', 'applyWeatherSensorsRecord']
   .map(name => fnIn(header, name)).join('\n') + '\nstatic constexpr size_t kWeatherSensorRecordMax = 2 * kWeatherSensorEntityMax;\n' + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
- 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp',
+ 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp','writeTextFile','readStoredText','removeStoredText',
  'weatherSensorPathFile', 'readWeatherSensorsSd', 'writeWeatherSensorsSd', 'applyWeatherSensorsFromSd'].map(fn).join('\n') + String.raw`
 void reboot(){g_sidecar_index_built=false;g_weather_sensor_sidecar_keys.clear();g_weather_sensor_sidecar_texts.clear();}
 Tile weather(const char* t,const char* h){Tile tile;tile.type=TILE_WEATHER;tile.weather_temperature_sensor=t;tile.weather_humidity_sensor=h;return tile;}

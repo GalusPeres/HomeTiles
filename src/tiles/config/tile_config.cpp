@@ -572,6 +572,36 @@ static bool replaceFileWithPreparedTmp(const String& tmpPath, const String& file
   return false;
 }
 
+// A text file of its own (a long title, colors, entities, an address): the new
+// text is complete beside the old one before it takes its place, so a power cut
+// leaves one of them, and a full flash the old one.
+static bool writeTextFile(const String& path, const String& text) {
+  const String temporary = tmpPathFor(path);
+  removeIfThere(temporary);
+  File file = storageFS().open(temporary, FILE_WRITE);
+  if (!file) return false;
+  const size_t written = file.print(text);
+  file.flush();
+  file.close();
+  if (written == text.length() && replaceFileWithPreparedTmp(temporary, path)) return true;
+  storageFS().remove(temporary);
+  return false;
+}
+
+static bool readStoredText(const String& path, size_t least, size_t most, String& out) {
+  for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
+    if (readTextFile(candidate, least, most, out)) return true;
+  }
+  return false;
+}
+
+// What a power cut left beside the file goes first: it would come back.
+static bool removeStoredText(const String& path) {
+  removeIfThere(tmpPathFor(path));
+  removeIfThere(backupPathFor(path));
+  return storageFS().remove(path) || !storageFS().exists(path);
+}
+
 static void promoteRecoveryFile(const String& candidatePath, const String& filePath) {
   if (!storageReady()) return;
   if (!storageFS().exists(candidatePath)) return;
@@ -961,7 +991,7 @@ static bool writeImagePathSd(uint16_t folder_id, size_t index, const String& pat
   const bool has_sidecar = sidecarKeyPresent(g_image_sidecar_keys, key);
   if (path.length() == 0) {
     if (!has_sidecar) return true;
-    removeIfThere(filePath);
+    if (!removeStoredText(filePath)) return false;
     sidecarKeyRemove(g_image_sidecar_keys, key);
     return true;
   }
@@ -970,7 +1000,7 @@ static bool writeImagePathSd(uint16_t folder_id, size_t index, const String& pat
     String current;
     if (sidecarTextCached(g_image_sidecar_texts, key, current)) {
       if (current == path) return true;
-    } else if (readTextFile(filePath, 1, kPathFileMax, current)) {
+    } else if (readStoredText(filePath, 1, kPathFileMax, current)) {
       current.trim();
       if (current == path) {
         sidecarTextStore(g_image_sidecar_texts, key, current);
@@ -981,11 +1011,7 @@ static bool writeImagePathSd(uint16_t folder_id, size_t index, const String& pat
 
   if (!ensureImagePathDir()) return false;
   sidecarTextForget(g_image_sidecar_texts, key);
-  if (has_sidecar) removeIfThere(filePath);
-  File f = storageFS().open(filePath, FILE_WRITE);
-  if (!f) return false;
-  f.print(path);
-  f.close();
+  if (!writeTextFile(filePath, path)) return false;
   sidecarKeyAdd(g_image_sidecar_keys, key);
   sidecarTextStore(g_image_sidecar_texts, key, path);
   return true;
@@ -998,7 +1024,7 @@ static bool readImagePathSd(uint16_t folder_id, size_t index, String& out) {
   const uint32_t key = sidecarKey(folder_id, index);
   if (sidecarKeyPresent(g_image_sidecar_keys, key)) {
     if (sidecarTextCached(g_image_sidecar_texts, key, out)) return out.length() > 0;
-    if (readTextFile(imagePathFile(folder_id, index), 1, kPathFileMax, out)) {
+    if (readStoredText(imagePathFile(folder_id, index), 1, kPathFileMax, out)) {
       out.trim();
       if (out.length() > 0) {
         sidecarTextStore(g_image_sidecar_texts, key, out);
@@ -1029,7 +1055,7 @@ static bool writeLongEntityIdSd(uint16_t folder_id, size_t index, const String& 
   const bool has_sidecar = sidecarKeyPresent(g_entity_sidecar_keys, key);
   if (entity.length() < ENTITY_MAX) {
     if (!has_sidecar) return true;
-    removeIfThere(filePath);
+    if (!removeStoredText(filePath)) return false;
     sidecarKeyRemove(g_entity_sidecar_keys, key);
     return true;
   }
@@ -1038,7 +1064,7 @@ static bool writeLongEntityIdSd(uint16_t folder_id, size_t index, const String& 
     String current;
     if (sidecarTextCached(g_entity_sidecar_texts, key, current)) {
       if (current == entity) return true;
-    } else if (readTextFile(filePath, 1, kPathFileMax, current)) {
+    } else if (readStoredText(filePath, 1, kPathFileMax, current)) {
       current.trim();
       if (current == entity) {
         sidecarTextStore(g_entity_sidecar_texts, key, current);
@@ -1049,11 +1075,7 @@ static bool writeLongEntityIdSd(uint16_t folder_id, size_t index, const String& 
 
   if (!ensureEntityPathDir()) return false;
   sidecarTextForget(g_entity_sidecar_texts, key);
-  if (has_sidecar) removeIfThere(filePath);
-  File f = storageFS().open(filePath, FILE_WRITE);
-  if (!f) return false;
-  f.print(entity);
-  f.close();
+  if (!writeTextFile(filePath, entity)) return false;
   sidecarKeyAdd(g_entity_sidecar_keys, key);
   sidecarTextStore(g_entity_sidecar_texts, key, entity);
   return true;
@@ -1072,13 +1094,9 @@ static bool readLongTitleSd(uint16_t folder_id, size_t index, String& out) {
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_title_sidecar_keys, key)) return false;
   if (sidecarTextCached(g_title_sidecar_texts, key, out)) return true;
-  const String path = titlePathFile(folder_id, index);
-  for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    if (!readTextFile(candidate, TITLE_MAX, hometiles_title::kMaxBytes, out)) continue;
-    sidecarTextStore(g_title_sidecar_texts, key, out);
-    return true;
-  }
-  return false;
+  if (!readStoredText(titlePathFile(folder_id, index), TITLE_MAX, hometiles_title::kMaxBytes, out)) return false;
+  sidecarTextStore(g_title_sidecar_texts, key, out);
+  return true;
 }
 
 static bool writeLongTitleSd(uint16_t folder_id, size_t index, const String& title) {
@@ -1090,8 +1108,7 @@ static bool writeLongTitleSd(uint16_t folder_id, size_t index, const String& tit
   const bool present = sidecarKeyPresent(g_title_sidecar_keys, key);
   if (title.length() < TITLE_MAX) {
     if (!present) return true;
-    for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)})
-      if (storageFS().exists(candidate) && !storageFS().remove(candidate)) return false;
+    if (!removeStoredText(path)) return false;
     sidecarKeyRemove(g_title_sidecar_keys, key);
     return true;
   }
@@ -1099,16 +1116,7 @@ static bool writeLongTitleSd(uint16_t folder_id, size_t index, const String& tit
   if (readLongTitleSd(folder_id, index, current) && current == title) return true;
   if (!dirReady(kTitlePathDir)) return false;
   sidecarTextForget(g_title_sidecar_texts, key);
-  const String temporary = tmpPathFor(path);
-  removeIfThere(temporary);
-  File file = storageFS().open(temporary, FILE_WRITE);
-  if (!file) return false;
-  const size_t written = file.print(title);
-  file.flush(); file.close();
-  if (written != title.length() || !replaceFileWithPreparedTmp(temporary, path)) {
-    storageFS().remove(temporary);
-    return false;
-  }
+  if (!writeTextFile(path, title)) return false;
   sidecarKeyAdd(g_title_sidecar_keys, key);
   sidecarTextStore(g_title_sidecar_texts, key, title);
   return true;
@@ -1142,13 +1150,9 @@ static bool readIconColorsSd(uint16_t folder_id, size_t index, String& out) {
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_icon_color_sidecar_keys, key)) return false;
   if (sidecarTextCached(g_icon_color_sidecar_texts, key, out)) return true;
-  const String path = iconColorPathFile(folder_id, index);
-  for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    if (!readTextFile(candidate, 1, tile_icon_colors::kMaxRecordBytes, out)) continue;
-    sidecarTextStore(g_icon_color_sidecar_texts, key, out);
-    return true;
-  }
-  return false;
+  if (!readStoredText(iconColorPathFile(folder_id, index), 1, tile_icon_colors::kMaxRecordBytes, out)) return false;
+  sidecarTextStore(g_icon_color_sidecar_texts, key, out);
+  return true;
 }
 
 static bool writeIconColorsSd(uint16_t folder_id, size_t index, const String& record) {
@@ -1160,8 +1164,7 @@ static bool writeIconColorsSd(uint16_t folder_id, size_t index, const String& re
   const bool present = sidecarKeyPresent(g_icon_color_sidecar_keys, key);
   if (record.length() == 0) {
     if (!present) return true;
-    for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)})
-      if (storageFS().exists(candidate) && !storageFS().remove(candidate)) return false;
+    if (!removeStoredText(path)) return false;
     sidecarKeyRemove(g_icon_color_sidecar_keys, key);
     return true;
   }
@@ -1169,16 +1172,7 @@ static bool writeIconColorsSd(uint16_t folder_id, size_t index, const String& re
   if (readIconColorsSd(folder_id, index, current) && current == record) return true;
   if (!dirReady(kIconColorPathDir)) return false;
   sidecarTextForget(g_icon_color_sidecar_texts, key);
-  const String temporary = tmpPathFor(path);
-  removeIfThere(temporary);
-  File file = storageFS().open(temporary, FILE_WRITE);
-  if (!file) return false;
-  const size_t written = file.print(record);
-  file.flush(); file.close();
-  if (written != record.length() || !replaceFileWithPreparedTmp(temporary, path)) {
-    storageFS().remove(temporary);
-    return false;
-  }
+  if (!writeTextFile(path, record)) return false;
   sidecarKeyAdd(g_icon_color_sidecar_keys, key);
   sidecarTextStore(g_icon_color_sidecar_texts, key, record);
   return true;
@@ -1211,13 +1205,9 @@ static bool readWeatherSensorsSd(uint16_t folder_id, size_t index, String& out) 
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_weather_sensor_sidecar_keys, key)) return false;
   if (sidecarTextCached(g_weather_sensor_sidecar_texts, key, out)) return true;
-  const String path = weatherSensorPathFile(folder_id, index);
-  for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    if (!readTextFile(candidate, 1, kWeatherSensorRecordMax, out)) continue;
-    sidecarTextStore(g_weather_sensor_sidecar_texts, key, out);
-    return true;
-  }
-  return false;
+  if (!readStoredText(weatherSensorPathFile(folder_id, index), 1, kWeatherSensorRecordMax, out)) return false;
+  sidecarTextStore(g_weather_sensor_sidecar_texts, key, out);
+  return true;
 }
 
 static bool writeWeatherSensorsSd(uint16_t folder_id, size_t index, const String& record) {
@@ -1229,8 +1219,7 @@ static bool writeWeatherSensorsSd(uint16_t folder_id, size_t index, const String
   const bool present = sidecarKeyPresent(g_weather_sensor_sidecar_keys, key);
   if (record.length() == 0) {
     if (!present) return true;
-    for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)})
-      if (storageFS().exists(candidate) && !storageFS().remove(candidate)) return false;
+    if (!removeStoredText(path)) return false;
     sidecarKeyRemove(g_weather_sensor_sidecar_keys, key);
     return true;
   }
@@ -1238,16 +1227,7 @@ static bool writeWeatherSensorsSd(uint16_t folder_id, size_t index, const String
   if (readWeatherSensorsSd(folder_id, index, current) && current == record) return true;
   if (!dirReady(kWeatherSensorPathDir)) return false;
   sidecarTextForget(g_weather_sensor_sidecar_texts, key);
-  const String temporary = tmpPathFor(path);
-  removeIfThere(temporary);
-  File file = storageFS().open(temporary, FILE_WRITE);
-  if (!file) return false;
-  const size_t written = file.print(record);
-  file.flush(); file.close();
-  if (written != record.length() || !replaceFileWithPreparedTmp(temporary, path)) {
-    storageFS().remove(temporary);
-    return false;
-  }
+  if (!writeTextFile(path, record)) return false;
   sidecarKeyAdd(g_weather_sensor_sidecar_keys, key);
   sidecarTextStore(g_weather_sensor_sidecar_texts, key, record);
   return true;
@@ -1282,13 +1262,9 @@ static bool readFlowEntitiesSd(uint16_t folder_id, size_t index, String& out) {
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_flow_entity_sidecar_keys, key)) return false;
   if (sidecarTextCached(g_flow_entity_sidecar_texts, key, out)) return true;
-  const String path = flowEntityPathFile(folder_id, index);
-  for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)}) {
-    if (!readTextFile(candidate, 1, kFlowEntityRecordMax, out)) continue;
-    sidecarTextStore(g_flow_entity_sidecar_texts, key, out);
-    return true;
-  }
-  return false;
+  if (!readStoredText(flowEntityPathFile(folder_id, index), 1, kFlowEntityRecordMax, out)) return false;
+  sidecarTextStore(g_flow_entity_sidecar_texts, key, out);
+  return true;
 }
 
 static bool writeFlowEntitiesSd(uint16_t folder_id, size_t index, const String& record) {
@@ -1300,8 +1276,7 @@ static bool writeFlowEntitiesSd(uint16_t folder_id, size_t index, const String& 
   const bool present = sidecarKeyPresent(g_flow_entity_sidecar_keys, key);
   if (record.length() == 0) {
     if (!present) return true;
-    for (const String& candidate : {path, tmpPathFor(path), backupPathFor(path)})
-      if (storageFS().exists(candidate) && !storageFS().remove(candidate)) return false;
+    if (!removeStoredText(path)) return false;
     sidecarKeyRemove(g_flow_entity_sidecar_keys, key);
     return true;
   }
@@ -1309,16 +1284,7 @@ static bool writeFlowEntitiesSd(uint16_t folder_id, size_t index, const String& 
   if (readFlowEntitiesSd(folder_id, index, current) && current == record) return true;
   if (!dirReady(kFlowEntityPathDir)) return false;
   sidecarTextForget(g_flow_entity_sidecar_texts, key);
-  const String temporary = tmpPathFor(path);
-  removeIfThere(temporary);
-  File file = storageFS().open(temporary, FILE_WRITE);
-  if (!file) return false;
-  const size_t written = file.print(record);
-  file.flush(); file.close();
-  if (written != record.length() || !replaceFileWithPreparedTmp(temporary, path)) {
-    storageFS().remove(temporary);
-    return false;
-  }
+  if (!writeTextFile(path, record)) return false;
   sidecarKeyAdd(g_flow_entity_sidecar_keys, key);
   sidecarTextStore(g_flow_entity_sidecar_texts, key, record);
   return true;
@@ -1342,7 +1308,7 @@ static bool sidecarTextMatches(bool has_sidecar, const String& file_path,
   if (!sidecar_required) return !has_sidecar;
   if (!has_sidecar) return false;
   String current;
-  if (!readTextFile(file_path, 1, kPathFileMax, current)) return false;
+  if (!readStoredText(file_path, 1, kPathFileMax, current)) return false;
   current.trim();
   return current == expected;
 }
@@ -1404,7 +1370,7 @@ static bool readLongEntityIdSd(uint16_t folder_id, size_t index, String& out) {
   const uint32_t key = sidecarKey(folder_id, index);
   if (sidecarKeyPresent(g_entity_sidecar_keys, key)) {
     if (sidecarTextCached(g_entity_sidecar_texts, key, out)) return out.length() > 0;
-    if (readTextFile(entityPathFile(folder_id, index), 1, kPathFileMax, out)) {
+    if (readStoredText(entityPathFile(folder_id, index), 1, kPathFileMax, out)) {
       out.trim();
       if (out.length() > 0) {
         sidecarTextStore(g_entity_sidecar_texts, key, out);

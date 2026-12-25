@@ -33,10 +33,10 @@ for (const kind of ['image', 'entity', 'title']) {
 
 // Reads: cache first, then the file, whose text is kept.
 for (const [signature, texts, open] of [
-  ['static bool readLongTitleSd(', 'g_title_sidecar_texts', 'readTextFile(candidate, TITLE_MAX, '],
-  ['static bool readIconColorsSd(', 'g_icon_color_sidecar_texts', 'readTextFile(candidate, 1, '],
-  ['static bool readImagePathSd(', 'g_image_sidecar_texts', 'readTextFile(imagePathFile(folder_id, index), 1, '],
-  ['static bool readLongEntityIdSd(', 'g_entity_sidecar_texts', 'readTextFile(entityPathFile(folder_id, index), 1, '],
+  ['static bool readLongTitleSd(', 'g_title_sidecar_texts', 'readStoredText(titlePathFile(folder_id, index), TITLE_MAX, '],
+  ['static bool readIconColorsSd(', 'g_icon_color_sidecar_texts', 'readStoredText(iconColorPathFile(folder_id, index), 1, '],
+  ['static bool readImagePathSd(', 'g_image_sidecar_texts', 'readStoredText(imagePathFile(folder_id, index), 1, '],
+  ['static bool readLongEntityIdSd(', 'g_entity_sidecar_texts', 'readStoredText(entityPathFile(folder_id, index), 1, '],
 ]) {
   const body = fn(signature);
   order(body, `sidecarTextCached(${texts}, key, out)`, open, signature);
@@ -46,10 +46,10 @@ for (const [signature, texts, open] of [
 // Writes: unchanged texts end early; a real write forgets first and stores
 // only after it succeeded.
 for (const [signature, texts, write, done] of [
-  ['static bool writeLongTitleSd(', 'g_title_sidecar_texts', 'File file = storageFS().open(temporary, FILE_WRITE);', 'sidecarKeyAdd(g_title_sidecar_keys, key);'],
-  ['static bool writeIconColorsSd(', 'g_icon_color_sidecar_texts', 'File file = storageFS().open(temporary, FILE_WRITE);', 'sidecarKeyAdd(g_icon_color_sidecar_keys, key);'],
-  ['static bool writeImagePathSd(', 'g_image_sidecar_texts', 'File f = storageFS().open(filePath, FILE_WRITE);', 'sidecarKeyAdd(g_image_sidecar_keys, key);'],
-  ['static bool writeLongEntityIdSd(', 'g_entity_sidecar_texts', 'File f = storageFS().open(filePath, FILE_WRITE);', 'sidecarKeyAdd(g_entity_sidecar_keys, key);'],
+  ['static bool writeLongTitleSd(', 'g_title_sidecar_texts', 'writeTextFile(path, title)', 'sidecarKeyAdd(g_title_sidecar_keys, key);'],
+  ['static bool writeIconColorsSd(', 'g_icon_color_sidecar_texts', 'writeTextFile(path, record)', 'sidecarKeyAdd(g_icon_color_sidecar_keys, key);'],
+  ['static bool writeImagePathSd(', 'g_image_sidecar_texts', 'writeTextFile(filePath, path)', 'sidecarKeyAdd(g_image_sidecar_keys, key);'],
+  ['static bool writeLongEntityIdSd(', 'g_entity_sidecar_texts', 'writeTextFile(filePath, entity)', 'sidecarKeyAdd(g_entity_sidecar_keys, key);'],
 ]) {
   const body = fn(signature);
   order(body, `sidecarTextForget(${texts}, key);`, write, signature);
@@ -58,7 +58,7 @@ for (const [signature, texts, write, done] of [
 }
 for (const signature of ['static bool writeImagePathSd(', 'static bool writeLongEntityIdSd(']) {
   const body = fn(signature);
-  order(body, 'if (sidecarTextCached(', 'readTextFile(filePath, 1, kPathFileMax, current)', signature);
+  order(body, 'if (sidecarTextCached(', 'readStoredText(filePath, 1, kPathFileMax, current)', signature);
 }
 
 console.log('Sidecar texts: reads answer from PSRAM, writes keep the cache equal to the files');

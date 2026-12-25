@@ -74,7 +74,7 @@ for (const [file, marker] of [
   ['README.md', 'https://galusperes.github.io/#device-support'],
   ['docs/index.md', '| Waveshare LCD-4.3 (P4) | 4.3" / 800×480 |'],
   ['docs/index.md', 'Support details for Waveshare LCD-4.3 (P4)'],
-  ['docs/screensaver.md', '(index.md#device-support)'],
+  ['docs/screensaver.md', '(panels.md)'],
   ['RELEASING.md', '70 binaries'],
 ]) {
   requireMarker(read(file), marker, `${file} release documentation`);

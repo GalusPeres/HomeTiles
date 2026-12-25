@@ -6,6 +6,7 @@ on:
     paths:
       - "docs/**"
       - "overrides/**"
+      - "website/**"
       - "mkdocs.yml"
       - "package.json"
       - "package-lock.json"
@@ -42,7 +43,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - run: pip install mkdocs-material ghp-import
+      # Pillow reads the size of the docs' pictures (website/shots.py).
+      - run: pip install mkdocs-material ghp-import pillow
       # The browser tests use one fixed Chrome for Testing build instead of the
       # runner's own Chrome, which changes with every runner image: on image
       # ubuntu24/20261012.334 (Chrome 154.0.8037.97) the first page load got no
@@ -65,6 +67,7 @@ jobs:
           "$RUNNER_TEMP/chrome-linux64/chrome" --version
       - run: node tools/tests/build/test-installer-otadata.mjs
       - run: node tools/tests/build/test-web-installer.mjs
+      - run: node website/make-devices.mjs --check
       - run: node tools/tests/web/test-docs-device-status.mjs
       - run: node tools/tests/web/test-device-logs.mjs
       - run: node tools/tests/web/test-docs-serial-navigation.mjs
@@ -74,6 +77,10 @@ jobs:
         env:
           HOMETILES_REQUIRE_DOCS_BROWSER: "1"
       - run: mkdocs build --strict
+      # HomeTiles built for the browser, the start page's live demo: packed in a
+      # release of its own, pinned by its checksum (website/demo.json).
+      - name: Add the live demo
+        run: node website/demo.mjs add site
       - name: Mirror latest release assets into the documentation origin
         env:
           GITHUB_TOKEN: ${{ github.token }}

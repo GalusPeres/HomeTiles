@@ -1,0 +1,27 @@
+{#- The start page: the demo, then pick your panel, flash and pair (its
+    content: website/start/index.html, website/hooks.py). A page of its own: the browser loads it
+    as a whole and its demo starts once. Material's page change without a
+    reload is off here, so every link away is a normal page load too. -#}
+{% extends "main.html" %}
+{% block config %}{{ super() | replace('"navigation.instant"', '"ht.own-page"') }}{% endblock %}
+{% block extrahead %}
+  {{ super() }}
+  {#- The panel's still picture, there with the first paint. -#}
+  <link rel="preload" as="image" href="{{ 'home/img/home-1280x800.png' | url }}">
+  {#- The start page's own scripts. -#}
+  <script src="{{ 'home/devices.js' | url }}"></script>
+  <script src="{{ 'home/picker.js' | url }}"></script>
+  <script src="{{ 'home/site.js' | url }}"></script>
+{% endblock %}
+{% block header %}
+  {{ super() }}
+  <div class="ht-home ht-home-layer" id="ht-home-layer">{{ ht_home_body }}</div>
+  <script>
+  (function () {
+  {{ ht_home_js }}
+  })();
+  </script>
+{% endblock %}
+{% block container %}
+  <div class="ht-home-mark"></div>
+{% endblock %}

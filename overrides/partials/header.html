@@ -1,0 +1,49 @@
+{#- The one head bar of the site, over the full width: the brand on the far
+    left (the start page), then on the right the search field, Buy me a coffee
+    (the button of the docs so far),
+    and GitHub (Material fills in the version and the stars). Beside the
+    brand the two halves of the site as plain links, the same on every page:
+    Get started (the start page, a landing page without a menu) and Docs (the
+    pages with the menu on the left), and the online logger; where you are is
+    marked. -#}
+{% set src = page.file.src_uri if page and page.file else "" %}
+<header class="md-header ht-head" data-md-component="header">
+  <nav class="md-header__inner ht-head__inner" aria-label="{{ lang.t('header') }}">
+    <label class="md-header__button md-icon ht-head__menu" for="__drawer" aria-label="Menu">
+      {% include ".icons/material/menu.svg" %}
+    </label>
+    {#- On the start page its own links lead to its top, without a reload. -#}
+    {% set start = "#" if src == "index.md" else ('.' | url) %}
+    <a class="ht-head__brand" href="{{ start }}" aria-label="HomeTiles">
+      <img src="{{ 'images/logo.svg' | url }}" alt="">HomeTiles
+    </a>
+    {% set home = src == "index.md" %}
+    <div class="ht-head__halves">
+      <a class="{% if home %}ht-on{% endif %}" href="{{ start }}"{% if home %} aria-current="page"{% endif %}>Get started</a>
+      {#- The online logger (reads a panel's log over USB) has its own link
+          here: people come for it without reading the docs. -#}
+      {% set logs = src == "device-logs.md" %}
+      <a class="{% if not home and not logs %}ht-on{% endif %}" href="{{ nav.items[0].children[0].url | url }}">Docs</a>
+      <a class="{% if logs %}ht-on{% endif %}" href="{{ 'device-logs/' | url }}"{% if logs %} aria-current="page"{% endif %}>Device logs</a>
+    </div>
+    {#- The docs' USB status (logger capturing, installer flashing) appears
+        after this element: assets/javascripts/serial-status.mjs looks for
+        Material's title, which this head bar does not have. -#}
+    <span class="md-header__title ht-head__status-at" hidden></span>
+    <label class="md-header__button md-icon ht-head__find" for="__search" aria-label="Search">
+      {% include ".icons/material/magnify.svg" %}
+    </label>
+    {% include "partials/search.html" %}
+    <a class="ht-head__coffee" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">
+      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" crossorigin="anonymous" alt="Buy Me a Coffee" width="116" height="32">
+    </a>
+    <a class="md-source ht-head__gh" href="{{ config.repo_url }}" target="_blank" rel="noopener" title="{{ lang.t('source') }}" data-md-component="source">
+      <div class="md-source__icon md-icon">
+        {% include ".icons/fontawesome/brands/github.svg" %}
+      </div>
+      <div class="md-source__repository">
+        {{ config.repo_name }}
+      </div>
+    </a>
+  </nav>
+</header>

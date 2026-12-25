@@ -201,7 +201,7 @@ export function mountDeviceLogs(root, { browser = window, platform = navigator }
     disposed = false;
     elements.connect.disabled = !supported || session.active || serialAccess.owner === "installer" || serialAccess.installerPending;
     elements.disconnect.disabled = true;
-    if (supported) status("Connect to read your display's live log at 115200 baud.");
+    if (supported) status("Connect to read your panel's live log at 115200 baud.");
     scheduleRender();
   });
 
@@ -209,7 +209,7 @@ export function mountDeviceLogs(root, { browser = window, platform = navigator }
   elements.serial.hidden = serialAccess.owner !== "installer" && !serialAccess.installerPending;
   if (!browser.isSecureContext) status("Open this page over HTTPS or on localhost to use USB serial.", "error");
   else if (!platform.serial) status("Use desktop Google Chrome or Microsoft Edge to read USB serial logs.", "error");
-  else status("Connect to read your display's live log at 115200 baud.");
+  else status("Connect to read your panel's live log at 115200 baud.");
   render();
   return { session, dispose, pageChanged(visible) {
     if (visible) scheduleRender();

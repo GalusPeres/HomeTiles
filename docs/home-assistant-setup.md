@@ -1,9 +1,7 @@
 ---
 title: Installation
-hide:
-  - toc
 ---
 
 # Installation
 
-The setup with Home Assistant is now part of the [Installation](installer.md#install-the-bridge){data-docs-redirect=""}.
+An address of the old docs: the page sends on to the start page's step (website/hooks.py, MOVED).

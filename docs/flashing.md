@@ -1,9 +1,7 @@
 ---
-title: Flashing the Firmware
-hide:
-  - toc
+title: Flashing the firmware
 ---
 
-# Flashing the Firmware
+# Flashing the firmware
 
-[Open the online flasher](installer.md#browser-installer), or use the short [manual flashing alternative](advanced-setup.md#manual-flashing){data-docs-redirect=""}.
+An address of the old docs: the page sends on to the start page's step (website/hooks.py, MOVED).

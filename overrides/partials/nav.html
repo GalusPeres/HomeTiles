@@ -1,0 +1,35 @@
+{#- The menu of the site: every docs page at once, in its group, nothing
+    folded away. On a computer it stands on the left of every docs page; on a
+    phone it is the drawer (on the start page too, which has no menu on a
+    computer), with Get started on top and the head bar's links (GitHub, Buy
+    me a coffee) at its end, since the phone's head bar has no room for them. -#}
+<nav class="md-nav md-nav--primary ht-nav" aria-label="{{ lang.t('nav') }}" data-md-level="0">
+  <label class="md-nav__title ht-nav__title" for="__drawer">
+    <img src="{{ 'images/logo.svg' | url }}" alt="">HomeTiles
+  </label>
+  <ul class="md-nav__list" data-md-scrollfix>
+    {#- The head bar's two links (Get started, Docs) have no room on a phone:
+        there Get started is the drawer's first entry, and the docs are the
+        groups under it. -#}
+    {% set home = page and page.file and page.file.src_uri == 'index.md' %}
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link{% if home %} md-nav__link--active{% endif %}" href="{% if home %}#{% else %}{{ '.' | url }}{% endif %}">Get started</a></li>
+    {% for section in nav.items %}
+      {% if section.children %}
+        <li class="md-nav__item ht-nav__group">{{ section.title }}</li>
+        {% for item in section.children %}
+          {#- A single version's page belongs to Release notes. -#}
+          {% set here = item.active or (item.url == 'releases/' and page and page.url and page.url.startswith('releases/')) %}
+          <li class="md-nav__item">
+            <a class="md-nav__link{% if here %} md-nav__link--active{% endif %}" href="{{ item.url | url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a>
+          </li>
+        {% endfor %}
+      {% else %}
+        <li class="md-nav__item">
+          <a class="md-nav__link{% if section.active %} md-nav__link--active{% endif %}" href="{{ section.url | url }}">{{ section.title }}</a>
+        </li>
+      {% endif %}
+    {% endfor %}
+    <li class="md-nav__item ht-nav__site ht-nav__more"><a class="md-nav__link" href="{{ config.repo_url }}" target="_blank" rel="noopener">GitHub</a></li>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener">Buy me a coffee</a></li>
+  </ul>
+</nav>

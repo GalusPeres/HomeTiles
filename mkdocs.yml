@@ -1,5 +1,5 @@
 site_name: HomeTiles
-site_description: Home Assistant touch dashboards for ESP32-P4 and ESP32-S3 displays. Install HomeTiles, connect the Bridge, and configure your tiles.
+site_description: Free firmware for ESP32 touch panels and Home Assistant. Try the live demo, flash your panel in the browser, build your dashboard.
 site_url: https://galusperes.github.io/
 repo_url: https://github.com/GalusPeres/HomeTiles
 repo_name: GalusPeres/HomeTiles
@@ -15,48 +15,65 @@ theme:
   favicon: images/favicon.svg
   logo: images/logo.svg
   palette:
-    - scheme: slate
-      primary: black
-      accent: teal
+    scheme: slate
+    primary: black
+    accent: teal
   features:
+    # A click swaps the page without reloading it, and the log reader keeps its
+    # USB session (docs-session.mjs). The start page loads as a whole (sitemap.xml).
     - navigation.instant
     - navigation.sections
     - navigation.top
     - navigation.footer
+    - toc.follow
     - content.code.copy
     - search.suggest
+    - search.highlight
   icon:
     repo: fontawesome/brands/github
 
+# The menu on the left of the docs pages. The start page (index.md) is the
+# landing page without a menu: it runs the demo and flashes a panel. Panels is
+# made from index.md by website/hooks.py; installer.md, flashing.md and
+# home-assistant-setup.md only send old links on to the start page.
 nav:
-  - Overview: index.md
   - Getting started:
-      - Installation: installer.md
+      - Your first dashboard: first-dashboard.md
+      - Panels: panels.md
+      - Bridge: bridge.md
       - Advanced setup: advanced-setup.md
-      - Bridge Integration: bridge.md
   - Dashboard:
-      - Web Admin Panel: web-admin.md
-      - On-Device UI: device-ui.md
-      - Tile Types: tiles.md
+      - Web Admin: web-admin.md
+      - Tiles: tiles.md
+      - On the panel: device-ui.md
       - Screensaver: screensaver.md
-      - Local Hardware I/O: hardware-io.md
+      - In Home Assistant: home-assistant.md
+      - Local hardware I/O: hardware-io.md
   - Help:
-      - Firmware Updates: updating.md
+      - Firmware updates: updating.md
       - Troubleshooting: faq.md
       - Device logs: device-logs.md
-      - Release Notes: releases/index.md
+      - Release notes: releases/index.md
 
 extra_css:
   - stylesheets/extra.css?v=installer-ui-16
   - stylesheets/readability.css?v=20260927-toc1
-
   - stylesheets/device-status.css?v=2
   - stylesheets/device-logs.css?v=device-logs-2
   - stylesheets/serial-status.css?v=serial-navigation-3
+  # Made from the start page's style (website/hooks.py), then the site's look
+  # over the docs' type and picture layout.
+  - assets/ht/home.css
+  - assets/ht/site.css
+  - assets/ht/pages.css
 
 extra_javascript:
   - path: assets/javascripts/docs-session.mjs?v=serial-navigation-7
     type: module
+  - assets/ht/zoom.js
+
+hooks:
+  - website/hooks.py
 
 markdown_extensions:
   - admonition
@@ -65,6 +82,7 @@ markdown_extensions:
   - md_in_html
   - toc:
       permalink: false
+      title: On this page
   - pymdownx.superfences
   - pymdownx.emoji:
       emoji_index: !!python/name:material.extensions.emoji.twemoji

@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+{#- Material's page change without a reload (navigation.instant) only takes
+    links to pages listed here. The start page runs the demo panel and loads
+    as a whole page, so it stays out: every link to it, from the head bar, the
+    menu, the text or the search, is a normal page load. -#}
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 {%- for file in pages %}
-  {%- if not file.page.is_link and file.page.canonical_url %}
+  {%- if not file.page.is_link and file.page.canonical_url and file.src_uri != "index.md" %}
   <url>
     <loc>{{ file.page.canonical_url|e }}</loc>
     {% if file.page.update_date %}<lastmod>{{ file.page.update_date }}</lastmod>{% endif %}
@@ -9,7 +13,7 @@
   {# Both public mounts serve this snapshot. Material only retains navigation for sitemap URLs. #}
   {%- for base in config.extra.sitemap_aliases %}
   <url>
-    <loc>{{ (base ~ ('' if file.url == './' else file.url))|e }}</loc>
+    <loc>{{ (base ~ file.url)|e }}</loc>
     {% if file.page.update_date %}<lastmod>{{ file.page.update_date }}</lastmod>{% endif %}
   </url>
   {%- endfor %}

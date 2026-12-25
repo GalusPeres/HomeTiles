@@ -1,135 +1,129 @@
 # Troubleshooting
 
-## Connection & pairing
+Look for what you see. Most problems are solved by a restart of the panel or an update of panel and Bridge.
 
-<a id="the-display-is-missing-in-home-assistant-i-deleted-it-there"></a>
-<a id="display-not-discovered"></a>
+<a id="connection-pairing"></a>
 
-**Display not found after Pair**
+## Connection { #connection }
 
-1. Tap **Pair** again under **Settings → System → Security**; Home Assistant can find the display for two minutes.
-2. Display and Home Assistant must be in the same network: Home Assistant finds the display by mDNS (zeroconf). VLANs, guest networks and Docker without host networking often block it. Then add the display by its IP address: tap **Pair**, then **Add integration → HomeTiles Bridge → Panel by IP address (direct connection)** (Bridge v0.9.4).
-3. Check that the HomeTiles Bridge v0.9.0 is installed and Home Assistant was restarted afterwards.
-4. Look under **Settings → Devices & services** for an existing HomeTiles Bridge entry of this display: a display that already has one shows **Connect the panel** instead of **Panel found**.
+<a id="the-display-is-missing-in-home-assistant-i-deleted-it-there"></a><a id="display-not-discovered"></a>
+
+### Home Assistant does not find the panel { #not-found }
+
+1. Tap **Pair** again. Home Assistant can find the panel for two minutes.
+2. Is the Bridge installed, and was Home Assistant restarted afterwards?
+3. Are both in the same network? VLANs, guest networks and Docker without host networking block the search. Then add the panel [by its IP address](bridge.md#pair-a-panel).
+4. Was this panel set up before? Then Home Assistant shows **Connect the panel** at its existing entry instead of a new one.
 
 <a id="tiles-show-no-data"></a>
 
-**Paired, but no tile data**
+### Paired, but the tiles show no values { #no-values }
 
-1. **Settings → System** on the display should show **Home Assistant: Connected**. If not, allow TCP ports `8140`–`8147` from the display to the Home Assistant host.
-2. Without a [Web Admin password](web-admin.md#web-admin-password), only the entities selected under **HomeTiles Bridge → Configure → Entity configuration** reach the display.
-3. A display on MQTT needs matching **Device topic base** and **Home Assistant prefix** on the display and in its Bridge entry.
-
-See the [Installation](installer.md) for first-time installation.
-
-<a id="ap-mode-basics"></a>
-
-**AP mode**
-
-The hotspot password is `12345678`, also shown with a QR code. It switches off after 10 minutes without a saved configuration. The connection to Home Assistant and the Web Admin are unavailable while AP mode is active.
-
-<a id="what-happens-if-home-assistant-or-the-mqtt-broker-is-offline"></a>
-
-**Home Assistant or MQTT is offline**
-
-The display keeps running and reconnects automatically when Home Assistant or the broker returns. Entity states resync after reconnection.
+1. **Settings > System** on the panel should say **Connected**. If not, a firewall may block the [ports](bridge.md#ports).
+2. Without a [Web Admin password](web-admin.md#web-admin-password), only entities you [released in the Bridge](bridge.md#entities) reach the panel.
+3. With MQTT, **Device topic base** and **Home Assistant prefix** must be the same on both sides.
 
 <a id="states-arrive-but-commands-or-updates-fail"></a>
 
-**States arrive, but commands or updates fail**
+### Values arrive, but nothing reacts { #stuck }
 
-New values still appear, but lights do not react, the Web Admin does not load, or an OTA update stops partway. The Wi-Fi connection is stuck, and a restart from the menu may not clear it:
+Lights do not switch, the Web Admin does not open, or an update stops halfway: the WiFi connection hangs. A restart from the menu may not be enough.
 
-1. Unplug the display for 10 seconds, then power it on again.
-2. If that does not help, restart the Wi-Fi router.
+1. Unplug the panel for 10 seconds.
+2. If that does not help, restart the router.
 
-## Tiles & camera
+<a id="what-happens-if-home-assistant-or-the-mqtt-broker-is-offline"></a>
+
+### Home Assistant is offline { #offline }
+
+The panel keeps running and connects again by itself. Switches and sensors [wired to it](hardware-io.md) work meanwhile.
+
+<a id="ap-mode-basics"></a>
+
+### The hotspot { #hotspot }
+
+Its password is `12345678`; the panel also shows a QR code. It turns off after 10 minutes. While it is on, the panel is not connected to Home Assistant.
+
+## Tiles and camera { #tiles-camera }
 
 <a id="the-camera-tile-asks-for-a-newer-bridge-or-never-shows-video"></a>
 
-**No camera video**
+### No camera video { #no-camera-video }
 
-Camera tiles are experimental and require ESP32-P4, firmware v0.6.3 or newer, and Bridge v0.6.28 or newer.
+1. Update the Bridge and restart Home Assistant.
+2. Does the camera work in Home Assistant itself?
+3. Allow the panel to reach Home Assistant on the ports `8124` to `8131`.
+4. Look for FFmpeg or camera errors in the Home Assistant log.
 
-1. Update the Bridge through the Marketplace and restart Home Assistant.
-2. Select the camera in the Bridge's **Entity Configuration** and verify it works in Home Assistant.
-3. Allow the display to reach the Home Assistant host on TCP ports `8124`–`8131`.
-4. Check the Home Assistant log for FFmpeg or camera-source errors.
+A camera that only sends single pictures is as slow as its source.
 
-Snapshot cameras follow their source refresh rate. For a model-specific limitation or test build, open the status information in the [device list](index.md#device-support).
+### The Energy tile is empty { #empty-energy }
+
+Set up Home Assistant's Energy Dashboard, and switch on electricity, gas or water in the [Bridge options](bridge.md#energy-dashboard).
 
 <a id="a-local-hardware-entity-is-missing-in-home-assistant"></a>
 
-**Missing local I/O entity**
+### A wired switch or sensor is missing { #missing-io }
 
-Save the assignment in the panel's **I/O** tab. It should become selectable by tiles on that panel immediately. For Home Assistant, use Bridge v0.6.32 or newer and an MQTT connection; restart Home Assistant after updating the Bridge, then save the assignment again or use **Pairing**.
+Save the assignment in the Web Admin under **Settings > I/O**. Tiles on this panel find it at once. If Home Assistant does not, update the Bridge, restart Home Assistant and save again.
 
-**Empty Energy tile**
+<a id="display-behavior"></a>
 
-Configure Home Assistant's Energy Dashboard and enable the matching electricity, gas, or water category in the [Bridge options](bridge.md#energy-dashboard).
-
-## Display behavior
+## Screen { #screen }
 
 <a id="forgot-the-settings-or-folder-pin"></a>
 
-**Forgot the Settings or folder PIN**
+### Forgotten PIN { #forgotten-pin }
 
-Enter the factory PIN **466384537** (HOMETILES on a phone keypad). It unlocks Settings and every protected folder; then change the PIN in the Web Admin. See [Settings access](web-admin.md#settings-tile-and-access).
-
-<a id="the-esp32-s3-screen-briefly-goes-black-while-saving"></a>
-
-**ESP32-S3 briefly goes black while saving**
-
-The backlight pauses during flash writes to prevent a shifted image. It should recover immediately. If it stays black, [report the failure](#the-display-crashed-or-restarted-by-itself) with the exact model and serial log.
-
-<a id="the-display-briefly-flashes-blue-when-saving-or-updating-waveshare"></a>
-
-**Waveshare briefly flashes blue while saving or updating**
-
-A brief blue flash is a known cosmetic limitation when flash writes interrupt display refresh.
-
-<a id="the-tab5-dims-itself-when-enabling-ap-mode-or-after-a-reboot"></a>
-
-**Tab5 dims during AP startup or reboot**
-
-Temporary dimming reduces the power demand during WiFi startup. Your configured brightness returns when WiFi connects.
+The factory PIN **466384537** (HOMETILES on a phone keypad) opens Settings and every protected folder. Then set a new one in the [Web Admin](web-admin.md#settings-access).
 
 <a id="ghost-images-shadows-of-previous-content-waveshare"></a>
 
-**Faint images of previous content**
+### Faint shadows of the last picture { #ghost-images }
 
-LCD image retention can follow static, high-contrast content, especially on a cold panel. It normally fades; use a shorter display sleep timeout to reduce it.
+Some LCDs keep a trace of a still picture for a while, above all when they are cold. It fades. A shorter **Sleep** time helps.
 
-## Updates & crashes
+<a id="the-esp32-s3-screen-briefly-goes-black-while-saving"></a>
 
-<a id="the-screen-goes-black-during-a-web-admin-ota-upload"></a>
-<a id="mqtt-disconnects-during-updates"></a>
+### ESP32-S3: black for a moment while saving { #s3-black }
 
-**Black screen or MQTT disconnect during an update**
+This is intended: the light goes off while the panel writes, so you do not see a shifted picture. It must come back at once. If not, [report it](#report-a-crash).
 
-Expected: a Web Admin upload turns off the display, and installation temporarily disconnects MQTT. The device restarts and reconnects afterwards. Keep it powered until the update finishes.
+<a id="the-display-briefly-flashes-blue-when-saving-or-updating-waveshare"></a>
 
-<a id="the-update-check-fails-even-though-wifi-works"></a>
-<a id="the-update-check-says-up-to-date-but-i-expected-an-update"></a>
+### Waveshare: a short blue flash { #blue-flash }
 
-**Update check fails or shows no new version**
+It can appear while the panel saves or updates. It does no harm.
 
-Restart the display and check again. Compare the version under **Settings → System** with the [latest release](https://github.com/GalusPeres/HomeTiles/releases/latest).
+<a id="the-tab5-dims-itself-when-enabling-ap-mode-or-after-a-reboot"></a>
 
-<a id="the-github-update-download-fails-or-the-device-restarts-during-it"></a>
+### Tab5: dark after a restart { #tab5-dim }
 
-**Update download repeatedly fails**
+It dims for a moment to save power while the WiFi starts, then returns to your brightness.
 
-Use the [Web Admin upload](updating.md#2-web-admin-ota-upload) with the matching plain `.bin`, not `_factory.bin`, or use the [online flasher](installer.md) in **Update** mode.
+## Updates and crashes { #updates-crashes }
 
-<a id="wifi-or-mqtt-stops-responding-and-the-panel-restarts"></a>
-<a id="the-display-crashed-or-restarted-by-itself"></a>
+<a id="the-screen-goes-black-during-a-web-admin-ota-upload"></a><a id="mqtt-disconnects-during-updates"></a>
 
-**Unexpected restart, crash, or network freeze**
+### Black screen during an update { #black-update }
 
-1. Open **Screenshot & Diagnostics** in the Web Admin and select **Download crash log**.
-2. If a core dump is available, download it and put the `.bin` in a `.zip` for GitHub.
-3. For live output or a restart loop, use the browser [Device logs](device-logs.md) viewer and copy the serial log.
-4. [Open an issue](https://github.com/GalusPeres/HomeTiles/issues) with the exact model, firmware version, action that triggered the problem, and logs.
+Normal. Keep the panel powered until it has restarted.
 
-A core dump can contain tile names, entity data, and other working memory. Share only the crash log if you prefer. Check the [device status](index.md#device-support) for known issues and available fixes.
+<a id="the-update-check-fails-even-though-wifi-works"></a><a id="the-update-check-says-up-to-date-but-i-expected-an-update"></a><a id="the-github-update-download-fails-or-the-device-restarts-during-it"></a>
+
+### No update found, or the download fails { #no-update }
+
+Restart the panel and check again. Compare the version with the [latest release](https://github.com/GalusPeres/HomeTiles/releases/latest). If the download keeps failing, update [with a file](updating.md#2-web-admin-ota-upload) or [over USB](updating.md#3-browser-installer-over-usb).
+
+<a id="wifi-or-mqtt-stops-responding-and-the-panel-restarts"></a><a id="the-display-crashed-or-restarted-by-itself"></a>
+
+### The panel restarts by itself { #report-a-crash data-toc-label="Report a crash" }
+
+Please report it, with the logs:
+
+1. In the Web Admin, open **Settings > Screenshot & Diagnostics** and select **Download crash log**.
+2. If there is a core dump, download it too and put it into a `.zip`.
+3. If the panel restarts again and again, read it over USB with [Device logs](device-logs.md).
+4. [Open an issue](https://github.com/GalusPeres/HomeTiles/issues) with your exact panel, the version, what you did, and the files.
+
+A core dump can contain names of tiles and values. If you do not want to share that, send only the crash log.

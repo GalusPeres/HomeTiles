@@ -1,10 +1,13 @@
 # Device logs
 
-Read live USB logs from any HomeTiles **ESP32-P4 or ESP32-S3** device in desktop **Chrome or Edge**.
+Read live what your panel writes while it runs, for example when it restarts by itself. You need a computer with **Chrome** or **Edge** and a USB data cable.
 
 !!! note ht-device-logs-privacy "Your logs stay locally in your browser. Nothing is uploaded."
 
-Connect the display's USB **data/debug** port with a data cable. Close other serial tools, select **Connect**, then choose the port. Reproduce the issue, select **Disconnect**, then **Copy log**.
+1. Connect the panel's USB data port with your computer, and close other serial programs.
+2. Select **Connect** and choose the port.
+3. Do what causes the problem.
+4. Select **Copy log** and paste it into your [issue](faq.md#report-a-crash).
 
 <div class="ht-installer ht-device-logs" data-device-logs>
   <div class="ht-installer-action">
@@ -29,16 +32,18 @@ Connect the display's USB **data/debug** port with a data cable. Close other ser
   </div>
 </div>
 
-<noscript>Enable JavaScript to connect to your display and read its serial log.</noscript>
+<noscript>Enable JavaScript to connect to your panel and read its serial log.</noscript>
 
-Capture continues while you browse this documentation. After reloading or flashing, select **Connect** to resume. Logs stay in this tab until you close it. Copy them first. **Clear log** removes the saved copy.
+The log keeps running while you read other pages here. It stays in this tab until you close it, so copy it first.
 
 ## Capture a restart
 
-Select **Connect**, then choose **Settings → System → Restart** on the display. Alternatively, briefly press the **RESET** button if your device has one. If USB disconnects, select **Connect** again when the port returns.
+Select **Connect**, then restart the panel under **Settings > System**, or with its **RESET** button. If the connection drops, select **Connect** again.
 
 ## No output or no port
 
-Check the data cable and data/debug port; close other serial tools. Use the display's power supply and install any required USB driver.
+- Many cables only charge. Try another one.
+- Some panels have two USB ports; use the one for data.
+- Close other serial programs, and install the USB driver of your panel if Windows asks for one.
 
-For saved crash logs, see [Screenshot & Diagnostics](faq.md#the-display-crashed-or-restarted-by-itself).
+The panel also stores crash logs by itself, see [Report a crash](faq.md#report-a-crash).

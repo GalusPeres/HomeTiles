@@ -1,0 +1,24 @@
+{#- Every page: Material's page with the site's type loaded before the first
+    paint (assets/ht/site.css). -#}
+{% extends "base.html" %}
+{% block extrahead %}
+  {{ super() }}
+  {#- What a forum, Discord or a messenger shows of a link. -#}
+  {% set ht_title = page.title if page and page.title and not page.is_homepage else config.site_name %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ ht_title | striptags }}">
+  <meta property="og:description" content="{{ (page.meta.description if page and page.meta and page.meta.description else config.site_description) | striptags }}">
+  <meta property="og:image" content="{{ config.site_url }}pictures/preview.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  {% if page and page.canonical_url %}<meta property="og:url" content="{{ page.canonical_url }}">{% endif %}
+  <meta name="twitter:card" content="summary_large_image">
+  {#- Material marks the page "no-js" until its script has started, after the
+      first paint: for one frame the search field was hidden (the head bar's
+      buttons slid left) and the menus had another height. Marked here, the
+      first paint is the final one. Without JavaScript the mark stays. -#}
+  <script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="preload" href="{{ 'assets/fonts/inter-4.1-light.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ 'assets/fonts/inter-4.1-regular.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ 'assets/fonts/inter-4.1-semibold.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+{% endblock %}

@@ -28,6 +28,7 @@ const DOCS_ROWS = {
   waveshare_touch_lcd_8: 'Waveshare LCD-8 (P4)',
   waveshare_touch_lcd_8_rev3: 'Waveshare LCD-8 (P4 v3.x)',
   waveshare_touch_lcd_10_1: 'Waveshare LCD-10.1 (P4)',
+  waveshare_touch_lcd_10_1_rev3: 'Waveshare LCD-10.1 (P4 v3.x)',
   waveshare_s3_touch_lcd_4: 'Waveshare LCD-4 Rev 4.0 (S3)',
   waveshare_s3_touch_lcd_4b: 'Waveshare LCD-4B (S3)',
   waveshare_s3_touch_lcd_7: 'Waveshare LCD-7 (S3)',
@@ -50,9 +51,6 @@ const DOCS_ROWS = {
   btt_panda_touch: 'BIGTREETECH Panda Touch',
   panlee_zx3d95ce01s: 'Panlee ZX3D95CE01S'
 };
-// Named in another board's note instead of a row of its own.
-const DOCS_NOTES = {waveshare_touch_lcd_10_1_rev3: ['Waveshare LCD-10.1 (P4)', /v3\.1 or newer get a separate experimental firmware/]};
-
 // 1. The form: each board once, by its installer name.
 const form = read('.github/ISSUE_TEMPLATE/bug.yml');
 const options = form.match(/id: device\n[\s\S]*?options:\n((?:        - .*\n)+)/)[1].trimEnd().split('\n').map(line => line.slice(10));
@@ -68,12 +66,7 @@ for (const [, name, status, note] of docs.matchAll(/^\| ([^|\n]+?) \| [^|\n]+ \|
   assert.equal(docs.split(`id="${note}-title">${name}</div>`).length, 2, 'the note of ' + name);
   rows.set(name, status);
 }
-const noteOf = name => docs.split('\n').find(line => line.includes(`-title">${name}</div>`));
 for (const board of boards) {
-  if (DOCS_NOTES[board.key]) {
-    assert.match(noteOf(DOCS_NOTES[board.key][0]), DOCS_NOTES[board.key][1]);
-    continue;
-  }
   const name = DOCS_ROWS[board.key];
   assert.ok(name && rows.has(name), `docs/index.md has no row for ${board.key}`);
   assert.ok(['Tested', 'Partial', 'Experimental', 'Pending'].includes(rows.get(name)), name);

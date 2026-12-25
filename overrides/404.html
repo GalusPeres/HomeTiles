@@ -1,0 +1,13 @@
+{#- An address that does not exist (any more): say so and show the way. -#}
+{% extends "main.html" %}
+{% block htmltitle %}<title>Page not found - {{ config.site_name }}</title>{% endblock %}
+{% block content %}
+  <h1>This page does not exist</h1>
+  <p>The address may be old or misspelled. Use the search at the top, or continue here:</p>
+  <ul>
+    <li><a href="{{ '.' | url }}">Get started</a>: try the demo, flash your panel, connect it</li>
+    <li><a href="{{ 'tiles/' | url }}">Tiles</a>: every type with pictures</li>
+    <li><a href="{{ 'web-admin/' | url }}">Web Admin</a>: build the dashboard</li>
+    <li><a href="{{ 'faq/' | url }}">Troubleshooting</a>: when something does not work</li>
+  </ul>
+{% endblock %}

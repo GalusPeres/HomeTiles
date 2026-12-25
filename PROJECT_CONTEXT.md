@@ -14,20 +14,20 @@ Last reviewed: 2026-12-25
 - FW + Bridge v0.9.11 released 2026-12-18.
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.12b63` (SD/exFAT HW pending; `firmware_version.h`).
+- Test builds: `v0.9.12b64` (SD/exFAT HW pending; `firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Docs CI: Chrome for Testing 154.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b63, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
+- All v0.9.12 work: `experiment/p4-page-slide` (b50), local on top `night/2026-12-25` (b64, HW pending): night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). Others' HW pending.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other uneven clocks (51-52 MHz): `p4_dsi_line_timing.h`, HW pending.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `/_tile_flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
 - Power flow tile 28 (`src/types/power_flow/`): nodes in `/_tile_flow_entities` (lines 6/7: second sensor, HW pending), options in key_code; V2 HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
-- #119 (Guition V1): Helix (`src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): FFmpeg mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
+- #119 (Guition V1): Helix (`src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
 - Status card, "Benachrichtigungen" (`src/ui/status/`), new message = middle card; Timer tile, V2 ok.
 - Audio page: 4 switches/speaker, limit #182, timer sound + boost 100-200 %. Wake sounds `timer_chime` 5-7 (mic shut 0.57 s). Card text needs Bridge >= b7; V2 card ok; HA STT often empty. HA 2025.10+ beeps for same-area devices.
 - Voice: mic/wake word off on a new panel (b500), on = listens (b852). Mic button: mockup first.
@@ -69,21 +69,19 @@ Last reviewed: 2026-12-25
 ## Memory, flash, performance
 
 - Speed (b8, V2/S3 HW ok): one object walk per frame, drawn by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
-- Under the finger (b60, HW pending): `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
+- b60, HW pending: `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram` (S3 20, P4 10 KB); unused draw formats dropped.
 - LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; other tables in PSRAM.
 - S3 mallocs > 32 B prefer PSRAM (b324).
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; glyphs unpacked once (`glyph_cache.c`); a missing file downloads once from its release.
 - `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).
 - Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy (Tab5, 4B own).
-- Pending: saver picture slots (b648).
 
 ## Camera
 
-- Stream: one Bridge FFmpeg per camera/size/fps/quality (lingers 30 s), thinned to the panel's rate first; tcp-ack-v1, 32 KB chunks: P4 x4, others x2, a failure one step slower, last 8 KB x1 (b61 ok). P4 decodes in hardware, S3 with esp_new_jpeg (b61 9.6 FPS; b62 beside receiving: `picture_beside.h`).
-- Core 0 tasks: idle priority, idle gives way (`idle_gives_way.h`); above it (b62) = watchdog.
-- Full screen (#65): frames in the framebuffer's size and turn, decoded straight into it, black until the first; V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
-- Tile picture (#50, b377) HW pending.
+- Stream: one Bridge FFmpeg per camera/fps/quality (lingers 30 s), thinned first; Bridge branch `feature/camera-ready`: starts at the request, other view (`also`) from the same one; tcp-ack-v1, 32 KB chunks: P4 x4, others x2, a failure one step slower, last 8 KB x1 (b61 ok). P4 decodes in hardware, S3 with esp_new_jpeg beside receiving (`picture_beside.h`; b63 10 FPS).
+- Core 0 tasks (b64): one above idle, each calls `idle_gives_way::rest()`; without = watchdog (b62).
+- Full screen (#65): frames in the framebuffer's size and turn, decoded straight into it, black until the first, Bridge asked first (b64); V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
 - Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `local_camera_board.*`, opt-in `local_cam_en`. Bridge quarter turn = upright strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). IDF 6.1: CSI input RGB565, created on loop core. V2/8-inch ok (#56).
 
 ## UI decisions (do not reopen)

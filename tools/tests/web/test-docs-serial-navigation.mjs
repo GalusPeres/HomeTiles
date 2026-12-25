@@ -76,12 +76,10 @@ const index = { schemaVersion: INSTALLER_SCHEMA_VERSION, partial: true, tag: "v0
   factory: { file: names.factory, size: device.flashSize, sha256: "a".repeat(64) },
 }] };
 let failEsptool = false;
-let indexRequests = 0;
 const server = http.createServer((request, response) => {
   const pathname = new URL(request.url, "http://localhost").pathname;
   response.setHeader("Cache-Control", "no-store");
   if (pathname === "/preview/firmware/latest/release.json") {
-    indexRequests++;
     response.setHeader("Content-Type", "application/json");
     response.end(JSON.stringify(index));
     return;
@@ -192,11 +190,11 @@ try {
 
   // The start page flashes: the panel of step 1 (here from a sent link) is the
   // installer's device, its own controls drive the installer's inputs.
-  indexRequests = 0;
   const start = base + "?panel=" + device.key;
   await browser.send("Page.navigate", { url: start });
   await until(`document.querySelector('#installer-device')?.value === ${JSON.stringify(device.key)}`, "The chosen panel is the installer's device");
-  assert.equal(indexRequests, 1);
+  // Counted in the page: a page left just before may still ask, too.
+  assert.equal(await evaluate("performance.getEntriesByType('resource').filter(entry => entry.name.endsWith('/firmware/latest/release.json')).length"), 1, "The release is asked for once");
   assert.equal(await evaluate("document.querySelector('input[name=installer-mode]:checked').value"), "factory", "A new panel is a first install");
   assert.equal(await evaluate("document.querySelector('#installer-flash').disabled"), true, "Nothing is flashed unasked");
   // Without its service worker (this server has none) the demo stays a picture

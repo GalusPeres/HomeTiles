@@ -27,6 +27,14 @@ struct Entry {
   int8_t row2;
   uint8_t w2;
   uint8_t h2;
+
+  // Field by field: the byte that fills up the struct holds whatever stood
+  // there before, and comparing it too wrote the layout file again on saves
+  // that moved nothing.
+  bool operator==(const Entry& other) const {
+    return folder == other.folder && view == other.view && layout == other.layout && col2 == other.col2 &&
+           row2 == other.row2 && w2 == other.w2 && h2 == other.h2;
+  }
 };
 
 std::vector<Entry, PsramAllocator<Entry>> g_entries;
@@ -176,7 +184,7 @@ void set(Layout layout, uint16_t folder_id, uint16_t view_id, const Place& place
   if (!entry) {
     g_entries.push_back(wanted);
     touch();
-  } else if (memcmp(entry, &wanted, sizeof(Entry)) != 0) {
+  } else if (!(*entry == wanted)) {
     *entry = wanted;
     touch();
   }

@@ -29,7 +29,7 @@ constexpr size_t kNamedBytes = 100U * 1024U;
 // gets chunks (their length in hex, the bytes, a line end; an empty one ends
 // the answer), HTTP/1.0 the bytes alone until the connection closes.
 struct Packing {
-  static constexpr size_t kChunkHead = 6;                                       // "0ff8\r\n"
+  static constexpr size_t kChunkHead = 6;                            // "0ff8\r\n"
   static constexpr size_t kBody = kPieceBytes - kChunkHead - 2 - 5;  // and "\r\n", "0\r\n\r\n"
   static_assert(kBody < 0x10000 && kBody >= web_gzip::kMinRoom, "four digits name a chunk's length");
 

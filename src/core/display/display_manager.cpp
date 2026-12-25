@@ -905,7 +905,7 @@ bool IRAM_ATTR DisplayManager::readTouch(int16_t& x, int16_t& y) {
   }
 #endif
 
-  if (touch_sample::last_us() == noted_us) touch_sample::note(mapped_x, mapped_y, micros());
+  if (touch_sample::last_us() == noted_us) touch_sample::note_read(mapped_x, mapped_y, micros());
 
   // The upright layout (grid_layout::turned()): the drivers report the
   // landscape UI's point; every P4 driver turns the landscape UI into its

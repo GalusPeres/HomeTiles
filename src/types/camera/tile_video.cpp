@@ -87,6 +87,7 @@ void Player::stop(const char* name) {
   // Its picture in the decoder is freed once that is done with it.
   if (g_player == this) g_player = nullptr;
   if (waiting_.length) answer();
+  answerOwed();
   release(waiting_);
   release(spare_);
   freeImage(back_);
@@ -100,12 +101,17 @@ void Player::answer() {
   if (topic_.length()) mqttPublishTileVideoShown(topic_.c_str());
 }
 
-void Player::arrive(const char* topic, const uint8_t* jpeg, size_t length) {
+void Player::answerOwed() {
+  for (; owed_; --owed_) answer();
+}
+
+void Player::arrive(const char* topic, const uint8_t* jpeg, size_t length, bool rests) {
   if (topic_ != topic) topic_ = topic;
   if (waiting_.length) {
     ++skipped_;
     waiting_.length = 0;
-    answer();
+    if (rests) ++owed_;
+    else answer();
   }
   if (!fill(waiting_, jpeg, length)) {
     ++failed_;
@@ -116,6 +122,7 @@ void Player::arrive(const char* topic, const uint8_t* jpeg, size_t length) {
 }
 
 void Player::start(uint32_t now, const Window& window) {
+  answerOwed();
   if (!back_) {
     const size_t need = static_cast<size_t>(width_) * height_ * 2;
     uint16_t* pixels = heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >= need + kPsramReserve

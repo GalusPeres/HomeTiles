@@ -3,7 +3,8 @@
 // side as tile_video.py paces it. The newest picture is always the one shown and
 // none goes back in time, the Bridge hears of every picture exactly once and is
 // never left waiting, two pictures at most are kept, nothing is decoded under a
-// popup, a moving page or (S3) a finger, a tile deleted while its picture is
+// popup, a finger or a page that moves with it (and the Bridge sends nothing then
+// and is asked for nothing), a tile deleted while its picture is
 // being decoded leaves nothing behind, and the picture lies on the card with the
 // card's corners although it is larger than the card.
 import assert from 'node:assert/strict';
@@ -246,19 +247,34 @@ int main() {
   send(16); pass(90); settle(); expect(g_starts == starts, "110 ms after the last start: not yet");
   g_took_us = 4000; pass(20); settle(); pass(); expect(g_starts == starts + 1, "after 120 ms it comes");
 
-  // A finger (S3), a moving page and a popup come first.
+  // A finger, a page that moves with it and a popup come first, on every chip.
   starts = g_starts;
   g_touch = true; send(8); pass(200); settle(); pass(200);
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
   expect(g_starts == starts, "no decoding under a finger");
-#else
-  expect(g_starts == starts + 1, "a finger does not stop the hardware");
-#endif
   g_touch = false; pass(200); settle(); pass();
-  starts = g_starts; g_page = true; send(9); pass(200); settle(); pass(200);
-  expect(g_starts == starts, "no decoding while a page moves");
-  g_page = false; pass(200); settle(); pass();
+  // The page moves while one picture is being decoded: it is not drawn into it,
+  // the ones that still come make room for each other, and the Bridge, which
+  // always has two on their way, sends nothing more until the page stands.
+  lv_refr_now(d); const uint16_t before = at(300, 250);
+  int told = g_answers;
+  send(17); pass(100); starts = g_starts; g_page = true; g_touch = true; settle(); send(18);
+  for (int i = 0; i < 20; ++i) { pass(); if (g_on_way < 2) send(19); }
+  lv_refr_now(d);
+  expect(g_starts == starts && at(300, 250) == before, "nothing is decoded or drawn while a page moves");
+  expect(g_answers == told && g_on_way == 2, "and the Bridge is silent");
+  g_page = g_touch = false; pass(200); settle(); pass(100); settle(); pass();
+  expect(g_on_way == 0, "it hears of all of them afterwards");
+  // None being decoded as the finger comes down: two more arrive, one of them
+  // makes room and is answered only when the video goes on.
+  g_touch = true; told = g_answers; send(5); send(9); pass(200); pass(200);
+  expect(g_answers == told && g_on_way == 2, "the answer waits, too");
+  g_touch = false; pass(200); settle(); pass();
+  expect(g_answers == told + 2 && g_on_way == 0, "each is answered once");
   lv_refr_now(d); expect(at(300, 250) == 0x8009, "it goes on after");
+  // A page that moves changes no topic; it does once it stands.
+  g_page = true; haBridgeConfig.video = false; pass(600);
+  expect(g_topic == "image/416x304/live", "nothing is asked for while a page moves");
+  haBridgeConfig.video = true; g_page = false; pass(600);
   g_popup = true; starts = g_starts; send(12); pass(100); pass(600);
   expect(g_starts == starts && g_topics == 0, "a popup ends the video, nothing is loaded under it");
   expect(g_blocks.empty() && g_rested, "nothing of it is kept but the picture shown");

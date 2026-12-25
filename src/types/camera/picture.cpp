@@ -369,6 +369,11 @@ bool adopt_parked(PictureTile& tile) {
   return false;
 }
 
+// The finger and what follows it come first, on every device: decoding and
+// drawing a picture took the loop's time from the readings of the finger. Under
+// a popup nothing of the video shows.
+bool videos_rest() { return DisplayManager::isTouchHeld() || page_slide::active() || popup_shell_active(); }
+
 // Shows the video's decoded picture and hands the next one to the decoder.
 void service_videos(uint32_t now) {
   tile_video::Player* player = nullptr;
@@ -405,12 +410,7 @@ void service_videos(uint32_t now) {
     return;
   }
   s_resting = false;
-  // The finger and the page that moves with it come first; under a popup
-  // nothing of the video shows.
-  if (!tile_video::decoderFree() || popup_shell_active() || page_slide::active()) return;
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-  if (DisplayManager::isTouchHeld()) return;
-#endif
+  if (!tile_video::decoderFree() || videos_rest()) return;
   PictureTile* next = nullptr;
   for (PictureTile* tile : g_tiles) {
     if (tile->plays && tile->video->due(now) &&
@@ -498,7 +498,7 @@ void video_arrived(const char* topic, const char* entity_id, uint16_t width, uin
   for (PictureTile* tile : g_tiles) {
     if (tile->plays && tile->entity.equalsIgnoreCase(entity_id) && tile->picture_w == width &&
         tile->picture_h == height && tile->fit == fit) {
-      tile->video->arrive(topic, jpeg, length);
+      tile->video->arrive(topic, jpeg, length, videos_rest());
       taken = true;
     }
   }
@@ -507,6 +507,11 @@ void video_arrived(const char* topic, const char* entity_id, uint16_t width, uin
 
 void service() {
   bridge_images::service();
+  // A page goes with the finger: until it stands nothing of a picture is
+  // decoded, drawn or asked for. Any of it held the loop up for 10 ms and more,
+  // and the page behind the finger jumped (user 2026-12-25: swiping jerks where
+  // such a tile is).
+  if (page_slide::active()) return;
   const uint32_t now = millis();
   while (!g_parked.empty() && now - g_parked.front().since_ms >= kParkedMs) {
     tile_video::freeImage(g_parked.front().dsc);

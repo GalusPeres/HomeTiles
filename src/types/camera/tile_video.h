@@ -47,8 +47,10 @@ class Player {
   // Another camera, or the tile left the screen: nothing of the video stays
   // but what the tile shows.
   void stop(const char* name);
-  // A picture came; the one that still waited makes room.
-  void arrive(const char* topic, const uint8_t* jpeg, size_t length);
+  // A picture came; the one that still waited makes room. `rests`: none is
+  // decoded for now (a finger, a page that moves), so the Bridge hears of the
+  // one that made room only when the video goes on and sends nothing until then.
+  void arrive(const char* topic, const uint8_t* jpeg, size_t length, bool rests);
   // A picture waits and it is its time.
   bool due(uint32_t now) const { return waiting_.length && now - started_ms_ >= every_ms_ && now >= retry_ms_; }
   uint32_t waitingSince() const { return waiting_since_; }
@@ -71,6 +73,7 @@ class Player {
   static bool fill(Bytes& bytes, const uint8_t* data, size_t length);
   static void release(Bytes& bytes);
   void answer();
+  void answerOwed();
   void report(const char* name, uint32_t now, bool last);
 
   uint16_t width_;
@@ -83,6 +86,7 @@ class Player {
   uint32_t started_ms_ = 0;
   uint32_t every_ms_ = kEveryMs;
   uint32_t retry_ms_ = 0;
+  uint32_t owed_ = 0;  // answers kept back while the video rested
   // For the log line, since it was last written.
   uint32_t report_ms_ = 0;
   uint32_t shown_ = 0;

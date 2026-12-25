@@ -91,8 +91,10 @@ On the panel (`src/types/camera/tile_video.*`) the newest picture waits, is
 decoded in a task of its own beside the display
 (`src/video/tile_video_decoder.*`: JPEG hardware on the P4 and S31,
 esp_new_jpeg on the S3), gets the card's corners there and is shown by the
-loop. Nothing is decoded while a page moves or, on the S3, a finger touches the
-screen. The popup's and the full screen's stream are not involved.
+loop. Nothing is decoded while a finger touches the screen or a page moves with
+it, and the Bridge gets the answers of that time only afterwards, so it sends
+nothing meanwhile. A moving page also keeps stills and topic changes back. The
+popup's and the full screen's stream are not involved.
 
 ## Message
 

@@ -59,6 +59,27 @@ struct Slide {
 Slide g_slide;
 Speed g_speed;
 
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+// Measurement, test builds only: how evenly the finger was read while the page
+// went with it. `gap`: the longest time between two readings, until the new page
+// was drawn and after that.
+struct Reading {
+  uint32_t readings = 0, places = 0, last_us = 0, gap_drawing_us = 0, gap_us = 0;
+} g_reading;
+void note_reading() {
+  const uint32_t now_us = micros();
+  uint32_t& gap_us = g_slide.drawn ? g_reading.gap_us : g_reading.gap_drawing_us;
+  if (now_us - g_reading.last_us > gap_us) gap_us = now_us - g_reading.last_us;
+  g_reading.last_us = now_us;
+  ++g_reading.readings;
+}
+void report_reading() {
+  Serial.printf("[Slide] Finger read %lu times, %lu new places, longest gap %lu us while the page was drawn, %lu us after\n",
+                static_cast<unsigned long>(g_reading.readings), static_cast<unsigned long>(g_reading.places),
+                static_cast<unsigned long>(g_reading.gap_drawing_us), static_cast<unsigned long>(g_reading.gap_us));
+}
+#endif
+
 // The framebuffer the new page goes into holds an older picture: every pixel
 // is drawn. Through the top layer, which always spans the screen
 // (hidden_ui_frame.h).
@@ -151,6 +172,9 @@ void finish() {
                 static_cast<long>(g_slide.last_at - g_slide.down_at), static_cast<long>(g_slide.length),
                 static_cast<unsigned long>(now - g_slide.begin_ms), static_cast<unsigned long>(pictures),
                 static_cast<unsigned long>(longest_us), static_cast<unsigned long>(late));
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+  report_reading();
+#endif
   if (forward) {
     tell(true);
     return;
@@ -215,6 +239,10 @@ bool start(PageWay way, Point down, uint32_t down_ms, Point now, const Pull& pul
   }
   g_slide.from_folder = from_folder;
   g_slide.begin_ms = g_slide.polled_ms = millis();
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+  g_reading = {};
+  g_reading.last_us = micros();
+#endif
   g_slide.down_ms = g_slide.begin_ms - down_ms;
   g_slide.length = way_is_upright(way) ? grid_layout::screen_h() - head : grid_layout::screen_w();
   // A flick may be over with the next reading: its start counts too.
@@ -239,6 +267,9 @@ void touch(bool pressed, int32_t x, int32_t y) {
   if (!g_slide.active || g_slide.released) return;
   const uint32_t gone_ms = millis() - g_slide.polled_ms;
   g_slide.polled_ms = millis();
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+  note_reading();
+#endif
   if (!pressed || another_touch(g_slide.last_at, along(g_slide.way, x, y), gone_ms, g_slide.length)) {
     release();
     return;
@@ -250,7 +281,11 @@ void touch(bool pressed, int32_t x, int32_t y) {
     return;
   }
   touch_sample::Sample sample;
-  if (touch_sample::take(sample)) display_slide::follow(place_of(along(g_slide.way, sample.x, sample.y) - g_slide.down_at), sample.us);
+  if (!touch_sample::take(sample) || sample.again) return;
+#if defined(HOMETILES_ISSUE38_BETA) || defined(HOMETILES_TEST_BETA)
+  ++g_reading.places;
+#endif
+  display_slide::follow(place_of(along(g_slide.way, sample.x, sample.y) - g_slide.down_at), sample.us);
 }
 
 void poll() {

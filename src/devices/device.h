@@ -131,9 +131,10 @@ fs::FS& storageFS();
 // no-op; the ESP32-S3 RGB board uses it to hide unavoidable main-flash stalls
 // until the continuously scanned panel has re-synchronised.
 // A brief one, a few settings in NVS (4 to 6 ms), leaves the picture on: the
-// panel's pixel clock stands still for it (rgb_pause.h).
-enum class StorageWrite : uint8_t { Files, Brief };
-void storageWriteBegin(StorageWrite kind = StorageWrite::Files);
+// panel's pixel clock stands still for it (rgb_pause.h). So do the small files
+// of a tile that is changed or moved: it stands still for each of their pieces.
+enum class StorageWrite : uint8_t { Long, SmallFiles, Brief };
+void storageWriteBegin(StorageWrite kind = StorageWrite::Long);
 void storageWriteEnd();
 
 class ScopedStorageWrite {
@@ -141,7 +142,9 @@ class ScopedStorageWrite {
   explicit ScopedStorageWrite(bool active = true) : active_(active) {
     if (active_) storageWriteBegin();
   }
-  explicit ScopedStorageWrite(StorageWrite kind) : active_(true) { storageWriteBegin(kind); }
+  explicit ScopedStorageWrite(StorageWrite kind, bool active = true) : active_(active) {
+    if (active_) storageWriteBegin(kind);
+  }
   ~ScopedStorageWrite() {
     if (active_) storageWriteEnd();
   }

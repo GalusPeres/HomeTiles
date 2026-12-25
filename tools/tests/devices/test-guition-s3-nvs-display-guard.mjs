@@ -78,7 +78,7 @@ for (const marker of [
 
 const combinedGuardMarker =
   'Device::ScopedStorageWrite settings_visibility_storage_write(\n' +
-  '        settings_visibility_commit_needed);';
+  '        Device::StorageWrite::SmallFiles, settings_visibility_commit_needed);';
 requireMarker(
   saveMqttBody,
   '#if defined(DEVICE_ESP32_S3_RGB_480)\n' +

@@ -247,17 +247,30 @@ struct GuardedPanel {
                   goes_on ? "the picture goes on" : "no good on this panel, settings are written behind a dark screen until the restart");
     return goes_on;
   }
+  static bool pace() { return rgb_pause::pace_begin(); }
+  static bool unpace() {
+    rgb_pause::Paced paced;
+    const bool well = rgb_pause::pace_end(paced);
+    Serial.printf("[Display/S3] Files written in %lu ms, the pixel clock stood still %lu times for %lu us at most, %lu ms in all: %s\n",
+                  static_cast<unsigned long>(paced.took_ms), static_cast<unsigned long>(paced.pauses),
+                  static_cast<unsigned long>(paced.longest_us), static_cast<unsigned long>(paced.stood_us / 1000U),
+                  well ? "the picture goes on" : "no good on this panel, written behind a dark screen until the restart");
+    return well;
+  }
   static void darken() { DeviceImpl::storageWriteBegin(); }
   static void lighten() { DeviceImpl::storageWriteEnd(); }
 };
-StorageGuard<GuardedPanel> g_storage_guard;
+using S3StorageGuard = StorageGuard<GuardedPanel>;
+S3StorageGuard g_storage_guard;
 
 }  // namespace
 #endif
 
 void storageWriteBegin(StorageWrite kind) {
 #if S3_STORAGE_GUARD
-  g_storage_guard.begin(kind == StorageWrite::Brief);
+  g_storage_guard.begin(kind == StorageWrite::Brief        ? S3StorageGuard::Kind::Brief
+                        : kind == StorageWrite::SmallFiles ? S3StorageGuard::Kind::Paced
+                                                           : S3StorageGuard::Kind::Long);
 #else
   (void)kind;
 #endif

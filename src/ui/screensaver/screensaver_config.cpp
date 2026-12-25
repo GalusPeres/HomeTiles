@@ -394,7 +394,7 @@ bool ScreensaverConfigStore::load() {
   fs::FS& fs = Device::storageFS();
   if (loadPath(kConfigTmpPath)) {
 #if defined(DEVICE_ESP32_S3_RGB_480)
-    Device::ScopedStorageWrite storage_write;
+    Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
 #endif
     fs.remove(kConfigPath);
     fs.rename(kConfigTmpPath, kConfigPath);
@@ -404,7 +404,7 @@ bool ScreensaverConfigStore::load() {
     config_ok = true;
   } else if (loadPath(kConfigBackupPath)) {
 #if defined(DEVICE_ESP32_S3_RGB_480)
-    Device::ScopedStorageWrite storage_write;
+    Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
 #endif
     fs.remove(kConfigPath);
     fs.rename(kConfigBackupPath, kConfigPath);
@@ -536,7 +536,7 @@ bool ScreensaverConfigStore::save() {
   if (!Device::storageReady()) return false;
   normalize();
 #if defined(DEVICE_ESP32_S3_RGB_480)
-  Device::ScopedStorageWrite storage_write;
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
 #endif
   fs::FS& fs = Device::storageFS();
   if (!fs.exists(kConfigDir) && !fs.mkdir(kConfigDir)) return false;
@@ -616,7 +616,7 @@ bool ScreensaverConfigStore::replaceFromJson(const String& json, String& error,
   serializeJson(doc, normalized_json);
 
 #if defined(DEVICE_ESP32_S3_RGB_480)
-  Device::ScopedStorageWrite storage_write;
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
 #endif
   fs::FS& fs = Device::storageFS();
   if (!fs.exists(kConfigDir) && !fs.mkdir(kConfigDir)) {

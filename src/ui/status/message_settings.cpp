@@ -210,7 +210,7 @@ bool store() {
   json.reserve(1024);
   appendJson(json);
   fs::FS& fs = Device::storageFS();
-  Device::storageWriteBegin();
+  Device::storageWriteBegin(Device::StorageWrite::SmallFiles);
   const String tmp = String(kFile) + ".tmp";
   bool ok = false;
   File file = fs.open(tmp, "w");

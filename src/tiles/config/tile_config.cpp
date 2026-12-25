@@ -30,7 +30,7 @@ static constexpr uint8_t LEGACY_TAB_SETTINGS = 3;
 
 class ScopedStorageWriteDisplayGuard {
  public:
-  ScopedStorageWriteDisplayGuard() { Device::storageWriteBegin(); }
+  ScopedStorageWriteDisplayGuard() { Device::storageWriteBegin(Device::StorageWrite::SmallFiles); }
   ~ScopedStorageWriteDisplayGuard() { Device::storageWriteEnd(); }
 
   ScopedStorageWriteDisplayGuard(const ScopedStorageWriteDisplayGuard&) = delete;
@@ -607,7 +607,7 @@ static void promoteRecoveryFile(const String& candidatePath, const String& fileP
   if (!storageFS().exists(candidatePath)) return;
 
 #if defined(DEVICE_ESP32_S3_RGB_480)
-  Device::ScopedStorageWrite storage_write;
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
 #endif
   if (storageFS().exists(filePath)) {
     const String badPath = filePath + ".bad";

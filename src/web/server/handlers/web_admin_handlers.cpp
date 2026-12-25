@@ -395,7 +395,7 @@ void WebAdminServer::handleSaveMQTT() {
   // one nested display guard so the RGB scanout is restarted only once.
   {
     Device::ScopedStorageWrite settings_visibility_storage_write(
-        settings_visibility_commit_needed);
+        Device::StorageWrite::SmallFiles, settings_visibility_commit_needed);
     commit_settings();
   }
 #else

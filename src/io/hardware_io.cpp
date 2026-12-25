@@ -1061,7 +1061,7 @@ bool HardwareIoManager::saveChannels(
   String json;
   serializeJson(doc, json);
 #if defined(DEVICE_ESP32_S3_RGB_480)
-  Device::ScopedStorageWrite storage_write;
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
 #endif
   fs::FS& fs = Device::storageFS();
   if (!fs.exists(kConfigDir) && !fs.mkdir(kConfigDir)) return false;
@@ -1763,7 +1763,7 @@ void HardwareIoManager::saveLight(const HardwareIoChannelConfig& config, const l
   const uint8_t saved[6] = {light.brightness, light.speed, static_cast<uint8_t>(light.effect),
                             light.color.r, light.color.g, light.color.b};
 #if defined(DEVICE_ESP32_S3_RGB_480)
-  Device::ScopedStorageWrite storage_write;
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
 #endif
   Preferences prefs;
   if (!prefs.begin(kLightPrefs, false)) return;

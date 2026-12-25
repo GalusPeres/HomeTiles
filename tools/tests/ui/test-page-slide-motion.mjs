@@ -15,6 +15,8 @@ const out = compileAndRun({
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
+#include <random>
 #include <utility>
 #include <vector>
 #include "src/ui/navigation/page_slide_motion.h"
@@ -161,6 +163,49 @@ int main() {
     CHECK(behind(kAtTheFinger) < 35 && behind(Follow{}) > 80);
   }
 
+  // The start on a chip that holds a finger back and then gives its way in one
+  // or two leaps (Waveshare 4B with b72, its log and the user's video: the page
+  // shot 130 pixels ahead and came back). The points before the page moved are
+  // the log's, then the finger goes on at speeds of the same log. The page never
+  // turns back under a finger that goes on, is hardly ahead of it, and is with
+  // it after a tenth of a second.
+  {
+    struct Point { int ms, place; };
+    const std::vector<std::vector<Point>> starts = {
+      {{0, 0}, {101, 0}, {118, 39}, {135, 73}}, {{0, 0}, {101, 6}, {118, 20}, {135, 75}}, {{0, 0}, {118, 16}, {135, 49}},
+      {{0, 0}, {67, 10}, {84, 57}}, {{0, 0}, {84, 6}, {101, 70}}, {{0, 0}, {135, 3}, {152, 15}, {169, 21}}, {{0, 0}, {51, 3}, {67, 80}},
+      {{0, 0}, {15, 7}, {39, 16}, {55, 36}, {71, 65}}, {{0, 0}, {27, 42}}};
+    std::minstd_rand random(11);
+    int32_t back = 0, ahead = 0, behind = 0;
+    for (const auto& start : starts) for (int speed : {120, 300, 480, 900, 1500}) for (const Follow& follow : {Follow{}, kAtTheFinger}) for (int turn = 0; turn < 20; ++turn) {
+      Motion s;
+      s.begin(720, 160, follow);
+      const uint32_t t0 = now;
+      for (const Point& p : start) s.follow(p.place, t0 + p.ms * 1000);
+      double place = start.back().place, chip = start.back().ms * 1000.0 + 16700;
+      double read = start.back().ms * 1000.0 + 6000 + random() % 9000, picture = start.back().ms * 1000.0 + 7000 + random() % 16885;
+      const double drawn = picture + 24000;
+      int32_t at = 0, last_told = start.back().place;
+      for (int i = 0; i < 14; ++i, picture += 16885) {
+        for (; read <= picture; read += 8000 + random() % 3000) {
+          for (; chip <= read; chip += 16700) place += speed * 0.0167;
+          const int32_t told = static_cast<int32_t>(std::lround(place));
+          if (told != last_told) s.follow(last_told = told, t0 + static_cast<uint32_t>(read));
+        }
+        if (picture > drawn) s.open();
+        const int32_t next = s.next(t0 + static_cast<uint32_t>(picture));
+        back = std::max(back, at - next);
+        ahead = std::max(ahead, next - last_told - speed / 40);
+        if (i == 6) behind = std::max(behind, last_told - next - speed / 40);
+        at = next;
+      }
+      now = t0 + 600000;
+    }
+    std::fprintf(stderr, "leaps at the start: back %d, ahead %d, behind %d\n", static_cast<int>(back), static_cast<int>(ahead), static_cast<int>(behind));
+    CHECK(back <= 1);
+    CHECK(ahead <= 14);  // a finger that slows down from 1500 to 120 at once
+    CHECK(behind <= 12);
+  }
   // The finger's speed: steady, rested before the lift, and one point only.
   Speed v;
   CHECK(v.at(0) == 0);

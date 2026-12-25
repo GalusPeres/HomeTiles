@@ -48,6 +48,41 @@ class Finger {
     count_ = count_ + 1;
   }
 
+  // When the last point came; 0: none yet.
+  __attribute__((always_inline)) inline uint32_t last_us() const {
+    const uint32_t count = count_;
+    return count ? points_[count - 1].us : 0;
+  }
+  // The line of a finger that has only just begun to pull. Many a chip holds a
+  // finger that starts for up to 100 ms and then gives its way in one or two
+  // leaps, 39 and 73 pixels on the Waveshare 4B for a finger that goes 8 in
+  // that time (video 2026-12-26). So it is not beyond its last point, and as
+  // fast as on its whole way so far, or since `start_us`, the last point the
+  // page started with, once there is a newer one.
+  __attribute__((always_inline)) inline void begins(Line& line, uint32_t start_us) const {
+    const uint32_t count = count_;
+    if (!count) return;
+    const Point& last = points_[count - 1];
+    uint32_t from = 0;
+    while (last.us != start_us && from + 1 < count && points_[from].us != start_us) ++from;
+    const int32_t way16 = last.place16 - points_[from].place16;
+    const uint32_t took_us = last.us - points_[from].us;
+    line.speed = took_us ? static_cast<int32_t>(static_cast<int64_t>(way16) * 62500 / static_cast<int64_t>(took_us)) : 0;
+    if (line.speed >= 0 ? line.place16 > last.place16 : line.place16 < last.place16) line.place16 = last.place16;
+  }
+
+  __attribute__((always_inline)) inline int32_t last_place16() const {
+    const uint32_t count = count_;
+    return count ? points_[count - 1].place16 : 0;
+  }
+  // Only the last ones count from here on.
+  __attribute__((always_inline)) inline void keep_last(uint32_t most) {
+    const uint32_t count = count_;
+    if (count <= most) return;
+    for (uint32_t i = 0; i < most; ++i) points_[i] = points_[count - most + i];
+    count_ = most;
+  }
+
   // False: no point yet.
   __attribute__((always_inline)) inline bool at(uint32_t now_us, Line& line) const {
     const uint32_t count = count_;
@@ -126,6 +161,7 @@ class Motion {
     follow_ = follow;
     finger_.begin(follow);
     fresh_ = true;
+    begins_ = kBegins;
     place_ = 0;
     place256_ = 0;
     speed65536_ = 0;
@@ -214,10 +250,21 @@ class Motion {
   // so it moves evenly from picture to picture: a slow one more calmly, a
   // fast one with less delay.
   __attribute__((always_inline)) inline void follow_finger(uint32_t now_us) {
-    const uint32_t gone_us = now_us - last_us_;
+    // The first picture has none before it: taken for 50 ms after one, the page
+    // went three pictures ahead of the finger and then back.
+    const uint32_t gone_us = fresh_ ? kFirstPictureUs : now_us - last_us_;
     last_us_ = now_us;
+    // Until the chip has told of it often enough since the page started.
+    if (begins_ && (fresh_ || finger_.last_us() != known_us_)) {
+      // The chip's leaps are behind it then.
+      if (fresh_) start_us_ = finger_.last_us();
+      else if (--begins_ == 0) finger_.keep_last(kBegins + 1);
+      known_us_ = finger_.last_us();
+    }
     Finger::Line finger;
     if (!finger_.at(now_us, finger)) return;
+    if (begins_) finger_.begins(finger, start_us_);
+    const int32_t was256 = place256_;
     const int32_t picture_us = gone_us > 50000U ? 50000 : static_cast<int32_t>(gone_us);
     const int32_t quick = finger.speed < 0 ? -finger.speed : finger.speed;
     // The finger's way in one picture, in 1/65536 pixels.
@@ -231,7 +278,7 @@ class Motion {
       // picture: most of the way at once, then along with the finger.
       fresh_ = false;
       speed65536_ = own;
-      place256_ += own / 256 + gap * 5 / 8;
+      place256_ += own / 256 + (finger.place16 * 16 - place256_ - own / 256) * 5 / 8;
     } else {
       int32_t part = follow_.calm + (follow_.quick - follow_.calm) * (quick < 500 ? quick : 500) / 500;
       const int32_t by_gap = wide / 60;
@@ -240,6 +287,14 @@ class Motion {
       speed65536_ += gap * (part * part * 141 / 256) / 256;
       // Where the finger rests, the page comes to rest.
       if (quick < 20) speed65536_ -= speed65536_ / 4;
+    }
+    // Nor with its own speed past a finger that is not known yet.
+    if (begins_) {
+      const int32_t told256 = finger_.last_place16() * 16;
+      const bool past = told256 >= was256 ? place256_ > told256 : place256_ < told256;
+      if (past) {
+        place256_ = told256;
+      }
     }
     const int32_t most256 = limit_ * 256;
     if (place256_ < 0 || place256_ > most256) {
@@ -250,10 +305,15 @@ class Motion {
   }
 
   static constexpr int32_t kCatchUp256 = 40 * 256;
+  static constexpr uint32_t kFirstPictureUs = 16000;
+  static constexpr int32_t kBegins = 4;
 
   Finger finger_;
   Follow follow_;
   bool fresh_ = true;  // no picture yet
+  int32_t begins_ = kBegins;  // so many points more until the finger is known
+  uint32_t known_us_ = 0;
+  uint32_t start_us_ = 0;
   uint32_t last_us_ = 0;
   int32_t place256_ = 0;     // in 1/256 pixels
   int32_t speed65536_ = 0;   // of the page, in 1/65536 pixels per picture

@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include "src/devices/common/display_slide.h"
+#include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_readout.h"
@@ -545,10 +546,19 @@ bool DeviceGuitionJC1060F570C::displayBeginFullFrames() {
   for (const uint32_t started = millis(); !rgb_page_slide::left() && millis() - started < 100;) delay(1);
   std::memcpy(g_second, g_framebuffer, kFrameBytes);
   writeBack(g_second, 0, kPanelHeight);
-  std::memset(g_framebuffer, 0, kFrameBytes);
+  // The last picture in the full screen's place, or black.
+  constexpr size_t kTopPixels = static_cast<size_t>(kFullTop) * kPanelWidth;
+  constexpr size_t kBottomPixels = static_cast<size_t>(kFullTop + kFullRows) * kPanelWidth;
+  const bool painted = full_frame_paint::into(g_framebuffer + kTopPixels);
+  if (painted) {
+    std::memset(g_framebuffer, 0, kTopPixels * sizeof(uint16_t));
+    std::memset(g_framebuffer + kBottomPixels, 0, kFrameBytes - kBottomPixels * sizeof(uint16_t));
+  } else {
+    std::memset(g_framebuffer, 0, kFrameBytes);
+  }
   writeBack(g_framebuffer, 0, kPanelHeight);
   g_full_frames = true;
-  Serial.printf("%s Full screen: UI kept, screen black\n", kLogTag);
+  Serial.printf("%s Full screen: UI kept, %s\n", kLogTag, painted ? "the last picture shown" : "screen black");
   return true;
 }
 
@@ -571,6 +581,7 @@ bool DeviceGuitionJC1060F570C::displaySubmitFullFrame() { return g_full_frames; 
 void DeviceGuitionJC1060F570C::displayEndFullFrames() {
   if (!g_full_frames) return;
   g_full_frames = false;
+  full_frame_paint::into(g_second);
   std::memcpy(g_framebuffer, g_second, kFrameBytes);
   writeBack(g_framebuffer, 0, kPanelHeight);
   if (!g_slides) {

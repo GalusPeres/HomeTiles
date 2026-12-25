@@ -14,6 +14,20 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb,
 void camera_stream_keep_jpeg(bool keep);
 bool camera_stream_take_kept_jpeg(uint8_t*& jpeg, size_t& bytes);
 void camera_stream_stop();
+// The picture on screen, for the other view's start (picture_fit.h); asked for
+// before camera_stream_stop(). `owned` is the caller's from here on (free(), no
+// LVGL image may show it any more); without it the pixels are the panel's
+// framebuffer, there until the next full frame or Device::displayEndFullFrames().
+// Width and height as in memory: a P4 full frame lies as the panel scans it.
+struct CameraPicture {
+  const uint16_t* pixels = nullptr;
+  uint16_t* owned = nullptr;
+  uint16_t width = 0;
+  uint16_t height = 0;
+  uint16_t stride = 0;
+  bool swapped = false;
+};
+bool camera_stream_take_shown(CameraPicture& picture);
 void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label);
 void camera_stream_set_external_status(const char* text, bool error = false);
 // The last status was an error (the popup shows it over the picture).

@@ -165,6 +165,8 @@ bool g_full_mode = false;
 bool g_full_shown = false;
 uint16_t g_full_width = 0;
 uint16_t g_full_height = 0;
+// Where the full frame on screen lies (camera_stream_take_shown()).
+const uint16_t* g_full_on_screen = nullptr;
 constexpr uint8_t kFullJpegSlots = 2;
 uint8_t* g_full_jpeg[kFullJpegSlots] = {};
 size_t g_full_jpeg_bytes[kFullJpegSlots] = {};
@@ -412,7 +414,8 @@ static int8_t acquire_write_buffer() {
   int8_t selected = -1;
   portENTER_CRITICAL(&g_state_mux);
   for (uint8_t i = 0; i < kFrameBufferCount; ++i) {
-    if (g_frame_states[i] == FrameState::Free) {
+    // One given away (camera_stream_take_shown()) has no pixels any more.
+    if (g_frame_states[i] == FrameState::Free && g_pixels[i]) {
       selected = static_cast<int8_t>(i);
       break;
     }
@@ -2030,6 +2033,7 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   }
   g_full_mode = full_screen;
   g_full_shown = false;
+  g_full_on_screen = nullptr;
   // Nothing of an earlier stream is taken for this one's picture.
   g_keep_jpeg = false;
   {
@@ -2149,11 +2153,38 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   return true;
 }
 
+bool camera_stream_take_shown(CameraPicture& picture) {
+  picture = CameraPicture{};
+  if (g_full_shown) {
+    picture.pixels = g_full_on_screen;
+    picture.width = picture.stride = g_full_width;
+    picture.height = g_full_height;
+    return picture.pixels != nullptr;
+  }
+  portENTER_CRITICAL(&g_state_mux);
+  const int8_t index = g_displayed_index;
+  if (index >= 0 && index < static_cast<int8_t>(kFrameBufferCount) &&
+      g_frame_states[index] == FrameState::Displayed && g_pixels[index]) {
+    picture.pixels = picture.owned = g_pixels[index];
+    picture.width = g_images[index].header.w;
+    picture.height = g_images[index].header.h;
+    picture.stride = g_images[index].header.stride / sizeof(uint16_t);
+    picture.swapped = CAMERA_STREAM_DIRECT;
+    g_pixels[index] = nullptr;
+    g_images[index].data = nullptr;
+    g_frame_states[index] = FrameState::Free;
+    g_displayed_index = -1;
+  }
+  portEXIT_CRITICAL(&g_state_mux);
+  return picture.pixels != nullptr;
+}
+
 void camera_stream_stop() {
   const bool was_active = task_is_active();
   g_stop_requested = true;
   // The UI no longer decodes full-screen frames; the worker frees the slots.
   g_full_shown = false;
+  g_full_on_screen = nullptr;
   g_first_shown_ms = 0;
   Device::displayEndFullFramePreview();
   Serial.printf("[CameraStream] Stop requested (active=%s)\n",
@@ -2230,6 +2261,7 @@ static void process_full_frame() {
     if (result == ESP_OK && decoded_bytes >= frame_bytes) {
       shown = Device::displaySubmitFullFrame();
       if (shown) {
+        g_full_on_screen = frame;
         if (!g_first_shown_ms) g_first_shown_ms = millis();
         g_full_gaps.note(millis());
         ++g_full_frames;
@@ -2490,6 +2522,7 @@ bool camera_stream_start(const char*, uint32_t, bool, uint16_t, uint16_t) {
   return false;
 }
 
+bool camera_stream_take_shown(CameraPicture&) { return false; }
 void camera_stream_stop() {}
 void camera_stream_process_ui(lv_obj_t*, lv_obj_t*) {}
 void camera_stream_set_external_status(const char*, bool) {}

@@ -13,6 +13,7 @@
 
 #include "src/core/display/display_flush_gate.h"
 #include "src/core/display/dma2d_arbiter.h"
+#include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_readout.h"
@@ -990,13 +991,15 @@ bool DeviceM5StacksTab5::displayBeginFullFrames() {
     Serial.println("[Device/M5StacksTab5] Full screen: no memory for the UI copy");
     return false;
   }
-  // The UI as the panel scans it (PPA writes reach memory only), then black.
+  // The UI as the panel scans it (PPA writes reach memory only), then the last
+  // picture in the full screen's place, or black.
   sync_panel_fb(true);
   std::memcpy(g_full_ui_copy, g_panel_fb, kPanelFrameBytes);
-  std::memset(g_panel_fb, 0, kPanelFrameBytes);
+  const bool painted = full_frame_paint::into(g_panel_fb);
+  if (!painted) std::memset(g_panel_fb, 0, kPanelFrameBytes);
   sync_panel_fb(false);
   g_full_active = true;
-  Serial.println("[Device/M5StacksTab5] Full screen: UI kept, screen black");
+  Serial.printf("[Device/M5StacksTab5] Full screen: UI kept, %s\n", painted ? "the last picture shown" : "screen black");
   return true;
 }
 
@@ -1023,6 +1026,7 @@ void DeviceM5StacksTab5::displayEndFullFrames() {
   if (!g_full_active) return;
   g_full_active = false;
   if (g_full_ui_copy && g_panel_fb) {
+    full_frame_paint::into(g_full_ui_copy);
     std::memcpy(g_panel_fb, g_full_ui_copy, kPanelFrameBytes);
     sync_panel_fb(false);
   }

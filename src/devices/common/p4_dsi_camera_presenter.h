@@ -136,9 +136,9 @@ class Presenter {
   // orientation go straight from the JPEG decoder into the inactive
   // framebuffer and are swapped in, without the PPA. fullFrameInfo gives that
   // size and the clockwise turn the Bridge applies (the PPA's turn for this
-  // rotation). beginFullFrames keeps a copy of the UI shown now and turns the
-  // screen black at once until the first full frame; endFullFrames puts the
-  // copy back at once. LVGL must not draw in between.
+  // rotation). beginFullFrames keeps a copy of the UI shown now and shows the
+  // caller's picture (full_frame_paint.h) or black until the first full frame;
+  // endFullFrames puts the copy back at once. LVGL must not draw in between.
   bool fullFrameInfo(uint8_t rotation, uint16_t& width, uint16_t& height,
                      uint16_t& turn_cw) const;
   bool beginFullFrames();

@@ -14,6 +14,7 @@
 #include <esp_ldo_regulator.h>
 #include <string.h>
 
+#include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_engine.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
@@ -539,10 +540,12 @@ bool DeviceWaveshare4B::displayBeginFullFrames() {
   // Arduino_GFX writes through the cache and writes it back: the cache holds
   // the UI as shown.
   memcpy(g_full_ui_copy, framebuffer, bytes);
-  memset(framebuffer, 0, bytes);
+  // The last picture in the full screen's place, or black.
+  const bool painted = full_frame_paint::into(framebuffer);
+  if (!painted) memset(framebuffer, 0, bytes);
   g_gfx->flush(true);
   g_full_active = true;
-  Serial.println("[Device/Waveshare4B] Full screen: UI kept, screen black");
+  Serial.printf("[Device/Waveshare4B] Full screen: UI kept, %s\n", painted ? "the last picture shown" : "screen black");
   return true;
 }
 
@@ -571,6 +574,7 @@ void DeviceWaveshare4B::displayEndFullFrames() {
   g_full_active = false;
   uint16_t* framebuffer = g_gfx ? g_gfx->getFramebuffer() : nullptr;
   if (framebuffer && g_full_ui_copy) {
+    full_frame_paint::into(g_full_ui_copy);
     memcpy(framebuffer, g_full_ui_copy,
            static_cast<size_t>(display_cfg.width) *
                static_cast<size_t>(display_cfg.height) * sizeof(uint16_t));

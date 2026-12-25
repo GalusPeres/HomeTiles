@@ -112,6 +112,7 @@ const harness = String.raw`
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #include "src/devices/common/p4_frame_copier.h"
 #include "src/core/hardware/board_hal.h"
@@ -250,6 +251,48 @@ int main() {
     CHECK(!g_running);
   }
   g_refuses = g_hangs = false;
+
+  // With the last picture (full_frame_paint.h, b67): it is what the panel shows
+  // first, no black before it, and back the UI has the popup's in it at once.
+  {
+    fresh();
+    using full_frame_paint::g_context;
+    using full_frame_paint::g_paint;
+    static const void* on_screen;
+    on_screen = g_scanned;
+    g_paint = [](uint16_t* pixels, void* context) {
+      // Painted out of sight, whole.
+      if (pixels == g_scanned || g_scanned != on_screen) std::abort();
+      for (int i = 0; i < kW * kH; ++i) pixels[i] = *static_cast<const uint16_t*>(context);
+    };
+    uint16_t still = 0x1357;
+    g_context = &still;
+    CHECK(presenter.beginFullFrames());
+    g_paint = nullptr;
+    CHECK(g_scanned != on_screen);
+    for (int i = 0; i < kW * kH; ++i) CHECK(static_cast<const uint16_t*>(g_scanned)[i] == 0x1357);
+    size_t bytes = 0;
+    uint16_t* frame = presenter.acquireFullFrame(bytes);
+    CHECK(frame && frame != g_scanned);
+    for (int i = 0; i < kW * kH; ++i) frame[i] = 0x4242;
+    CHECK(presenter.submitFullFrame());
+    // The caller fits that frame before the UI is back: it is still there.
+    CHECK(frame == g_scanned && frame[9] == 0x4242);
+    on_screen = g_scanned;
+    for (auto& pixel : g_video) pixel = 0x2468;
+    g_paint = [](uint16_t* pixels, void*) {
+      if (pixels == g_scanned || g_scanned != on_screen) std::abort();
+      for (int y = 24; y < 40; ++y) for (int x = 8; x < 24; ++x) pixels[y * kW + x] = 0x2468;
+    };
+    presenter.endFullFrames();
+    g_paint = nullptr;
+    CHECK(g_scanned != on_screen && shows(true) && g_blocks == 0);
+    // The popup's stream lands on it.
+    p4_dsi_camera_presenter::prepareStream();
+    CHECK(shows(true));
+    CHECK(present(0x5555) && shows(true));
+    presenter.end();
+  }
 
   // Left before a frame came: the UI, whole, though its copy was not done.
   fresh();

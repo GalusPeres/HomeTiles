@@ -88,12 +88,14 @@ void displayPrepareFramePreview();
 // Camera full screen (#65; the P4 panels and the S31's, false/nullptr elsewhere):
 // frames in the panel's own size and orientation (the clockwise turn the
 // Bridge applies) go from the JPEG decoder straight into the framebuffer.
-// Begin keeps the UI and turns the screen black, End puts the UI back.
+// Begin keeps the UI and shows what `paint` writes into the first frame
+// (without one the screen turns black), End puts the UI back, with `paint`
+// into it before it shows (common/full_frame_paint.h).
 bool displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw);
-bool displayBeginFullFrames();
+bool displayBeginFullFrames(void (*paint)(uint16_t* pixels, void* context) = nullptr, void* context = nullptr);
 uint16_t* displayAcquireFullFrame(size_t& bytes);
 bool displaySubmitFullFrame();
-void displayEndFullFrames();
+void displayEndFullFrames(void (*paint)(uint16_t* pixels, void* context) = nullptr, void* context = nullptr);
 bool ppaCooldownActive();
 void displayWaitDMA();
 // Best-effort wait for the beginning of a physical panel frame. Devices

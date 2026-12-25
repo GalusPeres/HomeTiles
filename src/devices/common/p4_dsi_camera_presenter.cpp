@@ -1,4 +1,5 @@
 #include "src/devices/common/p4_dsi_camera_presenter.h"
+#include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/p4_dsi_cpu_rotate.h"
 #include "src/devices/common/p4_dsi_page_slide.h"
 #include "src/devices/common/p4_dsi_writeback.h"
@@ -805,12 +806,22 @@ bool Presenter::beginFullFrames() {
                   config_.device_name ? config_.device_name : "P4");
     return false;
   }
-  // Black at once until the first full frame: the inactive framebuffer
-  // cleared, written back, shown (b318's enlarged popup frame was smaller
-  // than the full frame and stood still; the user prefers black).
-  std::memset(inactive, 0, bytes);
-  const bool black = syncCache(inactive, bytes, false) && swapTo(inactive);
-  bool ok = black;
+  // The last picture in the full screen's place, or black, until the first
+  // full frame: into the inactive framebuffer, written back, shown.
+  int32_t top = 0;
+  int32_t rows = 0;
+  const size_t row_pixels = static_cast<size_t>(config_.panel_width);
+  const bool painted = fullFrameRows(top, rows) && full_frame_paint::into(inactive + top * row_pixels);
+  if (painted) {
+    // The rows full frames do not cover.
+    std::memset(inactive, 0, top * row_pixels * sizeof(uint16_t));
+    std::memset(inactive + (top + rows) * row_pixels, 0,
+                (config_.panel_height - top - rows) * row_pixels * sizeof(uint16_t));
+  } else {
+    std::memset(inactive, 0, bytes);
+  }
+  const bool shown = syncCache(inactive, bytes, false) && swapTo(inactive);
+  bool ok = shown;
   // The UI is kept beside that (until b63 before it, 60 ms): nothing writes
   // into its framebuffer before the first full frame (acquireFullFrame()).
   if (ok && !startCopy(ui_copy_, active)) {
@@ -822,7 +833,7 @@ bool Presenter::beginFullFrames() {
     heap_caps_free(ui_copy_);
     ui_copy_ = nullptr;
     // Nothing was written over the UI: it shows again.
-    if (black) {
+    if (shown) {
       finishPendingSwap();
       swapTo(active);
     }
@@ -831,8 +842,9 @@ bool Presenter::beginFullFrames() {
   double_buffer_active_ = true;
   resetMirrorDirty();
   full_frames_ = true;
-  Serial.printf("[CameraDisplay/%s] Full screen: UI kept, screen black\n",
-                config_.device_name ? config_.device_name : "P4");
+  Serial.printf("[CameraDisplay/%s] Full screen: UI kept, %s\n",
+                config_.device_name ? config_.device_name : "P4",
+                painted ? "the last picture shown" : "screen black");
   return true;
 }
 
@@ -882,6 +894,7 @@ void Presenter::endFullFrames() {
   uint16_t* inactive = inactiveFramebuffer();
   if (ui_copy_ && inactive) {
     std::memcpy(inactive, ui_copy_, framebufferBytes());
+    full_frame_paint::into(inactive);
     if (syncCache(inactive, framebufferBytes(), false)) swapTo(inactive);
   }
   heap_caps_free(ui_copy_);

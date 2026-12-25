@@ -1,5 +1,7 @@
 #include "src/devices/device.h"
 
+#include "src/devices/common/full_frame_paint.h"
+
 #if defined(DEVICE_P4_IDF_DSI)
 #include "src/devices/common/p4_dsi_camera_presenter.h"
 #endif
@@ -90,21 +92,32 @@ void displayPrepareFramePreview() {
 bool displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw) {
   return DeviceImpl::displayFullFrameInfo(width, height, turn_cw);
 }
-bool displayBeginFullFrames() { return DeviceImpl::displayBeginFullFrames(); }
+bool displayBeginFullFrames(void (*paint)(uint16_t*, void*), void* context) {
+  full_frame_paint::g_paint = paint;
+  full_frame_paint::g_context = context;
+  const bool begun = DeviceImpl::displayBeginFullFrames();
+  full_frame_paint::g_paint = nullptr;
+  return begun;
+}
 uint16_t* displayAcquireFullFrame(size_t& bytes) {
   return DeviceImpl::displayAcquireFullFrame(bytes);
 }
 bool displaySubmitFullFrame() { return DeviceImpl::displaySubmitFullFrame(); }
-void displayEndFullFrames() { DeviceImpl::displayEndFullFrames(); }
+void displayEndFullFrames(void (*paint)(uint16_t*, void*), void* context) {
+  full_frame_paint::g_paint = paint;
+  full_frame_paint::g_context = context;
+  DeviceImpl::displayEndFullFrames();
+  full_frame_paint::g_paint = nullptr;
+}
 #else
 bool displayFullFrameInfo(uint16_t&, uint16_t&, uint16_t&) { return false; }
-bool displayBeginFullFrames() { return false; }
+bool displayBeginFullFrames(void (*)(uint16_t*, void*), void*) { return false; }
 uint16_t* displayAcquireFullFrame(size_t& bytes) {
   bytes = 0;
   return nullptr;
 }
 bool displaySubmitFullFrame() { return false; }
-void displayEndFullFrames() {}
+void displayEndFullFrames(void (*)(uint16_t*, void*), void*) {}
 #endif
 
 bool ppaCooldownActive() {

@@ -106,6 +106,7 @@ int xTaskCreatePinnedToCore(void (*f)(void*), const char*, uint32_t, void*, unsi
 #include <thread>
 #include <vector>
 #include "src/devices/common/display_slide.h"
+#include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_slide_lists.h"
@@ -372,10 +373,16 @@ int main() {
       using namespace DeviceGuitionJC1060F570C;
       uint16_t width = 0, height = 0, turned = 9;
       if (!displayFullFrameInfo(width, height, turned) || width != W || height != 592 || turned != (turn ? 180 : 0)) return fail("frame info", height);
+      // Turned: with the last picture (full_frame_paint.h) instead of black, and
+      // back with one in the UI.
+      const bool still = turn != 0;
+      if (still) full_frame_paint::g_paint = [](uint16_t* pixels, void*) { for (int i = 0; i < 592 * W; ++i) pixels[i] = 0x1234; };
       if (!displayBeginFullFrames()) return fail("full screen");
+      full_frame_paint::g_paint = nullptr;
       if (display_slide::ready(PageWay::FromLeft)) return fail("a slide under the camera");
       delay(60);
-      for (uint8_t byte : g_shown) if (byte) return fail("black first");
+      const auto* first = reinterpret_cast<const uint16_t*>(g_shown.data());
+      for (int i = 0; i < W * H; ++i) if (first[i] != (still && i >= 4 * W && i < 596 * W ? 0x1234 : 0)) return fail(still ? "the last picture first" : "black first", i / W);
       draw(3, 0, 0, W, 40);  // the UI's clock goes on, out of sight
       static int value; static bool torn; static int seen; value = 0; torn = false; seen = 0;
       g_look = [] {
@@ -402,7 +409,14 @@ int main() {
       }
       if (torn || seen < 25) return fail("a torn frame", seen);
       g_look = nullptr;
+      if (still) full_frame_paint::g_paint = [](uint16_t* pixels, void*) { for (int y = 200; y < 300; ++y) for (int x = 100; x < 400; ++x) pixels[y * W + x] = 0x4321; };
       displayEndFullFrames(); delay(60);
+      full_frame_paint::g_paint = nullptr;
+      if (still) {
+        const auto* back = reinterpret_cast<const uint16_t*>(g_shown.data());
+        for (int y = 200; y < 300; ++y) for (int x = 100; x < 400; ++x) if (back[y * W + x] != 0x4321) return fail("the popup's picture", y);
+        draw(1); draw(3, 0, 0, W, 40); delay(60);
+      }
       for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) if (pixel(x, y) != mark(y < 40 ? 3 : 1, x, y)) return fail("the UI again", y);
       if (g_pictures_taken != (with_slides ? 2 : 1)) return fail("the second picture", g_pictures_taken);
       draw(1, 0, 0, W, 40); delay(60);

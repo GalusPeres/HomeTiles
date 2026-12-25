@@ -87,7 +87,7 @@ display_slide::Engine engine(bool (*ready)(PageWay),
                              bool (*begin)(PageWay, int32_t head, int32_t strip, uint16_t background, uint16_t edge),
                              void (*end)(bool forward), bool (*active)()) {
   return {ready, begin, p4_dsi_page_slide::follow, p4_dsi_page_slide::open, p4_dsi_page_slide::settle,
-          p4_dsi_page_slide::settled, end, active, report, p4_dsi_page_slide::service};
+          p4_dsi_page_slide::settled, end, active, report, p4_dsi_page_slide::service, p4_dsi_page_slide::still};
 }
 
 void start(p4_dsi_camera_presenter::Presenter& presenter, Turn (*turn)()) {
@@ -95,6 +95,7 @@ void start(p4_dsi_camera_presenter::Presenter& presenter, Turn (*turn)()) {
   g_presenter = &presenter;
   g_turn = turn;
   display_slide::offer([] {
+    if (!g_presenter->uiAlone()) return false;
     if (!g_presenter->initSlides()) return true;
     display_slide::use(engine([](PageWay way) { return g_presenter->slideReady(way, g_turn()); },
                               [](PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {

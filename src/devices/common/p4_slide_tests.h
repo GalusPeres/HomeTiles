@@ -3,9 +3,10 @@
 #include <stdint.h>
 
 // Which ways of sending a sliding page row by row this panel keeps up with
-// (p4_dsi_page_slide.h). Tested at a firmware's first start and kept in NVS:
-// a panel that ran dry may show its picture beside its place until the next
-// start, which then finds the answers there.
+// (p4_dsi_page_slide.h). Tested once and kept in NVS: a panel that ran dry may
+// show its picture beside its place until the next start, which then finds the
+// answers there. One that can do everything is not asked again after an
+// update, one that cannot is with every firmware.
 //
 // A start that ends in the middle of the tests (a reset while a console
 // connects) or a test that fails says little on its own: the tests run at up
@@ -43,6 +44,9 @@ struct Trial {
   uint32_t events = 0;    // the channel's that nobody took
 };
 
+// To be raised with every change to how the pieces are sent or tested.
+constexpr uint32_t kVersion = 1;
+
 constexpr uint32_t kMostTrials = 14;
 constexpr uint32_t kRowsTested = 1;
 constexpr uint32_t kAllTested = 2;
@@ -50,6 +54,7 @@ constexpr uint8_t kMostStarts = 3;
 constexpr uint8_t kMostStops = 3;
 
 struct Tested {
+  uint32_t tests = 0;       // kVersion and the ESP-IDF's
   uint32_t firmware = 0;
   uint32_t finished = 0;
   uint32_t period_us = 0;
@@ -67,7 +72,14 @@ struct Tested {
   Trial trials[kMostTrials];
 };
 
-// The rows are to be tested at this start. `kept`: `tested` is this firmware's.
+// What is stored holds for this firmware, too.
+inline bool still_true(const Tested& tested, uint32_t tests, uint32_t firmware) {
+  if (tested.tests != tests || tested.count > kMostTrials) return false;
+  return tested.firmware == firmware ||
+         (tested.finished == kAllTested && tested.sideways >= 0 && tested.upright >= 0 && tested.copies && !tested.no_cards);
+}
+
+// The rows are to be tested at this start. `kept`: `tested` is still true.
 inline bool rows_due(const Tested& tested, bool kept) {
   return !kept || ((!tested.finished || tested.sideways < 0 || tested.upright < 0) && tested.starts < kMostStarts &&
                    tested.stops < kMostStops);

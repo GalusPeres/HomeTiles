@@ -18,6 +18,7 @@ struct Panel {
   bool has = false;
   int starts = 0;
   int tests = 0;
+  uint32_t version = 1;    // of the tests
   std::function<int(int, What, int)> answer;  // start, what, kind: 1 ok, 0 no, -1 the start ends, -2 the panel hangs
   bool hangs = false;
   // One start of the firmware; false: it ended early.
@@ -25,7 +26,7 @@ struct Panel {
     ++starts;
     hangs = false;
     Tested tested = has ? stored : Tested();
-    bool kept = has && tested.firmware == firmware;
+    bool kept = has && still_true(tested, version, firmware);
     struct Hooks {
       Panel& panel; Tested& tested;
       bool run(What what, int kind) {
@@ -44,7 +45,7 @@ struct Panel {
       }
       bool by_timer() { return true; }
       bool panel_runs() { return !panel.hangs; }
-      void keep() { panel.stored = tested; panel.has = true; }
+      void keep() { tested.tests = panel.version; panel.stored = tested; panel.has = true; }
       void restart() { throw Reset(); }
     } hooks{*this, tested};
     try {
@@ -59,7 +60,19 @@ int main() {
   Panel good; good.answer = [](int, What, int) { return 1; };
   if (!good.start(1) || !good.rows() || good.tests != 3) return fail("good panel");
   if (!good.start(1) || good.tests != 3) return fail("tested once only");
-  if (!good.start(2) || good.tests != 6 || good.stored.starts != 1) return fail("a new firmware tests again");
+  if (!good.start(2) || good.tests != 6 || good.stored.starts != 1) return fail("a new firmware tests what is not finished again");
+  // Everything can be done, the copies and cards too: never again, whatever
+  // firmware comes, until the tests are other ones.
+  good.stored.finished = kAllTested; good.stored.copies = 1;
+  if (!good.start(3) || !good.start(4) || good.tests != 6) return fail("a panel that can is not tested after an update");
+  Panel other = good; other.version = 2;
+  if (!other.start(4) || other.tests != 9) return fail("other tests are made");
+  for (int missing = 0; missing < 2; ++missing) {
+    Panel some = good;
+    if (missing) some.stored.no_cards = 1; else some.stored.copies = 0;
+    if (!some.start(2) || some.tests != 6) return fail("the same firmware knows it");
+    if (!some.start(5) || some.tests != 9) return fail("one that cannot do all is tested with every firmware");
+  }
   // A reset at every place of the first start: the next one tests anew.
   for (int at = 1; at <= 3; ++at) {
     Panel panel; int asked = 0;

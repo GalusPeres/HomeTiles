@@ -84,6 +84,9 @@ bool begin_card(const Start& start);
 // Once per loop pass: copies of a page that are complete, and those that are
 // over.
 void service();
+// The page that came in is shown from copies of it, too, until the slide ends:
+// nothing may be drawn into it.
+bool still();
 
 // Since begin(): pictures shown, the longest time between two, and how often
 // the DMA came to a piece of the ring that was not filled yet.

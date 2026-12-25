@@ -62,7 +62,7 @@ long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
   return waits;
 }
 std::vector<uint16_t> from(W * H + 8), to(W * H), out(W * H), sent(W * H);
-std::vector<uint16_t> copies[4];
+std::vector<uint16_t> copies[4], coming_copies[4];
 void paint(bool flipped) {
   // A pixel names its page and its place on the screen.
   for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
@@ -87,6 +87,7 @@ bool read(const RowFrame& frame, int step, const char* what, int moved) {
       };
       bool in = inside(from.data(), from.size()) || inside(to.data(), to.size());
       for (const auto& copy : copies) in = in || (!copy.empty() && inside(copy.data(), copy.size()));
+      for (const auto& copy : coming_copies) in = in || (!copy.empty() && inside(copy.data(), copy.size()));
       if (!in || piece.bytes % (2 * step)) { std::printf("%s outside moved=%d row=%d\n", what, moved, row); return false; }
       std::memcpy(at, reinterpret_cast<const void*>(address), piece.bytes);
       at += piece.bytes;
@@ -100,29 +101,37 @@ int main() {
   // ready: which of the three copies are there.
   for (bool lying : {false, true}) for (int head : {0, 16, 17}) for (bool flipped : {false, true}) for (int ready : {0, 2, 7}) {
     lies = lying;
-    // A head of any height where it is whole rows; copies are for upright panels.
-    if (lies ? ready != 0 : head == 17) continue;
+    // A head of any height where it is whole rows.
+    if (!lies && head == 17) continue;
     paint(flipped);
-    Moving moving;
+    Moving moving, coming;
     for (int k = 1; k < 4; ++k) {
       copies[k].clear();
       if (!(ready >> (k - 1) & 1)) continue;
       copies[k].assign(W * H + 8, 0);
       for (int i = -4; i < W * H + 4 - k; ++i) copies[k][4 + i] = from[4 + i + k];
       moving.at[k] = reinterpret_cast<uintptr_t>(copies[k].data() + 4);
+      if (!lies) continue;
+      // As the firmware makes them (make_copies()): both pages', with the
+      // page's first pixel in front.
+      copies[k].assign(W * H + 4, old_page()[0]);
+      coming_copies[k].assign(W * H + 4, to[0]);
+      for (int i = 0; i < W * H - k; ++i) { copies[k][4 + i] = old_page()[i + k]; coming_copies[k][4 + i] = to[i + k]; }
+      moving.at[k] = reinterpret_cast<uintptr_t>(copies[k].data() + 4);
+      coming.at[k] = reinterpret_cast<uintptr_t>(coming_copies[k].data() + 4);
     }
     for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
       Panel panel; panel.width = row_pixels(); panel.rows = rows_there(); panel.head = head; panel.flipped = flipped; panel.lies = lies;
       const int length = way_length(panel, way);
       if (length != (way_is_upright(way) ? H - head : W)) { std::puts("length"); return 1; }
       for (int moved = -3; moved <= length + 3; ++moved) for (bool new_head : {false, true}) {
-        static RowFrame frame; compose_rows(frame, panel, way, moved, old_page(), to.data(), new_head ? to.data() : old_page(), moving);
+        static RowFrame frame; compose_rows(frame, panel, way, moved, old_page(), to.data(), new_head ? to.data() : old_page(), moving, coming);
         if (!read(frame, 4, "page", moved)) return 1;
         int d = moved < 0 ? 0 : moved > length ? length : moved;
         // One pixel at a time with all three copies, two with the middle one.
         if (!lies && way_is_upright(way) && d < length) d = ready == 7 ? d : ready == 2 ? d / 2 * 2 : d / 4 * 4;
-        // Lying, up and down goes by single rows, to the side in fours.
-        if (lies && !way_is_upright(way) && d < length) d = d / 4 * 4;
+        // Lying, up and down goes by single rows, to the side as the copies allow.
+        if (lies && !way_is_upright(way) && d < length) d = ready == 7 ? d : ready == 2 ? d / 2 * 2 : d / 4 * 4;
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
           int sx = x, sy = y; bool is_new = false;
           if (y < head) is_new = new_head;
@@ -136,13 +145,52 @@ int main() {
           // Up to three rows beside the moving page's edge are empty ones.
           const int edge = way == PageWay::FromBelow ? H - d : head + d;
           if (!lies && way_is_upright(way) && is_new && std::abs(y - edge) <= 3 && !(got & 0x8000)) { ++gaps; continue; }
+          // Lying, up to three columns beside the pages' border come from the
+          // empty rim at the other end of a row.
+          const int border = way == PageWay::FromRight ? W - d : d, column = (got & 0x7FFF) % W;
+          if (lies && !way_is_upright(way) && std::abs(x - border) <= 3 && (column < 4 || column >= W - 4)) { ++gaps; continue; }
           std::printf("lies=%d head=%d flipped=%d ready=%d way=%d moved=%d at %d,%d: %04x not %04x\n", lies, head, flipped, ready, int(way), moved, x, y, got, want); return 1;
         }
         bool right = true;
         waits += send(frame, moved % 3 == 0 ? 0 : moved % 3 == 1 ? 12 : 40, sent.data(), right);
         if (!right || sent != out) { std::printf("ring way=%d moved=%d\n", int(way), moved); return 1; }
         ++pictures;
+        // Tried out, the same pieces show a picture that both framebuffers
+        // hold in its place (stand_still()).
+        const RowFrame moving_frame = frame;
+        static std::vector<uint16_t> was_from, was_to; was_from = from; was_to = to;
+        for (int i = 0; i < W * H; ++i) from[4 + i] = to[i];
+        stand_still(frame, old_page(), to.data());
+        if (!read(frame, 4, "still", moved)) return 1;
+        if (out != to || frame.count != moving_frame.count) { std::puts("the picture moves in a test"); return 1; }
+        for (uint32_t b = 0; b < frame.count; ++b) {
+          if (frame.bands[b].count != moving_frame.bands[b].count || frame.bands[b].end != moving_frame.bands[b].end) { std::puts("other bands"); return 1; }
+          for (uint32_t i = 0; i < frame.bands[b].count; ++i) if (frame.bands[b].pieces[i].bytes != moving_frame.bands[b].pieces[i].bytes) { std::puts("other pieces"); return 1; }
+        }
+        from = was_from; to = was_to;
       }
+    }
+  }
+  // A panel whose pieces may start on any pixel or on every second one (the S3
+  // panels that are copied by the CPU, the PC) needs no copies for that.
+  lies = true;
+  for (int step : {1, 2, 8}) for (bool flipped : {false, true}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft}) for (int moved = 0; moved <= W; ++moved) {
+    paint(flipped);
+    Panel panel; panel.width = W; panel.rows = H; panel.head = 16; panel.flipped = flipped; panel.lies = true; panel.step = step;
+    static RowFrame frame; compose_rows(frame, panel, way, moved, old_page(), to.data(), old_page(), Moving());
+    const int d = moved < W ? moved / step * step : W;
+    for (int row = 0; row < H; ++row) {
+      uint32_t band = 0; while (row >= frame.bands[band].end) ++band;
+      uint8_t* at = reinterpret_cast<uint8_t*>(out.data() + row * W);
+      for (uint32_t i = 0; i < frame.bands[band].count; ++i) {
+        const RowPiece& piece = frame.bands[band].pieces[i];
+        std::memcpy(at, reinterpret_cast<const void*>(piece.base + static_cast<uintptr_t>(row) * W * 2), piece.bytes); at += piece.bytes;
+      }
+    }
+    for (int y = 16; y < H; ++y) for (int x = 0; x < W; ++x) {
+      int sx = way == PageWay::FromRight ? x + d : x - d;
+      const bool is_new = sx < 0 || sx >= W; if (is_new) sx += sx < 0 ? W : -W;
+      if (out[panel_at(flipped, x, y)] != static_cast<uint16_t>((is_new ? 0x8000 : 0) | (y * W + sx))) { std::printf("step=%d way=%d moved=%d at %d,%d\n", step, int(way), moved, x, y); return 1; }
     }
   }
   // Cards: the whole screen, a popup of the screen's height, one in each

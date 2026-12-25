@@ -106,6 +106,8 @@ class Presenter {
   // caller. `head`: the height of the head that stays. initSlides(): once, after
   // the panel runs (p4_dsi_slide_engine.h).
   bool initSlides();
+  // Nothing but the UI is on show, and nobody draws into the other framebuffer.
+  bool uiAlone() const { return !double_buffer_active_ && !full_frames_ && !hidden_ui_ && !sliding_; }
   bool slideReady(PageWay way, p4_dsi_slide_engine::Turn turn) const;
   bool beginSlide(PageWay way, p4_dsi_slide_engine::Turn turn, int32_t head, int32_t strip, uint16_t background, uint16_t edge);
   void endSlide(bool forward);

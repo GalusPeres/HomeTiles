@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include <lvgl.h>
+#include <lvgl_private.h>
 
 #include "src/core/config/config_manager.h"
 #include "src/core/display/display_manager.h"
@@ -27,6 +28,7 @@ namespace {
 constexpr int32_t kStrip = 160;
 constexpr uint32_t kPollMs = 9;
 constexpr uint32_t kRecentUs = 60000;
+constexpr uint32_t kSwitchArrivesMs = 400;
 // At the end of the pages the last one gives way by less than the strip. After
 // a flick it goes on for a moment before it springs back.
 constexpr int32_t kGivesWay = 150;
@@ -84,6 +86,22 @@ void report_reading() {
 // is drawn. Through the top layer, which always spans the screen
 // (hidden_ui_frame.h).
 void redraw_all() { lv_obj_invalidate(lv_layer_top()); }
+
+// Where the panel shows the new page from copies of it (display_slide::still()),
+// it stays as it was drawn until it stands: what changes meanwhile is drawn
+// then. LVGL goes on otherwise. Its timer keeps running, since everything that
+// changes something resumes it.
+void hold_drawing(bool on) {
+  static lv_timer_cb_t held = nullptr;  // what the timer does otherwise
+  if (on == (held != nullptr)) return;
+  lv_display_t* display = lv_display_get_default();
+  lv_timer_t* refresh = display ? lv_display_get_refr_timer(display) : nullptr;
+  if (!refresh) return;
+  const lv_timer_cb_t usual = held;
+  held = on ? refresh->timer_cb : nullptr;
+  lv_timer_set_cb(refresh, on ? [](lv_timer_t*) {} : usual);
+  if (!on) lv_timer_ready(refresh);
+}
 
 // The page stands where the finger is, or gives way to it.
 int32_t place_of(int32_t distance) { return g_slide.pulled ? gives_way(distance, kGivesWay) : distance; }
@@ -154,6 +172,7 @@ void finish_pull() {
 }
 
 void finish() {
+  hold_drawing(false);
   if (g_slide.pulled) {
     finish_pull();
     return;
@@ -306,22 +325,29 @@ void drawn() {
   g_slide.drawn = true;
   g_slide.drawn_ms = millis();
   display_slide::open();
+  hold_drawing(display_slide::still());
   settle_if_ready();
 }
 
 void prepare() { display_slide::want(configManager.getConfig().page_slide); }
 
 void service() {
-  // Switched on in Settings: a panel that has to try it out first goes dark for
-  // that moment. At the start it is dark anyway (prepare()).
+  // Switched on in Settings: a panel that has to try it out first keeps its
+  // picture meanwhile, or goes dark for that moment where it does not keep up.
+  // At the start it is dark anyway (prepare()).
   display_slide::hide_trials([](bool on) {
     static uint8_t brightness = 0;
     if (on) brightness = BoardHAL::getBrightness();
     BoardHAL::setBrightness(on ? 0 : brightness);
     if (on) delay(20);
   });
-  prepare();
+  // The panel stands still while it tries: the switch arrives first.
+  static uint32_t wanted_ms = 0;
+  if (!configManager.getConfig().page_slide) wanted_ms = 0;
+  else if (!wanted_ms) wanted_ms = millis() | 1U;
+  if (wanted_ms && millis() - wanted_ms >= kSwitchArrivesMs) prepare();
   display_slide::service();
+  hold_drawing(g_slide.active && g_slide.drawn && !g_slide.pulled && display_slide::active() && display_slide::still());
   if (!g_slide.active) return;
   if (g_slide.pulled) {
     if (g_slide.released && !g_slide.settling && static_cast<int32_t>(millis() - g_slide.springs_ms) >= 0) {

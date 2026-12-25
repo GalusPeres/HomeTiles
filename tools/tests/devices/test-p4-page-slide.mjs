@@ -64,8 +64,16 @@ assert.match(body(slide, 'void service() {'), /g_slid && \(!g_state_ms \|\| \(fa
 // three pixels further on. They go when no picture needs them any more.
 assert.doesNotMatch(slide, /TRANS_WIDTH_16/);
 assert.match(slide, /constexpr uint32_t kShifts\[p4_frame_copier::kMostJobs\] = \{2, 1, 3\};/);
-assert.match(body(slide, 'void make_copies() {'), /jobs\[count\]\.from = g_from \+ kShifts\[i\] \* p4_dsi_slide::kPixelBytes;/);
-before(body(slide, 'void drop_copies() {'), 'p4_frame_copier::cancel();', 'heap_caps_free(copy);', 'nothing writes into freed memory');
+const copies = body(slide, 'void make_copies(uint32_t page) {');
+assert.match(copies, /const uint8_t\* const from = page \? g_to : g_from;[\s\S]*jobs\[count\]\.from = from \+ kShifts\[i\] \* p4_dsi_slide::kPixelBytes;/);
+before(body(slide, 'void drop_copies() {'), 'p4_frame_copier::cancel();', 'free_copies(0);', 'nothing writes into freed memory');
+// Copies that could not be made are never taken for the ones before them.
+assert.match(copies, /if \(count && p4_frame_copier::start\(jobs, count\)\) \{\s*g_copied = page;\s*g_copies_seen = 0;\s*return;\s*\}[\s\S]*free_copies\(page\);\s*g_both = false;/);
+// Both pages of a panel that lies as the screen, the new one once it is drawn
+// and until the end not drawn into; not a page that only gives way.
+assert.match(body(slide, 'void take_copies() {'), /if \(g_both && !g_copied && g_opened && !p4_frame_copier::busy\(\)\) make_copies\(1\);/);
+assert.match(slide, /bool still\(\) \{ return g_active && g_both && g_opened; \}/);
+assert.match(body(slide, 'bool begin(const Start& wanted) {'), /g_both = wanted\.lies && !upright && [^;]*!display_slide::only_pulled\(\);/);
 before(begin, 'if (!wait_for_driver()) return false;', 'drop_copies();', 'nor is it shown');
 assert.match(body(slide, 'void service() {'), /else if \(!g_ending && !g_ring_on\) \{\s*drop_copies\(\);/);
 // A card: what is uncovered is known before the first picture asks for it, and
@@ -81,7 +89,13 @@ assert.match(slide, /p4_dsi_slide::compose_window\(g_feed\.frame, g_panel, windo
 // Several ways to hand the pieces over; the first that keeps up is used, each
 // noted before it runs (p4_slide_tests.h, test-p4-slide-tests.mjs).
 const once = body(slide, 'void test_once(');
-assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep_tested\(\);\s*if \(!hidden\) display_slide::trials\(true\);[^}]*trial = try_ring\(/, 'noted before it runs, and out of sight');
+assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep_tested\(\);[\s\S]*trial = try_ring\(/, 'noted before it runs');
+// Nobody sees it (user 2026-12-26: black for a moment as it was switched on):
+// both framebuffers hold the picture on show, or the light is off.
+assert.match(once, /if \(!asked\) g_still = same_picture\(\);\s*asked = true;\s*if \(!g_still && !hidden\) \{\s*hidden = true;\s*display_slide::trials\(true\);\s*\}[\s\S]*trial = try_ring\([^;]*;\s*if \(!trial\.ok\) g_still = false;/);
+before(once, 'g_still = false;\n  if (hidden)', 'if (tested.finished) tested.finished = p4_slide_tests::kAllTested;', 'the next slide moves');
+before(body(slide, 'bool same_picture() {'), 'esp_cache_msync(shown', 'memcpy(other, shown', 'the picture in the memory, not in the cache');
+assert.match(body(slide, 'bool IRAM_ATTR picture_done('), /if \(g_still\) p4_dsi_slide::stand_still\(g_feed\.frame, g_from, g_to\);/);
 assert.match(once, /if \(hidden\) display_slide::trials\(false\);/);
 assert.match(once, /g_by_timer = tested\.by_timer != 0;\s*trial = try_ring\(/, 'a second round starts with the messages again');
 assert.match(once, /if \(p4_slide_tests::rows_due\(tested, kept\)\) \{[\s\S]*p4_slide_tests::test_rows\(/);

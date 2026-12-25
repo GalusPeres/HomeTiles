@@ -32,7 +32,7 @@ const out = compileAndRun({
     'freertos/semphr.h': '#pragma once\nusing SemaphoreHandle_t = void*;\ninline void xSemaphoreGiveFromISR(SemaphoreHandle_t, int*) {}\ninline int xSemaphoreTake(SemaphoreHandle_t, int) { return 0; }\n',
     'src/devices/common/p4_dsi_readout.h': '#pragma once\nnamespace p4_dsi_readout { inline void noteRefresh() {} }\n',
     'src/devices/device_select.h': '#pragma once\n',
-    'src/devices/common/p4_dsi_camera_presenter.h': '#pragma once\n#include "src/devices/common/p4_dsi_slide_engine.h"\nnamespace p4_dsi_camera_presenter { class Presenter { public: bool initSlides() { return false; } bool slideReady(PageWay, p4_dsi_slide_engine::Turn) const { return false; } bool beginSlide(PageWay, p4_dsi_slide_engine::Turn, int32_t, int32_t, uint16_t, uint16_t) { return false; } void endSlide(bool) {} bool sliding() const { return false; } }; }\n',
+    'src/devices/common/p4_dsi_camera_presenter.h': '#pragma once\n#include "src/devices/common/p4_dsi_slide_engine.h"\nnamespace p4_dsi_camera_presenter { class Presenter { public: bool uiAlone() const { return true; } bool initSlides() { return false; } bool slideReady(PageWay, p4_dsi_slide_engine::Turn) const { return false; } bool beginSlide(PageWay, p4_dsi_slide_engine::Turn, int32_t, int32_t, uint16_t, uint16_t) { return false; } void endSlide(bool) {} bool sliding() const { return false; } }; }\n',
   },
   sources: ['src/devices/common/p4_dsi_slide_engine.cpp'],
   harness: String.raw`
@@ -58,7 +58,7 @@ bool init(const Config&) { return true; }
 bool ready(PageWay, bool) { return true; }
 bool begin(const Start& start) { g_start = start; g_running = true; return true; }
 void open() {} void follow(int32_t, uint32_t, bool) {} void settle(bool, int32_t) {} bool settled() { return true; }
-void end() { g_running = false; } void service() {} Report report() { return {}; }
+void end() { g_running = false; } void service() {} bool still() { return false; } Report report() { return {}; }
 }
 // The Waveshare 4B's driver.
 struct DsiDisplay {

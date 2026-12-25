@@ -79,7 +79,7 @@ for (const file of ['p4_dsi_slide_engine.cpp', 'rgb_sliding_display.h']) {
 assert.match(read('src/core/config/config_manager.h'), /bool page_slide = false;/);
 const slideUi = read('src/ui/navigation/page_slide.cpp');
 assert.match(slideUi, /void prepare\(\) \{ display_slide::want\(configManager\.getConfig\(\)\.page_slide\); \}/);
-assert.match(slideUi, /void service\(\) \{[\s\S]*?\n  prepare\(\);\n  display_slide::service\(\);/, 'switched on in Settings it works at once');
+assert.match(slideUi, /void service\(\) \{[\s\S]*?if \(wanted_ms && millis\(\) - wanted_ms >= kSwitchArrivesMs\) prepare\(\);\n  display_slide::service\(\);/, 'switched on in Settings it works as soon as the switch stands');
 assert.match(read('src/core/display/display_manager.cpp'), /void DisplayManager::applyShownScreen\(\) \{\n  if \(!disp\) return;\n  page_slide::prepare\(\);/,
   'at the start before the light goes on');
 const offered = compileAndRun({
@@ -149,7 +149,7 @@ int esp_cache_msync(void* at, size_t bytes, int flags);
     'src/devices/common/p4_dsi_camera_presenter.h': `#pragma once
 #include "src/devices/common/p4_dsi_slide_engine.h"
 namespace p4_dsi_camera_presenter { class Presenter { public:
-  bool initSlides() { return false; } bool slideReady(PageWay, p4_dsi_slide_engine::Turn) const { return false; }
+  bool uiAlone() const { return true; } bool initSlides() { return false; } bool slideReady(PageWay, p4_dsi_slide_engine::Turn) const { return false; }
   bool beginSlide(PageWay, p4_dsi_slide_engine::Turn, int32_t, int32_t, uint16_t, uint16_t) { return false; } void endSlide(bool) {} bool sliding() const { return false; } }; }
 `,
   },
@@ -179,7 +179,7 @@ bool init(const Config&) { return true; }
 bool ready(PageWay, bool) { return true; }
 bool begin(const Start& start) { g_start = start; return true; }
 void open() {} void follow(int32_t, uint32_t, bool) {} void settle(bool, int32_t) {} bool settled() { return true; }
-void end() {} void service() {} Report report() { return {}; }
+void end() {} void service() {} bool still() { return false; } Report report() { return {}; }
 }
 int main() {
   long pictures = 0;

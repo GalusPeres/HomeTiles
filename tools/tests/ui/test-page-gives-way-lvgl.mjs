@@ -158,6 +158,24 @@ int main() {
   EXPECT(page_slide::give_way(PageWay::FromLeft, {100, 40}, 30, {112, 40}, pull)); finger(200, 100);
   sliding = false; run(8);
   EXPECT(!page_slide::active() && lv_display_get_refr_timer(display)->period == usual);
+  // A page beside another one on a panel that shows it from copies: nothing is
+  // drawn into it while it moves, all of it once it stands, however often LVGL
+  // or a lifted finger ask for a picture. One without copies is drawn at once.
+  static bool copied; display_slide::Engine engine = {e_ready, e_begin, e_follow, e_open, e_settle, e_settled, e_end, e_active, e_report, nullptr};
+  engine.still = [] { return copied && sliding; };
+  display_slide::use(engine);
+  for (bool still : {true, false}) for (bool forward : {true, false}) {
+    copied = still;
+    finger(900, 8); run(40);
+    EXPECT(page_slide::begin(PageWay::FromRight, {900, 40}, 30, {880, 40}, pull, 1, false));
+    finger(880, 8); page_slide::before_draw(); run(12); lv_refr_now(display); page_slide::drawn(); flushed = 0;
+    for (int i = 0; i < 6; ++i) { lv_label_set_text(label, i % 2 ? "12:04" : "12:05"); lv_timer_ready(lv_display_get_refr_timer(display)); finger(forward ? 860 - i * 60 : 870, 60); }
+    EXPECT(still ? flushed == 0 : flushed > 0);
+    page_slide::touch(false, 0, 0); run(300);
+    EXPECT(!page_slide::active() && ended_forward == forward);
+    EXPECT(flushed > 0 && lv_display_get_refr_timer(display)->timer_cb == lv_display_refr_timer);
+    flushed = 0; lv_label_set_text(label, "12:06"); run(60); EXPECT(flushed > 0);
+  }
   std::puts("OK");
 }
 `,

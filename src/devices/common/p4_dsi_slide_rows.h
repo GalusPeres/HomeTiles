@@ -48,9 +48,9 @@ constexpr int32_t kPixelBytes = 2;
 // 16 bit at a time they could start anywhere, but the panel ran dry (V2 b19).
 constexpr int32_t kStep = 4;
 
-// The page that moves up or down, for a move of any number of pixels: at[k]
-// holds it k pixels further on, so what starts between two words starts on one
-// there. 0: not copied yet, the page then moves in the steps there are.
+// A page that moves along the panel's rows, for a move of any number of pixels:
+// at[k] holds it k pixels further on, so what starts between two words starts
+// on one there. 0: not copied yet, the page then moves in the steps there are.
 struct Moving {
   uintptr_t at[kStep] = {0, 0, 0, 0};
 };
@@ -77,9 +77,10 @@ __attribute__((always_inline)) inline Band& add_band(RowFrame& frame, int32_t en
 __attribute__((always_inline)) constexpr int32_t floor_to(int32_t value, int32_t step) { return (value >= 0 ? value : value - step + 1) / step * step; }
 
 // The same on a panel whose rows are the screen's. Up and down a page moves by
-// whole rows, to the side by the pieces' step.
+// whole rows. To the side both pages do along the rows, in the pieces' step;
+// where that is a word, by single pixels once the copies of both are there.
 __attribute__((always_inline)) inline void compose_lying(RowFrame& frame, const Panel& panel, PageWay way, int32_t moved, const void* from,
-                             const void* to, const void* head) {
+                             const void* to, const void* head, const Moving& moving, const Moving& coming) {
   const int32_t length = way_length(panel, way);
   int32_t d = moved < 0 ? 0 : moved > length ? length : moved;
   const uintptr_t row = static_cast<uintptr_t>(panel.width) * kPixelBytes;
@@ -100,27 +101,56 @@ __attribute__((always_inline)) inline void compose_lying(RowFrame& frame, const 
     if (split > first) add_piece(add_band(frame, split), up ? old_at : new_page, panel.width);
     if (split < end) add_piece(add_band(frame, end), up ? new_page : old_at, panel.width);
   } else {
-    if (d < length) d = d / panel.step * panel.step;
     // The new page after the old one in a row, or before it.
     const bool after = (way == PageWay::FromRight) != panel.flipped;
+    int32_t k = 0;
+    if (d < length && panel.step != kStep) d = d / panel.step * panel.step;
+    for (; d < length && panel.step == kStep; --d) {
+      // Both pages start so far between two words; at the latest three pixels
+      // before neither does.
+      k = (after ? d : -d) & (kStep - 1);
+      if (!k || (moving.at[k] && coming.at[k])) break;
+    }
     const int32_t split = after ? panel.width - d : d;
-    const uintptr_t shift = static_cast<uintptr_t>(after ? d : panel.width - d) * kPixelBytes;
+    // The second page begins on a word: what that takes in are up to three
+    // pixels in front of its first one, the empty rim at the end of the row
+    // above.
+    const int32_t seam = k ? split & ~(kStep - 1) : split;
+    const uintptr_t shift = static_cast<uintptr_t>((after ? d : panel.width - d) - k) * kPixelBytes;
+    const uintptr_t old_at = k ? moving.at[k] : old_page;
+    const uintptr_t new_at = k ? coming.at[k] : new_page;
     Band& band = add_band(frame, end);
-    add_piece(band, (after ? old_page : new_page) + shift, split);
-    add_piece(band, after ? new_page : old_page, panel.width - split);
+    add_piece(band, (after ? old_at : new_at) + shift, seam);
+    add_piece(band, (after ? new_at : old_at) - static_cast<uintptr_t>(k ? kStep : 0) * kPixelBytes, panel.width - seam);
   }
   if (panel.head > 0 && panel.flipped) add_piece(add_band(frame, panel.rows), reinterpret_cast<uintptr_t>(head), panel.width);
+}
+
+// The same pieces, each in its own place of a picture that two framebuffers
+// hold alike: the DMA has the work of a slide and the screen stands still.
+// That is how a panel is tried out (p4_slide_tests.h).
+__attribute__((always_inline)) inline void stand_still(RowFrame& frame, const void* one, const void* other) {
+  for (uint32_t b = 0; b < frame.count; ++b) {
+    Band& band = frame.bands[b];
+    uint32_t at = 0;
+    for (uint32_t i = 0; i < band.count; ++i) {
+      band.pieces[i].base = reinterpret_cast<uintptr_t>(i & 1 ? other : one) + at;
+      at += band.pieces[i].bytes;
+    }
+  }
 }
 
 // `moved` of way_length() pixels: the new page `to` has come in so far over
 // the old one `from`; `head` holds the head that is shown. From the side the
 // pages lie beside each other. From below or above the new one lies still and
 // the old one is pushed off it.
+// `moving` and `coming`: the copies of the old and of the new page.
 // `frame` lies where it is used: the interrupt's stack is too small for one.
 __attribute__((always_inline)) inline void compose_rows(RowFrame& frame, const Panel& panel, PageWay way, int32_t moved, const void* from,
-                             const void* to, const void* head, const Moving& moving) {
+                             const void* to, const void* head, const Moving& moving,
+                             const Moving& coming = Moving()) {
   if (panel.lies) {
-    compose_lying(frame, panel, way, moved, from, to, head);
+    compose_lying(frame, panel, way, moved, from, to, head, moving, coming);
     return;
   }
   const int32_t length = way_length(panel, way);

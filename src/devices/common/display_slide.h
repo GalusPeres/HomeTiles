@@ -10,8 +10,8 @@
 // layer registers itself for all of its boards (p4_dsi_slide_engine.h). Until
 // something did, or where a panel cannot, the pages turn at once.
 // It is off from the start and switched on in Settings > Display. Until then
-// a driver only offers it: nothing is allocated, and no panel shows the trial
-// pictures a P4 needs once (p4_slide_tests.h).
+// a driver only offers it: nothing is allocated, and no panel goes through the
+// trial a P4 needs once (p4_slide_tests.h).
 // The loop's task only.
 namespace display_slide {
 
@@ -34,6 +34,9 @@ struct Engine {
   void (*report)(uint32_t& pictures, uint32_t& longest_us, uint32_t& late) = nullptr;
   // Once per loop pass; may be null.
   void (*service)() = nullptr;
+  // The page that came in is shown from copies of it, too: until the slide ends
+  // nothing may be drawn into it. May be null.
+  bool (*still)() = nullptr;
 };
 
 namespace detail {
@@ -55,7 +58,8 @@ inline void want(bool on) {
   if (!on || !detail::g_start) return;
   if (detail::g_start()) detail::g_start = nullptr;
 }
-// Trial pictures are not to be seen: `hide` turns the light off and on again.
+// A trial that cannot keep the picture on show, or a panel that did not keep up
+// with one: `hide` turns the light off and on again.
 inline void hide_trials(void (*hide)(bool on)) { detail::g_hide = hide; }
 inline void trials(bool on) {
   if (detail::g_hide) detail::g_hide(on);
@@ -84,5 +88,6 @@ inline void report(uint32_t& pictures, uint32_t& longest_us, uint32_t& late) { d
 inline void service() {
   if (detail::g_engine.service) detail::g_engine.service();
 }
+inline bool still() { return detail::g_engine.still && detail::g_engine.still(); }
 
 }  // namespace display_slide

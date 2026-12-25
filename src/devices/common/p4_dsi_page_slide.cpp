@@ -8,6 +8,7 @@
 #include <esp_attr.h>
 #include <esp_cache.h>
 #include <esp_heap_caps.h>
+#include <esp_idf_version.h>
 #include <esp_memory_utils.h>
 #include <esp_private/cache_utils.h>
 #include <esp_private/dw_gdma.h>
@@ -138,19 +139,29 @@ DRAM_ATTR volatile bool g_timer_on = false;
 bool g_by_timer = false;
 gptimer_handle_t g_timer = nullptr;
 DRAM_ATTR bool g_plain = false;  // a test of the ring alone: whole bursts
+DRAM_ATTR bool g_still = false;  // a test: the picture on show stays (stand_still())
 DRAM_ATTR volatile uint32_t g_last_us = 0;
 DRAM_ATTR bool (*g_refresh_done)(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) = nullptr;
 // Row by row only: the geometry and the way.
 DRAM_ATTR p4_dsi_slide::Panel g_panel;
 DRAM_ATTR PageWay g_way = PageWay::FromRight;
-// The old page once more, one to three pixels further on (Moving::at): what
-// goes up or down moves by single pixels. Made while the slide already runs,
-// two pixels first; until then it goes in steps.
+// A page once more, one to three pixels further on (Moving::at): what goes
+// along the panel's rows moves by single pixels. That is the old page where it
+// goes up or down on a panel that stands inside, and on one that lies as the
+// screen does both pages where they go to the side (Waveshare 4B: 4 and 8
+// pixels in turn under a slow finger, video 2026-12-26). Made while the slide
+// already runs, two pixels first, the new page's once it is drawn; until then
+// it goes in steps.
 DRAM_ATTR p4_dsi_slide::Moving g_moving;
+DRAM_ATTR p4_dsi_slide::Moving g_coming;
 constexpr uint32_t kShifts[p4_frame_copier::kMostJobs] = {2, 1, 3};
 constexpr uint32_t kCopyGuard = 64;  // in front of a copy, a cache line
-uint8_t* g_copy[p4_frame_copier::kMostJobs] = {nullptr, nullptr, nullptr};
+// What a slide leaves of the PSRAM while it has its copies.
+constexpr size_t kCopyReserve = 2 * 1024 * 1024;
+uint8_t* g_copy[2][p4_frame_copier::kMostJobs] = {};  // of the old page and of the new one
+uint32_t g_copied = 0;  // the page whose copies are being made
 uint32_t g_copies_seen = 0;
+bool g_both = false;    // both pages move along the rows
 // A card instead of a page: the parts of it that are uncovered, on the panel.
 struct Window {
   card_grow::Rect at;
@@ -303,7 +314,8 @@ bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_tran
     if (g_is_card) {
       compose_card(place);
     } else if (!g_plain) {
-      p4_dsi_slide::compose_rows(g_feed.frame, g_panel, g_way, place, g_from, g_to, new_head ? g_to : g_from, g_moving);
+      p4_dsi_slide::compose_rows(g_feed.frame, g_panel, g_way, place, g_from, g_to, new_head ? g_to : g_from, g_moving, g_coming);
+      if (g_still) p4_dsi_slide::stand_still(g_feed.frame, g_from, g_to);
     }
     portENTER_CRITICAL_ISR(&g_ring_lock);
     g_feed.start([](uint32_t at, uintptr_t from, uint32_t bytes, bool tell, bool last) __attribute__((always_inline)) {
@@ -425,7 +437,7 @@ void give_back(bool announce = true) {
   if (!announce) return;
   Serial.printf("[Slide/%s] The panel stopped after %lu pictures, slide off until the restart\n",
                 g_config.device_name, static_cast<unsigned long>(g_pictures));
-  if (!panel_runs()) start_over(g_is_card ? What::Card : g_copy[0] ? What::Copies : What::Ring);
+  if (!panel_runs()) start_over(g_is_card ? What::Card : g_copy[0][0] ? What::Copies : What::Ring);
 }
 
 // After end() the ring's last picture is still going out.
@@ -436,42 +448,61 @@ bool wait_for_driver() {
   return false;
 }
 
-// After a slide nothing reads its copies any more.
-void drop_copies() {
-  if (!g_copy[0] && !g_copy[1] && !g_copy[2]) return;
-  p4_frame_copier::cancel();
-  Serial.printf("[Slide/%s] Copies of the page: %lu of 3 ready in %lu us\n", g_config.device_name,
-                static_cast<unsigned long>(p4_frame_copier::done()), static_cast<unsigned long>(p4_frame_copier::took_us()));
-  for (uint8_t*& copy : g_copy) {
+void free_copies(uint32_t page) {
+  for (uint8_t*& copy : g_copy[page]) {
     heap_caps_free(copy);
     copy = nullptr;
   }
 }
 
-// Of the page that will move. No memory for one: it goes in larger steps.
-void make_copies() {
+// After a slide nothing reads its copies any more.
+void drop_copies() {
+  if (!g_copy[0][0]) return;
+  p4_frame_copier::cancel();
+  Serial.printf("[Slide/%s] Copies of the %s: %lu of 3 ready in %lu us\n", g_config.device_name, g_copied ? "new page" : "page",
+                static_cast<unsigned long>(p4_frame_copier::done()), static_cast<unsigned long>(p4_frame_copier::took_us()));
+  free_copies(0);
+  free_copies(1);
+}
+
+// Of a page that moves: 0 the old one, 1 the new one. No memory for one: it
+// goes in larger steps.
+void make_copies(uint32_t page) {
+  const uint8_t* const from = page ? g_to : g_from;
   p4_frame_copier::Job jobs[p4_frame_copier::kMostJobs];
   uint32_t count = 0;
-  g_copies_seen = 0;
   for (uint32_t i = 0; i < p4_frame_copier::kMostJobs; ++i) {
-    g_copy[i] = static_cast<uint8_t*>(heap_caps_aligned_alloc(64, g_frame_bytes + kCopyGuard, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (!g_copy[i]) break;
-    memset(g_copy[i], 0, kCopyGuard);
-    esp_cache_msync(g_copy[i], kCopyGuard, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE);
-    jobs[count].to = g_copy[i] + kCopyGuard;
-    jobs[count].from = g_from + kShifts[i] * p4_dsi_slide::kPixelBytes;
+    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < g_frame_bytes + kCopyReserve) break;
+    uint8_t* const copy = static_cast<uint8_t*>(heap_caps_aligned_alloc(64, g_frame_bytes + kCopyGuard, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!copy) break;
+    // In front of the page's first row stands more of its empty rim.
+    const uint16_t rim = *reinterpret_cast<const uint16_t*>(from);
+    for (uint32_t pixel = 0; pixel < kCopyGuard / sizeof(rim); ++pixel) reinterpret_cast<uint16_t*>(copy)[pixel] = rim;
+    esp_cache_msync(copy, kCopyGuard, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE);
+    g_copy[page][i] = copy;
+    jobs[count].to = copy + kCopyGuard;
+    jobs[count].from = from + kShifts[i] * p4_dsi_slide::kPixelBytes;
     jobs[count].bytes = g_frame_bytes;
     ++count;
   }
-  if (!count || !p4_frame_copier::start(jobs, count)) drop_copies();
+  if (count && p4_frame_copier::start(jobs, count)) {
+    g_copied = page;
+    g_copies_seen = 0;
+    return;
+  }
+  // done() still speaks of the copies before these.
+  free_copies(page);
+  g_both = false;
 }
 
 // Those that are complete take part from the next picture on.
 void take_copies() {
-  if (!g_copy[0]) return;
+  if (!g_copy[0][0]) return;
+  p4_dsi_slide::Moving& moving = g_copied ? g_coming : g_moving;
   for (const uint32_t ready = p4_frame_copier::done(); g_copies_seen < ready; ++g_copies_seen) {
-    g_moving.at[kShifts[g_copies_seen]] = reinterpret_cast<uintptr_t>(g_copy[g_copies_seen] + kCopyGuard);
+    moving.at[kShifts[g_copies_seen]] = reinterpret_cast<uintptr_t>(g_copy[g_copied][g_copies_seen] + kCopyGuard);
   }
+  if (g_both && !g_copied && g_opened && !p4_frame_copier::busy()) make_copies(1);
 }
 
 void set_panel(const Start& start, int kind) {
@@ -503,8 +534,9 @@ bool start(const Start& start, int kind, int32_t strip) {
   g_after = (start.way == PageWay::FromRight) != start.flipped;
   set_panel(start, kind);
   // Nothing reads the last slide's copies: its ring has ended.
-  g_moving = p4_dsi_slide::Moving();
+  g_moving = g_coming = p4_dsi_slide::Moving();
   drop_copies();
+  g_both = false;
   g_is_card = start.is_card;
   if (start.is_card) set_windows(start.card);
   g_length = p4_dsi_slide::way_length(g_panel, start.way);
@@ -576,8 +608,22 @@ bool help_on() {
   return helped;
 }
 
-// Lets the DMA show black pictures from the ring while the CPU keeps the
-// memory busy. ok: it kept the panel's pace, and the panel never ran dry.
+// The framebuffer the driver shows, and the other one, which nobody needs
+// between two slides.
+uint32_t shown_framebuffer() { return field<uint8_t>(static_cast<void*>(g_config.panel), kPanelShownIndex) ? 1U : 0U; }
+
+// Both hold the picture on show: the tests are not to be seen then.
+bool same_picture() {
+  uint8_t* const shown = reinterpret_cast<uint8_t*>(g_config.framebuffers[shown_framebuffer()]);
+  uint8_t* const other = reinterpret_cast<uint8_t*>(g_config.framebuffers[shown_framebuffer() ^ 1U]);
+  // Not what the CPU still remembers of a picture the PPA has drawn over.
+  if (esp_cache_msync(shown, g_frame_bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE) != ESP_OK) return false;
+  memcpy(other, shown, g_frame_bytes);
+  return esp_cache_msync(other, g_frame_bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE) == ESP_OK;
+}
+
+// Lets the DMA show pictures from the ring while the CPU keeps the memory
+// busy. ok: it kept the panel's pace, and the panel never ran dry.
 Trial try_ring(What what, int kind, uint32_t period_us) {
   Trial trial;
   trial.what = static_cast<uint8_t>(what);
@@ -592,11 +638,11 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
     heap_caps_free(load);
     return trial;
   }
-  Start black;
-  black.from = g_config.framebuffers[0];
-  black.to = g_config.framebuffers[1];
-  black.way = what == What::Upright || copies ? PageWay::FromBelow : PageWay::FromRight;
-  black.head = static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes) / 6 / 32 * 32;
+  Start slide;
+  slide.from = g_config.framebuffers[shown_framebuffer()];
+  slide.to = g_config.framebuffers[shown_framebuffer() ^ 1U];
+  slide.way = what == What::Upright || copies ? PageWay::FromBelow : PageWay::FromRight;
+  slide.head = static_cast<int32_t>(g_row_bytes / p4_dsi_slide::kPixelBytes) / 6 / 32 * 32;
   const bool reported = MIPI_DSI_BRIDGE.int_ena.underrun_int_ena;
   MIPI_DSI_BRIDGE.int_ena.underrun_int_ena = 0;
   MIPI_DSI_BRIDGE.int_clr.underrun_int_clr = 1;
@@ -607,10 +653,10 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
     g_feed.frame.count = 1;
     g_feed.frame.bands[0].end = 1 << 30;
     g_feed.frame.bands[0].count = 1;
-    g_feed.frame.bands[0].pieces[0].base = reinterpret_cast<uintptr_t>(black.from);
+    g_feed.frame.bands[0].pieces[0].base = reinterpret_cast<uintptr_t>(slide.from);
     g_feed.frame.bands[0].pieces[0].bytes = g_plain_bytes;
   }
-  bool ran = start(black, kind, 0);
+  bool ran = start(slide, kind, 0);
   if (ran) {
     open();
     follow(g_length / 2 + 20, static_cast<uint32_t>(esp_timer_get_time()), true);
@@ -626,7 +672,7 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
       if (g_pictures > 2 && depth < trial.lowest) trial.lowest = depth;
       if (copies && !p4_frame_copier::busy()) {
         if (p4_frame_copier::done()) trial.copy_us = p4_frame_copier::took_us();
-        const p4_frame_copier::Job job = {copy, reinterpret_cast<const uint8_t*>(black.from) + 2, g_frame_bytes};
+        const p4_frame_copier::Job job = {copy, reinterpret_cast<const uint8_t*>(slide.from) + 2, g_frame_bytes};
         if (!p4_frame_copier::start(&job, 1)) break;
       }
     }
@@ -688,9 +734,10 @@ void summary(const Tested& tested, char* text, size_t size) {
 void test_once(uint32_t period_us, Tested& tested, bool& kept) {
   Preferences store;
   const bool open = store.begin(kTestedSpace, false);
+  constexpr uint32_t kTests = p4_slide_tests::kVersion << 24 | ESP_IDF_VERSION;
   const bool read = open && store.getBytesLength(kTestedKey) == sizeof(tested) &&
                     store.getBytes(kTestedKey, &tested, sizeof(tested)) == sizeof(tested) && tested.count <= p4_slide_tests::kMostTrials;
-  kept = read && tested.firmware == firmware_mark();
+  kept = read && p4_slide_tests::still_true(tested, kTests, firmware_mark());
   if (read && !kept) {
     summary(tested, g_before, sizeof(g_before));
     store.putString(kBeforeKey, g_before);
@@ -698,8 +745,10 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
     store.getString(kBeforeKey, g_before, sizeof(g_before));
   }
   const auto keep_tested = [&] {
+    tested.tests = kTests;
     if (open) store.putBytes(kTestedKey, &tested, sizeof(tested));
   };
+  bool asked = false;
   bool hidden = false;
   const auto run_trial = [&](What what, int kind) {
     if (tested.count >= p4_slide_tests::kMostTrials) return false;
@@ -707,11 +756,18 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
     trial.what = static_cast<uint8_t>(what);
     trial.kind = static_cast<uint8_t>(kind);
     keep_tested();
-    if (!hidden) display_slide::trials(true);
-    hidden = true;
+    // Switched on in Settings, the panel shows a page: that stays on show. A
+    // panel that did not keep up with one test is dark for the others.
+    if (!asked) g_still = same_picture();
+    asked = true;
+    if (!g_still && !hidden) {
+      hidden = true;
+      display_slide::trials(true);
+    }
     // As far as these tests got: a second round starts with the messages again.
     g_by_timer = tested.by_timer != 0;
     trial = try_ring(what, kind, period_us);
+    if (!trial.ok) g_still = false;
     return trial.ok != 0;
   };
   const auto restart_panel = [&] {
@@ -755,6 +811,7 @@ void test_once(uint32_t period_us, Tested& tested, bool& kept) {
     keep_tested();
     if (!panel_runs()) restart_panel();
   }
+  g_still = false;
   if (hidden) display_slide::trials(false);
   if (tested.finished) tested.finished = p4_slide_tests::kAllTested;
   keep_tested();
@@ -965,9 +1022,15 @@ bool begin(const Start& wanted) {
   if (kind < 0 && (wanted.lies || upright || !g_whole_rows)) return false;
   if (!start(wanted, kind, wanted.strip)) return false;
   g_slid = true;
-  if (upright && g_copies && !wanted.lies) make_copies();
+  // One that only gives way is drawn into all the time, a copy of it would be
+  // an old one.
+  g_both = wanted.lies && !upright && kKinds[kind].step <= p4_dsi_slide::kStep && !display_slide::only_pulled();
+  if (g_copies && (g_both || (upright && !wanted.lies))) make_copies(0);
+  else g_both = false;
   return true;
 }
+
+bool still() { return g_active && g_both && g_opened; }
 
 bool begin_card(const Start& wanted) {
   return cards_ready() && !g_active && wanted.from && wanted.to && wanted.is_card && start(wanted, g_upright_kind, 0);

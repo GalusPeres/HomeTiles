@@ -83,7 +83,12 @@ frosted_backdrop::Copy g_frosted;
 uint32_t g_frosted_generation = 0;
 lv_image_dsc_t* g_cache_dsc = nullptr;
 uint32_t g_cache_generation = 0;
+struct { struct { uint8_t tile_opacity = 200; } config; const auto& get() { return config; } } screensaverConfig;
+ScreensaverState* g_state = nullptr;
+${fn('blur_picture')}
+${fn('blurred_already')}
 ${fn('update_frosted_backdrop')}
+${fn('preload_blur_timer_cb')}
 ${fn('detach_frosted_backdrop')}
 
 constexpr int W = 64, H = 48;
@@ -169,6 +174,29 @@ int main() {
   std::printf("resized %d %d %d\n", Serial.count(" in "), g_frosted.w, g_frosted.h);
   detach_frosted_backdrop(&fourth);
   lv_obj_delete(fourth.image);
+
+  // The preload decoded a picture: blurred while nobody waits for it, once,
+  // and the first opening finds it. Not under an open screensaver, not for
+  // opaque tiles.
+  const int before_preload = Serial.count(" in ");
+  ++g_cache_generation;
+  g_state = &first;
+  preload_blur_timer_cb(nullptr);
+  g_state = nullptr;
+  screensaverConfig.config.tile_opacity = LV_OPA_COVER;
+  preload_blur_timer_cb(nullptr);
+  const int refused = Serial.count(" in ") - before_preload;
+  screensaverConfig.config.tile_opacity = 200;
+  preload_blur_timer_cb(nullptr);
+  preload_blur_timer_cb(nullptr);
+  const int made = Serial.count(" in ") - before_preload;
+  ScreensaverState fifth;
+  fifth.image = overlay_image();
+  update_frosted_backdrop(&fifth, &picture);
+  std::printf("preloaded %d %d %d %d\n", refused, made, Serial.count(" in ") - before_preload,
+              g_backdrop.copy.rgb == g_frosted.rgb && g_backdrop.picture == fifth.image);
+  detach_frosted_backdrop(&fifth);
+  lv_obj_delete(fifth.image);
   lv_free(g_frosted.rgb);
   lv_display_delete(display);
   lv_deinit();
@@ -190,6 +218,7 @@ assert.equal(run.stdout.replace(/\r\n/g, '\n'), [
   'next 2 1 1 1',           // a new picture: blurred into the same block
   'overlap 2 1 1',          // the newer overlay keeps its backdrop
   'resized 3 8 12',         // another size: its own block
+  'preloaded 0 1 1 1',      // blurred by the preload, found by the opening
   ''
 ].join('\n'));
 console.log('Frosted copy: blurred once per cached picture across openings, cleared backdrop on close, one block reused, newer overlay untouched');

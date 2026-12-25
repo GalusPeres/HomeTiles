@@ -1526,23 +1526,11 @@ void rebuild_global_clock(ScreensaverState* st) {
 // The slide blurred once at a quarter of its size for the see-through tiles;
 // the copy is reused while the size stays, and kept for the same picture
 // shown again (a slideshow of one picture, a slide whose successor failed,
-// the cache's picture at the next opening).
-void update_frosted_backdrop(ScreensaverState* st, const lv_image_dsc_t* picture) {
-  g_backdrop.picture = st->image;
-  if (g_frosted.rgb && picture && picture == g_cache_dsc &&
-      g_frosted_generation == g_cache_generation) {
-    // An opening that found its copy: the last overlay cleared the backdrop.
-    if (g_backdrop.copy.rgb != g_frosted.rgb) {
-      Serial.printf("[Screensaver] Frosted backdrop %dx%d kept\n", g_frosted.w, g_frosted.h);
-    }
-    g_backdrop.copy = g_frosted;
-    return;
-  }
+// the cache's picture at the next opening). The preload makes it for the
+// first opening. False: this picture has no copy.
+bool blur_picture(const lv_image_dsc_t* picture) {
   const bool swapped = picture && picture->header.cf == LV_COLOR_FORMAT_RGB565_SWAPPED;
-  if (!picture || !picture->data || (picture->header.cf != LV_COLOR_FORMAT_RGB565 && !swapped)) {
-    g_backdrop.copy = frosted_backdrop::Copy{};
-    return;
-  }
+  if (!picture || !picture->data || (picture->header.cf != LV_COLOR_FORMAT_RGB565 && !swapped)) return false;
   const int w = picture->header.w;
   const int h = picture->header.h;
   const int sw = frosted_backdrop::shrunk(w);
@@ -1561,8 +1549,7 @@ void update_frosted_backdrop(ScreensaverState* st, const lv_image_dsc_t* picture
   if (!g_frosted.rgb || !scratch || !sums) {
     if (scratch) lv_free(scratch);
     if (sums) lv_free(sums);
-    g_backdrop.copy = frosted_backdrop::Copy{};
-    return;
+    return false;
   }
   const uint32_t started = millis();
   frosted_backdrop::shrink_and_blur(reinterpret_cast<const uint16_t*>(picture->data), w, h,
@@ -1571,10 +1558,33 @@ void update_frosted_backdrop(ScreensaverState* st, const lv_image_dsc_t* picture
   lv_free(scratch);
   lv_free(sums);
   g_frosted_generation = g_cache_generation;
-  g_backdrop.copy = g_frosted;
   ++g_backdrop.generation;  // the cards' kept values are stale
   Serial.printf("[Screensaver] Frosted backdrop %dx%d in %u ms\n", sw, sh,
                 static_cast<unsigned>(millis() - started));
+  return true;
+}
+
+bool blurred_already(const lv_image_dsc_t* picture) {
+  return g_frosted.rgb && picture && picture == g_cache_dsc && g_frosted_generation == g_cache_generation;
+}
+
+void update_frosted_backdrop(ScreensaverState* st, const lv_image_dsc_t* picture) {
+  g_backdrop.picture = st->image;
+  // Opaque tiles show nothing of it (refresh_live_background_and_clock makes
+  // it when that changes).
+  if (screensaverConfig.get().tile_opacity >= LV_OPA_COVER) {
+    g_backdrop.copy = frosted_backdrop::Copy{};
+    return;
+  }
+  if (blurred_already(picture)) {
+    // An opening that found its copy: the last overlay cleared the backdrop.
+    if (g_backdrop.copy.rgb != g_frosted.rgb) {
+      Serial.printf("[Screensaver] Frosted backdrop %dx%d kept\n", g_frosted.w, g_frosted.h);
+    }
+    g_backdrop.copy = g_frosted;
+    return;
+  }
+  g_backdrop.copy = blur_picture(picture) ? g_frosted : frosted_backdrop::Copy{};
 }
 
 // The overlay goes and its cards with it. The blurred copy stays for the
@@ -2091,6 +2101,9 @@ void refresh_live_background_and_clock(ScreensaverState* st,
   // A new tile opacity rebuilds the cards: their circles and controls are a
   // veil only on see-through cards (build_slot_tile).
   if (st->built_opacity != screensaverConfig.get().tile_opacity) {
+#if defined(HOMETILES_FROSTED_TILES)
+    if (!lv_obj_has_flag(st->image, LV_OBJ_FLAG_HIDDEN)) update_frosted_backdrop(st, g_cache_dsc);
+#endif
     rebuild_slot_grid(st);
     refresh_slot_values(st);
   }
@@ -2334,6 +2347,22 @@ void on_global_overlay_delete(lv_event_t* e) {
   delete st;
 }
 
+// The preloaded picture's blurred copy for the first opening: made on the tap
+// it took a third of the time until the screensaver was there (V2 b41: 183 of
+// 606 ms). A turn of its own, so the loop does not stand still for both.
+void preload_blur_timer_cb(lv_timer_t*) {
+#if defined(HOMETILES_FROSTED_TILES)
+  if (!g_state && screensaverConfig.get().tile_opacity < LV_OPA_COVER && !blurred_already(g_cache_dsc)) {
+    blur_picture(g_cache_dsc);
+  }
+#endif
+}
+
+void blur_after_preload() {
+  lv_timer_t* timer = lv_timer_create(preload_blur_timer_cb, 500, nullptr);
+  if (timer) lv_timer_set_repeat_count(timer, 1);
+}
+
 void global_preload_timer_cb(lv_timer_t*) {
   g_preload_timer = nullptr;
   if (g_state) return;
@@ -2345,12 +2374,14 @@ void global_preload_timer_cb(lv_timer_t*) {
         ha_picture_source(source, picture) && picture) {
       get_or_decode_cached(source, grid_layout::screen_w(), grid_layout::screen_h(),
                            nullptr, picture);
+      blur_after_preload();
     }
     return;
   }
   if (!g_preload_wallpaper.file_name.length()) return;
   get_or_decode_cached(g_preload_wallpaper,
                        grid_layout::screen_w(), grid_layout::screen_h());
+  blur_after_preload();
 }
 
 void schedule_preload(uint32_t delay_ms) {

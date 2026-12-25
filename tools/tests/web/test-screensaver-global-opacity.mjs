@@ -30,7 +30,7 @@ const screensaver = read('src/ui/screensaver/image_screensaver.cpp');
 assert.match(fn(screensaver, 'build_slot_tile'), /const lv_opa_t opacity = screensaverConfig\.get\(\)\.tile_opacity;/);
 assert.doesNotMatch(screensaver, /tile\.background_opacity/);
 assert.match(fn(screensaver, 'refresh_live_background_and_clock'),
-  /if \(st->built_opacity != screensaverConfig\.get\(\)\.tile_opacity\) \{\n\s*rebuild_slot_grid\(st\);\n\s*refresh_slot_values\(st\);/);
+  /if \(st->built_opacity != screensaverConfig\.get\(\)\.tile_opacity\) \{\n[\s\S]{0,200}?rebuild_slot_grid\(st\);\n\s*refresh_slot_values\(st\);/);
 assert.match(fn(screensaver, 'remember_shown_grid'), /st->built_opacity = screensaverConfig\.get\(\)\.tile_opacity;/);
 
 // Web Admin: the slider sits in the screensaver footer, not in the tile settings.

@@ -67,6 +67,9 @@ inline uint32_t divide(uint32_t num, uint64_t recip) { return static_cast<uint32
 // One horizontal box pass over every row of the 8-bit RGB plane, edges clamped.
 inline void box_rows(const uint8_t* in, uint8_t* out, int w, int h) {
   auto clamp = [w](int i) { return 3 * (i < 0 ? 0 : (i >= w ? w - 1 : i)); };
+  // Between these the window lies inside the row: nothing to clamp.
+  const int inner_from = kBoxRadius < w ? kBoxRadius : w;
+  const int inner_to = w - kBoxRadius - 1 > inner_from ? w - kBoxRadius - 1 : inner_from;
   for (int y = 0; y < h; ++y) {
     const uint8_t* src = in + static_cast<size_t>(y) * w * 3;
     uint8_t* dst = out + static_cast<size_t>(y) * w * 3;
@@ -77,16 +80,33 @@ inline void box_rows(const uint8_t* in, uint8_t* out, int w, int h) {
       s1 += src[k + 1];
       s2 += src[k + 2];
     }
-    for (int x = 0; x < w; ++x) {
-      dst[3 * x] = window_mean(s0);
-      dst[3 * x + 1] = window_mean(s1);
-      dst[3 * x + 2] = window_mean(s2);
-      const int leave = clamp(x - kBoxRadius);
-      const int enter = clamp(x + kBoxRadius + 1);
-      s0 += src[enter] - src[leave];
-      s1 += src[enter + 1] - src[leave + 1];
-      s2 += src[enter + 2] - src[leave + 2];
+    const auto edge = [&](int from, int to) {
+      for (int x = from; x < to; ++x) {
+        dst[3 * x] = window_mean(s0);
+        dst[3 * x + 1] = window_mean(s1);
+        dst[3 * x + 2] = window_mean(s2);
+        const int leave = clamp(x - kBoxRadius);
+        const int enter = clamp(x + kBoxRadius + 1);
+        s0 += src[enter] - src[leave];
+        s1 += src[enter + 1] - src[leave + 1];
+        s2 += src[enter + 2] - src[leave + 2];
+      }
+    };
+    edge(0, inner_from);
+    if (inner_to > inner_from) {
+      const uint8_t* leave = src + 3 * (inner_from - kBoxRadius);
+      const uint8_t* enter = src + 3 * (inner_from + kBoxRadius + 1);
+      uint8_t* d = dst + 3 * inner_from;
+      for (int x = inner_from; x < inner_to; ++x, leave += 3, enter += 3, d += 3) {
+        d[0] = window_mean(s0);
+        d[1] = window_mean(s1);
+        d[2] = window_mean(s2);
+        s0 += enter[0] - leave[0];
+        s1 += enter[1] - leave[1];
+        s2 += enter[2] - leave[2];
+      }
     }
+    edge(inner_to, w);
   }
 }
 
@@ -111,16 +131,42 @@ inline void box_columns(const uint8_t* in, uint8_t* out, int w, int h, uint32_t*
   }
 }
 
-// One picture row's RGB565 channels added to the blocks' sums.
+// A block's three sums share one word: blue from bit 0, red from bit 11, green
+// from bit 21, each with room for the 16 pixels of a block. One pixel's
+// channels take these places when it stands in both halves of the word.
+static_assert(kShrink * kShrink * 63 < 1024, "a block's sums fit the packed word");
+constexpr uint32_t kChannels = 0x07E0F81FU;
+inline uint32_t blue_of(uint32_t sums) { return sums & 0x7ff; }
+inline uint32_t red_of(uint32_t sums) { return (sums >> 11) & 0x3ff; }
+inline uint32_t green_of(uint32_t sums) { return sums >> 21; }
+
+// Two neighbouring pixels in one word: masked as they stand and with the
+// halves exchanged, both together are both pixels' channels.
+template <bool kSwapped>
+inline uint32_t pair_channels(uint32_t two) {
+  if (kSwapped) two = ((two & 0x00FF00FFU) << 8) | ((two >> 8) & 0x00FF00FFU);
+  return (two & kChannels) + (((two << 16) | (two >> 16)) & kChannels);
+}
+
+// One picture row's RGB565 channels added to the blocks' sums, a whole block's
+// four pixels at a time: one by one, this was half of the 183 ms a slide took
+// on the V2.
 template <bool kSwapped>
 inline void add_row(const uint16_t* row, int w, uint32_t* sums) {
-  for (int x = 0; x < w; ++x) {
+  static_assert(kShrink == 4, "two words per block");
+  int x = 0;
+  if ((reinterpret_cast<uintptr_t>(row) & 3U) == 0) {
+    typedef uint32_t __attribute__((may_alias)) Pair;
+    const Pair* pair = reinterpret_cast<const Pair*>(row);
+    uint32_t* block = sums;
+    for (; x + kShrink <= w; x += kShrink, pair += 2) {
+      *block++ += pair_channels<kSwapped>(pair[0]) + pair_channels<kSwapped>(pair[1]);
+    }
+  }
+  for (; x < w; ++x) {
     const uint16_t raw = row[x];
-    const uint16_t p = kSwapped ? static_cast<uint16_t>((raw << 8) | (raw >> 8)) : raw;
-    uint32_t* s = sums + 3 * (x / kShrink);
-    s[0] += p >> 11;
-    s[1] += (p >> 5) & 0x3f;
-    s[2] += p & 0x1f;
+    const uint32_t p = kSwapped ? static_cast<uint16_t>((raw << 8) | (raw >> 8)) : raw;
+    sums[x / kShrink] += (p | (p << 16)) & kChannels;
   }
 }
 
@@ -138,7 +184,7 @@ inline void shrink_and_blur(const uint16_t* src, int w, int h, int stride_px, bo
   uint32_t n_of = 0;  // the block size the reciprocals are for
   uint64_t recip31 = 0, recip63 = 0;
   for (int sy = 0; sy < sh; ++sy) {
-    memset(sums, 0, static_cast<size_t>(sw) * 3 * sizeof(uint32_t));
+    memset(sums, 0, static_cast<size_t>(sw) * sizeof(uint32_t));
     const int y0 = sy * kShrink;
     const int y1 = y0 + kShrink < h ? y0 + kShrink : h;
     for (int y = y0; y < y1; ++y) {
@@ -158,10 +204,10 @@ inline void shrink_and_blur(const uint16_t* src, int w, int h, int stride_px, bo
         recip31 = reciprocal(31 * n);
         recip63 = reciprocal(63 * n);
       }
-      const uint32_t* s = sums + 3 * sx;
-      out[3 * sx + 0] = static_cast<uint8_t>(divide(s[0] * 255 + 31 * n / 2, recip31));
-      out[3 * sx + 1] = static_cast<uint8_t>(divide(s[1] * 255 + 63 * n / 2, recip63));
-      out[3 * sx + 2] = static_cast<uint8_t>(divide(s[2] * 255 + 31 * n / 2, recip31));
+      const uint32_t s = sums[sx];
+      out[3 * sx + 0] = static_cast<uint8_t>(divide(red_of(s) * 255 + 31 * n / 2, recip31));
+      out[3 * sx + 1] = static_cast<uint8_t>(divide(green_of(s) * 255 + 63 * n / 2, recip63));
+      out[3 * sx + 2] = static_cast<uint8_t>(divide(blue_of(s) * 255 + 31 * n / 2, recip31));
     }
   }
   for (int pass = 0; pass < kPasses; ++pass) {

@@ -44,7 +44,11 @@ assert.match(screensaver, /if \(opacity < LV_OPA_COVER\) \{[\s\S]*?frosted_backd
 assert.match(screensaver, /frosted_backdrop::attach\(tile_obj, &g_backdrop\);\n#endif\n    tile_icon_disc::refresh_fills\(tile_obj\);\n    tile_icon_source::refresh_controls\(tile_obj\);/,
   'the card is glass before its controls take their colors');
 // Blurred once per picture: the same picture shown again keeps its copy.
-assert.match(screensaver, /if \(g_frosted\.rgb && picture && picture == g_cache_dsc &&\n      g_frosted_generation == g_cache_generation\) \{[\s\S]{0,400}?g_backdrop\.copy = g_frosted;\n    return;\n  \}/);
+assert.match(screensaver, /return g_frosted\.rgb && picture && picture == g_cache_dsc && g_frosted_generation == g_cache_generation;/);
+assert.match(screensaver, /if \(blurred_already\(picture\)\) \{[\s\S]{0,400}?g_backdrop\.copy = g_frosted;\n    return;\n  \}/);
+// Opaque tiles need none; see-through again, the copy comes before the cards.
+assert.match(screensaver, /if \(screensaverConfig\.get\(\)\.tile_opacity >= LV_OPA_COVER\) \{\n    g_backdrop\.copy = frosted_backdrop::Copy\{\};\n    return;/);
+assert.match(screensaver, /update_frosted_backdrop\(st, g_cache_dsc\);\n#endif\n    rebuild_slot_grid\(st\);/);
 assert.match(screensaver, /g_cache_dsc = dsc;\n  \+\+g_cache_generation;/);
 assert.doesNotMatch(header.replace(/\/\/.*$/gm, ''), /\/ window\)|\/ 255 \+|\/ \(31 \* n\)|\/ \(63 \* n\)/,
   'no division per pixel');
@@ -52,7 +56,7 @@ assert.doesNotMatch(header.replace(/\/\/.*$/gm, ''), /\/ window\)|\/ 255 \+|\/ \
 assert.match(screensaver, /#if defined\(HOMETILES_FROSTED_TILES\)\n  detach_frosted_backdrop\(st\);\n#endif\n  delete st;/, 'the overlay only lets go of the backdrop');
 // From LVGL's pool: kept in the system PSRAM between the slides' pictures it
 // split the free space until a 2 MB screenshot no longer fitted (V2 b646).
-const update = screensaver.slice(screensaver.indexOf('void update_frosted_backdrop('), screensaver.indexOf('void present_picture('));
+const update = screensaver.slice(screensaver.indexOf('bool blur_picture('), screensaver.indexOf('void present_picture('));
 assert.match(update, /g_frosted\.rgb = static_cast<uint8_t\*>\(lv_malloc\(bytes\)\);/);
 assert.match(update, /uint8_t\* scratch = static_cast<uint8_t\*>\(lv_malloc\(bytes\)\);/);
 assert.doesNotMatch(update, /alloc_prefer_psram|heap_caps_malloc|\bmalloc\(/, 'nothing from the system PSRAM');

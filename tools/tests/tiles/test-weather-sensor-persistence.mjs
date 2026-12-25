@@ -73,7 +73,7 @@ struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 static constexpr size_t kWeatherSensorEntityMax = 128;
 ` + ['normalizeWeatherSensorEntity', 'normalizeWeatherSensors', 'weatherSensorsRecord', 'applyWeatherSensorsRecord']
   .map(name => fnIn(header, name)).join('\n') + '\nstatic constexpr size_t kWeatherSensorRecordMax = 2 * kWeatherSensorEntityMax;\n' +
-['sidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
+['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
  'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp',
  'weatherSensorPathFile', 'readWeatherSensorsSd', 'writeWeatherSensorsSd', 'applyWeatherSensorsFromSd'].map(fn).join('\n') + String.raw`
 void reboot(){g_sidecar_index_built=false;g_weather_sensor_sidecar_keys.clear();g_weather_sensor_sidecar_texts.clear();}

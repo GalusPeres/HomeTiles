@@ -372,18 +372,18 @@ bool commit() {
   append_json(json);
   fs::FS& fs = Device::storageFS();
   Device::storageWriteBegin();
-  if (!fs.exists(kDir)) fs.mkdir(kDir);
   const String tmp = String(kFile) + ".tmp";
   bool ok = false;
   File file = fs.open(tmp, "w");
+  if (!file && fs.mkdir(kDir)) file = fs.open(tmp, "w");
   if (file) {
     ok = file.print(json) == json.length();
     file.close();
   }
   if (ok) {
-    // Some backends do not replace on rename: the old file goes first.
-    if (fs.exists(kFile)) fs.remove(kFile);
-    ok = fs.rename(tmp, kFile);
+    // LittleFS replaces the old file in one step; a backend that does not
+    // needs it gone first.
+    ok = fs.rename(tmp, kFile) || (fs.remove(kFile) && fs.rename(tmp, kFile));
   }
   Device::storageWriteEnd();
   if (!ok) {

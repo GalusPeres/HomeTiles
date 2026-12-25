@@ -20,8 +20,8 @@ const fn = name => {
 };
 
 // Every place that changes a folder's file stands inside a Write.
-assert.match(fn('writeGridSd'), /grid_file_cache::Write change\(folder_id\);[\s\S]*storageFS\(\)\.remove\(tmpPath\)[\s\S]*replaceFileWithPreparedTmp[\s\S]*change\.written\(/);
-const removals = [...source.matchAll(/storageFS\(\)\.remove\(grid_path\)/g)];
+assert.match(fn('writeGridSd'), /grid_file_cache::Write change\(folder_id\);[\s\S]*removeIfThere\(tmpPath\);[\s\S]*replaceFileWithPreparedTmp[\s\S]*change\.written\(/);
+const removals = [...source.matchAll(/removeIfThere\(grid_path\);/g)];
 assert.equal(removals.length, 1, 'one place deletes a folder');
 assert.match(source.slice(removals[0].index - 220, removals[0].index), /grid_file_cache::Write change\(id\);/);
 // The no-op check of an S3 save compares with the file itself.
@@ -107,7 +107,7 @@ struct PackedQuarterGridV7 {
   uint8_t version, quarter_index, reserved[2];
   uint8_t tiles[960];
 };
-` + ['tmpPathFor', 'backupPathFor', 'ensureTileGridDir', 'replaceFileWithPreparedTmp', 'promoteRecoveryFile',
+` + ['removeIfThere', 'dirReady', 'tmpPathFor', 'backupPathFor', 'ensureTileGridDir', 'replaceFileWithPreparedTmp', 'promoteRecoveryFile',
   'tileGridFile', 'writeGridSd', 'readPackedGridFileV7', 'readGridFilesSd', 'readGridSd'].map(fn).join('\n') + String.raw`
 using Grid = std::vector<PackedQuarterGridV7>;
 Grid grid(uint8_t mark) {

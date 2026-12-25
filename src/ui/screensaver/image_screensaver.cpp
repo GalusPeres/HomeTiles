@@ -2413,25 +2413,33 @@ void sync_live_picture() {
 
 }  // namespace
 
+uint16_t* image_screensaver_decode_software(const uint8_t* data, size_t len, bool native,
+                                            uint16_t& out_w, uint16_t& out_h) {
+  if (!data || len < 2) return nullptr;
+  uint16_t* pixels = sw_decode_jpeg(data, len, out_w, out_h);
+  for (uint32_t y = 0; pixels && native && y < out_h; ++y) {
+    wallpaper_cover::swap_row(pixels + static_cast<size_t>(y) * out_w, out_w);
+  }
+  return pixels;
+}
+
 uint16_t* image_screensaver_decode_picture(const uint8_t* data, size_t len, uint16_t want_w,
                                            uint16_t want_h, uint16_t& out_w, uint16_t& out_h) {
   if (!data || len < 2) return nullptr;
+  // Decoded beside the display when it came (bridge_images.h).
+  if (uint16_t* ready = bridge_images::takePixels(data, true, out_w, out_h)) return ready;
   uint16_t* pixels = nullptr;
   bool native = false;
 #if defined(CONFIG_IDF_TARGET_ESP32P4) && SOC_JPEG_DECODE_SUPPORTED
   // Asked for the picture's own size, the hardware writes native order.
   pixels = hw_decode_jpeg(data, len, out_w, out_h, native, want_w, want_h);
-#endif
-  if (!pixels) {
-    native = false;
-    pixels = sw_decode_jpeg(data, len, out_w, out_h);
-  }
   if (pixels && !native) {
     for (uint32_t y = 0; y < out_h; ++y) {
       wallpaper_cover::swap_row(pixels + static_cast<size_t>(y) * out_w, out_w);
     }
   }
-  return pixels;
+#endif
+  return pixels ? pixels : image_screensaver_decode_software(data, len, true, out_w, out_h);
 }
 
 void preload_image_screensaver() {

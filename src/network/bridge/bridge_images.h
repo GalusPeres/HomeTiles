@@ -39,6 +39,15 @@ const char* screenSuffix(uint8_t fit, uint8_t every);
 // player's tiles or the screensaver told. False for any other topic.
 bool handleMqttMessage(const char* topic, const uint8_t* payload, size_t length);
 
+// Once per loop pass: a picture decoded beside the display (picture_decoder.h)
+// takes the old one's place, and its tiles are told. Until then the old one
+// stays the newest.
+void service();
+// The pixels of a stored picture decoded that way, named by its `jpeg`: the
+// first who asks owns them (free()). nullptr: decode it. `native`: in the CPU's
+// byte order, else swapped.
+uint16_t* takePixels(const uint8_t* jpeg, bool native, uint16_t& width, uint16_t& height);
+
 // The newest picture of an entity in any size; nullptr without one.
 const Picture* find(const char* entity_id);
 // The picture of an entity in exactly this size and placement.

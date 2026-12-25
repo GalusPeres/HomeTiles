@@ -307,7 +307,7 @@ assert.match(picture, /camera_picture_layout::round_corners\(pixels, w, h,/, 'th
 assert.doesNotMatch(picture, /shadow|grad|clip_corner/, 'no shadow, no gradient, no clipping layer');
 assert.match(picture, /dsc->header\.cf = LV_COLOR_FORMAT_RGB565;/);
 assert.match(readRepoFile('src/ui/screensaver/image_screensaver.cpp'),
-  /pixels = hw_decode_jpeg\(data, len, out_w, out_h, native, want_w, want_h\);[\s\S]*?pixels = sw_decode_jpeg\(data, len, out_w, out_h\);/,
+  /pixels = hw_decode_jpeg\(data, len, out_w, out_h, native, want_w, want_h\);[\s\S]*?return pixels \? pixels : image_screensaver_decode_software\(data, len, true, out_w, out_h\);/,
   'tiles share the screensaver\'s decoders and hardware engine');
 
 const loop = readRepoFile('HomeTiles.ino');

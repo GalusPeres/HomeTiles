@@ -414,6 +414,7 @@ void arrived(const char* entity_id) {
 }
 
 void service() {
+  bridge_images::service();
   const uint32_t now = millis();
   while (!g_parked.empty() && now - g_parked.front().since_ms >= kParkedMs) {
     free_dsc(g_parked.front().dsc);

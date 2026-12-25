@@ -50,6 +50,10 @@ void image_screensaver_entity_changed(const char* entity_id);
 // decoded. want_w x want_h is the size the picture should have.
 uint16_t* image_screensaver_decode_picture(const uint8_t* data, size_t len, uint16_t want_w,
                                            uint16_t want_h, uint16_t& out_w, uint16_t& out_h);
+// The same by the CPU alone, from any task (network/bridge/picture_decoder.h);
+// not `native`: byte-swapped as a Media cover (LV_COLOR_FORMAT_RGB565_SWAPPED).
+uint16_t* image_screensaver_decode_software(const uint8_t* data, size_t len, bool native,
+                                            uint16_t& out_w, uint16_t& out_h);
 
 // Separate live refresh for settings that restyle every tile (default
 // color, icon glow) or a failed save. Rebuild only the small screensaver

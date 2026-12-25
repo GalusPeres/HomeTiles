@@ -3464,13 +3464,14 @@ static lv_image_dsc_t* make_media_cover_decoded_jpeg_hw_dsc(const uint8_t* data,
 }
 #endif
 
-static lv_image_dsc_t* make_media_cover_decoded_jpeg_dsc(const uint8_t* data, size_t len) {
-  if (!is_media_cover_jpeg(data, len) || len < 32) return nullptr;
+// The whole cover's pixels and their size, by the CPU.
+static uint16_t* decode_media_cover_jpeg(const uint8_t* data, size_t len, MediaCoverDecodeCtx& ctx) {
+  // Decoded beside the display when it came (bridge_images.h).
+  if (uint16_t* ready = bridge_images::takePixels(data, false, ctx.w, ctx.h)) return ready;
 
   uint8_t* work = static_cast<uint8_t*>(alloc_media_cover_memory(4096));
   if (!work) return nullptr;
 
-  MediaCoverDecodeCtx ctx{};
   ctx.data = data;
   ctx.len = len;
 
@@ -3510,6 +3511,15 @@ static lv_image_dsc_t* make_media_cover_decoded_jpeg_dsc(const uint8_t* data, si
     free(full);
     return nullptr;
   }
+  return full;
+}
+
+static lv_image_dsc_t* make_media_cover_decoded_jpeg_dsc(const uint8_t* data, size_t len) {
+  if (!is_media_cover_jpeg(data, len) || len < 32) return nullptr;
+  MediaCoverDecodeCtx ctx{};
+  uint16_t* full = decode_media_cover_jpeg(data, len, ctx);
+  if (!full) return nullptr;
+  const size_t full_bytes = static_cast<size_t>(ctx.w) * ctx.h * sizeof(uint16_t);
 
   // Keep enough resolution for the 240x240 media popup. The tile itself still
   // renders the same descriptor at its smaller size. Older firmware keeps its

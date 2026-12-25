@@ -127,8 +127,8 @@ assert.match(images, /if \(!parseHeader\(payload, length, header\) \|\| header\.
   'a picture has exactly the size its topic asked for');
 // One entity in several sizes (a camera on a tile and on the screensaver):
 // each topic keeps its own picture, and an empty message clears only its own.
-assert.match(images, /Picture\* slot = slotFor\(entity, width, height, fit\);/);
-assert.match(images, /if \(length == 0\) \{\s*for \(Picture& picture : g_pictures\) \{\s*if \(same\(picture, entity, width, height, fit\)\) release\(picture\);/);
+assert.match(images, /Picture\* slot = slotFor\(picture\.entity_id, picture\.width, picture\.height, picture\.fit\);/);
+assert.match(images, /if \(length == 0\) \{\s*forgetWaiting\(entity, width, height, fit\);\s*for \(Picture& picture : g_pictures\) \{\s*if \(same\(picture, entity, width, height, fit\)\) release\(picture\);/);
 assert.match(images, /return picture\.jpeg && strcmp\(picture\.entity_id, entity_id\) == 0 && picture\.width == width &&\s*picture\.height == height && picture\.fit == fit;/);
 assert.match(images, /if \(!parseHeader\(payload, length, header\) \|\| header\.width != width \|\| header\.height != height\) \{[\s\S]*?return true;\s*\}/,
   'a malformed picture is dropped');
@@ -140,7 +140,7 @@ assert.match(readRepoFile('src/ui/screensaver/image_screensaver.cpp'),
 assert.equal((images.match(/announce\(entity\);/g) || []).length, 2, 'a new and a cleared picture are told');
 assert.match(images, /pictureSuffix\(suffix, sizeof\(suffix\), static_cast<uint16_t>\(grid_layout::screen_w\(\)\),\s*static_cast<uint16_t>\(grid_layout::screen_h\(\)\), fit, every\);/,
   'the screensaver picture has the screen\'s size as shown, upright or not, with its placement');
-assert.match(images, /slot->fit = fit;/, 'a picture remembers the placement it was rendered with');
+assert.match(images, /picture\.fit = fit;/, 'a picture remembers the placement it was rendered with');
 
 const renderer = readRepoFile('src/tiles/runtime/tile_renderer.cpp');
 assert.match(renderer, /if \(should_update_cover && bridge_pictures_enabled\(\) &&\s*media_artwork::read_string\(payload_start, "image_key", image_key\)\) \{\s*update_media_cover_from_picture\(grid_type, grid_index, widgets, image_key\);\s*\} else if \(should_update_cover\) \{/,

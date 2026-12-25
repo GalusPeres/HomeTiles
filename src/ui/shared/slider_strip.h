@@ -4,6 +4,8 @@
 #include <lvgl_private.h>
 #include <stdint.h>
 
+#include <initializer_list>
+
 // A dragged lv_slider is drawn again only where its knob was and where it is
 // now. LVGL marks the whole slider with every step: the Media popup's position
 // bar went out in two bands of 467 rows on a panel the UI is turned on, each

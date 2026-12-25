@@ -143,7 +143,7 @@ assert.match(popup, /lv_obj_set_style_text_color\(ctx->play_label, lv_color_hex\
 assert.match(popup, /const int top = kButtonTop - gap - list_height - gap - ml::kButton - pad;/);
 assert.match(popup, /constexpr size_t kMenuRowsShown = 5;/);
 assert.match(popup, /i == ctx->entry_index \? control_opa : LV_OPA_TRANSP/);
-assert.match(popup, /if \(g_camera_popup->menu_open\) \{\s*\} else/);
+assert.match(popup, /if \(g_camera_popup->menu_open \|\| under_card\) \{\s*\} else/);
 assert.doesNotMatch(popup.slice(popup.indexOf('static void menu_row_event_cb'), popup.indexOf('static void menu_shield_event_cb')), /lv_obj_clean|lv_obj_delete/);
 assert.match(popup, /lv_label_set_text\(ctx->menu_title, kind == camera_entries::kWebcam\s*\? text\.camera_source_webcam/);
 // Switching: the other entity's stream, the old one closed, the tile told.

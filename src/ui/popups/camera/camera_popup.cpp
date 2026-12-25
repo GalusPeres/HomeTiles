@@ -52,6 +52,7 @@
 #include "src/types/clock/clock_format.h"
 #include "src/ui/screensaver/image_screensaver.h"
 #include "src/ui/screensaver/wallpaper_cover.h"
+#include "src/ui/shared/upper_layers.h"
 #include "src/ui/shared/title_label.h"
 #include "src/ui/shared/ui_theme.h"
 #include "src/ui/tabs/settings/settings_style.h"
@@ -2158,9 +2159,16 @@ void process_camera_popup() {
     close_camera_popup();
     return;
   }
-  // Under the open menu the picture stands: a new frame goes straight to the
-  // panel and would cover the menu (P4).
-  if (g_camera_popup->menu_open) {
+  // Under the open menu and under a card over the popup (the status card, a
+  // message) the picture stands: a new frame goes straight to the panel and
+  // would cover them (P4). The panels whose frames LVGL draws need no such stop.
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  const bool under_card = !g_camera_popup->full && !g_camera_popup->returning &&
+                          upper_layers::cover(g_camera_popup->image);
+#else
+  constexpr bool under_card = false;
+#endif
+  if (g_camera_popup->menu_open || under_card) {
   } else
 #if defined(DEVICE_ESP32_S3_RGB_480)
   // The S3's full screen shows the frames in its own image (LVGL).

@@ -912,6 +912,9 @@ void UIManager::processHeadPullMotion(lv_indev_t* input, bool released) {
   access_gesture_eligible = false;
   detachSettingsGesturePressedObject();
   home_bar::cancel_press();
+  // The camera's full screen has no head: its frames would hide the card (P4),
+  // which then stood there, open, once the popup was back.
+  if (camera_popup_is_full_screen()) return;
   // No tap on what the swipe started on.
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);

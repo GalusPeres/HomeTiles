@@ -50,8 +50,8 @@ assert.ok(tile.includes('area_graph::render_mask(area->masks, static_cast<uint32
   tile.includes('image.recolor = lv_obj_get_style_bg_color(frame, LV_PART_MAIN);') &&
   tile.includes('image.recolor = line_color;') &&
   tile.includes('const uint32_t key = area_graph::data_key(') &&
-  tile.includes('if (!area->built || key != area->key) {') &&
-  tile.indexOf('area_graph::chart_points(chart, series, area->points, count)') > tile.indexOf('if (!area->built || key != area->key) {') &&
+  tile.includes('if (area->built && key == area->key) return true;') &&
+  tile.indexOf('area_graph::chart_points(chart, series, area->points, count)') > tile.indexOf('if (area->built && key == area->key) return true;') &&
   tile.includes('static_cast<lv_event_code_t>(LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS), area);') &&
   tile.includes('lv_obj_add_event_cb(chart, sensor_graph_delete_cb, LV_EVENT_DELETE, area);') &&
   tile.includes('lv_obj_set_style_line_width(chart, 0, LV_PART_ITEMS);'),

@@ -263,7 +263,7 @@ if (process.env.VERBOSE) console.log(ran);
 // for the finished pixels first.
 const decoder = read('src/network/bridge/picture_decoder.cpp');
 assert.match(decoder, /#if defined\(CONFIG_IDF_TARGET_ESP32S3\) \|\| defined\(CONFIG_IDF_TARGET_ESP32S31\)/);
-assert.match(decoder, /"pictures", kStackBytes, nullptr, tskIDLE_PRIORITY, &g_task,/, 'never above the network worker on that core');
+assert.match(decoder, /"pictures", kStackBytes, nullptr, tskIDLE_PRIORITY \+ 1, &g_task,/, 'never above the network worker on that core');
 assert.match(read('src/ui/screensaver/image_screensaver.cpp'), /if \(uint16_t\* ready = bridge_images::takePixels\(data, true, out_w, out_h\)\) return ready;/);
 assert.match(read('src/tiles/runtime/tile_renderer.cpp'), /if \(uint16_t\* ready = bridge_images::takePixels\(data, false, ctx\.w, ctx\.h\)\) return ready;/);
 assert.match(read('src/types/camera/picture.cpp'), /void service\(\) \{\s*bridge_images::service\(\);/);

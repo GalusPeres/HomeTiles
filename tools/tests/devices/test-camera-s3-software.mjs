@@ -48,7 +48,8 @@ for (const name of ['jpeg_calloc', 'jpeg_calloc_inner', 'jpeg_calloc_align', 'jp
 }
 const reserve = Number(stream.match(/constexpr size_t kJpegReserve = (\d+) \* 1024;/)[1]);
 const guard = Number(read('src/video/tcp_ack_wire.h').match(/kMinCameraDmaHeadroomBytes = (\d+)U? \* 1024/)[1]);
-assert.ok(reserve >= 2 * guard, 'the work memory never brings the stream near its own safety stop');
+// Also once pages had followed the finger: 46 KB were left there (b61 log).
+assert.ok(reserve >= guard + 10 && reserve + 10 <= 46, 'the work memory never brings the stream near its own safety stop');
 assert.match(stream, /if \(heap_caps_get_free_size\(MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\) >= kJpegReserve \+ size\) \{\s*memory = heap_caps_aligned_calloc\(aligned, 1, size, MALLOC_CAP_INTERNAL \| MALLOC_CAP_8BIT\);/);
 assert.match(stream, /if \(!memory\) \{\s*memory = heap_caps_aligned_calloc\(aligned, 1, size, MALLOC_CAP_SPIRAM \| MALLOC_CAP_8BIT\);/);
 const workflow = read('.github/workflows/firmware.yml');
@@ -73,7 +74,7 @@ assert.match(stream, /g_full_shown = CAMERA_STREAM_HW_JPEG && full_screen;/);
 assert.match(stream, /#if !CAMERA_STREAM_DIRECT\n[^#]*take_frame = take_frame && !g_stop_requested;\n#endif\n  if \(take_frame\) \{/);
 
 // The S3's sizes and rate: the whole screen in full screen, a few frames.
-assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kFps = 15;[\s\S]*?kSoftFullWidth = 480;\s*inline constexpr uint16_t kSoftFullHeight = 480;/);
+assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kFps = 20;[\s\S]*?kSoftFullWidth = 480;\s*inline constexpr uint16_t kSoftFullHeight = 480;/);
 // b329's JPEG quality 5 looked no different and cost FPS: the Bridge's own.
 assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kJpegQuality = 0;[\s\S]*?kFullFit = "inside";[\s\S]*?#else[\s\S]*?kFullFit = "contain";/);
 const mqttHandlers = read('src/network/mqtt/mqtt_handlers.cpp');

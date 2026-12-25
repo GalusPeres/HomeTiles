@@ -24,8 +24,8 @@ namespace {
 using namespace local_camera_stream;
 
 constexpr uint32_t kSenderStackBytes = 8192;
-// Same core and idle priority as the capture worker, the MQTT worker and the
-// HA camera decoder: never outrank the MQTT worker.
+// Same core and idle priority as the capture worker, one below the MQTT worker
+// and the HA camera's tasks (b62): never outrank the MQTT worker.
 constexpr UBaseType_t kSenderPriority = tskIDLE_PRIORITY;
 constexpr uint32_t kSlotCount = 2;
 constexpr uint32_t kSlotBytes = kMaxFrameBytes;

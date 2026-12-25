@@ -51,6 +51,7 @@
 #include <lwip/tcp.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -64,6 +65,9 @@
 #include "src/network/transport/network_transport.h"
 #include "src/video/camera_geometry.h"
 #include "src/video/frame_delay_line.h"
+#if !CAMERA_STREAM_HW_JPEG
+#include "src/video/picture_beside.h"
+#endif
 #include "src/video/stream_meter.h"
 #include "src/video/tcp_ack_socket.h"
 
@@ -83,6 +87,15 @@ constexpr size_t kCameraChunkBytes = tcp_ack::kChunkBytes;
 // The largest chunk a Bridge may announce (camera_transport asks for 32 KB;
 // the 8 KB of the wire contract stays the default and the fallback).
 constexpr size_t kCameraMaxChunkBytes = 32 * 1024;
+// One above idle, as the network worker on this core (HomeTiles.ino): neither
+// outranks the other, explicit yields within each frame share the CPU time.
+// Until b61 both ran at idle priority. The idle task never gives its turn up
+// (configIDLE_SHOULD_YIELD 0 in arduino-esp32 4.0) and sleeps through it, so
+// a task beside it got every other millisecond at best: a picture took the S3
+// 79 ms to decode (user log 2026-12-25). Whatever runs here pauses for a tick
+// after every frame, the idle task has to feed the watchdog.
+constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY + 1;
+constexpr uint32_t kCameraTaskStackBytes = 16384;
 constexpr uint32_t kCameraConnectTimeoutMs = 4000;
 constexpr uint32_t kSocketPollTimeoutMs = 250;
 // A wait this long for the Bridge's next bytes is logged when it ends, at most
@@ -125,8 +138,9 @@ uint32_t g_status_sequence = 0;
 uint32_t g_ui_status_sequence = 0;
 char g_status[96] = "";
 bool g_status_error = false;
-uint32_t g_worker_frame_count = 0;
-uint32_t g_no_write_buffer_drops = 0;
+// Counted where pictures are decoded, on the S3 a task beside the camera task.
+std::atomic<uint32_t> g_worker_frame_count{0};
+std::atomic<uint32_t> g_no_write_buffer_drops{0};
 uint32_t g_presented_frame_count = 0;
 uint32_t g_presented_fps_ms = 0;
 camera_sync::ShownGaps g_present_gaps;
@@ -136,11 +150,15 @@ uint32_t g_present_timed_frames = 0;
 uint16_t g_corner_fill_swapped = 0;
 bool g_direct_preview_logged = false;
 bool g_direct_fallback_logged = false;
-// The worker's decode time, 2D-DMA wait and JPEG bytes for the Decode log.
-uint64_t g_decode_total_us = 0;
-uint64_t g_decode_wait_total_us = 0;
-uint64_t g_decode_jpeg_bytes = 0;
-uint32_t g_decode_timed = 0;
+// The worker's decode time, 2D-DMA wait and JPEG bytes for the Decode log;
+// noted and taken under g_state_mux (the S3 decodes beside the camera task).
+struct DecodeTimes {
+  uint64_t total_us = 0;
+  uint64_t wait_us = 0;
+  uint64_t jpeg_bytes = 0;
+  uint32_t pictures = 0;
+};
+DecodeTimes g_decode_times;
 // Camera full screen (#65): frames in the panel's own size and orientation.
 // The worker keeps the newest JPEG in one of two slots; the UI loop decodes
 // it straight into the framebuffer (Device full frames, no PPA). g_full_mode
@@ -258,6 +276,23 @@ static void set_status(const char* text, bool error = false) {
   g_status_error = error;
   ++g_status_sequence;
   portEXIT_CRITICAL(&g_state_mux);
+}
+
+static void note_decode(uint32_t decode_us, uint32_t wait_us, size_t jpeg_bytes) {
+  portENTER_CRITICAL(&g_state_mux);
+  g_decode_times.total_us += decode_us;
+  g_decode_times.wait_us += wait_us;
+  g_decode_times.jpeg_bytes += jpeg_bytes;
+  ++g_decode_times.pictures;
+  portEXIT_CRITICAL(&g_state_mux);
+}
+
+static DecodeTimes take_decode_times() {
+  portENTER_CRITICAL(&g_state_mux);
+  const DecodeTimes times = g_decode_times;
+  g_decode_times = DecodeTimes{};
+  portEXIT_CRITICAL(&g_state_mux);
+  return times;
 }
 
 static bool task_is_active() {
@@ -529,8 +564,7 @@ static bool queue_full_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
   g_full_jpeg_bytes[slot] = jpeg_bytes;
   g_full_states[slot] = FrameState::Ready;
   portEXIT_CRITICAL(&g_state_mux);
-  g_decode_jpeg_bytes += jpeg_bytes;
-  ++g_decode_timed;
+  note_decode(0, 0, jpeg_bytes);
   ++g_worker_frame_count;
   if (g_worker_frame_count == 1) {
     Serial.printf("[CameraStream] First full-screen frame: jpeg=%u bytes\n",
@@ -679,9 +713,7 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
       if (blocks && i + 1 < count) vTaskDelay(kDecodeBreath);
     }
   }
-  g_decode_total_us += micros() - started_us;
-  g_decode_jpeg_bytes += jpeg_bytes;
-  ++g_decode_timed;
+  note_decode(micros() - started_us, 0, jpeg_bytes);
   if (error != JPEG_ERR_OK) {
     decoder.close();
     release_write_buffer(index);
@@ -726,7 +758,10 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 // 2026-12-23), else PSRAM as before. Linked in by -Wl,--wrap for every S3
 // build (firmware.yml, build-firmware-local.ps1); jpeg_free* release either
 // kind with heap_caps_free.
-constexpr size_t kJpegReserve = 56 * 1024;
+// 56 KB until b61: once pages had followed the finger (their lists hold 27 KB)
+// 46 KB were left, so the decoder fell back to PSRAM and took 90 ms instead of
+// 79 (user log 2026-12-25). The stream itself ends below 24 KB.
+constexpr size_t kJpegReserve = 34 * 1024;
 
 static void* jpeg_memory(size_t size, size_t aligned) {
   void* memory = nullptr;
@@ -808,7 +843,6 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
       return true;
     }
     const uint32_t process_started_us = micros();
-    g_decode_wait_total_us += process_started_us - wait_started_us;
     result = jpeg_decoder_process(
         g_jpeg_decoder,
         &decode_config,
@@ -817,9 +851,7 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
         reinterpret_cast<uint8_t*>(g_pixels[index]),
         static_cast<uint32_t>(g_pixel_bytes),
         &decoded_bytes);
-    g_decode_total_us += micros() - process_started_us;
-    g_decode_jpeg_bytes += jpeg_bytes;
-    ++g_decode_timed;
+    note_decode(micros() - process_started_us, process_started_us - wait_started_us, jpeg_bytes);
     if (result != ESP_OK || decoded_bytes < frame_bytes) {
       // Discard a potentially wedged decoder while the DMA arbiter is still
       // held. The next popup/frame creates a clean engine.
@@ -1174,11 +1206,24 @@ static void keep_jpeg_copy(const uint8_t* jpeg, size_t jpeg_bytes) {
   free(previous);
 }
 
-static bool present_frame(bool full, const uint8_t* jpeg, size_t jpeg_bytes) {
-  if (full) return queue_full_frame(jpeg, jpeg_bytes);
+static bool decode_and_keep(const uint8_t* jpeg, size_t jpeg_bytes) {
   const bool shown = decode_jpeg_frame(jpeg, jpeg_bytes);
   if (shown) keep_jpeg_copy(jpeg, jpeg_bytes);
   return shown;
+}
+
+#if !CAMERA_STREAM_HW_JPEG
+// Decodes one picture while the camera task receives the next.
+camera_sync::PictureBeside g_picture_beside;
+static bool stream_stop_requested() { return g_stop_requested; }
+#endif
+
+static bool present_frame(bool full, const uint8_t* jpeg, size_t jpeg_bytes) {
+  if (full) return queue_full_frame(jpeg, jpeg_bytes);
+#if !CAMERA_STREAM_HW_JPEG
+  if (g_picture_beside.running()) return g_picture_beside.give(jpeg, jpeg_bytes, stream_stop_requested);
+#endif
+  return decode_and_keep(jpeg, jpeg_bytes);
 }
 
 static int connect_camera_socket(const CameraEndpoint& endpoint) {
@@ -1576,7 +1621,7 @@ static void run_camera_task() {
   set_status(camera_text().camera_buffering);
   bool stream_ok = true;
   bool received_first_frame = false;
-  uint32_t frame_count = 0;
+  uint32_t frames_logged = g_worker_frame_count;
   uint32_t last_fps_ms = millis();
   // What the 2 s line names beside the rate: where each frame's time went.
   camera_sync::StreamMeter meter;
@@ -1652,6 +1697,14 @@ static void run_camera_task() {
     return false;
   };
 
+#if !CAMERA_STREAM_HW_JPEG
+  // Its stack as large as the camera task's, which decoded until b61.
+  if (!g_picture_beside.start("cameraDecode", kCameraTaskStackBytes, kCameraTaskPriority,
+                              xPortGetCoreID(), decode_and_keep)) {
+    Serial.println("[CameraStream] No task for the decoder: pictures one after another");
+  }
+#endif
+
   while (!g_stop_requested && stream_ok) {
     if (!dma_headroom_available()) {
       stream_ok = false;
@@ -1675,9 +1728,7 @@ static void run_camera_task() {
     // Lip sync: a held frame goes out when it is due, not only when the next
     // one arrives, so the socket is waited on only until then.
     if (!delay_line.empty()) {
-      const uint32_t frames_before = g_worker_frame_count;
       stream_ok = present_due_frames();
-      frame_count += g_worker_frame_count - frames_before;
       if (!stream_ok) break;
       uint32_t due_ms = 0;
       if (delay_line.nextDue(&due_ms)) {
@@ -1800,7 +1851,6 @@ static void run_camera_task() {
               heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024U));
     }
 
-    const uint32_t frames_before = g_worker_frame_count;
     const uint32_t picture_delay = camera_sync::pictureDelayMs(speaker::cameraSyncDelayMs());
     bool presented_ok = true;
     if (picture_delay == 0 && delay_line.empty()) {
@@ -1835,23 +1885,24 @@ static void run_camera_task() {
       stream_ok = false;
       break;
     }
-    frame_count += g_worker_frame_count - frames_before;
     const uint32_t now = millis();
     if (now - last_fps_ms >= 2000) {
+      const uint32_t frames_now = g_worker_frame_count;
       const float fps =
-          static_cast<float>(frame_count) * 1000.0f /
+          static_cast<float>(frames_now - frames_logged) * 1000.0f /
           static_cast<float>(now - last_fps_ms);
-      const double timed = g_decode_timed ? static_cast<double>(g_decode_timed) : 1.0;
+      const DecodeTimes times = take_decode_times();
+      const double timed = times.pictures ? static_cast<double>(times.pictures) : 1.0;
       const double seconds = static_cast<double>(now - last_fps_ms) / 1000.0;
       Serial.printf(
           "[CameraStream] %s: %.1f FPS (buffer_drops=%u) decode=%.1fms "
           "dma_wait=%.1fms jpeg=%.1fKB net=%.1fMbit/s\n",
           full ? "Receive" : "Decode", fps,
-          static_cast<unsigned>(g_no_write_buffer_drops),
-          static_cast<double>(g_decode_total_us) / timed / 1000.0,
-          static_cast<double>(g_decode_wait_total_us) / timed / 1000.0,
-          static_cast<double>(g_decode_jpeg_bytes) / timed / 1024.0,
-          static_cast<double>(g_decode_jpeg_bytes) * 8.0 / seconds / 1000000.0);
+          static_cast<unsigned>(g_no_write_buffer_drops.exchange(0)),
+          static_cast<double>(times.total_us) / timed / 1000.0,
+          static_cast<double>(times.wait_us) / timed / 1000.0,
+          static_cast<double>(times.jpeg_bytes) / timed / 1024.0,
+          static_cast<double>(times.jpeg_bytes) * 8.0 / seconds / 1000000.0);
       const uint32_t meter_now_us = micros();
       const camera_sync::StreamMeter::PerFrame part = meter.perFrame(meter_now_us - meter_started_us);
       Serial.printf(
@@ -1862,12 +1913,7 @@ static void run_camera_task() {
           static_cast<unsigned>(chunk_bytes / 1024U));
       meter.clear();
       meter_started_us = meter_now_us;
-      frame_count = 0;
-      g_no_write_buffer_drops = 0;
-      g_decode_total_us = 0;
-      g_decode_wait_total_us = 0;
-      g_decode_jpeg_bytes = 0;
-      g_decode_timed = 0;
+      frames_logged = frames_now;
       last_fps_ms = now;
       if (picture_delay > 0 && now - sync_log_ms >= 10000) {
         Serial.printf("[CameraStream] Lip sync: picture waits %u ms for the sound "
@@ -1883,6 +1929,10 @@ static void run_camera_task() {
     vTaskDelay(1);
   }
 
+#if !CAMERA_STREAM_HW_JPEG
+  // Before any closing status: the last picture may still set its own.
+  if (!g_picture_beside.finish()) stream_ok = false;
+#endif
   heap_caps_free(delay_memory);
   Serial.printf("[CameraStream] TCP ACK stream ended: ok=%s, last data %u ms ago\n",
                 stream_ok ? "yes" : "no",
@@ -2044,10 +2094,7 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   g_present_timed_frames = 0;
   g_direct_preview_logged = false;
   g_direct_fallback_logged = false;
-  g_decode_total_us = 0;
-  g_decode_wait_total_us = 0;
-  g_decode_jpeg_bytes = 0;
-  g_decode_timed = 0;
+  take_decode_times();
   g_full_frames = 0;
   g_full_failed = 0;
   g_full_decode_total_us = 0;
@@ -2060,12 +2107,8 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   g_first_shown_ms = 0;
   g_log_wifi_at_end = false;
   const BaseType_t task_core = (ARDUINO_RUNNING_CORE == 0) ? 1 : 0;
-  // Never outrank the MQTT worker on this core. Both tasks run at idle
-  // priority; explicit yields within each frame share CPU time without
-  // slowing the JPEG/PPA path.
-  constexpr UBaseType_t kCameraTaskPriority = tskIDLE_PRIORITY;
   if (xTaskCreatePinnedToCoreWithCaps(
-          camera_task, "cameraJpeg", 16384, nullptr, kCameraTaskPriority,
+          camera_task, "cameraJpeg", kCameraTaskStackBytes, nullptr, kCameraTaskPriority,
           &g_task, task_core, MALLOC_CAP_SPIRAM) != pdPASS) {
     portENTER_CRITICAL(&g_state_mux);
     g_task = nullptr;

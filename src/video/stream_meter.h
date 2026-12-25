@@ -29,7 +29,9 @@ struct StreamMeter {
     float before_ms;
     float inside_ms;
     float reading_ms;
-    float own_ms;  // the rest: decoding, copying, other tasks of the core
+    // The rest: decoding, copying, other tasks of the core; on the S3 the wait
+    // for the picture before, which is decoded beside (picture_beside.h).
+    float own_ms;
   };
   PerFrame perFrame(uint32_t elapsed_us) const {
     const float count = (frames ? static_cast<float>(frames) : 1.0f) * 1000.0f;

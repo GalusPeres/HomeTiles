@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <lvgl.h>
 
+#include <algorithm>
+
 // The video of a Camera tile (docs-dev/images.md "Video"): the Bridge's
 // pictures come one by one on the tile's picture topic with "/live" at its
 // end. The newest one waits, is decoded beside the display
@@ -11,13 +13,12 @@
 // a finger, a popup or a slow network. Loop task only.
 namespace tile_video {
 
-// Between the starts of two pictures of a tile, at least: about 16 a second,
-// on the S3, whose processor decodes them, 11.
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-constexpr uint32_t kEveryMs = 90;
-#else
+// Between the starts of two pictures of a tile, at least: about 16 a second (the
+// Bridge makes 15), and half as long again as decoding one takes. The S3's
+// processor does that itself: 15 ms for a 1x1 tile, a large one takes longer and
+// comes less often (until b71 every tile there waited 90 ms).
 constexpr uint32_t kEveryMs = 60;
-#endif
+inline uint32_t everyMs(uint32_t decode_us) { return std::max<uint32_t>(kEveryMs, decode_us * 3 / 2000); }
 
 // The decoder takes sides in steps of 16: the picture is that much larger than
 // the card and stands out evenly on both sides.
@@ -49,7 +50,7 @@ class Player {
   // A picture came; the one that still waited makes room.
   void arrive(const char* topic, const uint8_t* jpeg, size_t length);
   // A picture waits and it is its time.
-  bool due(uint32_t now) const { return waiting_.length && now - started_ms_ >= kEveryMs && now >= retry_ms_; }
+  bool due(uint32_t now) const { return waiting_.length && now - started_ms_ >= every_ms_ && now >= retry_ms_; }
   uint32_t waitingSince() const { return waiting_since_; }
   // Hands it to the decoder, which must be free.
   void start(uint32_t now, const Window& window);
@@ -80,6 +81,7 @@ class Player {
   lv_image_dsc_t* back_ = nullptr;
   uint32_t waiting_since_ = 0;
   uint32_t started_ms_ = 0;
+  uint32_t every_ms_ = kEveryMs;
   uint32_t retry_ms_ = 0;
   // For the log line, since it was last written.
   uint32_t report_ms_ = 0;

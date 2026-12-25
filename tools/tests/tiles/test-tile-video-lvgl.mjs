@@ -143,7 +143,7 @@ size_t heap_caps_get_free_size(uint32_t) { return g_psram; }
 
 // The decoder: a picture's bytes all carry its number, so do its pixels.
 static std::atomic<int> g_stage{0}, g_pixel_blocks{0}, g_starts{0};
-static bool g_ok = false; static std::atomic<bool> g_slow{false};
+static bool g_ok = false; static uint32_t g_took_us = 4000; static std::atomic<bool> g_slow{false};
 static bool g_rested = false;
 namespace tile_video_decoder {
 uint16_t* allocPixels(uint16_t w, uint16_t h) { ++g_pixel_blocks; return static_cast<uint16_t*>(std::malloc(w * h * 2)); }
@@ -163,7 +163,7 @@ bool start(const Job& job) {
   }).detach();
   return true;
 }
-bool finished(bool& ok, uint32_t& us) { if (g_stage != 2) return false; ok = g_ok; us = 4000; g_stage = 0; return true; }
+bool finished(bool& ok, uint32_t& us) { if (g_stage != 2) return false; ok = g_ok; us = g_took_us; g_stage = 0; return true; }
 void rest() { if (!busy()) g_rested = true; }
 }
 
@@ -239,6 +239,12 @@ int main() {
   expect(g_starts == starts + 1, "the next one waits for its time");
   pass(100); settle(); pass();
   expect(g_starts == starts + 2, "and comes then");
+
+  // A decoder that is slower gives the panel more time in between: 80 ms a
+  // picture, the next one starts after 120.
+  g_took_us = 80000; send(15); pass(200); settle(); pass(); starts = g_starts;
+  send(16); pass(90); settle(); expect(g_starts == starts, "110 ms after the last start: not yet");
+  g_took_us = 4000; pass(20); settle(); pass(); expect(g_starts == starts + 1, "after 120 ms it comes");
 
   // A finger (S3), a moving page and a popup come first.
   starts = g_starts;

@@ -223,6 +223,7 @@ bool collect(Player*& player, lv_image_dsc_t*& fresh, Window& window) {
     ++player->shown_;
     player->bytes_ += length;
     player->decode_us_ += took_us;
+    player->every_ms_ = everyMs(took_us);
   } else {
     ++player->failed_;
     player->giveBack(image);

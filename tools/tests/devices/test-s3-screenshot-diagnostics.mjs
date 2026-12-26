@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const file = 'src/web/server/handlers/web_admin_diagnostics.cpp';
+const file = 'src/core/diagnostics/ui_screenshot.cpp';
 // Preprocess the real owner with its real diagnostic header. Platform type
 // headers are irrelevant to this conditional-code test and remain substituted.
 const source = fs.readFileSync(path.join(root, file), 'utf8')

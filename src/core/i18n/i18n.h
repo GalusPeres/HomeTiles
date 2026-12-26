@@ -158,7 +158,6 @@ struct Strings {
   const char* admin_settings_language;
   const char* admin_settings_screenshot;
   const char* screenshot_create_download;
-  const char* screenshot_saved_note;
   const char* ota_firmware_file;
   const char* ota_upload_install;
   const char* ota_update_note;

@@ -2825,10 +2825,7 @@ autocomplete="new-password" value=")html";
 <button class="btn btn-secondary" type="button" onclick="window.open('/api/sd-diagnostics?ts=' + Date.now(), '_blank')">)html";
   html += tr.sd_diagnostics_open;
   html += R"html(</button>
-</div>
-<div class="settings-note">)html";
-  html += tr.screenshot_saved_note;
-  html += R"html(</div>)html";
+</div>)html";
 
   // Offer the core dump only when its partition contains one. The panic
   // handler writes it automatically; see src/core/diagnostics/crash_log.h.

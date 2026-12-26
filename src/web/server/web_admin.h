@@ -93,7 +93,6 @@ public:
   void handleGetScreensaverWallpaper();
   void handleGetSdImages();
   void handleCreateScreenshot();
-  void handleDownloadScreenshot();
   void handlePrepareOtaUpload();
   void handleOtaUpdate();
   void handleOtaRawUpdate();

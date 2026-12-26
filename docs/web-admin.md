@@ -280,7 +280,7 @@ With a microSD card (FAT32 or exFAT) in the panel, the file manager below upload
 
 <a id="screenshot-diagnostics"></a>
 
-- **Create & Download Screenshot:** a picture of the panel's screen. Needs a microSD card.
+- **Create & Download Screenshot:** a picture of what the panel shows right now.
 - **Download crash log:** why the panel restarted the last times.
 - **Core dump:** a memory snapshot of a crash, if there is one.
 - **Open SD diagnostics:** a short write and read test of the card.

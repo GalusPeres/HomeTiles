@@ -269,7 +269,7 @@ for (const [, path, rest] of registrations) {
   }
 }
 for (const route of ['"/mqtt"', '"/restart"', '"/api/ota/upload"', '"/api/files/upload"',
-  '"/api/screenshot/download"', '"/api/files/download"', 'adminJsAssetPath()']) {
+  '"/api/screenshot"', '"/api/files/download"', 'adminJsAssetPath()']) {
   assert.ok(registrations.some(([, path, rest]) => path.trim() === route && /guarded/.test(rest)),
     `${route} is protected`);
 }

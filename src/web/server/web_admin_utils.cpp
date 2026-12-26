@@ -3,6 +3,7 @@
 #include "src/core/text/title_text.h"
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <string.h>
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -243,7 +244,9 @@ void sendBesideDisplay(WebServer& server, int code, const char* content_type, St
     server.send(code, content_type, body);
     return;
   }
-  if (body.length() >= kPackFromBytes && wantsPacked(server) && web_background_send::take_packed(std::move(body))) {
+  // A picture is packed already.
+  const bool packs = body.length() >= kPackFromBytes && strncmp(content_type, "image/", 6) != 0 && wantsPacked(server);
+  if (packs && web_background_send::take_packed(std::move(body))) {
     server.sendHeader("Content-Encoding", "gzip");
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(code, content_type, "");

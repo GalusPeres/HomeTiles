@@ -316,8 +316,6 @@ bool WebAdminServer::start() {
               guarded([this]() { this->handleGetSdImages(); }));
     server.on("/api/screenshot", HTTP_POST,
               guarded([this]() { this->handleCreateScreenshot(); }));
-    server.on("/api/screenshot/download", HTTP_GET,
-              guarded([this]() { this->handleDownloadScreenshot(); }));
     server.on("/api/ota/prepare", HTTP_POST,
               guarded([this]() { this->handlePrepareOtaUpload(); }));
     server.on(

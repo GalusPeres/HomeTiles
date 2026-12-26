@@ -20,17 +20,20 @@
     showNotification(t('screenshotCreating'));
     try {
       const res = await fetch('/api/screenshot', { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
         throw new Error(data.error || t('screenshotFailed'));
       }
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+      const url = URL.createObjectURL(await res.blob());
       showNotification(t('screenshotSaved'));
       const link = document.createElement('a');
-      link.href = '/api/screenshot/download?ts=' + Date.now();
-      link.download = 'ui_screenshot.jpg';
+      link.href = url;
+      link.download = name ? name[1] : 'ui-screenshot.jpg';
       document.body.appendChild(link);
       link.click();
       link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
       showNotification(err?.message || t('screenshotFailed'), false);
     }

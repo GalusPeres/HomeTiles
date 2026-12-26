@@ -449,7 +449,6 @@ const esc = Picker.esc;
 // finger on it could not scroll, and its tiles were some 50 px wide. It then
 // also loads its 8 MB only for those who want it.
 const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
-const UPRIGHT = FORMATS.find((f) => f.key === '4.3up');
 const stage = document.getElementById('stage'), device = document.getElementById('device'), hold = document.getElementById('hold');
 const bar = document.getElementById('bar');
 const tools = document.getElementById('tools'), state = document.getElementById('state');
@@ -1199,28 +1198,21 @@ function leaveFull() {
   document.documentElement.style.overflow = '';
   fullChanged();
 }
-// On a phone the panel runs only while it is open. Held upright it is an
-// upright panel, so its tiles are as large as on a real one; a square one
-// chosen in step 1 fits as it is, and so does any held sideways. Beside the
-// Web Admin it stays the panel that Web Admin belongs to. Closed, it stops
-// after a minute: opened again before, it is still there.
-let inPage = null;    // the size shown in the page while the demo is open
+// On a phone the panel runs only while it is open, and it is the one chosen in
+// step 1 however the phone is held: sideways it fills the screen, upright it is
+// the same one, smaller (user 2026-12-26: it changed to an upright panel, which
+// has no page tabs, whenever the phone was held upright). Closed, it stops after
+// a minute: opened again before, it is still there.
+let opened = false;
 let stopTimer = 0;
-function phoneFormat() {
-  const [w, h] = inPage.id.split('x').map(Number);
-  if (wantAdmin || !builds.has(UPRIGHT.id) || window.innerWidth > window.innerHeight || w < h * 1.2) return inPage;
-  return { ...UPRIGHT, key: inPage.key };
-}
 function fullChanged() {
   if (phone && isFull()) {
     clearTimeout(stopTimer);
-    if (!inPage) inPage = format;
-    const next = phoneFormat();
-    if (next.id !== format.id || !panel) start(next);
-  } else if (phone && inPage) {
-    const back = inPage;
-    inPage = null;
-    start(back);
+    opened = true;
+    if (!panel) start(format);
+  } else if (phone && opened) {
+    opened = false;
+    start(format);
     stopTimer = setTimeout(() => {
       if (isFull() || wantAdmin) return;
       for (const entry of running.values()) entry.frame.remove();
@@ -1299,7 +1291,8 @@ pills(brought ? brought.f : first);
   if (sizes.children.length < 2) sizes.remove();
   booted = true;
   // On a phone opened before all this was ready.
-  if (phone && isFull()) { start(phoneFormat()); layout(); } else start(format);
+  start(format);
+  if (phone && isFull()) layout();
 })();
 }
 </script>

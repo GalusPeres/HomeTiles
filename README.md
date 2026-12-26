@@ -10,7 +10,7 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 
 <a href="https://galusperes.github.io/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-demo.png"><img src="docs/images/readme-nav-demo-light.png" alt="Live demo" height="42"></picture></a>
 <a href="https://galusperes.github.io/first-dashboard/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-docs.png"><img src="docs/images/readme-nav-docs-light.png" alt="Documentation" height="42"></picture></a>
-<a href="https://galusperes.github.io/#flash"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-flasher.png"><img src="docs/images/readme-nav-flasher-light.png" alt="Online flasher" height="42"></picture></a>
+<a href="https://galusperes.github.io/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-flasher.png"><img src="docs/images/readme-nav-flasher-light.png" alt="Online flasher" height="42"></picture></a>
 <a href="https://github.com/GalusPeres/HomeTiles/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-firmware-v0912.png"><img src="docs/images/readme-nav-firmware-v0912-light.png" alt="Firmware v0.9.12" height="42"></picture></a>
 <a href="https://github.com/GalusPeres/HomeTiles-Bridge"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-bridge-v0912.png"><img src="docs/images/readme-nav-bridge-v0912-light.png" alt="HomeTiles Bridge v0.9.12" height="42"></picture></a>
 <a href="https://buymeacoffee.com/galusperes"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-coffee.png"><img src="docs/images/readme-nav-coffee-light.png" alt="Buy Me a Coffee" height="42"></picture></a>
@@ -53,7 +53,7 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
 
 ## Get started
 
-1. **[Flash the panel](https://galusperes.github.io/#flash)** in Chrome or Edge with a USB cable.
+1. **[Flash the panel](https://galusperes.github.io/)** in Chrome or Edge with a USB cable.
 2. **Install [HomeTiles Bridge](https://github.com/GalusPeres/HomeTiles-Bridge)** in Home Assistant through the Marketplace (HACS before Home Assistant 2026.11):
 
    [![Open your Home Assistant instance and open the HomeTiles Bridge repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&repository=HomeTiles-Bridge&category=integration)

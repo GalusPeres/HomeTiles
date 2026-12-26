@@ -50,7 +50,12 @@ export function make(size) {
   const px = ICONS[size];
   if (!px) throw new Error('No demo for ' + size);
   const data = gunzipSync(fs.readFileSync(path.join(port, 'demo', size + '.tar.gz')));
-  return tarOf([...[...entries(data)].map((entry) => entry.bytes), file(`./files/_mdi_icons_${px}.bin`, iconFile(px))]);
+  // Pages move along with the finger from the start here, for everyone who only
+  // wants to try it out (user 2026-12-26); on a panel it stays off until it is
+  // switched on. A bool as the port keeps it.
+  const slides = './nvs/tab5_config/page_follow';
+  const kept = [...entries(data)].filter((entry) => entry.name !== slides);
+  return tarOf([...kept.map((entry) => entry.bytes), file(slides, Buffer.from([1, 1])), file(`./files/_mdi_icons_${px}.bin`, iconFile(px))]);
 }
 
 function save(builds) {

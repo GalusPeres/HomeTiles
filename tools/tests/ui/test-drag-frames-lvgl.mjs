@@ -229,10 +229,11 @@ int main() {
       // The finger trembles by chance. Of 515 such drags with 24 other ones
       // (SEED) 1 to 2 of 100 were beyond the first limits, none beyond the second.
       ++cases;
-      beyond += off > 0.95 + step * 0.2 || back > 3 || far > 5 + speed / 100;
+      beyond += off > 0.95 + step * 0.2 || back > 3 || far > 4;
       assert(off <= 2.2 + step * 0.2 && "It moves evenly");
       assert(back <= 7 && "It hardly ever goes back under a finger that goes on");
-      assert(far <= 8 + speed / 100 && "It stops with the finger");
+      // Up to 15 pixels too far and back in the live demo (user 2026-12-26).
+      assert(far <= 5 && "It stops with the finger");
       assert(trembles <= 16 && "and lies still");
     }
     assert(std::abs(lies) <= 1.2 && "It lies where the finger is");

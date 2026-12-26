@@ -137,6 +137,45 @@ int main() {
     CHECK(rest < 0.25);
   }
 
+  // The finger stops and stays on the glass: the page stops with it. It ran on
+  // for up to 15 pixels and crept back for half a second, on every panel and in
+  // the live demo (user 2026-12-26: "als wuerde der Touch immer zu weit gehen").
+  // A mouse stops dead, a finger within some 60 ms; chips tell of it every 8 to
+  // 24 ms and tremble by a pixel.
+  for (bool direct : {false, true}) for (double hz : {53.0, 60.0, 68.7, 144.0}) for (double speed : {-500.0, 150.0, 300.0, 500.0, 900.0}) {
+    double past = 0;
+    int worst = 0;
+    unsigned seed = 3;
+    const auto random = [&] { seed = seed * 1103515245U + 12345U; return (seed >> 16 & 0x7FFFU) / 32767.0; };
+    constexpr int kDrags = 60;
+    for (int k = 0; k < kDrags; ++k) {
+      const double brake = (k % 3) * 0.03, stop = 0.5, start = speed < 0 ? 900 : 100;
+      const auto finger = [&](double t) {
+        const double u = t <= stop ? 0 : brake > 0 ? std::min(1.0, (t - stop) / brake) : 1;
+        return start + speed * (std::max(0.0, std::min(t, stop)) + brake * (u - u * u / 2));
+      };
+      Motion f;
+      f.begin(1280, 1280, direct ? kAtTheFinger : Follow{});
+      const double end = finger(9);
+      double read = 0, shown = random() * 0.014;
+      int32_t far = speed < 0 ? 1280 : 0, last = 0;
+      for (double t = 0; t < 1.4; t += 0.0005) {
+        const uint32_t us = 1000000U + static_cast<uint32_t>(t * 1e6);
+        if (t >= read) { read += 0.008 + 0.016 * random(); f.follow(static_cast<int32_t>(std::lround(finger(t - 0.006) + random() * 2 - 1)), us); }
+        if (t < shown) continue;
+        shown += 1 / hz;
+        last = f.next(us);
+        if (t > stop) far = speed < 0 ? std::min(far, last) : std::max(far, last);
+      }
+      const int beyond = static_cast<int>(std::lround(speed < 0 ? end - far : far - end));
+      past += std::max(beyond, 0) / static_cast<double>(kDrags);
+      worst = std::max(worst, beyond);
+      CHECK(std::fabs(last - end) <= 2);
+    }
+    std::fprintf(stderr, "stops: %s %5.1f Hz %5.0f px/s: %.1f px past the finger, at most %d\n", direct ? "direct" : "calm  ", hz, speed, past, worst);
+    CHECK(past <= 4.0 && worst <= 14);
+  }
+
   // The Guition S3 since b35: its points are at the finger and tremble by a
   // third of a pixel (touch_direct.h), so its page follows directly.
   { double uneven, rest; int over;

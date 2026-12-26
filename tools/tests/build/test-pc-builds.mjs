@@ -65,3 +65,19 @@ for (const [size, px] of Object.entries(ICONS)) {
 const picture = spawnSync(process.execPath, [fileURLToPath(new URL('pc/tests/page_slide_test.mjs', root))], { encoding: 'utf8' });
 assert.equal(picture.status, 0, picture.stdout + picture.stderr);
 console.log(`PC builds: ${sizes.length} sizes with every release, the website takes them from there`);
+
+// The demo's pages move along with the finger from the start (user 2026-12-26);
+// on a panel that stays off until it is switched on.
+{
+  const tar = make('480x480').toString('latin1');
+  const at = tar.indexOf('./nvs/tab5_config/page_follow\0');
+  assert.ok(at > 0 && at === tar.lastIndexOf('./nvs/tab5_config/page_follow\0'), 'once');
+  assert.equal(tar.slice(at + 512, at + 514), '\x01\x01', 'on, kept as sw_home is');
+}
+// On a phone the demo keeps the panel chosen in step 1, however it is held (it
+// changed to an upright one without page tabs), and both badges of the README
+// lead to the top of the page, where the panel is chosen.
+const startPage = read('website/start/index.html');
+assert.doesNotMatch(startPage, /UPRIGHT|phoneFormat/);
+assert.match(startPage, /if \(phone && isFull\(\)\) \{\s*clearTimeout\(stopTimer\);\s*opened = true;\s*if \(!panel\) start\(format\);/);
+assert.doesNotMatch(read('README.md'), /github\.io\/#flash/);

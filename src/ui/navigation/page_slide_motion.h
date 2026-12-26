@@ -75,6 +75,58 @@ class Finger {
     const uint32_t count = count_;
     return count ? points_[count - 1].place16 : 0;
   }
+  // Where a page has to stop that goes on, forward or back, while the finger
+  // slows down or lies still. False: it goes on as the line does. That one is
+  // through the last 80 ms and still moves when the finger has stopped: the page
+  // ran 9 to 15 pixels past it and crept back for half a second (measured in the
+  // live demo, user 2026-12-26). `speed`: the line's, and then the finger's
+  // newest one.
+  __attribute__((always_inline)) inline bool stops(uint32_t now_us, bool forward, int32_t& speed, int32_t& place16) const {
+    const uint32_t count = count_;
+    if (count < 2) return false;
+    const Point& last = points_[count - 1];
+    int32_t far16 = last.place16;
+    uint32_t from = count - 1;
+    while (from > 0 && (from == count - 1 || last.us - points_[from - 1].us <= kNewestUs)) {
+      --from;
+      if (forward ? points_[from].place16 > far16 : points_[from].place16 < far16) far16 = points_[from].place16;
+    }
+    const int32_t age_us = static_cast<int32_t>(now_us - last.us);
+    const int32_t took_us = static_cast<int32_t>(last.us - points_[from].us);
+    int32_t newest = 0;
+    // No new point for as long as two took: it lies still.
+    if (took_us > 0 && age_us <= kBeyondUs && age_us <= 2 * took_us / static_cast<int32_t>(count - 1 - from) + 3000) {
+      newest = static_cast<int32_t>(static_cast<int64_t>(last.place16 - points_[from].place16) * 62500 / took_us);
+      if (forward ? newest < 0 : newest > 0) newest = 0;
+      const int32_t size = newest < 0 ? -newest : newest, line = speed < 0 ? -speed : speed;
+      if (size * 8 >= line * 5 && size >= kSlow) return false;
+    }
+    speed = newest;
+    place16 = far16;
+    if (age_us > kBackUs) place16 += static_cast<int32_t>(static_cast<int64_t>(newest) * 16 * (age_us - kBackUs) / 1000000);
+    return true;
+  }
+  // For a control that is dragged (drag_point.h): the farthest place, that way,
+  // of the newest points, what the chip saw.
+  int32_t farthest16(bool forward) const {
+    const uint32_t count = count_;
+    if (!count) return 0;
+    const Point& last = points_[count - 1];
+    int32_t far16 = last.place16;
+    for (uint32_t i = count - 1; i-- > 0 && last.us - points_[i].us <= kNewestUs;) {
+      if (forward ? points_[i].place16 > far16 : points_[i].place16 < far16) far16 = points_[i].place16;
+    }
+    return far16;
+  }
+  // How much later than the place the line gives (kBackUs ago) one lies between
+  // two points that are known, for a chip whose points are far apart.
+  int32_t later_us() const {
+    const uint32_t count = count_;
+    if (count < 3) return 0;
+    const uint32_t first = count > 5 ? count - 5 : 0;
+    const int32_t apart = static_cast<int32_t>((points_[count - 1].us - points_[first].us) / (count - 1 - first));
+    return apart <= kBackUs ? 0 : apart < kBackUs + 14000 ? apart - kBackUs : 14000;
+  }
   // Only the last ones count from here on.
   __attribute__((always_inline)) inline void keep_last(uint32_t most) {
     const uint32_t count = count_;
@@ -114,6 +166,8 @@ class Finger {
   static constexpr int32_t kBackUs = 12000;
   static constexpr int32_t kBeyondUs = 32000;
   static constexpr int32_t kTurned16 = 72;
+  static constexpr uint32_t kNewestUs = 30000;
+  static constexpr int32_t kSlow = 20;  // pixels a second
   static constexpr uint32_t kTickUs = 64;
 
   struct Point {
@@ -294,6 +348,17 @@ class Motion {
       const bool past = told256 >= was256 ? place256_ > told256 : place256_ < told256;
       if (past) {
         place256_ = told256;
+      }
+    }
+    // It stops where the finger does.
+    if (place256_ != was256) {
+      const bool forward = place256_ > was256;
+      int32_t newest = finger.speed, there16 = 0;
+      const bool stops = finger_.stops(now_us, forward, newest, there16);
+      const int32_t there256 = there16 * 16;
+      if (stops && (forward ? place256_ > there256 : place256_ < there256)) {
+        place256_ = (forward ? was256 > there256 : was256 < there256) ? was256 : there256;
+        speed65536_ = static_cast<int32_t>(static_cast<int64_t>(newest) * picture_us * 4096 / 62500);
       }
     }
     const int32_t most256 = limit_ * 256;

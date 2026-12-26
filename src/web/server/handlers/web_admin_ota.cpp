@@ -1515,6 +1515,12 @@ void WebAdminServer::handleGithubUpdateInstall() {
     return;
   }
 
+#if defined(DEVICE_LINUX)
+  GithubUpdate::openDownloadPage();
+  sendJsonError(server, 409, "Download the new version from the page that opened");
+  return;
+#endif
+
   github_install_requested = true;
   github_install_error = "";
   github_install_callback(last_github_check.latest_tag);

@@ -1,0 +1,8 @@
+# Build environment of the Windows program: Alpine's MinGW-w64 cross compiler
+# (GCC, Windows' own C runtime UCRT). SDL3, mbedTLS and libjpeg-turbo are
+# built for Windows by tools/build-windows.sh from build/downloads.
+FROM alpine:3.25
+RUN apk add --no-cache \
+    mingw-w64-gcc cmake samurai ccache pkgconf bash python3 py3-jinja2 perl nasm \
+    zip imagemagick rsvg-convert
+WORKDIR /work

@@ -1,0 +1,39 @@
+#!/sbin/openrc-run
+# HomeTiles on the screen. It ends itself for a restart and is started again;
+# so is a crash, with a pause once it happens over and over.
+name="HomeTiles"
+supervisor="supervise-daemon"
+command="/usr/bin/hometiles-start"
+command_user="hometiles:hometiles"
+capabilities="^cap_net_bind_service"
+supervise_daemon_args="--env HOMETILES_DISPLAY=drm"
+output_log="/var/log/hometiles.log"
+error_log="/var/log/hometiles.log"
+respawn_delay=1
+respawn_max=0
+
+# As early as possible: it waits for the screen itself, finds mice and touch
+# screens whenever they appear and follows the network on its own.
+depend() {
+	need localmount udev
+	after udev-trigger bootmisc
+	before networking chronyd hometiles-wifi
+}
+
+machine() { head -c 20 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n' | tail -c 4; }
+
+start_pre() {
+	# An update without writing the card again: programs in the folder "update"
+	# of the boot partition (named by their size) replace the ones here.
+	for file in /boot/update/*x*; do
+		[ -f "$file" ] || continue
+		program=/usr/lib/hometiles/${file##*/}
+		cmp -s "$file" "$program" && continue
+		# Only a program for this processor (the ELF header's machine).
+		[ "$(machine "$file")" = "$(machine "$program")" ] || { ewarn "${file##*/} is for another processor"; continue; }
+		einfo "Updating ${file##*/}"
+		cp "$file" "$program.new" && chmod 0755 "$program.new" && mv "$program.new" "$program"
+	done
+	checkpath -d -m 0700 -o hometiles:hometiles /var/lib/hometiles
+	checkpath -f -m 0644 -o hometiles:hometiles /var/log/hometiles.log
+}

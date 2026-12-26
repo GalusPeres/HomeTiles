@@ -1,0 +1,9 @@
+# Build environment of HomeTiles-Linux: the same Alpine release as the VM
+# image, so the program that ran here is the one that runs there.
+FROM alpine:3.25
+RUN apk add --no-cache \
+    build-base clang cmake samurai ccache pkgconf linux-headers git bash nodejs gdb \
+    mbedtls-dev libdrm-dev libinput-dev libevdev-dev eudev-dev libvncserver-dev \
+    libjpeg-turbo-dev alsa-lib-dev novnc python3
+ENV CCACHE_DIR=/work/.cache/ccache
+WORKDIR /work

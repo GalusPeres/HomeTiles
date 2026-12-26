@@ -77,9 +77,11 @@ jobs:
         env:
           HOMETILES_REQUIRE_DOCS_BROWSER: "1"
       - run: mkdocs build --strict
-      # HomeTiles built for the browser, the start page's live demo: packed in a
-      # release of its own, pinned by its checksum (website/demo.json).
+      # HomeTiles built for the browser, the start page's live demo: a file of the
+      # newest release that has it (firmware.yml builds it with every release).
       - name: Add the live demo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node website/demo.mjs add site
       - name: Mirror latest release assets into the documentation origin
         env:

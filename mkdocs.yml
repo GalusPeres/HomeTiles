@@ -40,6 +40,7 @@ nav:
   - Getting started:
       - Your first dashboard: first-dashboard.md
       - Panels: panels.md
+      - On your Windows PC: windows.md
       - Bridge: bridge.md
       - Advanced setup: advanced-setup.md
   - Dashboard:

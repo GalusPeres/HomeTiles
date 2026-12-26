@@ -1,0 +1,50 @@
+#!/sbin/openrc-run
+# Wi-Fi from wifi.txt on the boot partition (Raspberry Pi image).
+name="Wi-Fi"
+file=/boot/wifi.txt
+
+depend() {
+	need localmount udev
+	after udev-settle modules networking
+}
+
+value() { sed -n "s/^$1=//p" "$file" | tr -d '\r' | head -n 1; }
+
+start() {
+	[ -f "$file" ] || return 0
+	ssid=$(value name)
+	[ -n "$ssid" ] || return 0
+	ebegin "Connecting to Wi-Fi"
+	umask 077
+	# As hex, so no character of the name or password can end the line early.
+	hex() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n'; }
+	key=$(value password)
+	if [ -n "$key" ] && { [ "${#key}" -lt 8 ] || [ "${#key}" -gt 63 ]; }; then
+		eend 1 "wifi.txt: a Wi-Fi password has 8 to 63 characters"
+		return 1
+	fi
+	{
+		echo "country=$(value country | tr -cd 'A-Za-z' | tr a-z A-Z | head -c 2)"
+		echo "network={"
+		echo " ssid=$(hex "$ssid")"
+		if [ -n "$key" ]; then
+			wpa_passphrase "$ssid" "$key" | sed -n 's/^[[:space:]]*psk=/ psk=/p'
+		else
+			echo " key_mgmt=NONE"
+		fi
+		echo "}"
+	} > /run/wpa_supplicant.conf
+	# The chip's firmware loads on its own; on a Zero W that takes a while.
+	tries=0
+	while [ ! -e /sys/class/net/wlan0 ] && [ $tries -lt 150 ]; do sleep 0.2; tries=$((tries + 1)); done
+	ip link set wlan0 up
+	wpa_supplicant -B -i wlan0 -c /run/wpa_supplicant.conf -P /run/wpa_supplicant.pid >/dev/null &&
+		udhcpc -b -i wlan0 -p /run/udhcpc.wlan0.pid >/dev/null 2>&1
+	eend $?
+}
+
+stop() {
+	[ -f /run/udhcpc.wlan0.pid ] && kill "$(cat /run/udhcpc.wlan0.pid)" 2>/dev/null
+	[ -f /run/wpa_supplicant.pid ] && kill "$(cat /run/wpa_supplicant.pid)" 2>/dev/null
+	return 0
+}

@@ -1,0 +1,4 @@
+// The programs' manifest and icon (CMakeLists.txt writes this file with full
+// paths; the icon is made by tools/build-windows.sh from HomeTiles' favicon).
+1 24 "@HT_WINDOWS_DIR@/hometiles.manifest"
+1 ICON "@HT_ICON@"

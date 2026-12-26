@@ -1,0 +1,13 @@
+# Raspberry Pi 3, Zero 2 W, 4 and 5 (64-bit).
+arm_64bit=1
+kernel=vmlinuz-rpi
+initramfs initramfs-rpi followkernel
+# The screen through the kernel's own graphics driver.
+dtoverlay=vc4-kms-v3d
+disable_overscan=1
+disable_splash=1
+boot_delay=0
+# Full speed for the first minute, while everything starts.
+initial_turbo=60
+# A screen on the ribbon cable needs its line here, for example
+#dtoverlay=vc4-kms-dsi-waveshare-panel,10_1_inch

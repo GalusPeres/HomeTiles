@@ -1,0 +1,63 @@
+#!/sbin/openrc-run
+# The panel's microSD card on a Raspberry Pi: a FAT partition of its own,
+# labelled HOMETILES, on the rest of the SD card. A PC shows it beside the boot
+# partition, so pictures can be put on it there. Made once on the first start
+# from the space the image left free; never on a disk that has more than the
+# image's two partitions. Without it, HomeTiles keeps a folder on the system.
+name="HomeTiles card"
+mountpoint_dir=/media/hometiles-sd
+
+depend() {
+	need localmount
+	before hometiles
+}
+
+# The disk the system runs from, as a name in /sys/block (mmcblk0, sda).
+system_disk() {
+	root=$(findfs LABEL=HTROOT 2>/dev/null) || return 1
+	disk=$(readlink -f "/sys/class/block/${root##*/}/..") || return 1
+	[ -f "$disk/size" ] && echo "${disk##*/}"
+}
+
+make_partition() {
+	disk=$(system_disk) || return 1
+	# Exactly the boot and the system partition: anything else is not ours.
+	[ "$(ls -d /sys/block/"$disk"/"$disk"* 2>/dev/null | wc -l)" = 2 ] || return 1
+	last=$(ls -d /sys/block/"$disk"/"$disk"* | sort | tail -n 1)
+	end=$(( $(cat "$last/start") + $(cat "$last/size") ))
+	start=$(( (end + 2047) / 2048 * 2048 ))
+	size=$(( $(cat "/sys/block/$disk/size") - start ))
+	# At least 64 MiB, else the card is too small to be worth it.
+	[ "$size" -ge 131072 ] || return 1
+	# Standard output is the partition's name for start().
+	einfo "Making the card's picture partition (${size} sectors)" >&2
+	echo "start=$start, size=$size, type=c" | sfdisk -q --append --no-reread "/dev/$disk" >/dev/null 2>&1 || return 1
+	partx -a --nr 3 "/dev/$disk" 2>/dev/null
+	part=$(ls -d /sys/block/"$disk"/"$disk"*3 2>/dev/null | head -n 1)
+	[ -n "$part" ] || return 1
+	dev=/dev/${part##*/}
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [ -b "$dev" ] && break; sleep 0.2; done
+	mkfs.vfat -F 32 -n HOMETILES "$dev" >/dev/null 2>&1 || return 1
+	echo "$dev"
+}
+
+start() {
+	dev=$(findfs LABEL=HOMETILES 2>/dev/null) || dev=$(make_partition) || {
+		einfo "No picture partition: HomeTiles keeps its card in a folder"
+		return 0
+	}
+	checkpath -d -m 0755 "$mountpoint_dir"
+	mountpoint -q "$mountpoint_dir" && return 0
+	ebegin "Mounting the picture partition"
+	# The kernel takes numbers only. A card that was not unmounted cleanly
+	# (power cut) is used all the same.
+	mount -t vfat -o "rw,noatime,uid=$(id -u hometiles),gid=$(id -g hometiles),umask=077,shortname=mixed,utf8,flush" \
+		"$dev" "$mountpoint_dir"
+	eend $? "The picture partition did not mount: HomeTiles keeps its card in a folder"
+	return 0
+}
+
+stop() {
+	mountpoint -q "$mountpoint_dir" && umount "$mountpoint_dir"
+	return 0
+}

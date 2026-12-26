@@ -1,0 +1,18 @@
+# CMake toolchain for docker/Dockerfile.armhf.
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR armv6l)
+set(CMAKE_SYSROOT /armhf)
+set(target armv6-alpine-linux-musleabihf)
+set(CMAKE_C_COMPILER clang)
+set(CMAKE_CXX_COMPILER clang++)
+set(CMAKE_C_COMPILER_TARGET ${target})
+set(CMAKE_CXX_COMPILER_TARGET ${target})
+# The one processor of these boards; it has no NEON.
+set(CMAKE_C_FLAGS_INIT "-mcpu=arm1176jzf-s -mfpu=vfpv2 -mfloat-abi=hard -marm")
+set(CMAKE_CXX_FLAGS_INIT "-mcpu=arm1176jzf-s -mfpu=vfpv2 -mfloat-abi=hard -marm")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(ENV{PKG_CONFIG_SYSROOT_DIR} /armhf)
+set(ENV{PKG_CONFIG_LIBDIR} /armhf/usr/lib/pkgconfig:/armhf/usr/share/pkgconfig)

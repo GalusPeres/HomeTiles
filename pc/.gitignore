@@ -1,0 +1,8 @@
+/build/
+/data/
+/.cache/
+# Docker's place for HomeTiles itself, the folder above (tools/in-docker*.sh).
+/hometiles/
+# Fetched at fixed versions by tools/fetch-deps.sh.
+/third_party/lvgl/
+/third_party/ArduinoJson/

@@ -1,0 +1,41 @@
+#!/sbin/openrc-run
+# Writes report.txt to the boot partition after every start, so a card that
+# makes trouble can be looked into on any computer. No names or passwords of
+# the Wi-Fi go into it.
+name="Report"
+
+depend() {
+	need localmount
+	after hometiles
+}
+
+start() {
+	(
+		sleep 40
+		{
+			echo "HomeTiles report, $(cut -d' ' -f1 /proc/uptime) s after power on"
+			tr -d '\0' < /proc/device-tree/model 2>/dev/null; echo; uname -r
+			echo; echo "== screens"
+			for d in /sys/class/drm/card*-*; do
+				echo "$(basename "$d"): $(cat "$d/status")"; head -n 12 "$d/modes" | tr '\n' ' '; echo
+			done
+			echo; echo "== mouse, keyboard, touch"
+			grep -E '^(N|H):' /proc/bus/input/devices
+			echo; echo "== network"
+			ip -4 -o addr | awk '{print $2, $4}'
+			echo; echo "== picture partition (HomeTiles' microSD card)"
+			grep ' /media/hometiles-sd ' /proc/mounts || echo "not mounted"
+			df -h /media/hometiles-sd 2>/dev/null | tail -n 1
+			echo; echo "== HomeTiles"
+			grep -vE '^\[(Mem|LVGL/Mem|TileConfig|TileRenderer|MediaLibrary|Loop)\]' /var/log/hometiles.log | tail -n 220
+			echo; echo "== processor"
+			cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null
+			cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null; cat /proc/loadavg
+			echo; echo "== system"
+			dmesg | grep -iE 'error|fail|vc4|drm|under-voltage|usb [0-9].*product|brcmfmac' | tail -n 60
+		} > /run/report.txt 2>&1
+		mount -o remount,rw /boot && cp /run/report.txt /boot/report.txt
+		sync; mount -o remount,ro /boot
+	) &
+	return 0
+}

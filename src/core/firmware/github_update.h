@@ -72,6 +72,12 @@ String lastInstallDiag();
 // create a reboot loop.
 bool lastInstallRetryable();
 
+#if defined(DEVICE_LINUX)
+// HomeTiles on a PC (pc/README.md) is a program, not a firmware image: its new
+// version is on a page of the website, which opens instead of an installation.
+void openDownloadPage();
+#endif
+
 }  // namespace GithubUpdate
 
 #endif  // GITHUB_UPDATE_H

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeTiles in the browser</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; min-height: 100%; background: #0d1117; color: #c9d1d9; font: 14px system-ui, sans-serif; }
+  main { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; }
+  iframe { width: min(96vw, 1280px); aspect-ratio: 1280 / 800; border: 0; border-radius: 18px; background: #000; }
+  pre { font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; width: min(96vw, 1280px); max-height: 260px; overflow: auto; opacity: .7; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <iframe id="panel" src="panel.html"></iframe>
+  <pre id="log"></pre>
+  <iframe id="admin" style="aspect-ratio:auto;height:900px;background:#fff"></iframe>
+</main>
+<script>
+  // A test page: the panel, the last lines of its log and its Web Admin
+  // (sw.js passes the Web Admin's requests to the panel).
+  navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready)
+    .then(() => { document.getElementById('admin').src = '/'; });
+  const frame = document.getElementById('panel'), box = document.getElementById('log');
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'ready') frame.style.aspectRatio = event.data.width + ' / ' + event.data.height;
+  });
+  setInterval(() => {
+    const lines = frame.contentWindow && frame.contentWindow.htLog;
+    if (lines) box.textContent = lines.slice(-40).join('\n');
+  }, 1000);
+</script>
+</body>
+</html>

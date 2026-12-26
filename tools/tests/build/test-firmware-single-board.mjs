@@ -60,7 +60,7 @@ for (const step of steps) {
 // The public test artifact keeps carrying only the images.
 assert.match(build, /- name: Upload firmware artifact\n[\s\S]*?path: build\/releases\/\*\.bin\n/);
 // The release and repair jobs are unchanged: tags and the S3 repair only.
-assert.match(workflow, /\n  release:\n[\s\S]*?\n    if: startsWith\(github\.ref, 'refs\/tags\/'\)\n/);
+assert.match(workflow, /\n  release:\n[\s\S]*?\n    if: \$\{\{ !cancelled\(\) && startsWith\(github\.ref, 'refs\/tags\/'\) && needs\.build\.result == 'success' \}\}\n/);
 assert.match(workflow, /\n  repair-s3-release:\n[\s\S]*?\n    if: github\.event_name == 'workflow_dispatch' && inputs\.repair_s3_release != ''\n/);
 
 console.log('Firmware workflow: a manual run builds one board on request');

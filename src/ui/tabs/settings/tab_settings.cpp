@@ -800,6 +800,10 @@ const char* repo_url() { return GithubUpdate::kRepoUrl; }
 void update_pressed() {
   if (system_check_running || system_install_running) return;
   if (system_update_available && system_latest_tag[0]) {
+#if defined(DEVICE_LINUX)
+    GithubUpdate::openDownloadPage();
+    return;
+#endif
     // The sketch pauses MQTT and Web Admin, downloads the release asset and
     // restarts on success.
     if (!g_fw_install_callback) return;

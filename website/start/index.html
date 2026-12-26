@@ -112,7 +112,7 @@
 .f-card .row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:18px}
 .f-head .f-seg{flex:none;margin-left:auto}
 .f-head+.f-list{margin-top:18px}
-.f-new{margin:14px 0 0;font-size:15px;color:#c5cad2}
+.f-new{flex:1 0 auto;margin:0;font-size:15px;color:#c5cad2}
 .f-new a{color:var(--ac);text-decoration:underline;text-underline-offset:3px}
 .f-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px 12px;margin-top:14px;min-height:30px}
 /* One of a few (size, version, what to install): a joined track like the
@@ -332,13 +332,11 @@ button.f-pick{background:none;font-family:inherit}
   <div class="f-step" id="yours">
     <div class="f-card">
       <!-- The sizes stand in the step's own line, right at the top (user
-           2026-12-21); what is no choice (the PC program, the chosen panel's
-           product page) stands under the list. -->
+           2026-12-21); what is no choice (which panel to buy, the PC program,
+           the chosen panel's product page) stands under the list (user 2026-12-26). -->
       <div class="f-head"><span class="d-num">1</span><h3>Pick your panel</h3><div class="f-seg" id="sizes"></div></div>
-      <p class="f-new">No panel yet? <a href="panels/#which-one">Which one to buy</a></p>
       <div class="f-list" id="pills" role="radiogroup" aria-label="Your panel"></div>
-      <!-- "Run HomeTiles on your PC" comes back here once there is a download. -->
-      <div class="f-foot"><a class="f-link" id="page" target="_blank" rel="noopener" hidden>Product page ↗</a></div>
+      <div class="f-foot"><p class="f-new">No panel yet? <a href="panels/#which-one">Which one to buy</a></p><a class="f-link" href="windows/">HomeTiles for Windows</a><a class="f-link" id="page" target="_blank" rel="noopener" hidden>Product page ↗</a></div>
     </div>
   </div>
   <div class="f-step f-off" id="flash">

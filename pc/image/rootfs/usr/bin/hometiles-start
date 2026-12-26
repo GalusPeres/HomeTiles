@@ -1,0 +1,51 @@
+#!/bin/sh
+# Starts the HomeTiles that fits the screen: /usr/lib/hometiles has one program
+# per size. The largest that fits the screen's own mode runs; a smaller one
+# than the screen stands in its middle. Every size has its own settings, since
+# the tiles' places belong to its grid.
+#   size=1280x800 in hometiles.txt on the boot partition picks one by hand.
+programs=/usr/lib/hometiles
+data=/var/lib/hometiles
+
+screen() {
+	for status in /sys/class/drm/card*-*/status; do
+		[ -r "$status" ] && [ "$(cat "$status")" = connected ] || continue
+		# The first mode is the screen's own one.
+		mode=$(head -n 1 "${status%status}modes")
+		case $mode in *x*) echo "${mode%%[!0-9x]*}"; return 0 ;; esac
+	done
+	return 1
+}
+
+pick() {
+	best= best_area=0
+	for program in "$programs"/*x*; do
+		size=${program##*/} w=${size%x*} h=${size#*x}
+		[ "$w" -le "$1" ] && [ "$h" -le "$2" ] && [ $((w * h)) -gt "$best_area" ] || continue
+		best=$size best_area=$((w * h))
+	done
+	# A screen smaller than every program still gets the smallest.
+	[ -n "$best" ] || best=$(ls "$programs" | sort -n | head -n 1)
+	echo "$best"
+}
+
+wanted=$(sed -n 's/^size=//p' /boot/hometiles.txt 2>/dev/null | tr -d '\r ' | head -n 1)
+if [ -n "$wanted" ] && [ -x "$programs/$wanted" ]; then
+	size=$wanted
+else
+	until found=$(screen); do sleep 0.1; done
+	size=$(pick "${found%x*}" "${found#*x}")
+fi
+echo "[Linux] Screen ${found:-not asked}, starting the $size version"
+# The icon file HomeTiles would fetch from its release on the first start, and
+# start again for (the pixel sizes of its layout classes).
+w=${size%x*} h=${size#*x}
+if [ "$w" -le 480 ] || [ "$h" -le 480 ]; then px=32; elif [ "$h" -le 600 ]; then px=40; else px=48; fi
+icons=/usr/share/hometiles/hometiles-icons-$px.bin own=$data/$size/files/_mdi_icons_$px.bin
+mkdir -p "$data/$size/files"
+if [ -f "$icons" ] && ! cmp -s "$icons" "$own"; then cp "$icons" "$own.new" && mv "$own.new" "$own"; fi
+export HOMETILES_DATA="$data/$size"
+# The picture partition on the card (/etc/init.d/hometiles-sd) is HomeTiles'
+# microSD card; without it, the folder sd in the data folder is.
+if mountpoint -q /media/hometiles-sd; then export HOMETILES_SD=/media/hometiles-sd; fi
+exec "$programs/$size"

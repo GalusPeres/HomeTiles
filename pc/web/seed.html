@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeTiles demo data</title>
+<style>
+  html, body { margin: 0; background: #0d1117; color: #c9d1d9; font: 14px system-ui, sans-serif; }
+  main { display: flex; gap: 12px; padding: 12px; }
+  iframe { border: 0; background: #000; }
+  #admin { width: 1100px; height: 800px; background: #fff; }
+  pre { font: 12px ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<pre id="log"></pre>
+<main><iframe id="panel"></iframe><iframe id="admin"></iframe></main>
+<script>
+// Prepares the demo data of one size (seed.html?format=1024x600): a fresh
+// panel from base.tar imports demo.json with the real Web Admin import, and
+// the panel's data folder goes back to the test server as that size's
+// demo.tar (tools/serve-web.mjs stores it). With &doku the docs dashboard
+// (doku.json) becomes doku.tar instead, for the docs' Tiles page.
+'use strict';
+const format = new URLSearchParams(location.search).get('format') || '1280x800';
+const data = new URLSearchParams(location.search).has('doku') ? 'doku' : 'demo';
+const [w, h] = format.split('x').map(Number);
+const panel = document.getElementById('panel'), admin = document.getElementById('admin');
+const say = (text) => { document.getElementById('log').textContent += text + '\n'; };
+panel.style.width = w / 2 + 'px';
+panel.style.height = h / 2 + 'px';
+const fromPanel = (type) => new Promise((resolve) => {
+  const listener = (event) => {
+    if (event.data && event.data.source === 'hometiles-panel' && event.data.type === type) {
+      window.removeEventListener('message', listener);
+      resolve(event.data);
+    }
+  };
+  window.addEventListener('message', listener);
+});
+const until = async (test, ms, what) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+    try { const value = test(); if (value) return value; } catch {}
+  }
+  throw new Error('Timed out: ' + what);
+};
+(async () => {
+  await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  // The Web Admin's requests go to this size's panel (sw.js).
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({ type: 'hometiles-active', format });
+  }
+  const ready = fromPanel('ready');
+  panel.src = '/panel/' + format + '/panel.html?seed';
+  await ready;
+  say('panel ready');
+  admin.src = '/';
+  const input = await until(() => admin.contentWindow.exportTilesConfig && admin.contentDocument.getElementById('settings_tile_import'), 60000, 'Web Admin');
+  say('Web Admin ready');
+  const json = await (await fetch('/panel/' + format + '/' + data + '.json')).text();
+  const files = new DataTransfer();
+  files.items.add(new File([json], data + '.json', { type: 'application/json' }));
+  input.files = files.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  const status = await until(() => {
+    const e = admin.contentDocument.getElementById('tile_import_status');
+    return e && (e.classList.contains('success') || e.classList.contains('error')) ? e : null;
+  }, 180000, 'import');
+  say('import: ' + status.textContent.trim());
+  if (status.classList.contains('error')) throw new Error('import failed');
+  await new Promise((r) => setTimeout(r, 4000));
+  const captured = fromPanel('data');
+  panel.contentWindow.postMessage({ source: 'hometiles-demo', type: 'capture' }, location.origin);
+  const { bytes } = await captured;
+  const answer = await fetch('/panel/' + format + '/' + data + '.tar', { method: 'PUT', body: bytes });
+  say('stored ' + bytes.length + ' bytes: ' + answer.status);
+  document.title = 'done ' + format;
+})().catch((error) => { say('ERROR ' + error.message); document.title = 'failed ' + format; });
+</script>
+</body>
+</html>

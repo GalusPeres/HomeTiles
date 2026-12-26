@@ -1,0 +1,5 @@
+# Assembles the disk image and can boot it in an emulated PC for a test.
+FROM alpine:3.25
+RUN apk add --no-cache bash coreutils util-linux sfdisk e2fsprogs e2fsprogs-extra dosfstools mtools mkinitfs \
+    efi-mkuki systemd-efistub binutils llvm kmod qemu-img qemu-system-x86_64 qemu-system-aarch64 qemu-modules ovmf python3 libcap
+WORKDIR /work

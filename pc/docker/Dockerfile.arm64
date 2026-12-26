@@ -1,0 +1,10 @@
+# Cross build for 64-bit ARM (Raspberry Pi 3, Zero 2 W, 4, 5): clang on this
+# PC with the libraries of the same Alpine release for the Pi, so nothing has
+# to be emulated.
+FROM hometiles-linux-build
+RUN apk add --no-cache lld llvm && \
+    mkdir -p /arm64/etc/apk/keys && cp /etc/apk/keys/* /usr/share/apk/keys/aarch64/* /arm64/etc/apk/keys/ && \
+    cp /etc/apk/repositories /arm64/etc/apk/ && \
+    apk add --root /arm64 --arch aarch64 --initdb --no-scripts --no-cache \
+      musl-dev g++ linux-headers compiler-rt mbedtls-dev libdrm-dev libinput-dev libevdev-dev eudev-dev libvncserver-dev \
+      libjpeg-turbo-dev alsa-lib-dev

@@ -18,7 +18,7 @@ on:
         required: false
         default: ''
       board:
-        description: 'Build only this board as a test artifact (its key, for example guition_jc1060p470c_v3); empty builds all'
+        description: 'Build only this board as a test artifact (its key, for example guition_jc1060p470c_v3; pc: the live demo and the Windows program); empty builds all'
         type: string
         required: false
         default: ''
@@ -63,8 +63,8 @@ jobs:
             echo "A single-board build cannot be combined with an S3 release repair" >&2
             exit 1
           fi
-          if ! printf '%s' "${BOARD}" | grep -Eq '^[a-z0-9_]+$' ||
-             ! grep -Eq "^            key: ${BOARD}\$" .github/workflows/firmware.yml; then
+          if [ "${BOARD}" != "pc" ] && { ! printf '%s' "${BOARD}" | grep -Eq '^[a-z0-9_]+$' ||
+             ! grep -Eq "^            key: ${BOARD}\$" .github/workflows/firmware.yml; }; then
             echo "Unknown board key: ${BOARD}" >&2
             exit 1
           fi
@@ -856,11 +856,128 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
 
+  # HomeTiles without a panel (pc/README.md): the live demo of the website and
+  # the Windows program, from the same sources. They never hold a release up:
+  # it is published without them when they fail.
+  pc:
+    name: Browser and Windows ${{ matrix.size }}
+    if: ${{ !inputs.repair_s3_release && (!inputs.board || inputs.board == 'pc') }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # A pull request builds one size: enough to see that the panels' code
+        # still fits.
+        size: ${{ fromJSON(github.event_name == 'pull_request' && '["1280x800"]' || '["1280x800", "1280x720", "1024x600", "800x480", "720x720", "480x800", "480x480"]') }}
+    env:
+      TEST_BUILD: ${{ !startsWith(github.ref, 'refs/tags/') && 'ON' || '' }}
+      HOMETILES_WEB_BUILD: ${{ github.workspace }}/pc/.cache/web
+      HOMETILES_WINDOWS_BUILD: ${{ github.workspace }}/pc/.cache/windows
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # LVGL, ArduinoJson and the libraries' archives; the libraries built from
+      # them for the browser and for Windows.
+      - name: Restore the libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            pc/build/downloads
+            pc/third_party/lvgl
+            pc/third_party/ArduinoJson
+            pc/.cache/web/mbedtls-web
+            pc/.cache/windows/win-deps
+          key: pc-libraries-${{ hashFiles('pc/tools/fetch-deps.sh', 'pc/tools/build-web.sh', 'pc/tools/build-windows.sh', 'pc/tools/in-docker-web.sh', 'pc/tools/windows.cmake', 'pc/docker/Dockerfile.windows') }}
+
+      - name: Fetch the libraries
+        run: bash pc/tools/fetch-deps.sh
+
+      - name: Build for the browser
+        shell: bash
+        env:
+          SIZE: ${{ matrix.size }}
+        run: |
+          mkdir -p "$HOMETILES_WEB_BUILD"
+          bash pc/tools/in-docker-web.sh env HOMETILES_TEST_BUILD="$TEST_BUILD" \
+            bash tools/build-web.sh "${SIZE%x*}" "${SIZE#*x}"
+
+      - name: Build for Windows
+        shell: bash
+        env:
+          SIZE: ${{ matrix.size }}
+        run: |
+          mkdir -p "$HOMETILES_WINDOWS_BUILD"
+          bash pc/tools/in-docker-windows.sh env HOMETILES_TEST_BUILD="$TEST_BUILD" \
+            bash tools/build-windows.sh "${SIZE%x*}" "${SIZE#*x}"
+
+      # Docker's user made these files.
+      - name: Hand the files over
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" pc
+
+      - name: Upload the programs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-build-${{ matrix.size }}
+          path: |
+            pc/build/web-${{ matrix.size }}/hometiles.js
+            pc/build/web-${{ matrix.size }}/hometiles.wasm
+            pc/build/windows/HomeTiles.exe
+            pc/build/windows/${{ matrix.size }}/hometiles.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  pc-package:
+    name: Pack the live demo and the Windows program
+    if: github.event_name != 'pull_request'
+    needs: pc
+    runs-on: ubuntu-latest
+    env:
+      TEST_BUILD: ${{ !startsWith(github.ref, 'refs/tags/') && 'ON' || '' }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download the programs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pc-build-*
+          path: pc/build
+          merge-multiple: true
+
+      - name: Pack
+        shell: bash
+        run: |
+          bash pc/tools/fetch-deps.sh
+          mkdir -p build/pc-release
+          node website/demo.mjs pack build/pc-release/hometiles-demo.tar.gz
+          bash pc/tools/in-docker-windows.sh env HOMETILES_TEST_BUILD="$TEST_BUILD" \
+            bash tools/package-windows.sh
+          # One name for every release: the website links the newest one.
+          cp pc/build/windows/HomeTiles-Windows-*.zip build/pc-release/HomeTiles-Windows.zip
+
+      - name: Upload the packed files
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-release
+          path: build/pc-release/*
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Publish release assets
     runs-on: ubuntu-latest
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build, pc-package]
+    # Every board must be there; the browser and Windows builds may be missing.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.build.result == 'success' }}
     permissions:
       actions: write
       contents: write
@@ -880,6 +997,13 @@ jobs:
           pattern: firmware-*
           path: build/release-assets
           merge-multiple: true
+
+      - name: Download the live demo and the Windows program
+        if: needs.pc-package.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: pc-release
+          path: build/pc-release
 
       - name: Add the icon files
         shell: bash
@@ -903,6 +1027,16 @@ jobs:
               --generate-notes
           fi
           gh release upload "$GITHUB_REF_NAME" build/release-assets/*.bin \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+
+      # Before the docs: their start page runs the demo of the newest release.
+      - name: Upload the live demo and the Windows program
+        if: needs.pc-package.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" build/pc-release/* \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 

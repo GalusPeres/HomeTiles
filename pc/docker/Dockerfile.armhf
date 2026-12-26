@@ -1,0 +1,9 @@
+# Cross build for the first Raspberry Pis (Zero, Zero W, 1: ARMv6, 32-bit), the
+# same way as Dockerfile.arm64.
+FROM hometiles-linux-build
+RUN apk add --no-cache lld llvm && \
+    mkdir -p /armhf/etc/apk/keys && cp /etc/apk/keys/* /usr/share/apk/keys/armhf/* /armhf/etc/apk/keys/ && \
+    cp /etc/apk/repositories /armhf/etc/apk/ && \
+    apk add --root /armhf --arch armhf --initdb --no-scripts --no-cache \
+      musl-dev g++ linux-headers compiler-rt mbedtls-dev libdrm-dev libinput-dev libevdev-dev eudev-dev libvncserver-dev \
+      libjpeg-turbo-dev alsa-lib-dev

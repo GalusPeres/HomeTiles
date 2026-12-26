@@ -1,0 +1,7 @@
+# HomeTiles sources this port does not compile, because platform/src has its own.
+# Keep this list short: every other file follows HomeTiles by itself.
+src/network/transport/usb_ethernet_backend.cpp
+# Buttons, encoders, DHT sensors and LED strips: no pins here (platform/src/hardware_pins.cpp).
+src/io/dht_reader.cpp
+src/io/hardware_inputs.cpp
+src/io/led_strip.cpp

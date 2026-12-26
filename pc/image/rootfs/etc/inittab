@@ -1,0 +1,9 @@
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+# The first console belongs to HomeTiles. A login for looking inside is on the
+# second one (Ctrl+Alt+F2) and on the serial port; there is no remote login.
+tty2::respawn:/sbin/getty 38400 tty2
+ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100
+::ctrlaltdel:/sbin/reboot
+::shutdown:/sbin/openrc shutdown

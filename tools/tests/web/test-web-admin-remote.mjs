@@ -72,6 +72,7 @@ inline void* heap_caps_realloc(void* old, size_t size, int) { return realloc(old
 `,
   // The core's class where the answer passes through it.
   'WebServer.h': `#pragma once
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>

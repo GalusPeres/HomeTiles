@@ -218,7 +218,7 @@ assert.ok(adminCss.includes('.tile-grid.screensaver-tile-grid { background:#0000
 // the screenshot shows the screen corners (system layer).
 const layoutWindow = read('src/web/admin/tiles/layout-window.js');
 assert.ok(layoutWindow.includes("rx='${r}' fill='rgb(${screen})'/></svg>`;"));
-assert.ok(read('src/web/server/handlers/web_admin_diagnostics.cpp')
+assert.ok(read('src/core/diagnostics/ui_screenshot.cpp')
   .includes('for (lv_obj_t* layer : {lv_display_get_layer_top(disp), lv_display_get_layer_sys(disp)}) {'));
 
 const host = await lvglHost(root);

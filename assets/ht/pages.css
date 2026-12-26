@@ -1,0 +1,152 @@
+/* The docs pages' pictures and lists (shots.py), over site.css. One left
+   edge for text and pictures: tiles stand in a row at one scale, popups two
+   in a row, screens and parts of the Web Admin take the whole column. */
+.md-typeset .ht-pics{display:flex;flex-wrap:wrap;gap:22px 20px;margin:18px 0 26px;align-items:flex-start}
+.md-typeset figure.ht-pic{display:block;margin:0;max-width:100%;width:auto;text-align:left}
+.md-typeset figure.ht-pic img{display:block;width:100%;height:auto;margin:0}
+.md-typeset figure.ht-pic figcaption{max-width:none;margin:7px 0 0;font:300 14px/1.45 "HomeTiles Inter",Inter,sans-serif;color:var(--ht-tx2);text-align:left}
+.md-typeset .ht-pics--tiles{gap:18px 14px}
+.md-typeset .ht-pics--tiles figcaption{padding-left:12px}
+.md-typeset .ht-pics--pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.md-typeset .ht-pics--pair .ht-pics{margin:0 0 20px}
+.md-typeset .ht-pics--pair>div>:last-child{margin-bottom:0}
+.md-typeset .ht-pics--pair>figure figcaption{padding-left:16px}
+.md-typeset .ht-pics--popups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.md-typeset .ht-pics--popups figcaption{padding-left:16px}
+.md-typeset .ht-pics--screen,.md-typeset .ht-pics--admin{display:block}
+.md-typeset .ht-pics--screen figcaption,.md-typeset .ht-pics--admin figcaption{padding-left:4px}
+.md-typeset .ht-pics--screens{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Screens of different shapes stand at one height. */
+.md-typeset .ht-pics--row{flex-wrap:nowrap}
+.md-typeset .ht-pics--row img{width:auto;max-width:100%;height:440px;background:#000;border:1px solid var(--ht-line2);box-sizing:border-box;padding:6px}
+.md-typeset .ht-pics--steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+/* A whole screen: black glass with the start page's thin frame, its corners
+   concentric with the tiles in it. */
+/* The frame's corner shares its centre with the screen's own one, which the
+   firmware draws as tile radius + one grid gap (47 px on 1280 x 800 and on
+   800 x 1280, 52 on 720 x 720): that, scaled, plus the frame's width. */
+.md-typeset .ht-pic--screen img,.md-typeset .ht-pics--screens img{background:#000;border:1px solid var(--ht-line2);box-sizing:border-box;padding:1.1%;border-radius:4.82%/7.6%}
+.md-typeset .ht-pic--square img{border-radius:8.4%}
+.md-typeset .ht-pic--upright img{border-radius:7.05%/4.45%}
+.md-typeset .ht-pics--admin img,.md-typeset .ht-side img,.md-typeset .ht-pics--steps img{border:1px solid var(--ht-line);box-sizing:border-box;border-radius:18px}
+/* A whole page of the Web Admin brings its own round card. */
+.md-typeset .ht-pics--admin img[src*="admin-home"],.md-typeset .ht-pics--admin img[src*="admin-empty"],.md-typeset .ht-pics--admin img[src*="admin-first"],.md-typeset .ht-pics--admin img[src*="admin-page-new"],.md-typeset .ht-pics--admin img[src*="admin-set"],.md-typeset .ht-pics--admin img[src*="admin-saver"]{border:0;border-radius:0}
+/* Text with one narrow picture on its right. */
+.md-typeset .ht-side{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start;margin:12px 0 26px}
+.md-typeset .ht-side>div>:first-child{margin-top:0}
+/* The numbers on a screen and their list. */
+.ht-marked{position:relative;display:block}
+.ht-mark{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:var(--ht-ac);color:#04211d;font:600 14px/26px Inter,sans-serif;text-align:center;box-shadow:0 0 0 3px rgba(0,0,0,.55)}
+.md-typeset .ht-marks ol{margin:14px 0 24px;padding:0;list-style:none;counter-reset:m}
+.md-typeset .ht-marks li{position:relative;margin:0 0 9px;padding-left:38px;counter-increment:m}
+.md-typeset .ht-marks li::before{content:counter(m);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;background:rgba(45,212,191,.14);color:var(--ht-ac);font:600 13px/24px Inter,sans-serif;text-align:center}
+/* The list of tile types: rows like the panel's half-height tiles. */
+.md-typeset .ht-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 22px}
+.md-typeset a.ht-chip{display:flex;align-items:center;gap:13px;min-height:58px;padding:4px 18px 4px 5px;border-radius:30px;background:#14171c;border:1px solid #1d2128;color:var(--ht-body);text-decoration:none}
+.md-typeset a.ht-chip:hover{background:var(--ht-hov);color:var(--ht-body);text-decoration:none}
+.md-typeset p.ht-chips__title{margin:20px 0 0;color:#fff;font-size:16px}
+.ht-chip__disc{flex:none;display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:21px;background:color-mix(in oklab,var(--c) 30%,#0b0d10)}
+.ht-chip__disc svg{width:25px;height:25px;fill:var(--c)}
+.ht-chip__text{min-width:0;font-size:14px;line-height:1.35;color:var(--ht-tx2)}
+.md-typeset .ht-chip__text strong{display:block;font-weight:400;font-size:16px;line-height:1.3;color:#fff}
+/* How the parts work together: nodes and lines like the Power Flow tile. */
+.ht-flow2{display:grid;grid-template-columns:auto 1fr auto 1fr auto;align-items:start;margin:26px 0 30px}
+.ht-flow2__node{display:flex;flex-direction:column;align-items:center;gap:10px;width:190px;text-align:center;font-size:14px;line-height:1.4;color:var(--ht-tx2)}
+.ht-flow2__node b{display:block;font:400 16px/1.3 "HomeTiles Inter",Inter,sans-serif;color:#fff}
+.ht-flow2__disc{display:flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:31px;background:color-mix(in oklab,var(--c) 30%,#0b0d10)}
+.ht-flow2__disc svg{width:38px;height:38px;fill:var(--c)}
+.ht-flow2__line{position:relative;height:3px;margin:34px -46px 0;border-radius:2px;background:var(--c)}
+.ht-flow2__line span{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:13.5px;line-height:1.3;color:var(--ht-tx2)}
+.ht-flow2__line::after{content:"";position:absolute;top:50%;left:50%;width:11px;height:11px;margin:-5.5px;border-radius:50%;background:var(--c)}
+/* Every table takes the whole column, in the text's own light type. */
+.md-typeset .md-typeset__table{display:block;min-width:100%}
+/* Material wraps every table after the page has loaded; the bare one keeps the
+   wrapped one's space, so the text below does not move (16 px before). */
+:is(.md-typeset,.md-typeset :not(.md-typeset__table))>table:not([class]){margin:16px 0 24px}
+.md-typeset table:not([class]){display:table;width:100%;font-weight:300}
+.md-typeset table:not([class]) td{vertical-align:top}
+.md-typeset table:not([class]) td:first-child strong{font-weight:600}
+/* Status words in the panel list and in the list of what they mean. */
+.md-typeset :is(.ht-state-own,.ht-state-tested){color:#4ade80}.md-typeset :is(.ht-state-partial,.ht-state-experimental){color:#fbbf24}.md-typeset .ht-state-pending{color:var(--ht-tx2)}
+.md-typeset .ht-panels table:not([class]){table-layout:fixed;min-width:600px}
+.md-typeset .ht-panels th:nth-child(1){width:44%}.md-typeset .ht-panels th:nth-child(2){width:17%}.md-typeset .ht-panels th:nth-child(3){width:10%}.md-typeset .ht-panels th:nth-child(4){width:19%}.md-typeset .ht-panels th:nth-child(5){width:10%}
+.md-typeset .ht-panels table:not([class]) th,.md-typeset .ht-panels table:not([class]) td{padding:8px 12px;white-space:nowrap;vertical-align:middle}
+.md-typeset .ht-panels table:not([class]) td:first-child{white-space:normal}
+.ht-sub{display:none}
+@media screen and (max-width:700px){
+  .md-typeset table:not([class]) th,.md-typeset table:not([class]) td{padding:9px 7px 9px 10px;font-size:14px}
+  /* The panel list on a phone: size and chip stand below the name. */
+  .md-typeset .ht-panels table:not([class]){min-width:0;font-size:14px}
+  .md-typeset .ht-panels th:nth-child(2),.md-typeset .ht-panels td:nth-child(2),.md-typeset .ht-panels th:nth-child(3),.md-typeset .ht-panels td:nth-child(3){display:none}
+  .md-typeset .ht-panels th:nth-child(1){width:46%}.md-typeset .ht-panels th:nth-child(4){width:38%}.md-typeset .ht-panels th:nth-child(5){width:16%}
+  .md-typeset .ht-panels table:not([class]) th,.md-typeset .ht-panels table:not([class]) td{padding:8px 2px 8px 10px}
+  .md-typeset .ht-panels table:not([class]) th:nth-child(5),.md-typeset .ht-panels table:not([class]) td:nth-child(5){padding-left:4px}
+  .md-typeset .ht-releases th:nth-child(2),.md-typeset .ht-releases td:nth-child(2){display:none}
+  .md-typeset .ht-releases td:first-child{white-space:nowrap}
+  .ht-sub{display:block;font-size:12.5px;color:var(--ht-tx2)}
+  .md-typeset .ht-pics--popups,.md-typeset .ht-pics--pair,.md-typeset .ht-pics--screens,.md-typeset .ht-pics--steps{grid-template-columns:minmax(0,1fr)}
+  .md-typeset .ht-pics--row{gap:12px}.md-typeset .ht-pics--row img{height:auto;max-height:none;padding:3px}
+  .md-typeset .ht-side{grid-template-columns:minmax(0,1fr);gap:18px}
+  .md-typeset .ht-side figure.ht-pic{max-width:340px}
+  .md-typeset .ht-chips{grid-template-columns:minmax(0,1fr)}
+  .ht-mark{width:17px;height:17px;margin:-8.5px 0 0 -8.5px;font-size:11px;line-height:17px;box-shadow:0 0 0 2px rgba(0,0,0,.55)}
+  .ht-flow2{grid-template-columns:minmax(0,1fr);justify-items:center;gap:0}
+  .ht-flow2__node{width:auto;max-width:300px}
+  .ht-flow2__line{width:3px;height:54px;margin:14px 0}
+  .ht-flow2__line span{left:22px;right:auto;bottom:auto;top:18px;width:max-content;text-align:left}
+}
+/* Closed, the search has no list: without this its empty frame showed as a
+   line under the field while the page loaded. */
+[data-md-toggle=search]:not(:checked)~.md-header.ht-head .md-search__output{border-color:transparent;box-shadow:none}
+.md-typeset li a>img{display:block;margin:10px auto 4px 0!important}
+/* A table in a folded note has no frame of its own: no box in a box. */
+.md-typeset details table:not([class]){border:0;border-radius:0;background:none}
+.md-typeset details table:not([class]) th{background:none}
+.md-typeset details .md-typeset__table{margin-bottom:0}
+/* Search results: as wide as their list (Material's own width is larger and cut
+   every line off), in one small type, without the pages' lines under headings. */
+[data-md-toggle=search]:checked~.md-header.ht-head .md-search__scrollwrap{width:100%}
+.md-search-result .md-typeset{font-size:14px;line-height:1.5;color:var(--ht-tx2)}
+.md-search-result .md-typeset h1,.md-search-result .md-typeset h2{border:0;padding:0;margin:9px 0 3px}
+.md-search-result .md-typeset p,.md-search-result .md-typeset ul,.md-search-result .md-typeset ol,.md-search-result .md-typeset li{margin-top:0;margin-bottom:3px;font-size:14px;line-height:1.5}
+/* A picture shown large (zoom.js). */
+.md-typeset a.ht-zoom{display:block;cursor:zoom-in}
+.md-typeset a.ht-zoom:focus-visible{outline:2px solid var(--ht-ac);outline-offset:4px;border-radius:18px}
+.ht-mark{pointer-events:none}
+dialog.ht-large{box-sizing:border-box;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(6,8,10,.97);color:var(--ht-tx2);cursor:zoom-out;outline:0}
+dialog.ht-large::backdrop{background:none}
+.ht-large figure{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;margin:0;padding:16px 72px;box-sizing:border-box}
+.ht-large img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 90px);min-height:0}
+.ht-large img.ht-large__screen{box-sizing:border-box;padding:1.1vmin;background:#000;border:1px solid var(--ht-line2);--r:calc(1.02vmin + 1px);border-radius:calc(3.67% + var(--r))/calc(5.8% + var(--r))}
+.ht-large img.ht-large__screen--square{border-radius:calc(7.22% + var(--r))}
+.ht-large img.ht-large__screen--upright{border-radius:calc(5.88% + var(--r))/calc(3.7% + var(--r))}
+.ht-large figcaption{font:300 15px/1.4 "HomeTiles Inter",Inter,sans-serif;text-align:center}
+.ht-large__step{position:absolute;top:50%;width:48px;height:48px;margin-top:-24px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.ht-large__step[data-step="-1"]{left:12px}.ht-large__step[data-step="1"]{right:12px}
+.ht-large__step svg{width:30px;height:30px;margin:9px;fill:#fff}
+.ht-large__step:hover,.ht-large__step:focus-visible{background:rgba(255,255,255,.1);outline:0}
+.ht-large__step[hidden]{display:none}
+@media screen and (max-width:700px){.ht-large figure{padding:12px 8px}.ht-large__step{top:auto;bottom:14px;margin:0}}
+/* The screens of all sizes at one scale (panels.md): px per mm. */
+.ht-sizes-box{container-type:inline-size}
+.md-typeset .ht-sizes{--scale:min(.915px,calc((100cqw - 68px)/820));display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px 13px;margin:16px 0 26px}
+.md-typeset .ht-sizes a{display:block;width:calc(var(--mm)*var(--scale));color:var(--ht-tx2);font-size:14px;line-height:1.4;text-align:center;text-decoration:none}
+.md-typeset .ht-sizes a span{display:block;margin:0 -12px;white-space:nowrap}
+.md-typeset .ht-sizes a:hover,.md-typeset .ht-sizes a:focus-visible{color:#fff}
+.md-typeset .ht-sizes img{display:block;box-sizing:border-box;width:100%;height:auto;margin:0 0 7px;padding:2px;background:#000;border:1px solid var(--ht-line2);border-radius:calc(var(--mm)*var(--scale)*var(--k,.0367) + 3px)}
+/* --k: the screen's corner over its width (45/1024, 52/1280, 34/800, 52/720). */
+.md-typeset .ht-sizes a:nth-child(3){--k:.0439}.md-typeset .ht-sizes a:nth-child(4){--k:.0406}.md-typeset .ht-sizes a:nth-child(5){--k:.0425}.md-typeset .ht-sizes a:nth-child(6){--k:.0722}
+.md-typeset .ht-sizes a:hover img{border-color:var(--ht-line3)}
+@media screen and (max-width:700px){.md-typeset .ht-sizes{--scale:min(.16vw,.8px);gap:16px 12px}.md-typeset .ht-sizes a{font-size:11.5px;white-space:nowrap}}
+/* The log reader wears the start page's round buttons and log field. */
+.ht-device-logs [data-log-connect],.ht-device-logs [data-log-disconnect]{height:44px;padding:0 22px;border-radius:22px;font:600 15px "HomeTiles Inter",Inter,sans-serif}
+.ht-device-logs .ht-installer-log-header button{height:32px;padding:0 15px;border-radius:16px;border:1px solid var(--ht-line2);background:none;font:400 14px "HomeTiles Inter",Inter,sans-serif;color:#fff}
+.ht-device-logs .ht-installer-log-header button:hover{background:var(--ht-hov);border-color:var(--ht-line2);color:#fff}
+.ht-device-logs .ht-installer-log-panel pre{border:1px solid var(--ht-line);border-radius:14px;background:var(--ht-bg,#0b0d10)}
+.ht-device-logs .ht-installer-status,.ht-device-logs-follow{font-size:14px}
+/* The page's sections in one line, where the list on the right is missing. */
+.md-typeset .ht-onpage{display:flex;flex-wrap:wrap;gap:7px 20px;margin:18px 0 22px;font-size:15px;line-height:1.45}
+.md-typeset .ht-onpage a{color:var(--ht-ac)}
+@media screen and (min-width:1400px){.md-typeset .ht-onpage{display:none}}
+/* The note behind the "i" of a panel: round like the rest. */
+.ht-device-note{border-radius:18px!important;box-shadow:none!important}

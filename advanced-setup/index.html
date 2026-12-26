@@ -1,0 +1,745 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Everything beyond the normal way on Get started: flashing without the browser, the panel's first setup in detail, the Bridge without the Marketplace, and MQTT.">
+      
+      
+      
+        <link rel="canonical" href="https://galusperes.github.io/advanced-setup/">
+      
+      
+        <link rel="prev" href="../bridge/">
+      
+      
+        <link rel="next" href="../web-admin/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Advanced setup - HomeTiles</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css?v=installer-ui-16">
+    
+      <link rel="stylesheet" href="../stylesheets/readability.css?v=20260927-toc1">
+    
+      <link rel="stylesheet" href="../stylesheets/device-status.css?v=2">
+    
+      <link rel="stylesheet" href="../stylesheets/device-logs.css?v=device-logs-2">
+    
+      <link rel="stylesheet" href="../stylesheets/serial-status.css?v=serial-navigation-3">
+    
+      <link rel="stylesheet" href="../assets/ht/home.css">
+    
+      <link rel="stylesheet" href="../assets/ht/site.css">
+    
+      <link rel="stylesheet" href="../assets/ht/pages.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HomeTiles">
+  <meta property="og:title" content="Advanced setup">
+  <meta property="og:description" content="Everything beyond the normal way on Get started: flashing without the browser, the panel's first setup in detail, the Bridge without the Marketplace, and MQTT.">
+  <meta property="og:image" content="https://galusperes.github.io/pictures/preview.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://galusperes.github.io/advanced-setup/">
+  <meta name="twitter:card" content="summary_large_image"><script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="preload" href="../assets/fonts/inter-4.1-light.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-semibold.woff2" as="font" type="font/woff2" crossorigin>
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#advanced-setup" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+<header class="md-header ht-head" data-md-component="header">
+  <nav class="md-header__inner ht-head__inner" aria-label="Header">
+    <label class="md-header__button md-icon ht-head__menu" for="__drawer" aria-label="Menu">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <a class="ht-head__brand" href=".." aria-label="HomeTiles">
+      <img src="../images/logo.svg" alt="">HomeTiles
+    </a>
+    
+    <div class="ht-head__halves">
+      <a class="" href="..">Get started</a>
+      <a class="ht-on" href="../first-dashboard/">Docs</a>
+      <a class="" href="../device-logs/">Device logs</a>
+    </div><span class="md-header__title ht-head__status-at" hidden></span>
+    <label class="md-header__button md-icon ht-head__find" for="__search" aria-label="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+    </label>
+    <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <a class="ht-head__coffee" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">
+      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" crossorigin="anonymous" alt="Buy Me a Coffee" width="116" height="32">
+    </a>
+    <a class="md-source ht-head__gh" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener" title="Go to repository" data-md-component="source">
+      <div class="md-source__icon md-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+      </div>
+      <div class="md-source__repository">
+        GalusPeres/HomeTiles
+      </div>
+    </a>
+  </nav>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    <nav class="md-nav md-nav--primary ht-nav" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title ht-nav__title" for="__drawer">
+    <img src="../images/logo.svg" alt="">HomeTiles
+  </label>
+  <ul class="md-nav__list" data-md-scrollfix>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="..">Get started</a></li>
+    
+      
+        <li class="md-nav__item ht-nav__group">Getting started</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../first-dashboard/">Your first dashboard</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../panels/">Panels</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../windows/">On your Windows PC</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../bridge/">Bridge</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link md-nav__link--active" href="./" aria-current="page">Advanced setup</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Dashboard</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../web-admin/">Web Admin</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../tiles/">Tiles</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-ui/">On the panel</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../screensaver/">Screensaver</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../home-assistant/">In Home Assistant</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../hardware-io/">Local hardware I/O</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Help</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../updating/">Firmware updates</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../faq/">Troubleshooting</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-logs/">Device logs</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../releases/">Release notes</a>
+          </li>
+        
+      
+    
+    <li class="md-nav__item ht-nav__site ht-nav__more"><a class="md-nav__link" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener">GitHub</a></li>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener">Buy me a coffee</a></li>
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#first-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The panel's first setup
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#manual-flashing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flash without the browser
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flashing-problems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flashing does not work
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#without-the-button" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Bridge without the button
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-mqtt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From MQTT to the direct link
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#using-mqtt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        With an MQTT broker
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="advanced-setup">Advanced setup</h1>
+<p>Everything beyond the normal way on <a href="../">Get started</a>: flashing without the browser, the panel's first setup in detail, the Bridge without the Marketplace, and MQTT.</p>
+<p><a id="the-first-start-setup"></a></p>
+
+<nav class="ht-onpage" aria-label="On this page"><a href="#first-setup">The panel's first setup</a><a href="#manual-flashing">Flash without the browser</a><a href="#flashing-problems">Flashing does not work</a><a href="#without-the-button">The Bridge without the button</a><a href="#from-mqtt">From MQTT to the direct link</a><a href="#using-mqtt">With an MQTT broker</a></nav><h2 id="first-setup">The panel's first setup</h2>
+<p>A new panel starts with a setup in four steps. You can leave it at any time and finish it later under <strong>Settings &gt; System &gt; Setup</strong>.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/setup-basics.webp"><img src="../pictures/setup-basics.webp" alt="First setup, step 1: basic settings" width="800" height="800" loading="lazy"></a><figcaption>1. Language, time zone, theme, layout</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/setup-wifi.webp"><img src="../pictures/setup-wifi.webp" alt="First setup, step 2: the networks around" width="800" height="800" loading="lazy"></a><figcaption>2. Your WiFi</figcaption></figure></div>
+
+<ol>
+<li><strong>Basic settings:</strong> language, time zone, dark or light, landscape or portrait, and the rotation.</li>
+<li><strong>Connect to WiFi:</strong> choose your network. <strong>Set up with your phone</strong> opens a hotspot of the panel instead (password <code>12345678</code>).</li>
+<li><strong>Add to Home Assistant:</strong> tap <strong>Pair</strong> and follow <a href="../bridge/#pair-a-panel">Pair a panel</a>.</li>
+<li><strong>Add your tiles:</strong> shows the address of the Web Admin. Continue with <a href="../first-dashboard/">Your first dashboard</a>.</li>
+</ol>
+<p><a id="pairing"></a><a id="choosing-entities"></a><a id="security"></a><a id="multiple-displays"></a></p>
+<h2 id="manual-flashing">Flash without the browser</h2>
+<p>If the installer on <a href="../#yours">Get started</a> does not work for you, use <a href="https://docs.espressif.com/projects/esptool/en/latest/esp32/installation.html">esptool</a> or <a href="https://www.espressif.com/en/support/download/other-tools">Espressif's Flash Download Tool</a>. This erases everything on the panel, so <a href="../web-admin/#import-export">export your dashboard</a> first.</p>
+<ol>
+<li>Download the <code>_factory.bin</code> of your exact panel from the <a href="https://github.com/GalusPeres/HomeTiles/releases/latest">latest release</a>. Model and revision must match; V1 and V2, LCD-7 and LCD-7B, P4 and S3 are not interchangeable.</li>
+<li>
+<p>Erase the flash and write the file at <code>0x0</code>:</p>
+<div class="highlight"><pre><span></span><code>python -m esptool --port COM3 chip-id
+python -m esptool --port COM3 write-flash --erase-all 0x0 your_panel_factory.bin
+</code></pre></div>
+<p>Replace <code>COM3</code> with your port, on Linux for example <code>/dev/ttyACM0</code>. In the Flash Download Tool, choose the chip, <strong>UART</strong> and the port.</p>
+</li>
+<li>
+<p>Wait until the check at the end is done, then restart the panel.</p>
+</li>
+</ol>
+<div class="admonition warning">
+<p class="admonition-title">ESP32-P4: check the revision of the chip</p>
+<p><code>chip-id</code> shows it. Normal images are for revisions before v3 (1 to 199). Images with <code>_rev3</code> and those for the JC8012P4A1 V3 and JC1060P470C V3 are for v3.1 and newer (301 to 399). esptool does not stop you from writing the wrong one.</p>
+</div>
+<p>Never write a plain update <code>.bin</code> at <code>0x0</code>. To keep your settings, use <a href="../updating/">Firmware updates</a>.</p>
+<h2 id="flashing-problems">Flashing does not work</h2>
+<ul>
+<li><strong>No serial port:</strong> use a data cable and another USB port, and close other serial programs.</li>
+<li><strong>It cannot connect:</strong> hold <strong>BOOT</strong> while connecting, and let go when it starts.</li>
+<li><strong>Wrong chip or revision:</strong> compare the label on the back with the model you chose.</li>
+<li><strong>It stopped halfway:</strong> connect again and repeat it. A stopped update leaves the old version in place; a stopped first install has to be done again.</li>
+</ul>
+<p>A black screen afterwards? See <a href="../faq/">Troubleshooting</a>.</p>
+<h2 id="without-the-button">The Bridge without the button</h2>
+<p><a id="manual"></a></p>
+<ul>
+<li><strong>By hand in the Marketplace:</strong> open <strong>Settings &gt; Marketplace</strong>, select <strong>Add from link</strong>, enter <code>https://github.com/GalusPeres/HomeTiles-Bridge</code>, download <strong>HomeTiles Bridge</strong> and restart Home Assistant. Before Home Assistant 2026.11 the Marketplace was HACS: there, use <strong>Custom repositories</strong> in its menu and the type <strong>Integration</strong>.</li>
+<li><strong>Without the Marketplace:</strong> copy <code>custom_components/tab5_lvgl</code> from the <a href="https://github.com/GalusPeres/HomeTiles-Bridge">Bridge repository</a> into the <code>custom_components</code> folder of Home Assistant and restart it.</li>
+</ul>
+<p><a id="moving-from-mqtt-to-the-direct-link"></a></p>
+<h2 id="from-mqtt">From MQTT to the direct link</h2>
+<p>A panel set up over MQTT keeps working. The direct link is encrypted and needs no broker. To move:</p>
+<ol>
+<li>Update the Bridge and the panel.</li>
+<li>On the panel, tap <strong>Pair</strong> under <strong>Settings &gt; System</strong>.</li>
+<li>Home Assistant shows <strong>Connect the panel</strong> for the existing device. Select <strong>Submit</strong> and compare the number.</li>
+</ol>
+<div class="ht-pics ht-pics--steps"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/ha-connect.webp"><img src="../pictures/ha-connect.webp" alt="Home Assistant: Connect the panel, with Submit" width="725" height="384" loading="lazy"></a><figcaption>The panel is already known: connect it</figcaption></figure></div>
+
+<p>The device keeps its area, names and entities. The panel forgets the broker by itself. If it shows <strong>Paired</strong> although it uses MQTT, unpair it first, then tap <strong>Pair</strong>.</p>
+<p><a id="using-mqtt-instead"></a></p>
+<h2 id="using-mqtt">With an MQTT broker</h2>
+<p>Only if you want to use the panel's topics elsewhere:</p>
+<ol>
+<li>Install a broker. On Home Assistant OS, install the <strong>Mosquitto broker</strong> app under <strong>Settings &gt; Apps</strong>, add a user for it under <strong>Settings &gt; People &gt; Users</strong>, and confirm the discovered <strong>MQTT</strong> integration. For other installations see the <a href="https://www.home-assistant.io/integrations/mqtt/#setting-up-a-broker">MQTT integration</a>.</li>
+<li>In the panel's Web Admin, open <strong>Settings &gt; System &gt; MQTT</strong> and enter the broker's IP address, port <code>1883</code>, user and password. With the Mosquitto app, use the IP address of Home Assistant, not <code>core-mosquitto</code>. Keep <strong>Device topic base</strong> and <strong>Home Assistant prefix</strong>.</li>
+<li>Save. Home Assistant shows <strong>Panel discovered</strong> under <strong>Settings &gt; Devices &amp; services</strong>; select <strong>Add</strong>.</li>
+</ol>
+<p>If it is not discovered, choose <strong>Add integration &gt; HomeTiles Bridge</strong> and enter the same topic base and prefix. Each panel needs its own base, all share one prefix (<code>ha/statestream</code>).</p>
+<p>Entity states use <code>&lt;prefix&gt;/&lt;entity&gt;/...</code>. The Bridge sends them itself; Home Assistant's Statestream integration is not needed. On the direct link the same topics travel over the link.</p>
+<details class="info">
+<summary>List of topics</summary>
+<p><code>{id}</code> is the panel's device ID, <code>&lt;base&gt;</code> its topic base.</p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Direction</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;base&gt;/stat/connected</code></td>
+<td>Panel to HA</td>
+<td>Connection status</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/view/catalog/*</code></td>
+<td>Panel to HA</td>
+<td>Available navigation targets</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/view</code></td>
+<td>Panel to HA</td>
+<td>Confirmed current view</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/view</code></td>
+<td>HA to panel</td>
+<td>Navigate to a current target</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/value</code></td>
+<td>Panel to HA</td>
+<td>Validated Number, Select, or Date/Time edit</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/value</code></td>
+<td>HA to panel</td>
+<td>Editable command result</td>
+</tr>
+<tr>
+<td><code>tab5_lvgl/config/{id}/bridge</code></td>
+<td>Panel to HA</td>
+<td>Device and local I/O announcement</td>
+</tr>
+<tr>
+<td><code>tab5_lvgl/config/{id}/bridge/apply</code></td>
+<td>HA to panel</td>
+<td>Configuration</td>
+</tr>
+<tr>
+<td><code>tab5_lvgl/config/{id}/bridge/icons</code></td>
+<td>HA to panel</td>
+<td>Icon updates</td>
+</tr>
+<tr>
+<td><code>tab5_lvgl/config/{id}/history/*</code></td>
+<td>Both</td>
+<td>Sensor history</td>
+</tr>
+<tr>
+<td><code>tab5_lvgl/config/{id}/weather/*</code></td>
+<td>Both</td>
+<td>Weather forecasts</td>
+</tr>
+<tr>
+<td><code>tab5_lvgl/config/{id}/energy/*</code></td>
+<td>Both</td>
+<td>Energy data</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/light</code></td>
+<td>Panel to HA</td>
+<td>Light controls</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/switch</code></td>
+<td>Panel to HA</td>
+<td>Compatible on/off controls</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/media</code></td>
+<td>Panel to HA</td>
+<td>Media controls</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/climate</code></td>
+<td>Panel to HA</td>
+<td>Climate controls</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/cover</code></td>
+<td>Panel to HA</td>
+<td>Cover controls</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/scene</code></td>
+<td>Panel to HA</td>
+<td>Scene/script activation or button press</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/camera</code></td>
+<td>Panel to HA</td>
+<td>Open/close a camera session</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/camera</code></td>
+<td>HA to panel</td>
+<td>Camera connection and status</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/local_camera</code></td>
+<td>HA to panel</td>
+<td>Still image or live stream request for the built-in camera</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/local_camera</code></td>
+<td>Panel to HA</td>
+<td>Built-in camera status (<code>ready</code>, <code>disabled</code>, <code>error</code>)</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/display_brightness</code></td>
+<td>HA to panel</td>
+<td>Display brightness (1 to 100 %)</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/display_brightness</code></td>
+<td>Panel to HA</td>
+<td>Current display brightness</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/screensaver_brightness</code></td>
+<td>HA to panel</td>
+<td>Screensaver brightness (1 to 100 %)</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/screensaver_brightness</code></td>
+<td>Panel to HA</td>
+<td>Current screensaver brightness</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/display_theme</code></td>
+<td>HA to panel</td>
+<td>Theme (<code>dark</code>, <code>light</code>, <code>auto</code>)</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/display_theme</code></td>
+<td>Panel to HA</td>
+<td>Current theme setting</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/display_rotation</code></td>
+<td>HA to panel</td>
+<td>Rotation in degrees (one of the panel's steps)</td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/display_rotation</code></td>
+<td>Panel to HA</td>
+<td>Rotation and steps, <code>{"degrees":90,"options":[0,90,180,270]}</code></td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/cmnd/io/{channel_id}</code></td>
+<td>HA to panel</td>
+<td>Local Switch command (<code>ON</code> / <code>OFF</code>), or an LED strip's, <code>{"state":"on","rgb_color":[255,0,0],"effect":"rainbow"}</code></td>
+</tr>
+<tr>
+<td><code>&lt;base&gt;/stat/io/{channel_id}</code></td>
+<td>Panel to HA</td>
+<td>Local Switch, temperature, humidity, or LED strip state, or an event of a push button or encoder, <code>{"event_type":"turn_right","steps":3}</code></td>
+</tr>
+</tbody>
+</table>
+</details>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../bridge/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Bridge">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Bridge
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../web-admin/" class="md-footer__link md-footer__link--next" aria-label="Next: Web Admin">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Web Admin
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "navigation.footer", "toc.follow", "content.code.copy", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/docs-session.mjs?v=serial-navigation-8" type="module"></script>
+      
+        <script src="../assets/ht/zoom.js"></script>
+      
+    
+  </body>
+</html>

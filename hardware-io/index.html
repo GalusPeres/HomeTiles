@@ -1,0 +1,716 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Many panels have free pins. Wire up a doorbell, a rotary knob, a temperature sensor or an LED strip, up to eight things per panel. Switches, sensors and LED ...">
+      
+      
+      
+        <link rel="canonical" href="https://galusperes.github.io/hardware-io/">
+      
+      
+        <link rel="prev" href="../home-assistant/">
+      
+      
+        <link rel="next" href="../updating/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Local hardware I/O - HomeTiles</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css?v=installer-ui-16">
+    
+      <link rel="stylesheet" href="../stylesheets/readability.css?v=20260927-toc1">
+    
+      <link rel="stylesheet" href="../stylesheets/device-status.css?v=2">
+    
+      <link rel="stylesheet" href="../stylesheets/device-logs.css?v=device-logs-2">
+    
+      <link rel="stylesheet" href="../stylesheets/serial-status.css?v=serial-navigation-3">
+    
+      <link rel="stylesheet" href="../assets/ht/home.css">
+    
+      <link rel="stylesheet" href="../assets/ht/site.css">
+    
+      <link rel="stylesheet" href="../assets/ht/pages.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HomeTiles">
+  <meta property="og:title" content="Local hardware I/O">
+  <meta property="og:description" content="Many panels have free pins. Wire up a doorbell, a rotary knob, a temperature sensor or an LED strip, up to eight things per panel. Switches, sensors and LED ...">
+  <meta property="og:image" content="https://galusperes.github.io/pictures/preview.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://galusperes.github.io/hardware-io/">
+  <meta name="twitter:card" content="summary_large_image"><script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="preload" href="../assets/fonts/inter-4.1-light.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-semibold.woff2" as="font" type="font/woff2" crossorigin>
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#local-hardware-io" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+<header class="md-header ht-head" data-md-component="header">
+  <nav class="md-header__inner ht-head__inner" aria-label="Header">
+    <label class="md-header__button md-icon ht-head__menu" for="__drawer" aria-label="Menu">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <a class="ht-head__brand" href=".." aria-label="HomeTiles">
+      <img src="../images/logo.svg" alt="">HomeTiles
+    </a>
+    
+    <div class="ht-head__halves">
+      <a class="" href="..">Get started</a>
+      <a class="ht-on" href="../first-dashboard/">Docs</a>
+      <a class="" href="../device-logs/">Device logs</a>
+    </div><span class="md-header__title ht-head__status-at" hidden></span>
+    <label class="md-header__button md-icon ht-head__find" for="__search" aria-label="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+    </label>
+    <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <a class="ht-head__coffee" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">
+      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" crossorigin="anonymous" alt="Buy Me a Coffee" width="116" height="32">
+    </a>
+    <a class="md-source ht-head__gh" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener" title="Go to repository" data-md-component="source">
+      <div class="md-source__icon md-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+      </div>
+      <div class="md-source__repository">
+        GalusPeres/HomeTiles
+      </div>
+    </a>
+  </nav>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    <nav class="md-nav md-nav--primary ht-nav" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title ht-nav__title" for="__drawer">
+    <img src="../images/logo.svg" alt="">HomeTiles
+  </label>
+  <ul class="md-nav__list" data-md-scrollfix>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="..">Get started</a></li>
+    
+      
+        <li class="md-nav__item ht-nav__group">Getting started</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../first-dashboard/">Your first dashboard</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../panels/">Panels</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../windows/">On your Windows PC</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../bridge/">Bridge</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../advanced-setup/">Advanced setup</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Dashboard</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../web-admin/">Web Admin</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../tiles/">Tiles</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-ui/">On the panel</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../screensaver/">Screensaver</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../home-assistant/">In Home Assistant</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link md-nav__link--active" href="./" aria-current="page">Local hardware I/O</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Help</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../updating/">Firmware updates</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../faq/">Troubleshooting</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-logs/">Device logs</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../releases/">Release notes</a>
+          </li>
+        
+      
+    
+    <li class="md-nav__item ht-nav__site ht-nav__more"><a class="md-nav__link" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener">GitHub</a></li>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener">Buy me a coffee</a></li>
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#switch-outputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switches and relays
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#push-buttons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Push buttons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rotary-encoders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rotary encoders
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sensors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sensors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#led-strips" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LED strips
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#available-pins" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which pins are free
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="local-hardware-io">Local hardware I/O</h1>
+<p>Many panels have free pins. Wire up a doorbell, a rotary knob, a temperature sensor or an LED strip, up to eight things per panel. Switches, sensors and LED strips also work without Home Assistant.</p>
+
+<nav class="ht-onpage" aria-label="On this page"><a href="#switch-outputs">Switches and relays</a><a href="#push-buttons">Push buttons</a><a href="#rotary-encoders">Rotary encoders</a><a href="#sensors">Sensors</a><a href="#led-strips">LED strips</a><a href="#available-pins">Which pins are free</a></nav><div class="admonition danger">
+<p class="admonition-title">3.3 V only</p>
+<p>Never connect 5 V, a relay coil, mains voltage or a motor directly to a pin. Use a driver or relay module made for 3.3 V.</p>
+</div>
+<p>Which pins your panel offers, you see in the Web Admin under <strong>Settings &gt; I/O</strong> and in the <a href="#available-pins">list below</a>.</p>
+<div class="ht-pics ht-pics--admin"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-io.webp"><img src="../pictures/admin-io.webp" alt="I/O page with five assignments" width="1720" height="1448" loading="lazy"></a><figcaption>A push button, an encoder, a sensor, an LED strip and a switch on one panel</figcaption></figure></div>
+
+<ol>
+<li>Select what you want to connect, for example <strong>+ Switch</strong>.</li>
+<li>Give it a name and choose the pin.</li>
+<li><strong>Save</strong>.</li>
+</ol>
+<p>It is then available for tiles on this panel, and appears on the panel's device in Home Assistant:</p>
+<table>
+<thead>
+<tr>
+<th>You connect</th>
+<th>On a tile</th>
+<th>In Home Assistant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Switch, relay</td>
+<td><a href="../tiles/#switch">Switch</a></td>
+<td><code>switch</code></td>
+</tr>
+<tr>
+<td>Sensor</td>
+<td><a href="../tiles/#sensor">Sensor</a></td>
+<td><code>sensor</code></td>
+</tr>
+<tr>
+<td>LED strip</td>
+<td><a href="../tiles/#switch">Switch</a>, with color</td>
+<td><code>light</code> with effects</td>
+</tr>
+<tr>
+<td>Push button, encoder</td>
+<td></td>
+<td><code>event</code>, for automations</td>
+</tr>
+</tbody>
+</table>
+<p><a id="tiles-and-home-assistant"></a></p>
+<h2 id="switch-outputs">Switches and relays</h2>
+<p>Set whether the pin is <strong>High</strong> or <strong>Low</strong> when it is on, and what happens <strong>After restart</strong>.</p>
+<ul>
+<li><strong>Waveshare 86-Panel-ETH-2RO:</strong> choose <strong>Relay 1</strong> or <strong>Relay 2</strong>. On closes NO and COM, off closes COM and NC. The 4B uses the same firmware but has no relays.</li>
+<li><strong>Guition ESP32-4848S040</strong> with relay: offers its first relay.</li>
+<li><strong>Golden Security GS-T3E:</strong> offers its relays, up to three.</li>
+</ul>
+<h2 id="push-buttons">Push buttons</h2>
+<p>Wire the button between the pin and <strong>GND</strong>. For one that switches 3.3 V, set <strong>Connects to</strong> to <strong>3.3 V</strong>. No resistor is needed.</p>
+<p>Home Assistant receives <code>press</code>, <code>double_press</code> and <code>long_press</code> (held for 0.6 seconds).</p>
+<h2 id="rotary-encoders">Rotary encoders</h2>
+<table>
+<thead>
+<tr>
+<th>On the encoder</th>
+<th>On the panel</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CLK or A</td>
+<td><strong>GPIO A</strong></td>
+</tr>
+<tr>
+<td>DT or B</td>
+<td><strong>GPIO B</strong></td>
+</tr>
+<tr>
+<td>SW</td>
+<td><strong>GPIO Push button</strong>, or <strong>None</strong></td>
+</tr>
+<tr>
+<td>+</td>
+<td>3.3 V, never 5 V</td>
+</tr>
+<tr>
+<td>GND or C</td>
+<td>GND</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Direction:</strong> choose <strong>Reversed</strong> if it turns the wrong way.</li>
+<li><strong>Pulses per click:</strong> 4 fits most. Take 2 if only every second click arrives, 1 if only every fourth does.</li>
+</ul>
+<p>Up to four are possible. Home Assistant receives <code>turn_left</code> and <code>turn_right</code>, and a fast turn as one event with several <code>steps</code>.</p>
+<details class="example">
+<summary>Dim a light with an encoder</summary>
+<div class="highlight"><pre><span></span><code><span class="nt">alias</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Dim the living room</span>
+<span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">queued</span>
+<span class="nt">triggers</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">trigger</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">state</span>
+<span class="w">    </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">event.m5stacks_tab5_knob</span>
+<span class="w">    </span><span class="nt">not_from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">unavailable</span>
+<span class="nt">conditions</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">trigger.to_state.attributes.event_type</span><span class="nv"> </span><span class="s">in</span><span class="nv"> </span><span class="s">['turn_left',</span><span class="nv"> </span><span class="s">'turn_right']</span><span class="nv"> </span><span class="s">}}"</span>
+<span class="nt">actions</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">action</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">light.turn_on</span>
+<span class="w">    </span><span class="nt">target</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">light.living_room</span>
+<span class="w">    </span><span class="nt">data</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">brightness_step_pct</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;</span>
+<span class="w">        </span><span class="no">{% set steps = trigger.to_state.attributes.steps * 5 %}</span>
+<span class="w">        </span><span class="no">{{ steps if trigger.to_state.attributes.event_type == 'turn_right' else -steps }}</span>
+</code></pre></div>
+</details>
+<h2 id="sensors">Sensors</h2>
+<table>
+<thead>
+<tr>
+<th>Sensor</th>
+<th>Measures</th>
+<th>Wiring</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DS18B20</strong></td>
+<td>Temperature</td>
+<td>One per pin, its own power, and 4.7 kΩ from data to 3.3 V</td>
+</tr>
+<tr>
+<td><strong>DHT22</strong>, <strong>DHT11</strong></td>
+<td>Temperature and humidity</td>
+<td>Power from 3.3 V. Modules with three pins are ready; a bare sensor needs 10 kΩ from data to 3.3 V</td>
+</tr>
+</tbody>
+</table>
+<p>A DHT counts as two of the eight; up to four are possible.</p>
+<h2 id="led-strips">LED strips</h2>
+<ul>
+<li><strong>Type:</strong> WS2812B (most 5 V strips), WS2811 (most 12 V strips) or SK6812 RGBW (with a white LED).</li>
+<li><strong>Power supply:</strong> the current it delivers. The panel dims the strip so that it never needs more. A USB port gives about 500 mA, enough for ten LEDs in full white.</li>
+<li>Connect the GND of strip and panel. The strip's 5 V or 12 V never goes to a pin.</li>
+</ul>
+<p>Up to two strips with 300 LEDs each. In Home Assistant the light has the effects Rainbow, Color cycle, Breathe, Chase, Sparkle and Fire, and a number for their speed.</p>
+<details class="example">
+<summary>Rainbow at 40 %</summary>
+<div class="highlight"><pre><span></span><code><span class="nt">action</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">light.turn_on</span>
+<span class="nt">target</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">light.m5stacks_tab5_frame</span>
+<span class="nt">data</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">effect</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rainbow</span>
+<span class="w">  </span><span class="nt">brightness_pct</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">40</span>
+</code></pre></div>
+</details>
+<h2 id="available-pins">Which pins are free</h2>
+<p>The Web Admin offers only pins that are safe on your panel. Do not use one that a module you plugged in already needs.</p>
+<table>
+<thead>
+<tr>
+<th>Panel</th>
+<th>Pins, as the Web Admin names them</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M5Stack Tab5</td>
+<td>GPIO EXT 0, 1, 49, 50<br>Port A 53, 54<br>M5-Bus 2, 3, 4, 16, 17, 45, 47, 48, 51, 52</td>
+</tr>
+<tr>
+<td>Guition JC8012P4A1</td>
+<td>Expansion FPC 2 to 5, 28 to 34, 45 to 48</td>
+</tr>
+<tr>
+<td>Guition JC1060P470C</td>
+<td>Expand 1 to 5, 20, 32, 33, 46, 47</td>
+</tr>
+<tr>
+<td>Guition ESP32-4848S040 with relay</td>
+<td>Relay 40</td>
+</tr>
+<tr>
+<td>Waveshare P4 7-inch, 8-inch and 10.1-inch</td>
+<td>GPIO 2 to 5, 21, 22, 28 to 32, 34, 46 to 52</td>
+</tr>
+<tr>
+<td>Waveshare P4 4B</td>
+<td>P3 2 to 5, 21</td>
+</tr>
+<tr>
+<td>Waveshare 86 Panel ETH-2RO</td>
+<td>P3 2 to 5, 21<br>Relays 32, 46</td>
+</tr>
+<tr>
+<td>Elecrow CrowPanel Advanced 10.1</td>
+<td>UART1 47, 48</td>
+</tr>
+<tr>
+<td>BIGTREETECH Panda Touch</td>
+<td>Expansion header P2 3, 4</td>
+</tr>
+<tr>
+<td>Golden Security GS-T3E v2</td>
+<td>Relays 45, 46, 44</td>
+</tr>
+<tr>
+<td>Golden Security GS-T3E v2.4</td>
+<td>Relays 45, 46, 2</td>
+</tr>
+<tr>
+<td>All other panels</td>
+<td>None, every pin is in use</td>
+</tr>
+</tbody>
+</table>
+<p>The lists come from the makers' schematics, and not every pin was tried on a real board.</p>
+<p>The assignments belong to this one panel; they are not part of an <a href="../web-admin/#import-export">export</a>.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../home-assistant/" class="md-footer__link md-footer__link--prev" aria-label="Previous: In Home Assistant">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                In Home Assistant
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../updating/" class="md-footer__link md-footer__link--next" aria-label="Next: Firmware updates">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Firmware updates
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "navigation.footer", "toc.follow", "content.code.copy", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/docs-session.mjs?v=serial-navigation-8" type="module"></script>
+      
+        <script src="../assets/ht/zoom.js"></script>
+      
+    
+  </body>
+</html>

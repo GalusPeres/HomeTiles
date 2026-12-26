@@ -1,0 +1,1217 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A dashboard is made of tiles. Each one shows or controls one thing: a sensor, a light, the music, a camera. You add them in the Web Admin, and a tap on the ...">
+      
+      
+      
+        <link rel="canonical" href="https://galusperes.github.io/tiles/">
+      
+      
+        <link rel="prev" href="../web-admin/">
+      
+      
+        <link rel="next" href="../device-ui/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Tiles - HomeTiles</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css?v=installer-ui-16">
+    
+      <link rel="stylesheet" href="../stylesheets/readability.css?v=20260927-toc1">
+    
+      <link rel="stylesheet" href="../stylesheets/device-status.css?v=2">
+    
+      <link rel="stylesheet" href="../stylesheets/device-logs.css?v=device-logs-2">
+    
+      <link rel="stylesheet" href="../stylesheets/serial-status.css?v=serial-navigation-3">
+    
+      <link rel="stylesheet" href="../assets/ht/home.css">
+    
+      <link rel="stylesheet" href="../assets/ht/site.css">
+    
+      <link rel="stylesheet" href="../assets/ht/pages.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HomeTiles">
+  <meta property="og:title" content="Tiles">
+  <meta property="og:description" content="A dashboard is made of tiles. Each one shows or controls one thing: a sensor, a light, the music, a camera. You add them in the Web Admin, and a tap on the ...">
+  <meta property="og:image" content="https://galusperes.github.io/pictures/preview.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://galusperes.github.io/tiles/">
+  <meta name="twitter:card" content="summary_large_image"><script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="preload" href="../assets/fonts/inter-4.1-light.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-semibold.woff2" as="font" type="font/woff2" crossorigin>
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#tiles" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+<header class="md-header ht-head" data-md-component="header">
+  <nav class="md-header__inner ht-head__inner" aria-label="Header">
+    <label class="md-header__button md-icon ht-head__menu" for="__drawer" aria-label="Menu">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <a class="ht-head__brand" href=".." aria-label="HomeTiles">
+      <img src="../images/logo.svg" alt="">HomeTiles
+    </a>
+    
+    <div class="ht-head__halves">
+      <a class="" href="..">Get started</a>
+      <a class="ht-on" href="../first-dashboard/">Docs</a>
+      <a class="" href="../device-logs/">Device logs</a>
+    </div><span class="md-header__title ht-head__status-at" hidden></span>
+    <label class="md-header__button md-icon ht-head__find" for="__search" aria-label="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+    </label>
+    <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <a class="ht-head__coffee" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">
+      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" crossorigin="anonymous" alt="Buy Me a Coffee" width="116" height="32">
+    </a>
+    <a class="md-source ht-head__gh" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener" title="Go to repository" data-md-component="source">
+      <div class="md-source__icon md-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+      </div>
+      <div class="md-source__repository">
+        GalusPeres/HomeTiles
+      </div>
+    </a>
+  </nav>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    <nav class="md-nav md-nav--primary ht-nav" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title ht-nav__title" for="__drawer">
+    <img src="../images/logo.svg" alt="">HomeTiles
+  </label>
+  <ul class="md-nav__list" data-md-scrollfix>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="..">Get started</a></li>
+    
+      
+        <li class="md-nav__item ht-nav__group">Getting started</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../first-dashboard/">Your first dashboard</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../panels/">Panels</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../windows/">On your Windows PC</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../bridge/">Bridge</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../advanced-setup/">Advanced setup</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Dashboard</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../web-admin/">Web Admin</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link md-nav__link--active" href="./" aria-current="page">Tiles</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-ui/">On the panel</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../screensaver/">Screensaver</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../home-assistant/">In Home Assistant</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../hardware-io/">Local hardware I/O</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Help</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../updating/">Firmware updates</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../faq/">Troubleshooting</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-logs/">Device logs</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../releases/">Release notes</a>
+          </li>
+        
+      
+    
+    <li class="md-nav__item ht-nav__site ht-nav__more"><a class="md-nav__link" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener">GitHub</a></li>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener">Buy me a coffee</a></li>
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which tile for what
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shared" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What all tiles share
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#show-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tiles that show values
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tiles that show values">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sensor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sensor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#binary-sensor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Binary Sensor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#energy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Energy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#power-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Power Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#weather" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Weather
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#calendar" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Calendar
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tiles that control
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tiles that control">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#switch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cover
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#climate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Climate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#button" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Button
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vacuum" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vacuum
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Number
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#select" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Select
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#datetime" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Date/Time
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#more" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Music, cameras, security
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Music, cameras, security">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#media" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Media
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#camera" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Camera / Picture
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Camera / Picture">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#add-a-webcam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a webcam
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lock
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#alarm-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alarm Panel
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Alarm Panel">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#lock-security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security of both
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#local-tiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the panel itself
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="On the panel itself">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#timer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Timer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clock" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Clock
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#text" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Text
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#folder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Folder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#animation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Animation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#empty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Empty
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="tiles">Tiles</h1>
+<p>A dashboard is made of tiles. Each one shows or controls one thing: a sensor, a light, the music, a camera. You add them in the <a href="../web-admin/#add-a-tile">Web Admin</a>, and a tap on the panel switches something or opens a popup with the details.</p>
+<p><a id="create-a-tile"></a></p>
+<h2 id="types">Which tile for what</h2>
+<p class="ht-chips__title">Show values</p>
+
+<div class="ht-chips"><a class="ht-chip" href="#sensor" style="--c:#66BB6A"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2m0 2a8 8 0 0 1 8 8c0 2.4-1 4.5-2.7 6-1.4-1.3-3.3-2-5.3-2s-3.8.7-5.3 2C5 16.5 4 14.4 4 12a8 8 0 0 1 8-8m2 1.89c-.38.01-.74.26-.9.65l-1.29 3.23-.1.23c-.71.13-1.3.6-1.57 1.26-.41 1.03.09 2.19 1.12 2.6s2.19-.09 2.6-1.12c.26-.66.14-1.42-.29-1.98l.1-.26 1.29-3.21.01-.03c.2-.51-.05-1.09-.56-1.3-.13-.05-.26-.07-.41-.07M10 6a1 1 0 0 0-1 1 1 1 0 0 0 1 1 1 1 0 0 0 1-1 1 1 0 0 0-1-1M7 9a1 1 0 0 0-1 1 1 1 0 0 0 1 1 1 1 0 0 0 1-1 1 1 0 0 0-1-1m10 0a1 1 0 0 0-1 1 1 1 0 0 0 1 1 1 1 0 0 0 1-1 1 1 0 0 0-1-1"/></svg></span><span class="ht-chip__text"><strong>Sensor</strong><span>Temperature, power, any number or text</span></span></a><a class="ht-chip" href="#binary-sensor" style="--c:#FFCA28"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3c-1.11 0-2 .89-2 2H3v14H2v2h20v-2h-1V5c0-1.11-.89-2-2-2zm0 2h7v14h-7zm-7 6h2v2H5z"/></svg></span><span class="ht-chip__text"><strong>Binary Sensor</strong><span>Open or closed, motion or clear</span></span></a><a class="ht-chip" href="#energy" style="--c:#FFA726"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 15H6l7-14v8h5l-7 14z"/></svg></span><span class="ht-chip__text"><strong>Energy</strong><span>Today&#x27;s kWh, and by week, month and year</span></span></a><a class="ht-chip" href="#power-flow" style="--c:#AB7DF6"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m8.28 5.45-1.78-.9L7.76 2h8.47l1.27 2.55-1.78.89L15 4H9zM18.62 8h-4.53l-.79-3h-2.6l-.79 3H5.38L4.1 10.55l1.79.89.73-1.44h10.76l.72 1.45 1.79-.89zm-.85 14H15.7l-.24-.9L12 15.9l-3.47 5.2-.23.9H6.23l2.89-11h2.07l-.36 1.35L12 14.1l1.16-1.75-.35-1.35h2.07zm-6.37-7-.9-1.35-1.18 4.48zm3.28 3.12-1.18-4.48-.9 1.36z"/></svg></span><span class="ht-chip__text"><strong>Power Flow</strong><span>Solar, grid, battery and home at a glance</span></span></a><a class="ht-chip" href="#weather" style="--c:#FFCA28"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12.74 5.47c2.36 1.03 3.61 3.56 3.18 5.99A6 6 0 0 1 18 16v.17a3 3 0 0 1 1-.17 3 3 0 0 1 3 3 3 3 0 0 1-3 3H6a4 4 0 0 1-4-4 4 4 0 0 1 4-4h.27C5 12.45 4.6 10.24 5.5 8.26a5.49 5.49 0 0 1 7.24-2.79m-.81 1.83c-1.77-.8-3.84.01-4.62 1.77-.46 1.02-.38 2.15.1 3.06A5.99 5.99 0 0 1 12 10c.7 0 1.38.12 2 .34a3.51 3.51 0 0 0-2.07-3.04m1.62-3.66c-.55-.24-1.1-.41-1.67-.52l2.49-1.3.9 2.89a7.7 7.7 0 0 0-1.72-1.07m-7.46.8c-.49.35-.92.75-1.29 1.19l.11-2.81 2.96.68c-.62.21-1.22.53-1.78.94M18 9.71c-.09-.59-.22-1.16-.41-1.71l2.38 1.5-2.05 2.23c.11-.65.13-1.33.08-2.02M3.04 11.3c.07.6.2 1.17.39 1.7l-2.37-1.5L3.1 9.28c-.1.65-.13 1.33-.06 2.02M19 18h-3v-2a4 4 0 0 0-4-4 4 4 0 0 0-4 4H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h13a1 1 0 0 0 1-1 1 1 0 0 0-1-1"/></svg></span><span class="ht-chip__text"><strong>Weather</strong><span>Now and the next days</span></span></a><a class="ht-chip" href="#calendar" style="--c:#5B9BF0"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"/></svg></span><span class="ht-chip__text"><strong>Calendar</strong><span>Events as a list, a week or a month</span></span></a></div>
+
+<p class="ht-chips__title">Control</p>
+
+<div class="ht-chips"><a class="ht-chip" href="#switch" style="--c:#FFB26B"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 2.38 1.19 4.47 3 5.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26c1.81-1.27 3-3.36 3-5.74a7 7 0 0 0-7-7M9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9z"/></svg></span><span class="ht-chip__text"><strong>Switch</strong><span>Lights with a dimmer, sockets, automations</span></span></a><a class="ht-chip" href="#cover" style="--c:#9C6BD0"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 2h18a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1v7a1 1 0 0 1-1 1h-6v2.17c1.17.41 2 1.52 2 2.83a3 3 0 0 1-3 3 3 3 0 0 1-3-3c0-1.31.83-2.42 2-2.83V14H5a1 1 0 0 1-1-1V6H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1m9 16a1 1 0 0 0-1 1 1 1 0 0 0 1 1 1 1 0 0 0 1-1 1 1 0 0 0-1-1"/></svg></span><span class="ht-chip__text"><strong>Cover</strong><span>Blinds, curtains, garage doors</span></span></a><a class="ht-chip" href="#climate" style="--c:#FF7043"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m16.95 16.95-2.12-2.12C15.55 14.1 16 13.1 16 12c0-.74-.21-1.43-.57-2l2.17-2.19A6.86 6.86 0 0 1 19 12c0 1.93-.78 3.68-2.05 4.95M12 5c1.57 0 3 .5 4.19 1.4L14 8.56c-.57-.35-1.26-.56-2-.56a4 4 0 0 0-4 4c0 1.1.45 2.1 1.17 2.83l-2.12 2.12A6.98 6.98 0 0 1 5 12a7 7 0 0 1 7-7m0-3A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10c0-5.53-4.5-10-10-10"/></svg></span><span class="ht-chip__text"><strong>Climate</strong><span>Heating and cooling</span></span></a><a class="ht-chip" href="#fan" style="--c:#26C6DA"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 11a1 1 0 0 0-1 1 1 1 0 0 0 1 1 1 1 0 0 0 1-1 1 1 0 0 0-1-1m.5-9c4.5 0 4.61 3.57 2.25 4.75-.99.49-1.43 1.54-1.62 2.47.48.2.9.51 1.22.91 3.7-2 7.68-1.21 7.68 2.37 0 4.5-3.57 4.6-4.75 2.23-.5-.99-1.56-1.43-2.49-1.62-.2.48-.51.89-.91 1.23 1.99 3.69 1.2 7.66-2.38 7.66-4.5 0-4.59-3.58-2.23-4.76.98-.49 1.42-1.53 1.62-2.45-.49-.2-.92-.52-1.24-.92C5.96 15.85 2 15.07 2 11.5 2 7 5.56 6.89 6.74 9.26c.5.99 1.55 1.42 2.48 1.61.19-.48.51-.9.92-1.22C8.15 5.96 8.94 2 12.5 2"/></svg></span><span class="ht-chip__text"><strong>Fan</strong><span>On, off and speed</span></span></a><a class="ht-chip" href="#button" style="--c:#EC6FA9"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 9a1 1 0 0 1 1-1 1 1 0 0 1 1 1v4.47l1.21.13 4.94 2.19c.53.24.85.77.85 1.35v4.36c-.03.82-.68 1.47-1.5 1.5H11c-.38 0-.74-.15-1-.43l-4.9-4.2.74-.77c.19-.21.46-.32.74-.32h.22L10 19zm1-4a4 4 0 0 1 4 4c0 1.5-.8 2.77-2 3.46v-1.22c.61-.55 1-1.35 1-2.24a3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .89.39 1.69 1 2.24v1.22C7.8 11.77 7 10.5 7 9a4 4 0 0 1 4-4"/></svg></span><span class="ht-chip__text"><strong>Button</strong><span>Run a scene, script or button</span></span></a><a class="ht-chip" href="#vacuum" style="--c:#26A69A"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2c2.65 0 5.19 1.06 7.07 2.93l-1.42 1.42A8 8 0 0 0 12 4c-2.12 0-4.16.84-5.65 2.35L4.93 4.93C6.81 3.06 9.35 2 12 2M3.66 6.5l1.45 1.44A8.04 8.04 0 0 0 4 12a8 8 0 0 0 8 8 8 8 0 0 0 8-8c0-1.43-.39-2.83-1.12-4.06l1.46-1.44A9.93 9.93 0 0 1 22 12a10 10 0 0 1-10 10A10 10 0 0 1 2 12c0-1.96.58-3.88 1.66-5.5M12 6a6 6 0 0 1 6 6c0 1.59-.63 3.12-1.76 4.24l-1.41-1.41a4.004 4.004 0 0 1-5.66 0l-1.41 1.41A5.97 5.97 0 0 1 6 12a6 6 0 0 1 6-6m0 2a1 1 0 0 0-1 1 1 1 0 0 0 1 1 1 1 0 0 0 1-1 1 1 0 0 0-1-1"/></svg></span><span class="ht-chip__text"><strong>Vacuum</strong><span>Clean, stop, dock, and the map</span></span></a><a class="ht-chip" href="#number" style="--c:#C5CAD2"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 17V9H2V7h4v10zm18-2a2 2 0 0 1-2 2h-4v-2h4v-2h-2v-2h2V9h-4V7h4a2 2 0 0 1 2 2v1.5a1.5 1.5 0 0 1-1.5 1.5 1.5 1.5 0 0 1 1.5 1.5zm-8 0v2H8v-4a2 2 0 0 1 2-2h2V9H8V7h4a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2v2z"/></svg></span><span class="ht-chip__text"><strong>Number</strong><span>Set a value, for example hot water</span></span></a><a class="ht-chip" href="#select" style="--c:#C5CAD2"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 5h3l-1.5 2zM3 2h18a2 2 0 0 1 2 2v4c0 1.11-.89 2-2 2h-5v10c0 1.11-.89 2-2 2H3a2 2 0 0 1-2-2V4c0-1.1.9-2 2-2m0 2v4h11V4zm18 4V4h-5v4zM3 20h11V10H3zm2-8h7v2H5zm0 4h7v2H5z"/></svg></span><span class="ht-chip__text"><strong>Select</strong><span>Pick one of several options</span></span></a><a class="ht-chip" href="#datetime" style="--c:#C5CAD2"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg></span><span class="ht-chip__text"><strong>Date/Time</strong><span>Set a time or a date</span></span></a></div>
+
+<p class="ht-chips__title">Music, cameras, security</p>
+
+<div class="ht-chips"><a class="ht-chip" href="#media" style="--c:#7E9BD8"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 12a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0 8a5 5 0 0 1-5-5 5 5 0 0 1 5-5 5 5 0 0 1 5 5 5 5 0 0 1-5 5m0-16a2 2 0 0 1 2 2 2 2 0 0 1-2 2 2 2 0 0 1-2-2c0-1.11.89-2 2-2m5-2H7c-1.11 0-2 .89-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2"/></svg></span><span class="ht-chip__text"><strong>Media</strong><span>Cover, title and playback controls</span></span></a><a class="ht-chip" href="#camera" style="--c:#29B6F6"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m6.03 12.03 2 3.47-2.53 3.18L2 12.62zM17 18v-2.71c.88-.39 1.5-1.26 1.5-2.29 0-.57-.2-1.1-.53-1.5l1.97-1.15c1.01-.59 1.36-1.88.77-2.89l-1.38-2.4a2.125 2.125 0 0 0-2.89-.78L8.31 9c-.95.53-1.28 1.75-.73 2.71l1.5 2.6c.55.95 1.78 1.28 2.73.73l1.88-1.08c.25.59.72 1.07 1.31 1.33V18c0 1.1.9 2 2 2h5v-2z"/></svg></span><span class="ht-chip__text"><strong>Camera / Picture</strong><span>Live video, rain radar, webcams</span></span></a><a class="ht-chip" href="#lock" style="--c:#4CAF50"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></span><span class="ht-chip__text"><strong>Lock</strong><span>Lock, unlock, open the door</span></span></a><a class="ht-chip" href="#alarm-panel" style="--c:#EF5350"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 13h2v3h3v-5h2l-6-5-6 5h2v5h3zm1-12 9 4v6c0 5.55-3.84 10.74-9 12-5.16-1.26-9-6.45-9-12V5z"/></svg></span><span class="ht-chip__text"><strong>Alarm Panel</strong><span>Arm and disarm</span></span></a></div>
+
+<p class="ht-chips__title">On the panel itself</p>
+
+<div class="ht-chips"><a class="ht-chip" href="#timer" style="--c:#FFA000"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a7 7 0 0 1-7-7 7 7 0 0 1 7-7 7 7 0 0 1 7 7 7 7 0 0 1-7 7m7.03-12.61 1.42-1.42c-.45-.51-.9-.97-1.41-1.41L17.62 6c-1.55-1.26-3.5-2-5.62-2a9 9 0 0 0-9 9 9 9 0 0 0 9 9c5 0 9-4.03 9-9 0-2.12-.74-4.07-1.97-5.61M11 14h2V8h-2m4-7H9v2h6z"/></svg></span><span class="ht-chip__text"><strong>Timer</strong><span>Start a timer with one tap</span></span></a><a class="ht-chip" href="#clock" style="--c:#C5CAD2"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg></span><span class="ht-chip__text"><strong>Clock</strong><span>Digital, analog or a wall clock</span></span></a><a class="ht-chip" href="#text" style="--c:#C5CAD2"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m18.5 4 1.16 4.35-.96.26c-.45-.87-.91-1.74-1.44-2.18C16.73 6 16.11 6 15.5 6H13v10.5c0 .5 0 1 .33 1.25.34.25 1 .25 1.67.25v1H9v-1c.67 0 1.33 0 1.67-.25.33-.25.33-.75.33-1.25V6H8.5c-.61 0-1.23 0-1.76.43-.53.44-.99 1.31-1.44 2.18l-.96-.26L5.5 4z"/></svg></span><span class="ht-chip__text"><strong>Text</strong><span>A heading above a group of tiles</span></span></a><a class="ht-chip" href="#folder" style="--c:#66BB6A"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 4H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z"/></svg></span><span class="ht-chip__text"><strong>Folder</strong><span>Opens a page of its own</span></span></a><a class="ht-chip" href="#animation" style="--c:#C5CAD2"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 2h10v2H4v10H2V4c0-1.11.89-2 2-2m4 4h10v2H8v10H6V8c0-1.11.89-2 2-2m4 4h8c1.11 0 2 .89 2 2v8c0 1.11-.89 2-2 2h-8c-1.11 0-2-.89-2-2v-8c0-1.11.89-2 2-2m2 2v8l6-4z"/></svg></span><span class="ht-chip__text"><strong>Animation</strong><span>A pixel animation from the microSD card</span></span></a><a class="ht-chip" href="#empty" style="--c:#C5CAD2"><span class="ht-chip__disc"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M15 5h2V3h-2m0 18h2v-2h-2M11 5h2V3h-2m8 2h2V3h-2m0 6h2V7h-2m0 14h2v-2h-2m0-6h2v-2h-2m0 6h2v-2h-2M3 5h2V3H3m0 6h2V7H3m0 6h2v-2H3m0 6h2v-2H3m0 6h2v-2H3m8 2h2v-2h-2m-4 2h2v-2H7M7 5h2V3H7z"/></svg></span><span class="ht-chip__text"><strong>Empty</strong><span>Keeps a cell free</span></span></a></div>
+
+<p><a class="ht-try" href="../">Try them in the live demo</a></p>
+<h2 id="shared">What all tiles share</h2>
+<p><strong>Size.</strong> Tiles grow in half steps. Most of them can also be half a cell high; they then show the title and the value beside the icon, without a bar.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-size-half.webp" alt="A light tile of half height at 50 percent" width="194" height="68" loading="lazy"><figcaption>Half height</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-size-one.webp" alt="A light tile of one cell with its dimmer" width="194" height="152" loading="lazy"><figcaption>1 × 1</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-size-two.webp" alt="The same light tile two cells wide" width="404" height="152" loading="lazy"><figcaption>2 × 1</figcaption></figure></div>
+
+<p><strong>Title.</strong> It stands beside the icon. Press <strong>Enter</strong> in the title field for a second line. A title that is too long ends in <code>…</code>.</p>
+<p><strong>Color.</strong> The color always comes from the icon: the entity's own (a light shows its real color), or the one you pick. <strong>Fill</strong> colors the whole tile with it. <a href="../web-admin/#colors-and-rules">Rules</a> change color and icon by a value or a state.</p>
+<p><strong>Popup.</strong> A tap or a long press opens it, you choose which under <strong>Open popup</strong>. How popups work is described under <a href="../device-ui/#popups">On the panel</a>.</p>
+<p><a id="home-assistant-tiles"></a></p>
+<h2 id="show-values">Tiles that show values</h2>
+<h3 id="sensor">Sensor</h3>
+<p>Shows any <code>sensor</code> entity, a number or a text.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-sensor.webp" alt="CO2 tile with its value in the middle" width="194" height="152" loading="lazy"><figcaption>Value</figcaption></figure><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-sensor-graph.webp" alt="Solar power with the graph of the day" width="299" height="152" loading="lazy"><figcaption>Graph of the last 24 hours</figcaption></figure><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-sensor-stripes.webp" alt="Humidity as a bar of stripes" width="299" height="152" loading="lazy"><figcaption>Bar, stripes</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-sensor-ring.webp" alt="Soil moisture as a ring" width="194" height="152" loading="lazy"><figcaption>Ring</figcaption></figure><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-sensor-arc.webp" alt="Battery as an open ring of stripes with the value inside" width="299" height="152" loading="lazy"><figcaption>Ring, open, value inside</figcaption></figure><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-sensor-level.webp" alt="Battery of the car as a filled bar" width="299" height="152" loading="lazy"><figcaption>Bar, filled</figcaption></figure></div>
+
+<ul>
+<li><strong>Layout:</strong> <strong>Value</strong>, <strong>Graph</strong>, <strong>Bar</strong> or <strong>Ring</strong>. Bar and Ring take a <strong>Min</strong> and <strong>Max</strong>, a <strong>Shape</strong> (filled, a line or stripes), and the value in the head or inside.</li>
+<li><strong>Unit</strong>, <strong>Decimals</strong> and <strong>Value size</strong> set how the number looks. Empty decimals show the value as Home Assistant sends it.</li>
+</ul>
+<p><strong>Popup:</strong> the history as a graph over <strong>30D</strong>, <strong>7D</strong>, <strong>24H</strong>, <strong>6H</strong> or <strong>1H</strong>. Move your finger along it to read an earlier value; the marker stays where you let go. A text sensor shows its states as a timeline with a list. Choose <strong>Open popup: Never</strong> where a history helps nobody.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-sensor.webp"><img src="../pictures/popup-sensor.webp" alt="Popup with the solar power of 24 hours and a marker" width="800" height="800" loading="lazy"></a><figcaption>24 hours, with a value read at 10:26</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-sensor-week.webp"><img src="../pictures/popup-sensor-week.webp" alt="The same sensor over seven days" width="800" height="800" loading="lazy"></a><figcaption>7 days</figcaption></figure></div>
+
+<p>A sensor wired to the panel itself works here too, see <a href="../hardware-io/#sensors">Local hardware I/O</a>.</p>
+<h3 id="binary-sensor">Binary Sensor</h3>
+<p>Shows a <code>binary_sensor</code> in the right words for what it is: Open or Closed, Detected or Clear. The icon changes with the state.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-binary.webp" alt="Door tile, open" width="194" height="68" loading="lazy"><figcaption>Half height</figcaption></figure>
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-binary-motion.webp" alt="Hall motion tile, detected" width="194" height="68" loading="lazy"><figcaption>Motion</figcaption></figure>
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-binary-one.webp" alt="Door tile of one cell, open" width="194" height="152" loading="lazy"><figcaption>1 × 1</figcaption></figure>
+</div>
+<p><strong>Popup:</strong> the last 24 hours or 7 days as a timeline, with every change listed below.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-binary.webp"><img src="../pictures/popup-binary.webp" alt="Timeline and list of a motion sensor" width="800" height="800" loading="lazy"></a><figcaption>Popup, 24 hours</figcaption></figure>
+</div>
+<h3 id="energy">Energy</h3>
+<p>Shows the statistics of Home Assistant's <strong>Energy Dashboard</strong>: electricity, gas, water or cost. Switch the category on once in the <a href="../bridge/#energy-dashboard">Bridge options</a>.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-energy.webp" alt="Solar yield of today" width="194" height="152" loading="lazy"><figcaption>Value</figcaption></figure><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-energy-graph.webp" alt="Solar yield of today as hourly bars" width="299" height="152" loading="lazy"><figcaption>Graph: today by the hour</figcaption></figure><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-energy-consumption.webp" alt="Consumption of today as hourly bars" width="299" height="152" loading="lazy"><figcaption>Consumption</figcaption></figure></div>
+
+<p><strong>Popup:</strong> bars for <strong>Today</strong> (by the hour), <strong>Week</strong> and <strong>Month</strong> (by the day) and <strong>Year</strong> (by the month). Tap a bar to read it. The week starts on the day set under <strong>Settings &gt; Localization</strong> in the Web Admin.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-energy-day.webp"><img src="../pictures/popup-energy-day.webp" alt="Solar yield by the hour" width="800" height="800" loading="lazy"></a><figcaption>Today</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-energy-year.webp"><img src="../pictures/popup-energy-year.webp" alt="Solar yield by the month" width="800" height="800" loading="lazy"></a><figcaption>Year</figcaption></figure></div>
+
+<h3 id="power-flow">Power Flow</h3>
+<p>Shows where the power goes right now, between solar panels, grid, battery and home. Dots run along the lines in the direction of the power, faster when there is more of it. A tap on a node opens the history of its sensor.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-power-flow.webp" alt="Power flow tile with solar, grid, battery and home" width="404" height="320" loading="lazy"><figcaption>The sun supplies the home and charges the battery</figcaption></figure></div>
+
+<ul>
+<li>Choose a power sensor for each node. A node without a sensor stays hidden. A <strong>Battery charge</strong> sensor adds the percentage.</li>
+<li>Grid and battery can take <strong>one sensor</strong> for both directions. It must be <strong>positive</strong> when you draw power from the grid and when the battery discharges. If yours counts the other way, switch on <strong>Invert sign</strong>.</li>
+<li>If you have a sensor of its own for each direction, switch on <strong>Two sensors</strong> and choose both: <strong>Grid import</strong> and <strong>Grid export</strong>, <strong>Discharge power</strong> and <strong>Charge power</strong>.</li>
+<li><strong>Show title and icon</strong> adds a head, <strong>Show card</strong> the card behind the nodes.</li>
+</ul>
+<h3 id="weather">Weather</h3>
+<p>Shows a <code>weather</code> entity: the weather now and as many days as fit the width.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-weather.webp" alt="Weather tile with four days" width="404" height="320" loading="lazy"><figcaption>2 × 2</figcaption></figure></div>
+
+<ul>
+<li><strong>Colored weather icons:</strong> off keeps white outlines.</li>
+<li><strong>Temperature sensor</strong> and <strong>Humidity sensor:</strong> show your own outdoor sensors instead of the weather service's current values, as in <code>21.5 °C · 64 %</code>. The forecast stays.</li>
+</ul>
+<p><strong>Popup:</strong> temperature, rain amount and rain probability for the next days, or by the hour under <strong>Today</strong>. The arrows move on.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-weather.webp"><img src="../pictures/popup-weather.webp" alt="Weather popup with seven days" width="800" height="800" loading="lazy"></a><figcaption>The next days</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-weather-hours.webp"><img src="../pictures/popup-weather-hours.webp" alt="Weather popup with the hours of a day" width="800" height="800" loading="lazy"></a><figcaption>By the hour</figcaption></figure></div>
+
+<h3 id="calendar">Calendar</h3>
+<p>Shows up to four <code>calendar</code> entities, each in its own color.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-calendar.webp" alt="Calendar tile with the next events" width="404" height="320" loading="lazy"><figcaption>Agenda, 2 × 2</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-calendar-month.webp" alt="Calendar tile with the month" width="404" height="320" loading="lazy"><figcaption>Month, 2 × 2</figcaption></figure><figure class="ht-pic" style="width:394px"><img src="../pictures/tile-calendar-week.webp" alt="Calendar tile with seven days, today marked, and dots for the events" width="509" height="236" loading="lazy"><figcaption>Week, 2.5 × 1.5</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-calendar-next.webp" alt="The next event with a countdown" width="404" height="152" loading="lazy"><figcaption>Up next, 2 × 1</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-calendar-half.webp" alt="Half-height calendar tile" width="194" height="68" loading="lazy"><figcaption>Today, half height</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-calendar-one.webp" alt="Countdown to the next event" width="194" height="152" loading="lazy"><figcaption>Countdown, 1 × 1</figcaption></figure></div>
+
+<ul>
+<li><strong>View:</strong> <strong>Agenda</strong> adapts to the size of the tile, as in the pictures. <strong>Week</strong> shows seven days with a dot per calendar; give it 1.5 cells of height. <strong>Month</strong> needs at least 2 × 2 cells and a panel larger than 480 × 480. <strong>Today</strong> counts today's events on a half-height tile.</li>
+<li><strong>Week starts on:</strong> Automatic follows <strong>Settings &gt; Localization</strong>, or choose a day for this tile.</li>
+</ul>
+<p><strong>Popup:</strong> the month; tap a day to see its events. <strong>List</strong> shows the coming four weeks.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-calendar.webp"><img src="../pictures/popup-calendar.webp" alt="Calendar popup with the month and the events of a day" width="800" height="800" loading="lazy"></a><figcaption>Month</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-calendar-list.webp"><img src="../pictures/popup-calendar-list.webp" alt="Calendar popup with the coming events" width="800" height="800" loading="lazy"></a><figcaption>List</figcaption></figure></div>
+
+<p>Times are in Home Assistant's time zone. A changed event arrives within 15 minutes.</p>
+<h2 id="control">Tiles that control</h2>
+<h3 id="switch">Switch</h3>
+<p>Switches lamps, sockets and everything else that can be on or off. A light fills the tile with its own color.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-switch-dimmer.webp" alt="Light tile with a dimmer bar in warm white" width="194" height="152" loading="lazy"><figcaption>Dimmer</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-switch-color.webp" alt="Light tile in purple" width="194" height="152" loading="lazy"><figcaption>Dimmer, colored light</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-switch-on.webp" alt="Coffee machine, on" width="194" height="152" loading="lazy"><figcaption>Switch, on</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-switch-off.webp" alt="TV, off" width="194" height="152" loading="lazy"><figcaption>Switch, off</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-switch-vertical.webp" alt="Light tile two cells high with its bar at the bottom" width="194" height="320" loading="lazy"><figcaption>Vertical, 1 × 2</figcaption></figure></div>
+
+<ul>
+<li><strong>Layout:</strong> <strong>Automatic</strong> shows a dimmer for lights that can dim and a switch for the rest. <strong>Dimmer</strong>, <strong>Switch</strong> or <strong>Icon Button</strong> (no bar, the whole tile is the button) set it by hand.</li>
+<li><strong>Orientation:</strong> <strong>Horizontal</strong> lays the bar across the tile, <strong>Vertical</strong> stands it up.</li>
+<li>Drag the bar to dim. On a half-height tile a tap switches, and the other gesture opens the popup.</li>
+</ul>
+<p><strong>Popup:</strong> brightness, color and color temperature, as far as the light supports them. Everything else gets a large on/off switch.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-light-brightness.webp"><img src="../pictures/popup-light-brightness.webp" alt="Popup with the brightness slider" width="800" height="800" loading="lazy"></a><figcaption>Brightness</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-light-color.webp"><img src="../pictures/popup-light-color.webp" alt="Popup with the color wheel" width="800" height="800" loading="lazy"></a><figcaption>Color</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-light-temperature.webp"><img src="../pictures/popup-light-temperature.webp" alt="Popup with the color temperature slider" width="800" height="800" loading="lazy"></a><figcaption>Color temperature</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-switch.webp"><img src="../pictures/popup-switch.webp" alt="Popup with an on/off switch" width="800" height="800" loading="lazy"></a><figcaption>A socket</figcaption></figure></div>
+
+<table>
+<thead>
+<tr>
+<th>Entity</th>
+<th>What the tile does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>light</code>, <code>switch</code>, <code>input_boolean</code></td>
+<td>Turns it on and off</td>
+</tr>
+<tr>
+<td><code>automation</code></td>
+<td>Enables or disables the automation. It does not run its actions.</td>
+</tr>
+<tr>
+<td><code>fan</code>, <code>humidifier</code>, <code>remote</code>, <code>siren</code></td>
+<td>Turns it on and off with its own defaults. For speeds use the <a href="#fan">Fan</a> tile.</td>
+</tr>
+<tr>
+<td><a href="../hardware-io/">Outputs and relays</a> of the panel</td>
+<td>Switches them, also without Home Assistant</td>
+</tr>
+</tbody>
+</table>
+<h3 id="cover">Cover</h3>
+<p>Moves a <code>cover</code>: blinds, curtains, a garage door. The bar shows the position; drag it to move the cover there. The arrow in the icon pulses while it moves.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-cover.webp" alt="Blinds tile at 36 percent" width="194" height="152" loading="lazy"><figcaption>Blinds</figcaption></figure>
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-cover-curtain.webp" alt="Curtains tile at 80 percent" width="194" height="152" loading="lazy"><figcaption>Curtains</figcaption></figure>
+<figure class="ht-pic" style="width:231px"><img src="../pictures/tile-cover-half.webp" alt="Half-height tile of the garage door" width="299" height="68" loading="lazy"><figcaption>Half height</figcaption></figure>
+</div>
+<p><strong>Popup:</strong> the position and, where the cover has it, the tilt, or buttons for open, stop and close.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-cover.webp"><img src="../pictures/popup-cover.webp" alt="Popup with the position slider" width="800" height="800" loading="lazy"></a><figcaption>Popup</figcaption></figure>
+</div>
+<h3 id="climate">Climate</h3>
+<p>Controls a <code>climate</code> entity: a thermostat, a radiator valve or an air conditioner. The color shows what it does: orange while heating, blue while cooling.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-climate-heat.webp" alt="Climate tile while heating" width="299" height="152" loading="lazy"><figcaption>Heating</figcaption></figure><figure class="ht-pic" style="width:231px"><img src="../pictures/tile-climate-cool.webp" alt="Climate tile while cooling" width="299" height="152" loading="lazy"><figcaption>Cooling</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-climate-large.webp" alt="Large climate tile with temperature, mode and target" width="404" height="320" loading="lazy"><figcaption>2 × 2 with mini-tiles</figcaption></figure></div>
+
+<ul>
+<li>A small tile shows the target between <strong>−</strong> and <strong>+</strong>.</li>
+<li>Larger tiles hold <strong>mini-tiles</strong> for temperature, humidity, target and mode. <a href="../web-admin/#climate-mini-tiles">Arrange them</a> as you like, or leave them on <strong>Automatic</strong>.</li>
+</ul>
+<p><strong>Popup:</strong> the target on a dial, with mode, preset, fan and swing where the device has them.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-climate.webp"><img src="../pictures/popup-climate.webp" alt="Climate popup with the dial" width="800" height="800" loading="lazy"></a><figcaption>Heating</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-climate-mode.webp"><img src="../pictures/popup-climate-mode.webp" alt="Climate popup with the mode list open" width="800" height="800" loading="lazy"></a><figcaption>Choosing the mode</figcaption></figure></div>
+
+<h3 id="fan">Fan</h3>
+<p>Controls a <code>fan</code>. The bar sets the speed: in steps for fans with a few speeds, stepless for others, as a switch for fans without speeds. <strong>Orientation: Vertical</strong> stands it up.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:312px"><img src="../pictures/tile-fan.webp" alt="Fan tile with three speed segments, two of them lit" width="404" height="152" loading="lazy"><figcaption>On, speed 2</figcaption></figure>
+</div>
+<p><strong>Popup:</strong> the speed on a large slider and, where the fan has them, preset, oscillation and direction.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-fan.webp"><img src="../pictures/popup-fan.webp" alt="Fan popup with three speeds" width="800" height="800" loading="lazy"></a><figcaption>Popup</figcaption></figure>
+</div>
+<h3 id="button">Button</h3>
+<p>Runs something with one tap: a scene, a script or a button. There is no popup.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-button-movie.webp" alt="Button tile Movie night" width="194" height="152" loading="lazy"><figcaption>1 × 1</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-button-dinner.webp" alt="Button tile Dinner" width="194" height="152" loading="lazy"><figcaption>1 × 1</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-button-relax.webp" alt="Half-height button tile Relax" width="194" height="68" loading="lazy"><figcaption>Half height</figcaption></figure></div>
+
+<table>
+<thead>
+<tr>
+<th>Entity</th>
+<th>What a tap does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scene</code></td>
+<td>Activates the scene</td>
+</tr>
+<tr>
+<td><code>script</code></td>
+<td>Starts the script without extra fields. Give it defaults if it needs any.</td>
+</tr>
+<tr>
+<td><code>button</code>, <code>input_button</code></td>
+<td>Presses it once</td>
+</tr>
+</tbody>
+</table>
+<h3 id="vacuum">Vacuum</h3>
+<p>Controls a <code>vacuum</code>. From 2 × 2 cells the tile shows the map.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-vacuum.webp" alt="Vacuum tile with map, state and buttons" width="404" height="320" loading="lazy"><figcaption>2 × 2 with the map</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-vacuum-row.webp" alt="Vacuum tile in one row" width="404" height="152" loading="lazy"><figcaption>2 × 1</figcaption></figure></div>
+
+<ul>
+<li><strong>Map:</strong> <strong>Automatic</strong> takes the picture of the vacuum's own device, or choose an <code>image</code> or <code>camera</code> entity. <strong>Refresh</strong> sets how often a camera map is fetched.</li>
+<li><strong>Popup:</strong> the map on the left or in the centre.</li>
+<li>Only the buttons the vacuum supports are active.</li>
+</ul>
+<p><strong>Popup:</strong> the map, the cleaned area, time and battery. <strong>⋯</strong> holds the suction power, the rooms or a single spot, and <strong>Locate</strong>. Rooms need Home Assistant 2026.3 or newer and the area mapping in the vacuum's settings there.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-vacuum.webp"><img src="../pictures/popup-vacuum.webp" alt="Vacuum popup with the map" width="800" height="800" loading="lazy"></a><figcaption>Cleaning</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-vacuum-menu.webp"><img src="../pictures/popup-vacuum-menu.webp" alt="Vacuum popup with the suction power" width="800" height="800" loading="lazy"></a><figcaption>The menu</figcaption></figure></div>
+
+<h3 id="number">Number</h3>
+<p>Sets a <code>number</code> or <code>input_number</code>. The control follows Home Assistant: a slider, <strong>−</strong> and <strong>+</strong> for temperatures, or a roller. The new value is sent when you let go.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-number.webp" alt="Number tile with the hot water temperature" width="194" height="152" loading="lazy"><figcaption>1 × 1</figcaption></figure>
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-number-half.webp" alt="Half-height number tile" width="194" height="68" loading="lazy"><figcaption>Half height</figcaption></figure>
+</div>
+<p><strong>Popup:</strong> the control with the history below it.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-number.webp"><img src="../pictures/popup-number.webp" alt="Number popup with stepper, graph and list" width="800" height="800" loading="lazy"></a><figcaption>Popup</figcaption></figure>
+</div>
+<h3 id="select">Select</h3>
+<p>Picks one option of a <code>select</code> or <code>input_select</code>. The tile shows the chosen one.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-select.webp" alt="Select tile with the cleaning mode" width="194" height="152" loading="lazy"><figcaption>1 × 1</figcaption></figure>
+</div>
+<p><strong>Popup:</strong> the list of all options, and below it when which one was chosen.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-select.webp"><img src="../pictures/popup-select.webp" alt="Select popup with the open list of options" width="800" height="800" loading="lazy"></a><figcaption>Popup, the list open</figcaption></figure>
+</div>
+<h3 id="datetime">Date/Time</h3>
+<p>Sets a <code>time</code>, <code>date</code>, <code>datetime</code> or <code>input_datetime</code>, for example a wake-up time.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-datetime.webp" alt="Wake-up time tile" width="194" height="152" loading="lazy"><figcaption>1 × 1</figcaption></figure>
+</div>
+<p><strong>Popup:</strong> swipe the hours and minutes up and down; dates have step buttons. Below stand the earlier values.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-datetime.webp"><img src="../pictures/popup-datetime.webp" alt="Date/Time popup with rollers for hours, minutes and seconds" width="800" height="800" loading="lazy"></a><figcaption>Popup</figcaption></figure>
+</div>
+<h2 id="more">Music, cameras, security</h2>
+<h3 id="media">Media</h3>
+<p>Shows a <code>media_player</code> with cover, title and controls. It needs at least 2 × 2 cells. With <strong>From cover</strong>, tile and icon take the colors of the cover.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-media.webp" alt="Media tile with cover, title and controls" width="404" height="320" loading="lazy"><figcaption>Playing</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-media-volume.webp" alt="Media tile with its volume bar open" width="404" height="320" loading="lazy"><figcaption>Volume on the tile</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-media-more.webp" alt="Media tile with stop, shuffle and repeat" width="404" height="320" loading="lazy"><figcaption>More buttons</figcaption></figure></div>
+
+<ul>
+<li><strong>Also on the tile:</strong> <strong>Volume</strong> adds the speaker on the left, <strong>More buttons</strong> the <strong>⋯</strong> on the right with on/off, stop, shuffle and repeat.</li>
+<li><strong>Popup:</strong> <strong>Cover left</strong> or <strong>Cover centered</strong>.</li>
+</ul>
+<p><strong>Popup:</strong> cover, position, controls and volume. Only what the player offers appears. The first two thirds of the volume bar cover 0 to 30 %, where most listening happens. The <strong>⋯</strong> opens on/off and stop, and up to three lists:</p>
+<ul>
+<li><strong>Speakers:</strong> play on several speakers together.</li>
+<li><strong>Source:</strong> the player's sources and sound modes.</li>
+<li><strong>Library:</strong> browse Home Assistant's media and start a title, album or playlist.</li>
+</ul>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-media.webp"><img src="../pictures/popup-media.webp" alt="Media popup with cover and controls" width="800" height="800" loading="lazy"></a><figcaption>Playing</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-media-menu.webp"><img src="../pictures/popup-media-menu.webp" alt="Media popup with the list of speakers" width="800" height="800" loading="lazy"></a><figcaption>Speakers</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-media-source.webp"><img src="../pictures/popup-media-source.webp" alt="Media popup with the list of sources" width="800" height="800" loading="lazy"></a><figcaption>Source</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-media-library.webp"><img src="../pictures/popup-media-library.webp" alt="Media popup with the library" width="800" height="800" loading="lazy"></a><figcaption>Library</figcaption></figure></div>
+
+<p><a id="camera-experimental"></a></p>
+<h3 id="camera">Camera / Picture</h3>
+<p>Shows a live camera, a picture, the rain radar or a webcam. One tile holds up to eight entries of one source; the popup's <strong>⋯</strong> switches between them.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-camera.webp" alt="Camera tile with the garden" width="404" height="320" loading="lazy"><figcaption>A camera</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-camera-radar.webp" alt="Camera tile with the rain radar" width="404" height="320" loading="lazy"><figcaption>Rain radar</figcaption></figure></div>
+
+<p>Choose the <strong>Source</strong>:</p>
+<ul>
+<li><strong>Home Assistant:</strong> <code>camera</code> and <code>image</code> entities, also the <a href="../home-assistant/#built-in-camera">built-in camera</a> of another panel.</li>
+<li><strong>Rain radar:</strong> your home, a zone, a town or coordinates. There is nothing else to set up.</li>
+<li><strong>Webcam:</strong> the address of a webcam, see <a href="#add-a-webcam">below</a>.</li>
+</ul>
+<p>Then:</p>
+<ul>
+<li><strong>Show:</strong> the <strong>Picture</strong> on the tile, <strong>Live</strong> video, or only the icon. <strong>Scaling</strong> fits the picture into the tile, <strong>Circle and title</strong> makes them dark or light and lets the picture through.</li>
+<li><strong>Tap opens:</strong> the <strong>Popup</strong>, or the <strong>Full screen</strong> at once.</li>
+<li><strong>Tile shows:</strong> a fixed entry, or the one last chosen in the popup.</li>
+<li><strong>Button:</strong> a scene, script or button for this entry, for example the door opener. It stands at the bottom right of the popup.</li>
+</ul>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-camera.webp"><img src="../pictures/popup-camera.webp" alt="Camera popup with a button Open door" width="800" height="800" loading="lazy"></a><figcaption>A door camera with a button</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-radar.webp"><img src="../pictures/popup-radar.webp" alt="Rain radar popup with the time bar" width="800" height="800" loading="lazy"></a><figcaption>Rain radar of the last two hours</figcaption></figure></div>
+
+<p><strong>Live</strong> is there for cameras of Home Assistant and plays while the tile is on the screen, with up to 15 pictures per second. On an ESP32-S3 a large tile gets fewer. Every live tile gives your Home Assistant computer some work.</p>
+<p>In the popup and in full screen, ESP32-P4 panels play up to 30 frames per second, ESP32-S3 panels about 15. A doorbell can open a camera by itself, see <a href="../home-assistant/#open-a-view">Open a view from an automation</a>. No picture? See <a href="../faq/#no-camera-video">Troubleshooting</a>.</p>
+<h4 id="add-a-webcam">Add a webcam</h4>
+<ol>
+<li>Open the page of that one webcam in your browser and copy its address.</li>
+<li>In the tile, choose <strong>Source: Webcam</strong>, then <strong>Add webcam</strong>, and paste it. The Web Admin tells you within seconds whether it finds a picture.</li>
+<li>If it does not, right-click the picture in your browser, choose <strong>Copy image address</strong>, and paste that instead.</li>
+</ol>
+<p>A new picture comes every 10 minutes, and the popup plays the last 24 hours.</p>
+<table>
+<thead>
+<tr>
+<th>Portal</th>
+<th>Paste</th>
+<th>You get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Foto-Webcam</td>
+<td><code>https://www.foto-webcam.eu/webcam/&lt;name&gt;/</code></td>
+<td>A picture every 10 minutes, the last day at once</td>
+</tr>
+<tr>
+<td>Panomax</td>
+<td><code>https://&lt;place&gt;.panomax.com/</code></td>
+<td>The current preview of the panorama</td>
+</tr>
+<tr>
+<td>snow-online</td>
+<td>The webcam's page</td>
+<td>The current picture</td>
+</tr>
+<tr>
+<td>Any other site</td>
+<td>The page or the picture's address</td>
+<td>Collects from the moment you add it</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The pictures belong to the webcam's operator. Show only what the site allows.</p>
+</div>
+<h3 id="lock">Lock</h3>
+<p>Controls a <code>lock</code>: green while locked, red while unlocked, orange while it moves. The bar locks and unlocks.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-lock.webp" alt="Lock tile, locked, green" width="194" height="152" loading="lazy"><figcaption>Locked</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-lock-open.webp" alt="Lock tile, unlocked, red" width="194" height="152" loading="lazy"><figcaption>Unlocked</figcaption></figure></div>
+
+<p><strong>Popup:</strong> a large switch and, for locks that can open the door, <strong>Open door</strong>, which asks once more. If the lock has a code, you enter it first.</p>
+<div class="ht-pics ht-pics--popups"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-lock.webp"><img src="../pictures/popup-lock.webp" alt="Lock popup with the switch and Open door" width="800" height="800" loading="lazy"></a><figcaption>Locked</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-lock-code.webp"><img src="../pictures/popup-lock-code.webp" alt="Code entry of a lock" width="800" height="800" loading="lazy"></a><figcaption>Code entry</figcaption></figure></div>
+
+<h3 id="alarm-panel">Alarm Panel</h3>
+<p>Controls an <code>alarm_control_panel</code>: green while armed, red when triggered. The bar holds <strong>Disarm</strong> and the modes that fit.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:312px"><img src="../pictures/tile-alarm.webp" alt="Alarm panel tile, armed away" width="404" height="152" loading="lazy"><figcaption>Armed</figcaption></figure>
+<figure class="ht-pic" style="width:312px"><img src="../pictures/tile-alarm-triggered.webp" alt="Alarm panel tile, triggered" width="404" height="152" loading="lazy"><figcaption>Triggered</figcaption></figure>
+</div>
+<p><strong>Popup:</strong> every mode of the alarm panel, and <strong>Disarm</strong>.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-alarm.webp"><img src="../pictures/popup-alarm.webp" alt="Alarm popup with the modes" width="800" height="800" loading="lazy"></a><figcaption>Popup</figcaption></figure>
+</div>
+<p><a id="lock-and-alarm-security"></a></p>
+<h4 id="lock-security">What locks and alarm panels need</h4>
+<ul>
+<li>The panel must be <a href="../bridge/#pair-a-panel">paired</a> and have a <a href="../web-admin/#web-admin-password">Web Admin password</a>. Otherwise the tile says what is missing.</li>
+<li>Unlocking, opening and disarming always ask for the entity's code, and Home Assistant checks it. For a device without a code, allow it under <strong>Allow opening without a code</strong> in the <a href="../bridge/#entities">Bridge options</a>.</li>
+<li>After five wrong codes the entry is blocked for a while. Only codes of digits work.</li>
+<li>Both tiles are not available on the screensaver.</li>
+</ul>
+<h2 id="local-tiles">Tiles of the panel itself</h2>
+<h3 id="timer">Timer</h3>
+<p>Starts a timer with one tap. Give it a <strong>Length</strong> and a title; while it runs, the bar shows the time left. Without a length the tile opens the panel's timer page.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-timer.webp" alt="Timer tile Egg with the time left" width="194" height="152" loading="lazy"><figcaption>Running</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-timer-ready.webp" alt="Timer tile Tea with Start" width="194" height="152" loading="lazy"><figcaption>Ready</figcaption></figure></div>
+
+<p>Running timers also stand in the <a href="../device-ui/#timers-and-messages">head bar</a>. When one ends, it rings on the speakers chosen under <a href="../web-admin/#audio">Audio</a>.</p>
+<h3 id="clock">Clock</h3>
+<p>Shows the time and the date. A tap opens the <a href="../screensaver/">screensaver</a>.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-clock.webp" alt="Digital clock" width="404" height="152" loading="lazy"><figcaption>Digital</figcaption></figure><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-clock-analog.webp" alt="Analog clock with time and date" width="404" height="152" loading="lazy"><figcaption>Analog</figcaption></figure><figure class="ht-pic" style="width:150px"><img src="../pictures/tile-clock-wall.webp" alt="Wall clock" width="194" height="152" loading="lazy"><figcaption>Wall clock</figcaption></figure></div>
+
+<ul>
+<li><strong>Style:</strong> <strong>Digital</strong>, <strong>Analog</strong> or <strong>Wall clock</strong>, with several colors for dial and hands.</li>
+<li>Time and date each have their size, format and alignment, and can be switched off. <strong>Weekday</strong> adds the day, <strong>Roll digits</strong> lets the digits roll over.</li>
+<li>Without <strong>Tile borders</strong> it stands on the page without a card.</li>
+</ul>
+<h3 id="text">Text</h3>
+<p>A short text of up to 31 characters, for example as a heading above a group of tiles. Choose its size and its place in the tile; without <strong>Tile borders</strong> it stands on the page without a card.</p>
+<div class="ht-pics ht-pics--tiles"><figure class="ht-pic" style="width:312px"><img src="../pictures/tile-text.webp" alt="Text tile Living room above two light tiles" width="404" height="236" loading="lazy"><figcaption>A heading above two lights</figcaption></figure></div>
+
+<h3 id="folder">Folder</h3>
+<p>Opens a page of its own with more tiles. A folder on Home can become one of the <a href="../web-admin/#pages">pages</a> you swipe to, and it can ask for a <a href="../web-admin/#folders">PIN</a>.</p>
+<div class="ht-pics ht-pics--pair">
+<div>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-folder.webp" alt="Folder tile Scenes" width="194" height="152" loading="lazy"><figcaption>Folder</figcaption></figure>
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-folder-garden.webp" alt="Folder tile Garden" width="194" height="152" loading="lazy"><figcaption>Folder</figcaption></figure>
+</div>
+<p>With <a href="../web-admin/#colors-and-rules">rules</a> a folder shows what happens inside: a Climate folder that turns orange while the heating runs.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/popup-pin.webp"><img src="../pictures/popup-pin.webp" alt="PIN entry of a protected folder" width="800" height="800" loading="lazy"></a><figcaption>A folder with a PIN asks first</figcaption></figure>
+</div>
+<h3 id="animation">Animation</h3>
+<p>Plays a <code>.panim</code> pixel animation from the <code>/animations</code> folder of the microSD card, with its own frame rate, fit and zoom.</p>
+<h3 id="empty">Empty</h3>
+<p>Keeps a cell free.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../web-admin/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Web Admin">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Web Admin
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../device-ui/" class="md-footer__link md-footer__link--next" aria-label="Next: On the panel">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                On the panel
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "navigation.footer", "toc.follow", "content.code.copy", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/docs-session.mjs?v=serial-navigation-8" type="module"></script>
+      
+        <script src="../assets/ht/zoom.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,663 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The HomeTiles Bridge is the integration that connects your panels with Home Assistant. It sends states to the panel and carries out what you tap, over an ...">
+      
+      
+      
+        <link rel="canonical" href="https://galusperes.github.io/bridge/">
+      
+      
+        <link rel="prev" href="../windows/">
+      
+      
+        <link rel="next" href="../advanced-setup/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Bridge - HomeTiles</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css?v=installer-ui-16">
+    
+      <link rel="stylesheet" href="../stylesheets/readability.css?v=20260927-toc1">
+    
+      <link rel="stylesheet" href="../stylesheets/device-status.css?v=2">
+    
+      <link rel="stylesheet" href="../stylesheets/device-logs.css?v=device-logs-2">
+    
+      <link rel="stylesheet" href="../stylesheets/serial-status.css?v=serial-navigation-3">
+    
+      <link rel="stylesheet" href="../assets/ht/home.css">
+    
+      <link rel="stylesheet" href="../assets/ht/site.css">
+    
+      <link rel="stylesheet" href="../assets/ht/pages.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HomeTiles">
+  <meta property="og:title" content="Bridge">
+  <meta property="og:description" content="The HomeTiles Bridge is the integration that connects your panels with Home Assistant. It sends states to the panel and carries out what you tap, over an ...">
+  <meta property="og:image" content="https://galusperes.github.io/pictures/preview.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://galusperes.github.io/bridge/">
+  <meta name="twitter:card" content="summary_large_image"><script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="preload" href="../assets/fonts/inter-4.1-light.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-semibold.woff2" as="font" type="font/woff2" crossorigin>
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#bridge" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+<header class="md-header ht-head" data-md-component="header">
+  <nav class="md-header__inner ht-head__inner" aria-label="Header">
+    <label class="md-header__button md-icon ht-head__menu" for="__drawer" aria-label="Menu">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <a class="ht-head__brand" href=".." aria-label="HomeTiles">
+      <img src="../images/logo.svg" alt="">HomeTiles
+    </a>
+    
+    <div class="ht-head__halves">
+      <a class="" href="..">Get started</a>
+      <a class="ht-on" href="../first-dashboard/">Docs</a>
+      <a class="" href="../device-logs/">Device logs</a>
+    </div><span class="md-header__title ht-head__status-at" hidden></span>
+    <label class="md-header__button md-icon ht-head__find" for="__search" aria-label="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+    </label>
+    <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <a class="ht-head__coffee" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">
+      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" crossorigin="anonymous" alt="Buy Me a Coffee" width="116" height="32">
+    </a>
+    <a class="md-source ht-head__gh" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener" title="Go to repository" data-md-component="source">
+      <div class="md-source__icon md-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+      </div>
+      <div class="md-source__repository">
+        GalusPeres/HomeTiles
+      </div>
+    </a>
+  </nav>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    <nav class="md-nav md-nav--primary ht-nav" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title ht-nav__title" for="__drawer">
+    <img src="../images/logo.svg" alt="">HomeTiles
+  </label>
+  <ul class="md-nav__list" data-md-scrollfix>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="..">Get started</a></li>
+    
+      
+        <li class="md-nav__item ht-nav__group">Getting started</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../first-dashboard/">Your first dashboard</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../panels/">Panels</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../windows/">On your Windows PC</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link md-nav__link--active" href="./" aria-current="page">Bridge</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../advanced-setup/">Advanced setup</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Dashboard</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../web-admin/">Web Admin</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../tiles/">Tiles</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-ui/">On the panel</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../screensaver/">Screensaver</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../home-assistant/">In Home Assistant</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../hardware-io/">Local hardware I/O</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Help</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../updating/">Firmware updates</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../faq/">Troubleshooting</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-logs/">Device logs</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../releases/">Release notes</a>
+          </li>
+        
+      
+    
+    <li class="md-nav__item ht-nav__site ht-nav__more"><a class="md-nav__link" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener">GitHub</a></li>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener">Buy me a coffee</a></li>
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pair-a-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pair a panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#entities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which entities a panel may use
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Which entities a panel may use">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#energy-dashboard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Energy Dashboard
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network and ports
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#radar" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rain radar and webcams
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-home-assistant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automations and voice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mqtt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MQTT
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="bridge">Bridge</h1>
+<p>The HomeTiles Bridge is the integration that connects your panels with Home Assistant. It sends states to the panel and carries out what you tap, over an encrypted link in your own network. Nothing goes through a cloud.</p>
+<p><a id="requirements"></a><a id="installation"></a><a id="via-hacs-recommended"></a><a id="manual"></a></p>
+
+<nav class="ht-onpage" aria-label="On this page"><a href="#install">Install it</a><a href="#pair-a-panel">Pair a panel</a><a href="#entities">Which entities a panel may use</a><a href="#ports">Network and ports</a><a href="#radar">Rain radar and webcams</a><a href="#security">Security</a><a href="#in-home-assistant">Automations and voice</a><a href="#mqtt">MQTT</a></nav><h2 id="install">Install it</h2>
+<p>You need Home Assistant 2025.11 or newer.</p>
+<ol>
+<li>
+<p>Open the Bridge in the Home Assistant Marketplace with this button:</p>
+<p><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&amp;repository=HomeTiles-Bridge&amp;category=integration"><img alt="Open the HomeTiles Bridge repository in the Marketplace" src="https://my.home-assistant.io/badges/hacs_repository.svg" /></a></p>
+</li>
+<li>
+<p>Select <strong>Download</strong>.</p>
+</li>
+<li>Restart Home Assistant.</li>
+</ol>
+<p>The Marketplace also brings the updates; restart Home Assistant after each one. Without the button or the Marketplace, see <a href="../advanced-setup/#without-the-button">Advanced setup</a>.</p>
+<p><a id="encrypted-commands"></a><a id="adding-a-panel"></a></p>
+<h2 id="pair-a-panel">Pair a panel</h2>
+<ol>
+<li>On the panel, tap <strong>Pair</strong>, in the first setup or later under <strong>Settings &gt; System</strong>. Home Assistant can now find it for two minutes.</li>
+<li>In Home Assistant, open <strong>Settings &gt; Devices &amp; services</strong>. The panel stands under <strong>Discovered</strong>: select <strong>Add</strong>.</li>
+<li>Both show six digits. Confirm on both sides, but only if they are the same.</li>
+</ol>
+<div class="ht-pics ht-pics--steps"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/setup-pair.webp"><img src="../pictures/setup-pair.webp" alt="The panel&#x27;s setup with the button Pair" width="800" height="470" loading="lazy"></a><figcaption>On the panel: Pair</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/ha-discovered.webp"><img src="../pictures/ha-discovered.webp" alt="Home Assistant shows the discovered panel with Add" width="415" height="230" loading="lazy"></a><figcaption>In Home Assistant: Add</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/ha-number.webp"><img src="../pictures/ha-number.webp" alt="Home Assistant asks to compare the number 847 170" width="725" height="462" loading="lazy"></a><figcaption>The numbers match: confirm</figcaption></figure><figure class="ht-pic"><a class="ht-zoom" href="../pictures/setup-number.webp"><img src="../pictures/setup-number.webp" alt="The panel shows the same number 847 170" width="800" height="470" loading="lazy"></a><figcaption>On the panel: Confirm</figcaption></figure></div>
+
+<p>Every panel becomes a device of its own. Pair further panels the same way.</p>
+<p><strong>Home Assistant does not find it?</strong> It searches with mDNS, which VLANs, guest networks and Docker without host networking often block. Tap <strong>Pair</strong>, then choose <strong>Add integration &gt; HomeTiles Bridge &gt; Panel by IP address</strong> and enter the address shown under <strong>Settings &gt; Network</strong>. A fixed address in your router helps.</p>
+<p><strong>Unpair</strong> on the panel under <strong>Pairing</strong>, or in the Bridge options under <strong>Security</strong>. After that it counts as a new panel.</p>
+<p><a id="configuration"></a><a id="panel-settings"></a><a id="entity-configuration"></a></p>
+<p><a id="retired-automatic-sensors"></a></p>
+<h2 id="entities">Which entities a panel may use</h2>
+<table>
+<thead>
+<tr>
+<th>Your panel</th>
+<th>It finds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Paired, with a <a href="../web-admin/#web-admin-password">Web Admin password</a></td>
+<td>Every entity. The Bridge learns from the panel which ones its tiles use.</td>
+</tr>
+<tr>
+<td>Without a password</td>
+<td>Only what you release here</td>
+</tr>
+</tbody>
+</table>
+<p>To release entities, open <strong>Settings &gt; Devices &amp; services &gt; HomeTiles Bridge &gt; Configure</strong> and choose them under <strong>Entity configuration</strong>. The selection counts for all panels.</p>
+<p>Two options there concern <a href="../tiles/#lock-security">locks and alarm panels</a>:</p>
+<ul>
+<li><strong>Codes for locks and alarm panels:</strong> for devices that accept a wrong code. The Bridge then checks it.</li>
+<li><strong>Allow opening without a code:</strong> only for devices that have no code.</li>
+</ul>
+<h3 id="energy-dashboard">Energy Dashboard</h3>
+<p>For <a href="../tiles/#energy">Energy</a> tiles, switch on electricity, gas or water under <strong>Configure &gt; Energy Dashboard</strong>. Each needs its data in Home Assistant's <a href="https://my.home-assistant.io/redirect/energy/">Energy Dashboard</a>.</p>
+<p><a id="experimental-camera-transport"></a></p>
+<h2 id="ports">Network and ports</h2>
+<p>If a firewall or VLAN stands between them, allow these connections from the panel to Home Assistant:</p>
+<table>
+<thead>
+<tr>
+<th>TCP port</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>8140</code> to <code>8147</code></td>
+<td>States, taps and everything else</td>
+</tr>
+<tr>
+<td><code>8124</code> to <code>8131</code></td>
+<td>Camera pictures and sound</td>
+</tr>
+</tbody>
+</table>
+<p><strong>A fixed port,</strong> for a firewall rule or a container: in the options of the entry <strong>HomeTiles Bridge</strong>, under <strong>Network ports</strong>. It counts after a restart of Home Assistant. A panel keeps the first port it got; after a change, add it again.</p>
+<p><strong>Home Assistant in a container without host networking:</strong> the panel then gets an address it cannot reach. Give it the right one when you add it by IP address, or later under <strong>Configure &gt; Panel settings</strong>: <strong>Address of Home Assistant for the panel</strong>.</p>
+<p>The Bridge converts camera video to the size of the panel. This takes some computing power in Home Assistant while a camera is open.</p>
+<p><a id="rain-radar-and-webcams"></a></p>
+<h2 id="radar">Rain radar and webcams</h2>
+<p>The Bridge fetches the pictures of <a href="../tiles/#camera">Camera / Picture</a> tiles every 10 minutes and keeps them for 24 hours, in the folder <code>hometiles_cameras</code> of your configuration. A radar place needs about 6 MB, a webcam up to 14 MB.</p>
+<ul>
+<li>Each place and webcam is also a camera in Home Assistant, for example <code>camera.ht_radar_home</code>.</li>
+<li>The radar comes from RainViewer. If it fails, the DWD steps in for Germany and NASA elsewhere. Only your location, rounded to about 10 km, leaves your network.</li>
+<li><strong>Radar source</strong> in the Web Admin under <strong>Settings &gt; System</strong> takes another address for emergencies. Empty is the normal setting.</li>
+</ul>
+<h2 id="security">Security</h2>
+<table>
+<thead>
+<tr>
+<th>Protection</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pairing</strong></td>
+<td>Every message between panel and Bridge is encrypted and signed. A recorded command cannot be sent again.</td>
+</tr>
+<tr>
+<td><strong>Web Admin password</strong></td>
+<td>Only you can change the dashboard and the settings.</td>
+</tr>
+<tr>
+<td><strong>Lock and alarm codes</strong></td>
+<td>Home Assistant checks them. They work only on a paired panel with a password.</td>
+</tr>
+<tr>
+<td><strong>PINs</strong></td>
+<td>Keep children out of Settings and folders. They are no login.</td>
+</tr>
+</tbody>
+</table>
+<p>The protocol is described in <a href="https://github.com/GalusPeres/HomeTiles/blob/main/docs-dev/bridge-link.md">bridge-link.md</a> and <a href="https://github.com/GalusPeres/HomeTiles/blob/main/docs-dev/command-encryption.md">command-encryption.md</a>.</p>
+<p><a id="display-settings"></a><a id="control-the-displayed-view"></a><a id="messages-and-notifications"></a><a id="voice-assistant"></a><a id="built-in-camera"></a><a id="local-hardware-entities"></a></p>
+<h2 id="in-home-assistant">What you can do with a panel</h2>
+<p>The panel's entities, opening a view from an automation, messages, the voice assistant and the built-in camera are described under <a href="../home-assistant/">In Home Assistant</a>.</p>
+<p><a id="mqtt-topics-reference"></a></p>
+<h2 id="mqtt">MQTT</h2>
+<p>Panels need no MQTT broker. If you still use one, <a href="../advanced-setup/#using-mqtt-instead">Advanced setup</a> describes the setup, the move to the direct link and the topics.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../windows/" class="md-footer__link md-footer__link--prev" aria-label="Previous: On your Windows PC">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                On your Windows PC
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../advanced-setup/" class="md-footer__link md-footer__link--next" aria-label="Next: Advanced setup">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Advanced setup
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "navigation.footer", "toc.follow", "content.code.copy", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/docs-session.mjs?v=serial-navigation-8" type="module"></script>
+      
+        <script src="../assets/ht/zoom.js"></script>
+      
+    
+  </body>
+</html>

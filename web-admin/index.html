@@ -1,0 +1,937 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The Web Admin is a page on the panel itself. Open it in your computer's browser and build the dashboard there; nothing has to be installed.">
+      
+      
+      
+        <link rel="canonical" href="https://galusperes.github.io/web-admin/">
+      
+      
+        <link rel="prev" href="../advanced-setup/">
+      
+      
+        <link rel="next" href="../tiles/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Web Admin - HomeTiles</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css?v=installer-ui-16">
+    
+      <link rel="stylesheet" href="../stylesheets/readability.css?v=20260927-toc1">
+    
+      <link rel="stylesheet" href="../stylesheets/device-status.css?v=2">
+    
+      <link rel="stylesheet" href="../stylesheets/device-logs.css?v=device-logs-2">
+    
+      <link rel="stylesheet" href="../stylesheets/serial-status.css?v=serial-navigation-3">
+    
+      <link rel="stylesheet" href="../assets/ht/home.css">
+    
+      <link rel="stylesheet" href="../assets/ht/site.css">
+    
+      <link rel="stylesheet" href="../assets/ht/pages.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HomeTiles">
+  <meta property="og:title" content="Web Admin">
+  <meta property="og:description" content="The Web Admin is a page on the panel itself. Open it in your computer's browser and build the dashboard there; nothing has to be installed.">
+  <meta property="og:image" content="https://galusperes.github.io/pictures/preview.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://galusperes.github.io/web-admin/">
+  <meta name="twitter:card" content="summary_large_image"><script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="preload" href="../assets/fonts/inter-4.1-light.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/inter-4.1-semibold.woff2" as="font" type="font/woff2" crossorigin>
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#web-admin" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+<header class="md-header ht-head" data-md-component="header">
+  <nav class="md-header__inner ht-head__inner" aria-label="Header">
+    <label class="md-header__button md-icon ht-head__menu" for="__drawer" aria-label="Menu">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <a class="ht-head__brand" href=".." aria-label="HomeTiles">
+      <img src="../images/logo.svg" alt="">HomeTiles
+    </a>
+    
+    <div class="ht-head__halves">
+      <a class="" href="..">Get started</a>
+      <a class="ht-on" href="../first-dashboard/">Docs</a>
+      <a class="" href="../device-logs/">Device logs</a>
+    </div><span class="md-header__title ht-head__status-at" hidden></span>
+    <label class="md-header__button md-icon ht-head__find" for="__search" aria-label="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+    </label>
+    <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <a class="ht-head__coffee" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">
+      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" crossorigin="anonymous" alt="Buy Me a Coffee" width="116" height="32">
+    </a>
+    <a class="md-source ht-head__gh" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener" title="Go to repository" data-md-component="source">
+      <div class="md-source__icon md-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+      </div>
+      <div class="md-source__repository">
+        GalusPeres/HomeTiles
+      </div>
+    </a>
+  </nav>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    <nav class="md-nav md-nav--primary ht-nav" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title ht-nav__title" for="__drawer">
+    <img src="../images/logo.svg" alt="">HomeTiles
+  </label>
+  <ul class="md-nav__list" data-md-scrollfix>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="..">Get started</a></li>
+    
+      
+        <li class="md-nav__item ht-nav__group">Getting started</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../first-dashboard/">Your first dashboard</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../panels/">Panels</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../windows/">On your Windows PC</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../bridge/">Bridge</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../advanced-setup/">Advanced setup</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Dashboard</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link md-nav__link--active" href="./" aria-current="page">Web Admin</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../tiles/">Tiles</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-ui/">On the panel</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../screensaver/">Screensaver</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../home-assistant/">In Home Assistant</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../hardware-io/">Local hardware I/O</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Help</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../updating/">Firmware updates</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../faq/">Troubleshooting</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../device-logs/">Device logs</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="../releases/">Release notes</a>
+          </li>
+        
+      
+    
+    <li class="md-nav__item ht-nav__site ht-nav__more"><a class="md-nav__link" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener">GitHub</a></li>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener">Buy me a coffee</a></li>
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#add-a-tile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a tile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tile-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tile settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#move-resize-copy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Move, resize, copy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#folders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Folders
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#head-bar" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Head bar
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#colors-and-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Colors and rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Colors and rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#by-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        By value
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#by-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        By state
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#climate-mini-tiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Climate mini-tiles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#global-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layouts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Settings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#notifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notifications
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#audio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Audio
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#web-admin-password" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Web Admin password
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#settings-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PIN for Settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#icons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Icon file
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#built-in-camera" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Built-in camera
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#import-export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Backup: export and import
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Screenshot and diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="web-admin">Web Admin</h1>
+<p>The Web Admin is a page on the panel itself. Open it in your computer's browser and build the dashboard there; nothing has to be installed.</p>
+<p>The panel shows its address in the last step of the setup and under <strong>Settings &gt; Network</strong>, for example <code>http://192.168.1.50</code>. Home Assistant links it on the panel's device page.</p>
+
+<nav class="ht-onpage" aria-label="On this page"><a href="#add-a-tile">Add a tile</a><a href="#tile-settings">Tile settings</a><a href="#move-resize-copy">Move, resize, copy</a><a href="#folders">Folders</a><a href="#pages">Pages</a><a href="#head-bar">Head bar</a><a href="#colors-and-rules">Colors and rules</a><a href="#climate-mini-tiles">Climate mini-tiles</a><a href="#global-settings">Global settings</a><a href="#layouts">Layouts</a><a href="#settings">Settings</a></nav><div class="ht-pics ht-pics--admin"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-home.webp"><img src="../pictures/admin-home.webp" alt="Web Admin with the preview of the Home page and the settings of a light tile" width="2320" height="1904" loading="lazy"></a><figcaption>The preview on the left is your panel. A click on a tile opens its settings on the right.</figcaption></figure></div>
+
+<p>Everything you change is saved at once and appears on the panel.</p>
+<p><a id="creating-a-tile"></a></p>
+<h2 id="add-a-tile">Add a tile</h2>
+<ol>
+<li>Click a free cell in the preview.</li>
+<li>Choose the <strong>type</strong>. <a href="../tiles/">Tiles</a> shows all of them with pictures.</li>
+<li>Choose the <strong>entity</strong>. Name and icon come along.</li>
+</ol>
+<div class="ht-side">
+<div>
+<p>The entity picker searches by name, room or device:</p>
+<ul>
+<li><strong>Recent:</strong> what you picked last in this browser.</li>
+<li><strong>Favorites:</strong> the entities this panel already uses.</li>
+<li><strong>All:</strong> everything that fits this type of tile.</li>
+</ul>
+<p>A panel with a <a href="#web-admin-password">Web Admin password</a> finds every entity in Home Assistant. Without one, the picker offers only what you released in the <a href="../bridge/#entities">Bridge options</a>.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-picker.webp"><img src="../pictures/admin-picker.webp" alt="The entity picker with the search word temp and five results" width="755" height="1134" loading="lazy"></a><figcaption>Searching for an entity</figcaption></figure>
+</div>
+<p><a id="type-specific-settings"></a></p>
+<h2 id="tile-settings">Tile settings</h2>
+<div class="ht-side">
+<div>
+<p>Every tile has the same parts, from top to bottom:</p>
+<ul>
+<li><strong>Entity:</strong> what it shows or controls.</li>
+<li><strong>Title and icon:</strong> <strong>Auto</strong> takes both from Home Assistant. Press <strong>Enter</strong> in the title for a second line. A click on the icon opens the catalog with more than 7000 icons; <strong>No icon</strong> there leaves only title and value.</li>
+<li><strong>Color:</strong> <strong>Automatic</strong> uses the entity's own color, <strong>Custom</strong> yours. <strong>Fill</strong> colors the whole tile.</li>
+<li><strong>Advanced:</strong> what this type can do, for example <strong>Layout</strong>, <strong>Unit</strong>, <strong>Value size</strong>, and whether a short or a long press opens the popup.</li>
+<li><strong>Rules:</strong> change color and icon by themselves, see <a href="#colors-and-rules">Colors and rules</a>.</li>
+</ul>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-tile-sensor.webp"><img src="../pictures/admin-tile-sensor.webp" alt="Settings of a sensor tile: entity, title, icon, color, layout, popup and rules" width="755" height="1850" loading="lazy"></a><figcaption>The settings of a Sensor tile</figcaption></figure>
+</div>
+<p><a id="moving-resizing-copying"></a></p>
+<h2 id="move-resize-copy">Move, resize, copy</h2>
+<ul>
+<li><strong>Move:</strong> drag the tile to another cell.</li>
+<li><strong>Resize:</strong> drag its corner. Tiles grow in half steps, and most can be half a cell high.</li>
+<li><strong>Copy</strong> and <strong>Paste:</strong> also into another folder. Paste needs a free cell.</li>
+<li><strong>Delete:</strong> clears the cell.</li>
+</ul>
+<h2 id="folders">Folders</h2>
+<p>A tile of the type <strong>Folder</strong> opens a page of its own. The folder gets a tab at the top of the Web Admin; fill it like Home. On the panel, the button under the folder's name leads back.</p>
+<ul>
+<li><strong>PIN:</strong> switch on <strong>Protect this folder with a PIN</strong>, enter 4 to 8 digits and select <strong>Apply PIN</strong>. The panel then asks before it opens the folder.</li>
+<li><strong>Delete Folder / Tab</strong> removes the folder with all its tiles.</li>
+</ul>
+<p><a id="back-tile"></a></p>
+<h2 id="pages">Pages</h2>
+<p>Pages are folders you reach by swiping, without a tile on Home. Under the preview are five fields for them.</p>
+<div class="ht-pics ht-pics--admin"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-pages.webp"><img src="../pictures/admin-pages.webp" alt="Page fields with Lights, Climate, House and Energy, and the Settings field" width="1393" height="259" loading="lazy"></a><figcaption>Four pages and a free field</figcaption></figure></div>
+
+<ul>
+<li>Drag a folder tile from Home into a field: it becomes a page, and its tile leaves Home.</li>
+<li>Or click a free field, then the <strong>+</strong> in it: a new page starts there. Its tab at the top opens it.</li>
+<li>Drag it back out to make it a tile again.</li>
+</ul>
+<p>A page cannot have a PIN.</p>
+<h2 id="head-bar">Head bar</h2>
+<div class="ht-side">
+<div>
+<p>The <strong>Head bar</strong> tab sets what stands at the top of the panel:</p>
+<ul>
+<li><strong>Home title</strong> and icon: the name of the first page, for example your street or the room.</li>
+<li><strong>Clock</strong>, <strong>Messages</strong>, <strong>Timers</strong> and the <strong>Microphone dot</strong>.</li>
+<li><strong>Page overview:</strong> without it, a tap on the name does nothing, and you only swipe.</li>
+</ul>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-head.webp"><img src="../pictures/admin-head.webp" alt="Head bar tab with the title of Home and five switches" width="755" height="674" loading="lazy"></a><figcaption>The Head bar tab</figcaption></figure>
+</div>
+<h2 id="colors-and-rules">Colors and rules</h2>
+<p>A tile takes its color from its icon. With rules, color and icon follow a value or a state. Switch <strong>Rules</strong> to <strong>On</strong> and choose what the tile follows:</p>
+<ul>
+<li><strong>Own entity</strong> or <strong>Other entity:</strong> a button can follow a light, a folder the heating.</li>
+<li><strong>Entity color:</strong> the color the entity has itself, for example heating and cooling.</li>
+<li><strong>Own rules:</strong> you choose the colors, by value or by state.</li>
+</ul>
+<p>While no rule matches, or Home Assistant is offline, the tile keeps its normal color. Every step of a rule can also bring its own icon.</p>
+<p><a id="icon-color-by-value"></a></p>
+<h3 id="by-value">By value</h3>
+<div class="ht-side">
+<div>
+<p>For Sensor, Energy and Number tiles.</p>
+<ol>
+<li>Choose <strong>Smooth</strong> to blend the colors, or <strong>Steps</strong> to change them at each marker.</li>
+<li>Start from a set: <strong>Cold → Warm</strong>, <strong>Traffic light</strong>, <strong>Battery</strong>, <strong>Humidity</strong> or <strong>Single color</strong>.</li>
+<li>Set <strong>Min</strong> and <strong>Max</strong>.</li>
+<li>Drag a marker to move it, click it to choose its color, double-click the bar to add one. Up to six are possible.</li>
+</ol>
+<p>With <strong>Fill</strong>, the whole tile takes the current color.</p>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-rules-value.webp"><img src="../pictures/admin-rules-value.webp" alt="Rules by value with a color bar from red to green" width="755" height="1338" loading="lazy"></a><figcaption>A battery from red to green</figcaption></figure>
+</div>
+<p><a id="icon-color-by-state"></a></p>
+<h3 id="by-state">By state</h3>
+<div class="ht-side">
+<div>
+<p>For tiles that show a text or a state. Up to six states, each with a color; the first match wins.</p>
+<ul>
+<li><strong>contains</strong> also matches a part of the text.</li>
+<li><strong>Fill</strong> colors the whole tile, but only while this row matches.</li>
+</ul>
+<p>In the picture, a waste sensor says when the bin goes out. The row for "Today" fills the tile in orange:</p>
+<div class="ht-pics ht-pics--tiles">
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-rule-today.webp" alt="Waste tile Paper, filled orange" width="194" height="68" loading="lazy"><figcaption>&quot;Today&quot; matches</figcaption></figure>
+<figure class="ht-pic" style="width:150px"><img src="../pictures/tile-rule-tomorrow.webp" alt="Waste tile Recycling, plain" width="194" height="68" loading="lazy"><figcaption>No match</figcaption></figure>
+</div>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-rules-state.webp"><img src="../pictures/admin-rules-state.webp" alt="Rules by state: Today in orange, with Fill" width="755" height="1004" loading="lazy"></a><figcaption>Only the bin that goes out today stands out</figcaption></figure>
+</div>
+<p><a id="editing-climate-mini-tiles"></a></p>
+<h2 id="climate-mini-tiles">Climate mini-tiles</h2>
+<p>A large <a href="../tiles/#climate">Climate</a> tile holds smaller ones for temperature, humidity, target and mode. Click a mini-tile in the preview to choose what it shows, or drag it to another place. <strong>Automatic</strong> picks what the entity offers. For devices that keep a range, <strong>Heating target</strong> and <strong>Cooling target</strong> are its two limits.</p>
+<p>When you make the tile smaller, mini-tiles without room are hidden until it grows again.</p>
+<h2 id="global-settings">Global settings</h2>
+<div class="ht-side">
+<div>
+<p>The <strong>Global</strong> tab applies to the whole panel:</p>
+<ul>
+<li><strong>Tile borders:</strong> a thin line around the tiles.</li>
+<li><strong>Layout:</strong> landscape, portrait or classic, see <a href="#layouts">Layouts</a>.</li>
+<li><strong>Theme:</strong> <strong>Dark</strong>, <strong>Light</strong> or <strong>Automatic</strong> (light by day, dark at night), also for the Web Admin.</li>
+<li><strong>Edge swipes:</strong> what a swipe from each edge does: <strong>Settings</strong>, <strong>Home</strong>, <strong>Back</strong>, the <strong>Screensaver</strong> or nothing. On a new panel the bottom edge goes Home. The top edge counts only in the classic layout; the head bar has <a href="../device-ui/#gestures">its own swipes</a> there.</li>
+</ul>
+</div>
+<figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-global.webp"><img src="../pictures/admin-global.webp" alt="Global tab with tile borders, layout, theme and edge swipes" width="755" height="898" loading="lazy"></a><figcaption>The Global tab</figcaption></figure>
+</div>
+<h2 id="layouts">Layouts</h2>
+<p>A panel keeps three layouts, each with its own places for the same tiles: <strong>Head bar landscape</strong>, <strong>Head bar portrait</strong> for panels mounted upright, and <strong>Classic</strong>, the grid of older versions. A click on <strong>Layout</strong> in the <strong>Global</strong> tab opens this window:</p>
+<div class="ht-pics ht-pics--admin"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-layout.webp"><img src="../pictures/admin-layout.webp" alt="Window Change layout with the screen, the pages and the storage" width="2076" height="1904" loading="lazy"></a><figcaption>Each layout is arranged on its own</figcaption></figure></div>
+
+<ul>
+<li>Drag tiles between the screen and the <strong>Storage</strong> below it. A tile in the storage is not shown in this layout, but keeps its settings.</li>
+<li><strong>Copy from …</strong> starts with the places of another layout.</li>
+<li>A red tile has no place yet. While a folder or Settings is red, you cannot switch: every folder must stay reachable.</li>
+<li><strong>Save</strong> stores the places. <strong>Switch</strong> restarts the panel in the chosen layout; you can switch back at any time.</li>
+<li>The <strong>X</strong> on a tile deletes it from every layout.</li>
+</ul>
+<h2 id="settings">Settings</h2>
+<p><a id="device-settings"></a></p>
+<div class="ht-pics ht-pics--admin"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-set-network.webp"><img src="../pictures/admin-set-network.webp" alt="Settings of the Web Admin with the list of pages on the left" width="2320" height="1504" loading="lazy"></a><figcaption>Settings has the same pages as the panel, and a few more</figcaption></figure></div>
+
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What you find there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Network</strong></td>
+<td>WiFi or Ethernet, and a fixed IP address. Both count after a restart.</td>
+</tr>
+<tr>
+<td><strong>Localization</strong></td>
+<td>Language, time zone, time and date format, first day of the week</td>
+</tr>
+<tr>
+<td><strong>System</strong></td>
+<td><a href="../updating/">Firmware update</a>, <a href="#icons">icon file</a>, connection to Home Assistant, pairing, <a href="#web-admin-password">password</a></td>
+</tr>
+<tr>
+<td><strong>Notifications</strong></td>
+<td><a href="#notifications">Messages and your own rules</a></td>
+</tr>
+<tr>
+<td><strong>Audio</strong></td>
+<td><a href="#audio">Speakers, sounds and volume</a></td>
+</tr>
+<tr>
+<td><strong>I/O</strong></td>
+<td><a href="../hardware-io/">Switches, buttons, sensors and LED strips</a> wired to the panel</td>
+</tr>
+<tr>
+<td><strong>Built-in camera</strong></td>
+<td><a href="#built-in-camera">The panel's own camera</a>, where it has one</td>
+</tr>
+<tr>
+<td><strong>File Manager</strong></td>
+<td><a href="#import-export">Export and import</a>, and the microSD card</td>
+</tr>
+<tr>
+<td><strong>Screenshot &amp; Diagnostics</strong></td>
+<td><a href="#diagnostics">Screenshots and crash logs</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="notifications">Notifications</h3>
+<p>Decides what the panel shows as a <a href="../device-ui/#timers-and-messages">message</a>.</p>
+<ul>
+<li><strong>Messages to this panel:</strong> what your automations <a href="../home-assistant/#send-a-message">send to it</a>.</li>
+<li><strong>Notifications from Home Assistant:</strong> everything under the bell in Home Assistant's sidebar. Removing one on the panel removes it there too.</li>
+<li><strong>Own rules:</strong> up to eight messages the panel makes itself, without an automation.</li>
+</ul>
+<div class="ht-pics ht-pics--admin"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-rule.webp"><img src="../pictures/admin-rule.webp" alt="An own rule with entity, condition, waiting time, message, sound and view" width="1628" height="1500" loading="lazy"></a><figcaption>A message when the garage door stands open for 5 minutes</figcaption></figure></div>
+
+<p>The message stays while the condition holds and then disappears by itself. <strong>Open</strong> can show a view of the panel, for example a camera. <strong>Test</strong> shows the message right away.</p>
+<p>Below the rules you choose the <strong>Sound</strong> and a quiet time, whether the icon shakes while a message is unseen, whether it wakes the screen, and how long a new message stands in the middle of the screen.</p>
+<h3 id="audio">Audio</h3>
+<p>Sets where the panel's sounds play and how loud. Panels without a speaker have this page too; their timers and messages then sound on a media player.</p>
+<div class="ht-pics ht-pics--admin"><figure class="ht-pic"><a class="ht-zoom" href="../pictures/admin-set-audio.webp"><img src="../pictures/admin-set-audio.webp" alt="Audio page with the panel speaker, the list of speakers, sounds and lower music" width="2320" height="1744" loading="lazy"></a><figcaption>Speakers, sounds and how far music is lowered</figcaption></figure></div>
+
+<ul>
+<li><strong>Speakers:</strong> this panel and up to four media players, each with its own volume. The four switches choose what plays there: notifications and timers, the wake word sound, the spoken answer, and whether music gets quieter meanwhile.</li>
+<li><strong>Sounds:</strong> for the wake word and a finished timer. Your own files go into <code>&lt;config&gt;/hometiles/sounds</code> in Home Assistant.</li>
+<li><strong>Timer volume</strong> counts from each speaker's own volume, 100 to 200 %.</li>
+<li><strong>Panel speaker, Highest volume:</strong> how loud the panel's own speaker plays at its loudest setting.</li>
+</ul>
+<h3 id="web-admin-password">Web Admin password</h3>
+<p>Without a password, everyone in your network can open the Web Admin. Set one: it protects every page, and a paired panel then finds <strong>all</strong> your entities. <a href="../tiles/#lock-security">Locks and alarm panels</a> work only with it.</p>
+<ol>
+<li>On the panel, open <strong>Settings &gt; System</strong> and tap <strong>Allow</strong> next to <strong>Web Admin password</strong>.</li>
+<li>Within two minutes, enter the new password twice in the Web Admin under <strong>Settings &gt; System</strong>, and select <strong>Set password</strong>. It needs at least 8 characters.</li>
+</ol>
+<p>You stay signed in for 30 days. Wrong passwords lock the sign-in for up to five minutes. Forgot it? Remove it on the panel, under <strong>Settings &gt; System</strong>.</p>
+<p>The password is never sent as plain text, and the panel stores only a key made from it.</p>
+<p><a id="settings-tile-and-access"></a></p>
+<h3 id="settings-access">PIN for Settings</h3>
+<p>Children should not change the settings? Click the <strong>Settings</strong> tile or field and switch on <strong>PIN protection</strong>. The panel then asks for 4 to 8 digits before it opens Settings.</p>
+<p><strong>Hide tile</strong> takes the tile off Home. You still reach Settings with the gear on the <a href="../device-ui/#status-card">status card</a>.</p>
+<p>The factory PIN <strong>466384537</strong> (HOMETILES on a phone keypad) always opens Settings and protected folders. A PIN is a child lock, not a login. To protect the Web Admin, use a <a href="#web-admin-password">password</a>.</p>
+<h3 id="icons">Icon file</h3>
+<p>448 common icons are part of the firmware; all 7447 Material Design Icons are in a file on the panel. If it is missing, the panel downloads it once from the GitHub release of its version and restarts. Without it, rare icons show a placeholder.</p>
+<p><strong>Settings &gt; System</strong> shows whether the file is there. If the panel cannot reach GitHub, download the file with the link shown there, choose it under <strong>Icon file</strong>, and select <strong>Update</strong>. The screen stays dark meanwhile.</p>
+<h3 id="built-in-camera">Built-in camera</h3>
+<p>For panels with a camera. <strong>Allow Home Assistant to use the built-in camera</strong> is off at first. Once on, Home Assistant gets a <a href="../home-assistant/#built-in-camera">camera entity</a>, and the panel takes pictures only while somebody looks.</p>
+<ul>
+<li><strong>Mode:</strong> resolution, frame rate and quality of the live picture.</li>
+<li><strong>Recording indicator:</strong> whether the panel <a href="../device-ui/#camera-indicator">shows</a> that the camera is in use.</li>
+<li><strong>Image:</strong> brightness, contrast, saturation, white balance and gain.</li>
+<li><strong>Advanced:</strong> rotate or mirror the picture, or swap red and blue if the colors are wrong.</li>
+</ul>
+<h3 id="import-export">Backup: export and import</h3>
+<p><strong>Export</strong> saves folders, tiles, layouts, pages and the screensaver in one file. <strong>Import</strong> brings them back, also on another panel with another screen size: tiles that find no room wait in the <a href="#layouts">storage</a>, and the import says how many.</p>
+<p>PINs, passwords and the I/O pins are not in the file. Pictures stay on the microSD card.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Import replaces your folders, tiles and the screensaver with those of the file.</p>
+</div>
+<p><a id="file-manager"></a></p>
+<p>With a microSD card (FAT32 or exFAT) in the panel, the file manager below uploads, downloads, renames and deletes files.</p>
+<h3 id="diagnostics">Screenshot and diagnostics</h3>
+<p><a id="screenshot-diagnostics"></a></p>
+<ul>
+<li><strong>Create &amp; Download Screenshot:</strong> a picture of the panel's screen. Needs a microSD card.</li>
+<li><strong>Download crash log:</strong> why the panel restarted the last times.</li>
+<li><strong>Core dump:</strong> a memory snapshot of a crash, if there is one.</li>
+<li><strong>Open SD diagnostics:</strong> a short write and read test of the card.</li>
+</ul>
+<p>How to report a crash is described under <a href="../faq/#report-a-crash">Troubleshooting</a>.</p>
+<p><a id="firmware-update"></a><a id="local-hardware-io"></a><a id="screensaver-editor"></a></p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../advanced-setup/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Advanced setup">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Advanced setup
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../tiles/" class="md-footer__link md-footer__link--next" aria-label="Next: Tiles">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Tiles
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "navigation.footer", "toc.follow", "content.code.copy", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/docs-session.mjs?v=serial-navigation-8" type="module"></script>
+      
+        <script src="../assets/ht/zoom.js"></script>
+      
+    
+  </body>
+</html>

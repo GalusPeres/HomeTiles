@@ -1,0 +1,845 @@
+{
+  "schemaVersion": 2,
+  "tag": "v0.9.12",
+  "releaseUrl": "https://github.com/GalusPeres/HomeTiles/releases/tag/v0.9.12",
+  "generatedAt": "2026-12-26T10:39:03.876Z",
+  "devices": [
+    {
+      "key": "m5stacks_tab5",
+      "buildProfile": "tab5",
+      "label": "M5Stack Tab5",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The device is an M5Stack Tab5.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_m5stacks_tab5.bin",
+        "size": 6291184,
+        "sha256": "97bf9b3bdf25e362638023baea053066b0b1cad694697eeeedf3d0b128aa2106"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_m5stacks_tab5_factory.bin",
+        "size": 16777216,
+        "sha256": "8fbe11b938fb7b864385f3777362e91655d1656c822bfb826da00bc737154bf4",
+        "packed": "hometiles_v0.9.12_m5stacks_tab5_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_4b",
+      "buildProfile": "waveshare_b4",
+      "label": "Waveshare 4B / 86 Panel (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO with an ESP32-P4 revision before v3.0.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_4b.bin",
+        "size": 6266288,
+        "sha256": "c0ee9234e96fddfde2c7c3db784620dd1106953a805c21891dd5c73772a903ba"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_4b_factory.bin",
+        "size": 16777216,
+        "sha256": "8737bec5321fc919635cb07fc990496ce3c5b269429495f22c92e24609929479",
+        "packed": "hometiles_v0.9.12_waveshare_4b_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_4b_rev3",
+      "buildProfile": "waveshare_b4_rev3",
+      "label": "Waveshare 4B / 86 Panel (ESP32-P4 v3.1 or newer)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The label identifies an ESP32-P4-WIFI6-Touch-LCD-4B or ESP32-P4-86-Panel-ETH-2RO and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "waveshare_4b",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_4b_rev3.bin",
+        "size": 6243248,
+        "sha256": "8c7d01ad9665c64c21af308d99d5e0a3bc61efe70837d73160a6703161ffee94"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_4b_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "0df69de84e2ecad8153ae2749a3c55e4d4e5f6bd9f57f8670c2832be90d5b5d9",
+        "packed": "hometiles_v0.9.12_waveshare_4b_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_4_3",
+      "buildProfile": "waveshare_4_3",
+      "label": "Waveshare Touch LCD 4.3 inch (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "validation-pending",
+      "hardwareCheck": "The exact product is ESP32-P4-WIFI6-Touch-LCD-4.3 with a 480x800 ST7701 panel and an ESP32-P4 revision before v3.0.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_4_3.bin",
+        "size": 6222864,
+        "sha256": "170d8c45b36ce4225ce682535adf8ae45a2887e0f6caec664550282f6b8980f9"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_4_3_factory.bin",
+        "size": 16777216,
+        "sha256": "a200d454cd30ffaec2921516ec39fa8e3622b2b4de6709cd329de7e1282f9bc5",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_4_3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_4_3_rev3",
+      "buildProfile": "waveshare_4_3_rev3",
+      "label": "Waveshare Touch LCD 4.3 inch (ESP32-P4 v3.1 or newer)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The exact product is ESP32-P4-WIFI6-Touch-LCD-4.3 with a 480x800 ST7701 panel and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "waveshare_touch_lcd_4_3",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_4_3_rev3.bin",
+        "size": 6200208,
+        "sha256": "16cab947963833e84c23beed3cdabda888d5433a6bf93d49f29d6834f62f9ed1"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_4_3_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "532f54509e4578444322819a61fe0379b06d2c7887d225dcd4a6d148796d9e4b",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_4_3_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_5",
+      "buildProfile": "waveshare_5",
+      "label": "Waveshare Touch LCD 5 inch (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "validation-pending",
+      "hardwareCheck": "The exact product is ESP32-P4-WIFI6-Touch-LCD-5 with a 720x1280 HX8394 panel and esptool chip-id reports an ESP32-P4 revision before v3.0 (for example v1.3).",
+      "metadataDeviceKey": "waveshare_touch_lcd_5",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_5.bin",
+        "size": 6213664,
+        "sha256": "7cc28fbc365c7b2e5cd49a6a941352d4f1b0c66d3d21b44231959a713feb4084"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_5_factory.bin",
+        "size": 16777216,
+        "sha256": "448bdf8c76820497e61de90f555d725b25bfee770f4db7a9a725c01518ab6a2b",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_5_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_5_rev3",
+      "buildProfile": "waveshare_5_rev3",
+      "label": "Waveshare Touch LCD 5 inch (ESP32-P4 v3.1 or newer)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The exact product is ESP32-P4-WIFI6-Touch-LCD-5 with a 720x1280 HX8394 panel and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "waveshare_touch_lcd_5",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_5_rev3.bin",
+        "size": 6191184,
+        "sha256": "c00b80216e557dbff9afaefcf4daa894f3285b8fa430c7570b6ebd7455b22cb7"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_5_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "a077ef2767a7f9a5c5e9eaf54a193644ffc735f16e0c353b93a4d64d25a828c2",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_5_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_8",
+      "buildProfile": "waveshare_8",
+      "label": "Waveshare Touch LCD 8 inch (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The device is the 8-inch ESP32-P4-WIFI6-Touch-LCD model with an ESP32-P4 revision before v3.0.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_8.bin",
+        "size": 6217952,
+        "sha256": "34e05066590ac83240b352f723c029410627d754f3acb58c6ea3e00a23aec5a5"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_8_factory.bin",
+        "size": 16777216,
+        "sha256": "4aa7ce759947b7fec325daec35b94f75754e4bd92f71365ddff0eeebe451251c",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_8_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_8_rev3",
+      "buildProfile": "waveshare_8_rev3",
+      "label": "Waveshare Touch LCD 8 inch (ESP32-P4 v3.1 or newer, experimental)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "validation-pending",
+      "hardwareCheck": "The device is the 8-inch ESP32-P4-WIFI6-Touch-LCD model and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "waveshare_touch_lcd_8",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_8_rev3.bin",
+        "size": 6195424,
+        "sha256": "d59ccfecbc46580c04ce6c29a425c225643df6761263de8f71ee233db1a3f7ea"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_8_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "4dd210d78bf30dfb3c4526c64a7b65fdc0ffcfdca40727f67803d93c2328c6ff",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_8_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc8012p4a1",
+      "buildProfile": "guition_jc8012p4a1",
+      "label": "Guition JC8012P4A1 V1",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The panel is JC8012P4A1C_I_W_Y and its rear label does not contain V2.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc8012p4a1.bin",
+        "size": 6255728,
+        "sha256": "0f76c3c8b4c3b48c982904a4aa0136c0eb55f2237e95c9d6128bda9566cc7411"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc8012p4a1_factory.bin",
+        "size": 16777216,
+        "sha256": "de18bf9afa55354235fd38310ee9d62639dd2faf5640537a0c364ecf9c623ee7",
+        "packed": "hometiles_v0.9.12_guition_jc8012p4a1_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_esp32_4848s040",
+      "buildProfile": "guition_esp32_4848s040",
+      "label": "Guition ESP32-4848S040C_I",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The exact model is ESP32-4848S040C_I (ESP32-S3).",
+      "update": {
+        "file": "hometiles_v0.9.12_guition_esp32_4848s040.bin",
+        "size": 5433536,
+        "sha256": "f6467e1b80ac341d59f18e7bb9ecaf3d6910f8f85d98e7c11c9665e2ecfcc349"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_esp32_4848s040_factory.bin",
+        "size": 16777216,
+        "sha256": "8d3744b8323454b83588fb74a4309d0e7aefd81610f11e18e5a99433a77cbb82",
+        "packed": "hometiles_v0.9.12_guition_esp32_4848s040_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_7",
+      "buildProfile": "waveshare_7",
+      "label": "Waveshare Touch LCD 7 inch (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "validation-pending",
+      "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model with an ESP32-P4 revision before v3.0.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7.bin",
+        "size": 6222032,
+        "sha256": "415357456541baa60a8b4a554cecf2c9a9b8e6cb67213e28138ece7e02583176"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7_factory.bin",
+        "size": 16777216,
+        "sha256": "549654fcf8b45b16e1915764e89039af8f81d2c92e2958a083065cc5f7a155f1",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_7_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_7_rev3",
+      "buildProfile": "waveshare_7_rev3",
+      "label": "Waveshare Touch LCD 7 inch (ESP32-P4 v3.1 or newer, experimental)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "validation-pending",
+      "hardwareCheck": "The device is the 7-inch ESP32-P4-WIFI6-Touch-LCD model and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "waveshare_touch_lcd_7",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7_rev3.bin",
+        "size": 6199520,
+        "sha256": "1502f652949f9e58f5c5de00a5a0d7579e1369531ac3b4ca362614c3486190ea"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "2f11fc2c87a25ddfd5af5410ae5244ea922bc0dfd2a612d7bcd10fa16d3bf48b",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_7_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_10_1",
+      "buildProfile": "waveshare_10_1",
+      "label": "Waveshare Touch LCD 10.1 inch",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The device is the 10.1-inch ESP32-P4-WIFI6-Touch-LCD model.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_10_1.bin",
+        "size": 6222304,
+        "sha256": "0d1de54b387c329e1ecb15376884f7e59141c79d908d12f04ee366c5e78aa5ae"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_10_1_factory.bin",
+        "size": 16777216,
+        "sha256": "9f371f311569297597e6da3d99892e9e7637c5a86f24e678f9d49480b30c71dd",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_10_1_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_10_1_rev3",
+      "buildProfile": "waveshare_10_1_rev3",
+      "label": "Waveshare Touch LCD 10.1 inch (ESP32-P4 v3.1 or newer, experimental)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "validation-pending",
+      "hardwareCheck": "The device is the 10.1-inch ESP32-P4-WIFI6-Touch-LCD model and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "waveshare_touch_lcd_10_1",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_10_1_rev3.bin",
+        "size": 6199696,
+        "sha256": "978ff60ecd71e8817f4bac756f7673d689b8bebeb64882236a5623d59322574b"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_10_1_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "98df2c479982b655646b459ca62b9907d5c2d840b4e72df65224fba230f1b7d5",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_10_1_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc8012p4a1_v2",
+      "buildProfile": "guition_jc8012p4a1_v2",
+      "label": "Guition JC8012P4A1 V2",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The rear label explicitly shows SKU:10153002-V2.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc8012p4a1_v2.bin",
+        "size": 6238960,
+        "sha256": "80caafe2cc109b12e22b21fd2b194646ea132edc54d89a43ecdf5dfddef693b7"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc8012p4a1_v2_factory.bin",
+        "size": 16777216,
+        "sha256": "f4f04a6cebb3a8a243fbfb5b135445fa373fed9f4666b4812d79a836c335ee48",
+        "packed": "hometiles_v0.9.12_guition_jc8012p4a1_v2_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc8012p4a1_v3",
+      "buildProfile": "guition_jc8012p4a1_v3",
+      "label": "Guition JC8012P4A1 V3 (ESP32-P4 v3.1 or newer)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The panel is a JC8012P4A1 V3 and esptool chip-id reports ESP32-P4 revision v3.1 or newer. V1 and V2 panels use their own images.",
+      "metadataDeviceKey": "guition_jc8012p4a1_v2",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc8012p4a1_v3.bin",
+        "size": 6216480,
+        "sha256": "ad7d004530e9e7c29110bb4636c091c119a1a156ce6a94e53fd5266c02e75fad"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc8012p4a1_v3_factory.bin",
+        "size": 16777216,
+        "sha256": "92c1ce762f89099e17ba19dcd31f26ea98c2eb5868221f1c29e614e02c0d28a8",
+        "packed": "hometiles_v0.9.12_guition_jc8012p4a1_v3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc1060p470c",
+      "buildProfile": "guition_jc1060p470c",
+      "label": "Guition JC1060P470C_I_W_Y",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The full model suffix is JC1060P470C_I_W_Y.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc1060p470c.bin",
+        "size": 5714368,
+        "sha256": "7d0944cb90d9e7c70a8261507cdc2c6bf374f3524a78f9ff576508f29506c66c"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc1060p470c_factory.bin",
+        "size": 16777216,
+        "sha256": "e68b3b0f1a02c40bda58c39434e5791532acb90c7943351e9a73891ab74588db",
+        "packed": "hometiles_v0.9.12_guition_jc1060p470c_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_7b",
+      "buildProfile": "waveshare_7b",
+      "label": "Waveshare Touch LCD 7B / 7B-C (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The rear label says ESP32-P4-WIFI6-Touch-LCD-7B or 7B-C and the ESP32-P4 revision is before v3.0.",
+      "metadataDeviceKey": "waveshare_touch_lcd_7b",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7b.bin",
+        "size": 6193232,
+        "sha256": "e1c110176f1929ffed258d834d2b089d74e6b486140d8b9bfb3c0d7fbf9d1d3d"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7b_factory.bin",
+        "size": 16777216,
+        "sha256": "885da27fc0c2cecadacf328b52d352c5110b36f6872c114f601735c6de27ef36",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_7b_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_touch_lcd_7b_rev3",
+      "buildProfile": "waveshare_7b_rev3",
+      "label": "Waveshare Touch LCD 7B / 7B-C (ESP32-P4 v3.1 or newer)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "status": "supported",
+      "hardwareCheck": "The rear label says ESP32-P4-WIFI6-Touch-LCD-7B or 7B-C and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "waveshare_touch_lcd_7b",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7b_rev3.bin",
+        "size": 6170832,
+        "sha256": "71f24e81ccb5b39ef931cc540e36ef90be2dcd1361b1e665617579230dc6044d"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_touch_lcd_7b_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "6158a299c553077f401f29648382808a870a6bc568aea1a29aa0ecd170c5759f",
+        "packed": "hometiles_v0.9.12_waveshare_touch_lcd_7b_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc1060p470c_v2",
+      "buildProfile": "guition_jc1060p470c_v2",
+      "label": "Guition JC1060P470C V2 (New Panel)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The device is the JC1060P470C V2 / New Panel variant.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc1060p470c_v2.bin",
+        "size": 6200464,
+        "sha256": "3798afe690ac6f33f304e1c781f4da69bb794cf1e43a2d3084d19ccc82cffe2b"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc1060p470c_v2_factory.bin",
+        "size": 16777216,
+        "sha256": "93017b5cac5cde47c0cf447515699500bf76a61952b8e730ab676bb44216b6f9",
+        "packed": "hometiles_v0.9.12_guition_jc1060p470c_v2_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc1060p470c_v3",
+      "buildProfile": "guition_jc1060p470c_v3",
+      "label": "Guition JC1060P470C V3 (ESP32-P4 v3.1 or newer, experimental)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "validation-pending",
+      "hardwareCheck": "The rear label identifies a Guition JC1060P470C V3 and esptool reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc1060p470c_v3.bin",
+        "size": 6177776,
+        "sha256": "865734919e3955e3e20632f462367217df493e1f27dc937a3aae6ca07a5a63f3"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc1060p470c_v3_factory.bin",
+        "size": 16777216,
+        "sha256": "8623563dcd91eb60f656640b7889c1c8db3657120c37c518622c54100950b6a5",
+        "packed": "hometiles_v0.9.12_guition_jc1060p470c_v3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc1060f570c",
+      "buildProfile": "guition_jc1060f570c",
+      "label": "Guition JC1060F570C (ESP32-S31, 7 inch, experimental)",
+      "chipFamily": "ESP32-S31",
+      "flashSize": 16777216,
+      "status": "validation-pending",
+      "hardwareCheck": "The rear label identifies a Guition JC1060F570C_I_W_Y with an ESP32-S31-WROOM-1 module and a 7 inch 1024x600 RGB display. It is unrelated to the ESP32-P4 based JC1060P470C.",
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc1060f570c.bin",
+        "size": 5420288,
+        "sha256": "15d30693e113b8f7535f13486ad653241db30c13e53e9f4cb1f50b095321b132"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc1060f570c_factory.bin",
+        "size": 16777216,
+        "sha256": "beaf3746138d93240fb56252062ac08fccd71c64a83e195291aa41ee5fbe9768",
+        "packed": "hometiles_v0.9.12_guition_jc1060f570c_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc4880p443_portrait",
+      "buildProfile": "guition_jc4880p443_portrait",
+      "label": "Guition JC4880P443C_I_W (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The board is the 4.3-inch Guition JC4880P443 (JC-ESP32P4-M3 module) with a 480x800 ST7701S panel and an ESP32-P4 revision before v3.0.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc4880p443_portrait.bin",
+        "size": 6205792,
+        "sha256": "facb9cdbb0c4632aa7048ff52e4cffb7a415e8ac0567cc4daab1edc54483e35b"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc4880p443_portrait_factory.bin",
+        "size": 16777216,
+        "sha256": "67a08eacea9a5c62c3c07848d7dee97a225cb252e7aad52142609d038bc0dd56",
+        "packed": "hometiles_v0.9.12_guition_jc4880p443_portrait_factory.bin.gz"
+      }
+    },
+    {
+      "key": "guition_jc4880p443_portrait_rev3",
+      "buildProfile": "guition_jc4880p443_portrait_rev3",
+      "label": "Guition JC4880P443C_I_W (ESP32-P4 v3.1 or newer)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The board is the 4.3-inch Guition JC4880P443 (JC-ESP32P4-M3 module) with a 480x800 ST7701S panel, and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "guition_jc4880p443_portrait",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_guition_jc4880p443_portrait_rev3.bin",
+        "size": 6183152,
+        "sha256": "e47953be54fe08a401131412777792308db04816016e80b7d9fa46959dce1949"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_guition_jc4880p443_portrait_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "686f1b00eb23eff4ffdaf4427f404678ecb3373cc6f184b88ff28739923c5a52",
+        "packed": "hometiles_v0.9.12_guition_jc4880p443_portrait_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_s3_touch_lcd_4",
+      "buildProfile": "waveshare_s3_touch_lcd_4",
+      "label": "Waveshare ESP32-S3 Touch LCD 4 (Rev 4.0)",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The board is ESP32-S3-Touch-LCD-4 revision 4.0 with the CH32V003 helper MCU. Earlier revisions and LCD-4B use different hardware.",
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_4.bin",
+        "size": 5376112,
+        "sha256": "6004db3ae3d33c5b3e1796cac9edd826d125983c7b3cc05d12f69882c200cc6c"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_4_factory.bin",
+        "size": 16777216,
+        "sha256": "d5b0be4bd546c58310f8e5f308e9ad576341d6c5c2df1eace034f89039b2c022",
+        "packed": "hometiles_v0.9.12_waveshare_s3_touch_lcd_4_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_s3_touch_lcd_7",
+      "buildProfile": "waveshare_s3_touch_lcd_7",
+      "label": "Waveshare ESP32-S3 Touch LCD 7 (experimental)",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "validation-pending",
+      "hardwareCheck": "The board is the Waveshare ESP32-S3-Touch-LCD-7 with a 7 inch 800x480 RGB display and a GT911 touch controller.",
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_7.bin",
+        "size": 5362000,
+        "sha256": "6847c3b37991cbcfaeaadbc204e25b9e970172be758e7e3c0e824334a5a4939b"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_7_factory.bin",
+        "size": 16777216,
+        "sha256": "a4756e7474c69cf80789ee71e6357e33e63d9b529c56c2f4e85225cc02732830",
+        "packed": "hometiles_v0.9.12_waveshare_s3_touch_lcd_7_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_s3_touch_lcd_7b",
+      "buildProfile": "waveshare_s3_touch_lcd_7b",
+      "label": "Waveshare ESP32-S3 Touch LCD 7B",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The rear silkscreen says Waveshare 1024x600 Pixels ESP32-S3-Touch-LCD-7B (ESP32-S3 with CH32V003 helper MCU, not the ESP32-P4 7B).",
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_7b.bin",
+        "size": 5368160,
+        "sha256": "a5575c1c9ccc7b7d40cd8fa69ae8aa41d02a394d895424dde7c74d57556ad51c"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_7b_factory.bin",
+        "size": 16777216,
+        "sha256": "34aebb9e133e3a6a5857c5e25eafddcfb4ebb1fd95aef3ad9641b45a2c968aa5",
+        "packed": "hometiles_v0.9.12_waveshare_s3_touch_lcd_7b_factory.bin.gz"
+      }
+    },
+    {
+      "key": "waveshare_s3_touch_lcd_4b",
+      "buildProfile": "waveshare_s3_touch_lcd_4b",
+      "label": "Waveshare ESP32-S3 Touch LCD 4B",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The rear label says ESP32-S3-Touch-LCD-4B.",
+      "update": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_4b.bin",
+        "size": 5382192,
+        "sha256": "5ce5e8093ad3e92f4054f74b4d885a6e07bdc803e22c19b081ef075ac32d80a0"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_waveshare_s3_touch_lcd_4b_factory.bin",
+        "size": 16777216,
+        "sha256": "9c0e13465019e60d8cb64833d1f858a92b3106f649d86cd06597d4a46174923e",
+        "packed": "hometiles_v0.9.12_waveshare_s3_touch_lcd_4b_factory.bin.gz"
+      }
+    },
+    {
+      "key": "golden_security_gs_t3e_v2",
+      "buildProfile": "golden_security_gs_t3e_v2",
+      "label": "Golden Security GS-T3E v2 (PCB v2.3)",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The board is a GS-T3E (Tuya T3E) 4-inch 480x480 wall panel with an ESP32-S3-WROOM-1 module and PCB revision v2.3. The discontinued v1.23 board and the Zigbee-only T3E Pro use different hardware.",
+      "update": {
+        "file": "hometiles_v0.9.12_golden_security_gs_t3e_v2.bin",
+        "size": 5399856,
+        "sha256": "9868a8b7bcbb9b5be1a1fa8c1931cca9fa9cedbd74118a9dc7ba38e8be0a2c4a"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_golden_security_gs_t3e_v2_factory.bin",
+        "size": 16777216,
+        "sha256": "5ab19a655640f123edf59a82e01c6cc6b225fbd69219de7d0250da76f313afc2",
+        "packed": "hometiles_v0.9.12_golden_security_gs_t3e_v2_factory.bin.gz"
+      }
+    },
+    {
+      "key": "golden_security_gs_t3e_v24",
+      "buildProfile": "golden_security_gs_t3e_v24",
+      "label": "Golden Security GS-T3E v2.4 (PCB v2.4)",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "validation-pending",
+      "hardwareCheck": "The board is a GS-T3E (Tuya T3E) 4-inch 480x480 wall panel with an ESP32-S3-WROOM-1 module and PCB revision v2.4 (ZIGBEE_4CP_WNB_V2.4, no USB socket; flash it through the UART header J1). PCB v2.3 has its own firmware.",
+      "update": {
+        "file": "hometiles_v0.9.12_golden_security_gs_t3e_v24.bin",
+        "size": 5399856,
+        "sha256": "7885e812d60ab46cf68ff3b0f8f6a30cc4b9de8c158f65e804f3f1eca34150e1"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_golden_security_gs_t3e_v24_factory.bin",
+        "size": 16777216,
+        "sha256": "b4a07fb74a3c977cfaaeb64ecab5fe991f8a762e40f02341057b0639a5d6404a",
+        "packed": "hometiles_v0.9.12_golden_security_gs_t3e_v24_factory.bin.gz"
+      }
+    },
+    {
+      "key": "elecrow_crowpanel_10_1",
+      "buildProfile": "elecrow_crowpanel_10_1",
+      "label": "Elecrow CrowPanel Advanced 10.1 (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The device is an Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600, model DHE04310D) with an ESP32-P4 below revision v3.0 and board version V1.2.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_elecrow_crowpanel_10_1.bin",
+        "size": 6277952,
+        "sha256": "22dbed667de75a5fff4cbd96eb77a733d4c86639cf2b9e7d396b082e335ba0b5"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_elecrow_crowpanel_10_1_factory.bin",
+        "size": 16777216,
+        "sha256": "d4968c28e9a741eb37f391b00d764f040cab54f9a29f30f063136bb784ea3102",
+        "packed": "hometiles_v0.9.12_elecrow_crowpanel_10_1_factory.bin.gz"
+      }
+    },
+    {
+      "key": "elecrow_crowpanel_10_1_rev3",
+      "buildProfile": "elecrow_crowpanel_10_1_rev3",
+      "label": "Elecrow CrowPanel Advanced 10.1 (ESP32-P4 v3.1 or newer, experimental)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "validation-pending",
+      "hardwareCheck": "The device is an Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600) and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
+      "metadataDeviceKey": "elecrow_crowpanel_10_1",
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "acceptsLegacyDescriptor": false,
+      "update": {
+        "file": "hometiles_v0.9.12_elecrow_crowpanel_10_1_rev3.bin",
+        "size": 6254896,
+        "sha256": "90a7c0b62ba5de4030e6ff11801fa6aa2cb6940c970d61678985abf38feb16ff"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_elecrow_crowpanel_10_1_rev3_factory.bin",
+        "size": 16777216,
+        "sha256": "342761f4dfce0978881914efc400d57b86ed04517aa60a9f90dd39c6f22a91c9",
+        "packed": "hometiles_v0.9.12_elecrow_crowpanel_10_1_rev3_factory.bin.gz"
+      }
+    },
+    {
+      "key": "elecrow_crowpanel_10_1_v10",
+      "buildProfile": "elecrow_crowpanel_10_1_v10",
+      "label": "Elecrow CrowPanel Advanced 10.1 V1.0 (ESP32-P4 before v3.0)",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 16777216,
+      "status": "supported",
+      "hardwareCheck": "The circuit board of the Elecrow CrowPanel Advanced 10.1-inch ESP32-P4 HMI display (1024x600, model DHE04310D) is printed \"ESP32 P4-Advance HMI Display 10.1 V1.0\" and its ESP32-P4 is below revision v3.0. Boards from V1.1 on have their own firmware.",
+      "siliconVariant": "pre_v3",
+      "minimumRevision": 1,
+      "maximumRevision": 199,
+      "acceptsLegacyDescriptor": true,
+      "update": {
+        "file": "hometiles_v0.9.12_elecrow_crowpanel_10_1_v10.bin",
+        "size": 6278000,
+        "sha256": "00243ba0754b60724cf94c0f7c8f92845132e21088525b7bea28659af939f528"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_elecrow_crowpanel_10_1_v10_factory.bin",
+        "size": 16777216,
+        "sha256": "113465874ecd434e863a2052a26b005e544f255eaa244e7d65f840502b1885cd",
+        "packed": "hometiles_v0.9.12_elecrow_crowpanel_10_1_v10_factory.bin.gz"
+      }
+    },
+    {
+      "key": "btt_panda_touch",
+      "buildProfile": "btt_panda_touch",
+      "label": "BIGTREETECH Panda Touch (5 inch)",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "validation-pending",
+      "hardwareCheck": "The board is a BIGTREETECH Panda Touch with a 5 inch 800x480 RGB display and a GT900 touch controller.",
+      "update": {
+        "file": "hometiles_v0.9.12_btt_panda_touch.bin",
+        "size": 5370592,
+        "sha256": "59487e4c3d6d7608d7907676016234d253efd7fe91f362d8a4eb21837ed5bb13"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_btt_panda_touch_factory.bin",
+        "size": 16777216,
+        "sha256": "200a10c70e217862db30043252dd5e520b66a8e23a2f49b817fa98148afc96c4",
+        "packed": "hometiles_v0.9.12_btt_panda_touch_factory.bin.gz"
+      }
+    },
+    {
+      "key": "panlee_zx3d95ce01s",
+      "buildProfile": "panlee_zx3d95ce01s",
+      "label": "Panlee ZX3D95CE01S (V12)",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "status": "validation-pending",
+      "hardwareCheck": "The board is a Smart Panlee ZX3D95CE01S 86-box wall panel, revision V12 (3.95-inch 480x480, WT32-S3-WROVER-N16R8, GC9503V panel, FT6336 touch). The UR and AR variants of the family use other pins and are not supported by this image.",
+      "update": {
+        "file": "hometiles_v0.9.12_panlee_zx3d95ce01s.bin",
+        "size": 5385888,
+        "sha256": "67cb053e13f332a459a884d1b6410733a030665d8aec7a1bb626306ab15c59bc"
+      },
+      "factory": {
+        "file": "hometiles_v0.9.12_panlee_zx3d95ce01s_factory.bin",
+        "size": 16777216,
+        "sha256": "176d1841e8b801e5747aeb4a0b77d8c9553986d807b06bd3b3505b98db1deb0e",
+        "packed": "hometiles_v0.9.12_panlee_zx3d95ce01s_factory.bin.gz"
+      }
+    }
+  ],
+  "partial": false
+}

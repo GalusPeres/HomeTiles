@@ -1,0 +1,1469 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Free firmware for ESP32 touch panels and Home Assistant: try the live demo, flash your panel in the browser, build your dashboard.">
+      
+      
+      
+        <link rel="canonical" href="https://galusperes.github.io/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>HomeTiles</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="stylesheets/extra.css?v=installer-ui-16">
+    
+      <link rel="stylesheet" href="stylesheets/readability.css?v=20260927-toc1">
+    
+      <link rel="stylesheet" href="stylesheets/device-status.css?v=2">
+    
+      <link rel="stylesheet" href="stylesheets/device-logs.css?v=device-logs-2">
+    
+      <link rel="stylesheet" href="stylesheets/serial-status.css?v=serial-navigation-3">
+    
+      <link rel="stylesheet" href="assets/ht/home.css">
+    
+      <link rel="stylesheet" href="assets/ht/site.css">
+    
+      <link rel="stylesheet" href="assets/ht/pages.css">
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HomeTiles">
+  <meta property="og:title" content="HomeTiles">
+  <meta property="og:description" content="Free firmware for ESP32 touch panels and Home Assistant: try the live demo, flash your panel in the browser, build your dashboard.">
+  <meta property="og:image" content="https://galusperes.github.io/pictures/preview.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://galusperes.github.io/">
+  <meta name="twitter:card" content="summary_large_image"><script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="preload" href="assets/fonts/inter-4.1-light.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-4.1-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-4.1-semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" as="image" href="home/img/home-1280x800.png"><script src="home/devices.js"></script>
+  <script src="home/picker.js"></script>
+  <script src="home/site.js"></script>
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#device-support" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+  
+      
+<header class="md-header ht-head" data-md-component="header">
+  <nav class="md-header__inner ht-head__inner" aria-label="Header">
+    <label class="md-header__button md-icon ht-head__menu" for="__drawer" aria-label="Menu">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <a class="ht-head__brand" href="#" aria-label="HomeTiles">
+      <img src="images/logo.svg" alt="">HomeTiles
+    </a>
+    
+    <div class="ht-head__halves">
+      <a class="ht-on" href="#" aria-current="page">Get started</a>
+      <a class="" href="first-dashboard/">Docs</a>
+      <a class="" href="device-logs/">Device logs</a>
+    </div><span class="md-header__title ht-head__status-at" hidden></span>
+    <label class="md-header__button md-icon ht-head__find" for="__search" aria-label="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+    </label>
+    <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <a class="ht-head__coffee" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">
+      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" crossorigin="anonymous" alt="Buy Me a Coffee" width="116" height="32">
+    </a>
+    <a class="md-source ht-head__gh" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener" title="Go to repository" data-md-component="source">
+      <div class="md-source__icon md-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+      </div>
+      <div class="md-source__repository">
+        GalusPeres/HomeTiles
+      </div>
+    </a>
+  </nav>
+</header>
+    
+  <div class="ht-home ht-home-layer" id="ht-home-layer">
+
+<div class="d-live">
+  <div class="wrap">
+    <h1>Your home on a touch panel.</h1>
+    <p class="lead">Free firmware for ESP32 touch panels and Home Assistant.</p>
+    <p class="d-why">No YAML. No cloud. Build your dashboard in the browser.</p>
+  </div>
+
+  <div class="d-stage" id="stage">
+    <div class="d-bar" id="bar">
+      <span class="d-live-tag" title="Live demo"><span class="d-dot"></span><span class="d-txt">Live demo<span class="d-hint"> · tap anything</span></span></span>
+      <div class="d-grp">
+        <button class="d-icon" id="theme" title="Light or dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button>
+        <button class="d-icon" id="reset" title="Start the demo again"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg></button>
+        <button class="d-icon" id="full" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      </div>
+      <button class="d-admin" id="open" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg><span>Web Admin</span></button>
+    </div>
+    <div class="d-desk">
+      <div class="d-bench">
+        <div class="d-hold" id="hold">
+          <button class="d-exit" id="exitFull" title="Close full screen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <div class="d-device" id="device">
+            <img class="d-poster" id="poster" alt="">
+            <div class="d-msg" id="msg"></div>
+            <button class="d-tap" id="tap" type="button"><span><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>Tap to try</span></button>
+          </div>
+          <div class="d-tools d-load" id="tools">
+            <span class="d-state" id="state" role="status">Starting the demo</span>
+            <button type="button" id="themeFull" title="Light or dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button>
+            <button type="button" id="resetFull" title="Start the demo again"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="d-window" id="window"></div>
+    </div>
+  </div>
+</div>
+
+<div class="flow">
+  <!-- Links in older texts and on GitHub lead to the list of panels here. -->
+  <span id="device-support"></span><span id="get-started"></span><span id="esp32-p4"></span><span id="esp32-s3"></span><span id="esp32-s31"></span>
+  <div class="f-step" id="yours">
+    <div class="f-card">
+      <!-- The sizes stand in the step's own line, right at the top (user
+           2026-12-21); what is no choice (which panel to buy, the PC program,
+           the chosen panel's product page) stands under the list (user 2026-12-26). -->
+      <div class="f-head"><span class="d-num">1</span><h3>Pick your panel</h3><div class="f-seg" id="sizes"></div></div>
+      <div class="f-list" id="pills" role="radiogroup" aria-label="Your panel"></div>
+      <div class="f-foot"><p class="f-new">No panel yet? <a href="panels/#which-one">Which one to buy</a></p><a class="f-link" href="windows/">HomeTiles for Windows</a><a class="f-link" id="page" target="_blank" rel="noopener" hidden>Product page ↗</a></div>
+    </div>
+  </div>
+  <div class="f-step f-off" id="flash">
+    <div class="f-card">
+      <div class="f-head"><span class="d-num">2</span><h3>Flash it</h3></div>
+      <p class="f-note" id="flashText"></p>
+      <!-- Only where this browser cannot flash: the page's address with the
+           panel chosen, for a computer. -->
+      <div class="f-ctl f-go" id="sendRow" hidden><button class="btn pri" id="send" type="button">Send link to my computer</button><span id="sent" role="status"></span></div>
+      <!-- The docs' own installer runs these controls: installer.mjs mounts on
+           data-hometiles-installer and finds them by their ids (the site loads
+           it, assets/javascripts/docs-session.mjs). Step 1 chose the panel, so
+           the installer's list of devices is not shown; the script below sets
+           it. -->
+      <div id="flashRows" data-hometiles-installer hidden>
+        <select id="installer-device" hidden><option value="">Loading devices...</option></select>
+        <div class="f-list f-flist">
+          <div class="f-frow">
+            <div class="f-seg" id="sources">
+              <button type="button" data-s="published" title="The published release for this panel">Release</button>
+              <button type="button" data-s="local" title="A HomeTiles .bin file from your computer">Local .bin file</button>
+            </div>
+            <select id="installer-firmware-source" autocomplete="off" hidden disabled>
+              <option value="published">Loading published release...</option>
+              <option value="local">Local HomeTiles .bin file</option>
+            </select>
+            <span class="f-file" id="fileRow" hidden>
+              <span id="binName">No file chosen</span>
+              <label class="f-pick"><input type="file" id="installer-firmware-file" accept=".bin,application/octet-stream" hidden>Choose file</label>
+            </span>
+          </div>
+          <div class="f-frow">
+            <div class="f-seg" id="modes" role="radiogroup" aria-label="What to install">
+              <label title="A new panel: its settings and data start fresh"><input type="radio" name="installer-mode" value="factory" checked>First install</label>
+              <label title="Already on HomeTiles: keeps its settings"><input type="radio" name="installer-mode" value="update">Update</label>
+            </div>
+            <label class="f-fright f-erase" id="installer-factory-confirmation-row"><span>Erases everything on the ESP32</span><input type="checkbox" class="f-switch" id="installer-factory-confirmation"></label>
+            <span class="f-keep" id="keepText" hidden>Keeps settings and dashboards.</span>
+          </div>
+          <!-- The installer writes its own sentence into the hidden span; the
+               page shows the same check in plain words (checkLine below). -->
+          <label class="f-frow f-checkrow" id="checkRow"><span id="checkText"></span><span id="installer-exact-hardware-text" hidden></span><input type="checkbox" class="f-switch" id="installer-exact-hardware"></label>
+        </div>
+        <p class="f-status" id="installer-device-details" data-kind="info" hidden></p>
+        <div class="f-ctl f-go"><button class="btn pri" id="installer-flash" type="button" disabled>Connect and flash</button><span id="goText"></span></div>
+        <p class="f-status" id="installer-status" role="status" aria-live="polite" data-kind="info">Loading...</p>
+        <p class="f-status" id="installer-serial-busy" role="status" hidden>Log capture is active. Selecting a port with Connect and flash stops capture and releases its USB port. Cancelling the port selection keeps capture running.</p>
+        <div class="f-progress" id="installer-progress-panel" hidden>
+          <div class="f-progress-meta"><strong id="installer-phase">Preparing</strong><span id="installer-progress-text">0%</span></div>
+          <progress id="installer-progress" max="100" value="0" aria-labelledby="installer-phase installer-progress-text"></progress>
+          <p class="f-status">Keep power, USB and this tab open while flashing.</p>
+        </div>
+        <div class="f-log" id="installer-log-panel" hidden>
+          <div class="f-log-head">
+            <strong>Flash log</strong>
+            <button class="f-pick" id="installer-copy-log" type="button" aria-label="Copy flash log to clipboard">Copy log</button>
+            <button class="f-pick" id="installer-clear-log" type="button">Clear log</button>
+            <span id="installer-log-action-status" role="status" aria-live="polite"></span>
+          </div>
+          <pre id="installer-log-output" role="log" aria-label="Installer flash log" aria-live="off" tabindex="0"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="f-step" id="connect">
+    <div class="f-card">
+      <div class="f-head"><span class="d-num">3</span><h3>Connect it to Home Assistant</h3></div>
+      <div class="row"><!-- Home Assistant's own button (my.home-assistant.io), as in the docs
+           (docs/installer.md). The page is cross-origin isolated: the badge may
+           be embedded as it is (its server sends Cross-Origin-Resource-Policy:
+           cross-origin) but not fetched with CORS (no Allow-Origin). -->
+      <a class="f-ha" href="https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&amp;repository=HomeTiles-Bridge&amp;category=integration" target="_blank" rel="noopener"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open the HomeTiles Bridge repository in the Marketplace" height="40"></a><span class="f-ha-text">Select <b>Download</b>, then restart Home Assistant.</span></div>
+      <div class="f-pair">
+        <figure><a class="ht-zoom" href="home/img/v09-setup-pair.png"><img src="home/img/v09-setup-pair.png" alt="The panel in its first setup, with the button Pair" width="800" height="470"></a><figcaption>On the panel: Pair</figcaption></figure>
+        <figure><a class="ht-zoom" href="home/img/ha-v09-discovered.png"><img src="home/img/ha-v09-discovered.png" alt="Home Assistant shows the discovered panel with Add" width="415" height="230"></a><figcaption>In Home Assistant: Add</figcaption></figure>
+        <figure><a class="ht-zoom" href="home/img/ha-v09-number.png"><img src="home/img/ha-v09-number.png" alt="Home Assistant asks to compare the number 847 170" width="725" height="462"></a><figcaption>The numbers match</figcaption></figure>
+        <figure><a class="ht-zoom" href="home/img/v09-setup-number.png"><img src="home/img/v09-setup-number.png" alt="The panel shows the same number 847 170 and Confirm" width="800" height="470"></a><figcaption>On the panel: Confirm</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="f-step" id="tiles">
+    <div class="f-card">
+      <div class="f-head"><span class="d-num">4</span><h3>Add your tiles</h3><a class="f-link" href="first-dashboard/">Your first dashboard</a></div>
+    </div>
+  </div>
+</div>
+
+<div style="height:96px"></div>
+</div>
+  <script>
+  (function () {
+  
+{
+// The formats the demo has a build of (/panel/<w>x<h>/); the first one starts.
+// corner: the screen's corner in panel pixels, concentric with the tiles in
+// its corners: the tiles' radius (tile_radius.h: (cell height - gap + 2) / 4)
+// plus their distance to the edge (one grid gap).
+const FORMATS = [
+  { key: '10.1', id: '1280x800', label: '10.1″', inch: 10.1, corner: 31 + 16 },
+  { key: '8', id: '1280x800', label: '8″', inch: 8, corner: 31 + 16 },
+  { key: '7', id: '1024x600', label: '7″', inch: 7, corner: 29 + 16 },
+  { key: '5', id: '1280x720', label: '5″', inch: 5, corner: 36 + 16 },
+  { key: '4.3', id: '800x480', label: '4.3″', inch: 4.3, corner: 24 + 10 },
+  { key: '4', id: '720x720', label: '4″', inch: 4, corner: 36 + 16 },
+  { key: 's3', id: '480x480', label: '4″ S3', inch: 4, corner: 24 + 10, hidden: true },
+  // The upright Guition JC4880P443 (corner measured on its picture: 27 + 10).
+  { key: '4.3up', id: '480x800', label: '4.3″ upright', inch: 4.3, corner: 27 + 10, hidden: true },
+];
+const esc = Picker.esc;
+// A phone (a finger, and no side as long as a tablet's): there the demo starts
+// only when asked and takes the whole screen, for two reasons. In the page a
+// finger on it could not scroll, and its tiles were some 50 px wide. It then
+// also loads its 8 MB only for those who want it.
+const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+const stage = document.getElementById('stage'), device = document.getElementById('device'), hold = document.getElementById('hold');
+const bar = document.getElementById('bar');
+const tools = document.getElementById('tools'), state = document.getElementById('state');
+stage.classList.toggle('d-phone', phone);
+const poster = document.getElementById('poster');
+// The Web Admin. Its page always runs at its own size: the width it wants
+// (admin.css .wrapper) and the height its tile page needs to show whole. The
+// page around scales it as a whole into the room it gets, so inside nothing
+// is cut or scrolled: beside the device while it keeps three quarters of its
+// size, else under the device (user 2026-12-20: it jumps down early, so it
+// stays usable). It loads unseen, on a wide window as soon as the panel runs,
+// and shows only once it is ready and has the page's look; until then the
+// button turns.
+// On a phone it runs in its own phone view at full size instead (admin.css
+// below 780 px), as tall as its content: no card stretched to the window.
+const ADMIN_EMBED = 'html,body{background:transparent!important}html{scrollbar-width:none!important}' +
+  '.wrapper{padding:0!important}.card{box-shadow:none!important}.demo-native .card{min-height:0!important}';
+const adminSizes = (() => { try { return JSON.parse(localStorage.getItem('hometiles-demo-admin-sizes') || '{}'); } catch { return {}; } })();
+const adminSize = (id) => adminSizes[id] || { w: 1200, h: 804 };
+const windowBox = document.getElementById('window'), adminButton = document.getElementById('open');
+let admin = null;       // the Web Admin ready: {frame, id}
+let adminNext = null;   // one loading for the size shown
+let wantAdmin = false;  // the button is on
+let workerFor = null;   // the size the service worker sends the Web Admin's requests to
+
+// A condition, waited for up to a time limit (null if it never came).
+function until(test, ms) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    (function again() {
+      let value = null;
+      try { value = test(); } catch {}
+      if (value || performance.now() - t0 > ms) resolve(value || null);
+      else setTimeout(again, 50);
+    })();
+  });
+}
+// The page's look on the Web Admin's document (no own background, no margin
+// round its card, no scroll bar). It reloads itself now and then (a layout
+// switch): unseen from leaving until it has the look again.
+function embed(entry) {
+  let doc = null;
+  try { doc = entry.frame.contentDocument; } catch {}
+  if (!doc || !doc.head || !doc.querySelector('.wrapper')) return null;
+  if (!doc.getElementById('demo-embed')) {
+    const style = doc.createElement('style');
+    style.id = 'demo-embed';
+    style.textContent = ADMIN_EMBED;
+    doc.head.appendChild(style);
+  }
+  // Shown scaled (a transform on its frame), the Web Admin still draws the
+  // image a dragged tile shows (setDragImage) at its own size, so a dragged
+  // tile looked larger than the tiles (user 2026-12-20): that image and its
+  // grab point take the frame's scale.
+  const win = doc.defaultView;
+  const proto = win.DataTransfer && win.DataTransfer.prototype;
+  if (proto && proto.setDragImage && !proto.setDragImage.demoScaled) {
+    const original = proto.setDragImage;
+    const scaled = function (element, x, y) {
+      const scale = parseFloat(getComputedStyle(stage).getPropertyValue('--admin-s')) || 1;
+      if (scale === 1 || !element || !element.style) return original.call(this, element, x, y);
+      element.style.zoom = String(scale);
+      return original.call(this, element, x * scale, y * scale);
+    };
+    scaled.demoScaled = true;
+    proto.setDragImage = scaled;
+  }
+  // Its card's height, which the phone view follows.
+  const card = doc.querySelector('.wrapper .card');
+  if (card && doc.defaultView.ResizeObserver) {
+    new doc.defaultView.ResizeObserver(() => {
+      const h = Math.ceil(card.getBoundingClientRect().height);
+      if (!h || h === entry.ownH) return;
+      entry.ownH = h;
+      if (entry === admin && entry.native) layout();
+    }).observe(card);
+  }
+  doc.defaultView.addEventListener('pagehide', () => {
+    entry.frame.classList.add('d-wait');
+    if (entry === admin) settle();
+  });
+  return doc;
+}
+function loadAdmin() {
+  if (!format || !ready || workerFor !== format.id) return;
+  const id = format.id;
+  if ((admin && admin.id === id) || (adminNext && adminNext.id === id)) return;
+  if (adminNext) adminNext.frame.remove();
+  const frame = document.createElement('iframe');
+  frame.title = 'HomeTiles Web Admin';
+  frame.className = 'd-wait';
+  // Low at first: its tile page then shows the height it needs.
+  frame.style.width = adminSize(id).w + 'px';
+  frame.style.height = '400px';
+  const entry = { frame, id, prepared: false };
+  adminNext = entry;
+  frame.addEventListener('load', () => {
+    const doc = embed(entry);
+    if (!doc) return;
+    if (!entry.prepared) {
+      entry.prepared = true;
+      prepareAdmin(entry, doc);
+      return;
+    }
+    // Back after reloading itself.
+    frame.classList.remove('d-wait');
+    if (entry === admin) settle();
+  });
+  frame.src = '/';
+  windowBox.appendChild(frame);
+}
+async function prepareAdmin(entry, doc) {
+  const { frame } = entry;
+  const wrapper = doc.querySelector('.wrapper');
+  const w = Math.ceil(parseFloat(doc.defaultView.getComputedStyle(wrapper).maxWidth)) || adminSize(entry.id).w;
+  frame.style.width = w + 'px';
+  // A visitor starts on the first tile page; the Web Admin keeps the page shown last.
+  const home = doc.querySelector('.tab-btn.folder-tab-btn');
+  if (home && !home.classList.contains('active')) home.click();
+  const page = await until(() => {
+    const tab = doc.querySelector('.tab-content.active');
+    return tab && tab.querySelector('.tile-grid-scroll') && tab.scrollHeight > tab.clientHeight ? tab : null;
+  }, 5000);
+  const card = doc.querySelector('.wrapper .card');
+  const h = page && card ? Math.ceil(card.getBoundingClientRect().height - page.clientHeight + page.scrollHeight)
+    : adminSize(entry.id).h;
+  adminSizes[entry.id] = { w, h };
+  try { localStorage.setItem('hometiles-demo-admin-sizes', JSON.stringify(adminSizes)); } catch {}
+  if (adminNext !== entry) { frame.remove(); return; }
+  frame.style.width = frame.style.height = '';
+  const old = admin;
+  admin = entry;
+  adminNext = null;
+  if (old) old.frame.remove();
+  frame.classList.remove('d-wait');
+  settle();
+}
+// Open only with its own size's Web Admin ready. While open, a new size's
+// one replaces the shown one once ready; the shown one waits faded meanwhile.
+function settle() {
+  const fresh = !!admin && !!format && admin.id === format.id;
+  const reloading = !!admin && admin.frame.classList.contains('d-wait');
+  const wasOpen = stage.classList.contains('d-open');
+  const open = wantAdmin && !!admin && (fresh || wasOpen);
+  if (admin) admin.frame.classList.toggle('d-stale', !fresh);
+  adminButton.classList.toggle('d-on', wantAdmin);
+  adminButton.classList.toggle('d-busy', wantAdmin && (!open || !fresh || reloading));
+  adminButton.setAttribute('aria-pressed', wantAdmin ? 'true' : 'false');
+  stage.classList.toggle('d-open', open);
+  tools.classList.toggle('d-load', !ready);
+  put(state, 'textContent', ready ? 'Live demo' : 'Starting the demo');
+  layout();
+  if (open && !wasOpen) window.scrollTo({ top: stage.getBoundingClientRect().top + window.scrollY - 78, behavior: 'smooth' });
+}
+// On a wide window it loads as soon as the panel runs; on a phone when asked.
+function maybeLoadAdmin() {
+  if (wantAdmin || window.innerWidth >= 760) loadAdmin();
+}
+const put = (element, key, value) => { if (element[key] !== value) element[key] = value; };
+const msg = document.getElementById('msg');
+const tell = (text) => { msg.textContent = text; msg.classList.toggle('d-on', !!text); };
+// Every size started once keeps running (on a phone two, the one shown longest
+// ago goes first), so showing it again is instant, with its connection and its
+// state; one takes some 40 MB. A size not running yet starts unseen and
+// replaces the shown one once it has its values; only a restart shows a start.
+const keep = window.matchMedia('(max-width: 900px)').matches ? 2 : new Set(FORMATS.map((f) => f.id)).size;
+const builds = new Set();   // the format ids the demo has a build of
+const running = new Map();  // format id -> {format, frame, ready, used}
+let format = null, panel = null, pendingId = null, ready = false, booted = false;
+
+// The device's size, measured once per layout so frame and screens agree.
+// The 10.1 inch screen (the Guition V2 the demo starts with) is as wide as
+// the steps' cards under it, and every size is as high as that one (user
+// 2026-12-20: the height used in full, the gaps to the bar and to step 1 the
+// same for every size): a square one is narrower, a wider one (7, 5 inch) a
+// little wider than the cards, up to the page's width less 8 px a side. The
+// stage keeps that height, so switching sizes moves nothing under it. Beside
+// the Web Admin the room is as high as the Web Admin and never larger than on
+// the page; under it the device stays as it was. In full screen it fills the
+// screen.
+// The room the demo has: from the left edge of what holds it (beside a
+// site's menu, when there is one) to the window's right edge or, for what is
+// centred like the steps' cards, to that holder's right edge.
+function space() {
+  const r = stage.parentElement.getBoundingClientRect();
+  const page = document.documentElement.clientWidth;
+  return { left: Math.max(0, Math.round(r.left)), centred: Math.round(r.width), wide: page - Math.max(0, Math.round(r.left)), spare: Math.max(0, page - Math.round(r.right)) };
+}
+function limits(adminH) {
+  const open = stage.classList.contains('d-open');
+  const side = open && !stage.classList.contains('d-stack');
+  const full = isFull();
+  if (full) {
+    // Without the room a phone's buttons take beside the device.
+    const pad = getComputedStyle(hold), side = phone ? 12 : 24;
+    const column = hold.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) - side;
+    const maxH = hold.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) - side;
+    const frame = Math.max(8, Math.round(Math.min(maxH, column * 0.625) * 0.02));
+    return { open, side, full, column, maxH, frame };
+  }
+  const card = document.querySelector('.flow .f-card');
+  const cardW = (card && Math.round(card.getBoundingClientRect().width)) || hold.clientWidth;
+  const frame = Math.max(8, Math.round(cardW * 0.625 * 0.025));
+  const roomH = Math.round((cardW - 2 * frame) * 800 / 1280) + 2 * frame;
+  if (side) {
+    const roomW = Math.min(hold.clientWidth, cardW);
+    // Under the bar, ending no lower than the Web Admin beside it.
+    const maxH = Math.max(240, Math.min(roomH, Math.round(adminH) - bar.offsetHeight - 16));
+    return { open, side, full, column: roomW, maxH, frame: Math.max(8, Math.round(Math.min(maxH, roomW * 0.625) * 0.025)) };
+  }
+  return { open, side, full, column: space().centred - 16, maxH: roomH, frame };
+}
+// Where the open Web Admin goes and how large. Beside the device: at most its
+// own size, within the window's height under the top bar (78, 10 px to the
+// edge; the demo's bar then stands over the device), with a device column as
+// wide as that bar and at least 300 px (user 2026-12-20: the Web Admin large,
+// the device small beside it, full screen or closing shows it whole); there
+// only while it keeps three quarters of its size. Else under the device
+// (which then stays as it was), as wide as the device's column; where that
+// leaves less than 60 % (a phone), in its own phone view at full size and the
+// column's width (native).
+function adminFit() {
+  const size = adminSize(admin ? admin.id : format.id);
+  // Beside the device it may use the window up to its right edge.
+  const { wide: page, centred } = space();
+  const hint = bar.querySelector('.d-hint');
+  const barW = bar.getBoundingClientRect().width - (hint ? hint.getBoundingClientRect().width : 0);
+  const room = Math.max(300, Math.ceil(barW));
+  const beside = Math.min(1, (window.innerHeight - 88) / size.h, (page - 32 - 16 - room) / size.w);
+  if (beside >= 0.75) return { size, scale: beside, stack: false };
+  const column = Math.min(1240, centred) - 2 * (window.matchMedia('(max-width: 520px)').matches ? 16 : 24);
+  const under = Math.min(1, column / size.w);
+  if (under >= 0.6) return { size, scale: under, stack: true };
+  return { size: { w: column, h: (admin && admin.ownH) || 600 }, scale: 1, stack: true, native: true };
+}
+// The screen as its panel shows it: its build's size, or turned once the
+// panel says so (type 'screen', w and h as seen, e.g. 800 x 1280 upright).
+function shownScreen(f) {
+  const entry = running.get(f.id);
+  return entry && entry.screen ? [entry.screen.w, entry.screen.h] : f.id.split('x').map(Number);
+}
+function sizeFor(f, L) {
+  const [w, h] = shownScreen(f);
+  const { column, maxH, frame } = L;
+  // As high as the room, unless that makes it wider than the room.
+  let screenH = maxH - 2 * frame;
+  let screenW = Math.round(screenH * w / h);
+  if (screenW > column - 2 * frame) {
+    screenW = column - 2 * frame;
+    screenH = Math.round(screenW * h / w);
+  }
+  // The screen's corner concentric with the tiles, the frame's with the screen.
+  const inner = Math.round(f.corner * screenW / w);
+  return { frame, screenW, screenH, inner, radius: inner + frame };
+}
+function place(box, f, L) {
+  const s = sizeFor(f, L);
+  box.style.left = box.style.top = s.frame + 'px';
+  box.style.width = s.screenW + 'px';
+  box.style.height = s.screenH + 'px';
+  box.style.borderRadius = s.inner + 'px';
+}
+function layout() {
+  if (!format) return;
+  let size = adminSize(admin ? admin.id : format.id), scale = 1, native = false;
+  if (stage.classList.contains('d-open')) {
+    const fit = adminFit();
+    stage.classList.toggle('d-stack', fit.stack);
+    size = fit.size;
+    scale = fit.scale;
+    native = !!fit.native;
+  } else stage.classList.remove('d-stack');
+  // Beside the Web Admin the bar stands over the device, else over both.
+  const side = stage.classList.contains('d-open') && !stage.classList.contains('d-stack');
+  if (side && bar.parentElement !== hold.parentElement) hold.parentElement.insertBefore(bar, hold);
+  if (!side && bar.parentElement !== stage) stage.insertBefore(bar, stage.querySelector('.d-desk'));
+  bar.classList.toggle('d-compact', side);
+  // Beside the device the stage reaches the window's right edge, over room
+  // its holder keeps free there.
+  stage.style.marginRight = side ? -space().spare + 'px' : '';
+  if (admin) {
+    admin.native = native;
+    try { admin.frame.contentDocument.documentElement.classList.toggle('demo-native', native); } catch {}
+  }
+  stage.style.setProperty('--admin-w0', size.w + 'px');
+  stage.style.setProperty('--admin-h0', size.h + 'px');
+  stage.style.setProperty('--admin-s', String(Math.round(scale * 10000) / 10000));
+  const L = limits(size.h * scale);
+  // The phone view as tall as its card at the new width (the page is laid
+  // out by now, so the card is too); later changes come from its observer.
+  if (native) {
+    try {
+      const h = Math.ceil(admin.frame.contentDocument.querySelector('.wrapper .card').getBoundingClientRect().height);
+      if (h && h !== size.h) {
+        admin.ownH = h;
+        stage.style.setProperty('--admin-h0', h + 'px');
+      }
+    } catch {}
+  }
+  hold.style.height = L.full ? '' : L.side ? 'auto' : L.maxH + 'px';
+  const s = sizeFor(format, L);
+  device.style.width = s.screenW + 2 * s.frame + 'px';
+  device.style.height = s.screenH + 2 * s.frame + 'px';
+  device.style.borderRadius = s.radius + 'px';
+  place(poster, format, L);
+  if (poster.dataset.id !== format.id) { poster.src = 'home/img/home-' + format.id + '.png'; poster.dataset.id = format.id; }
+  // The size's picture is its own screen; a turned one has none.
+  poster.style.visibility = shownScreen(format).join('x') === format.id ? '' : 'hidden';
+  for (const entry of running.values()) place(entry.frame, entry.format, L);
+}
+window.addEventListener('resize', layout);
+
+function choose(f) {
+  for (const b of document.querySelectorAll('#sizes button')) b.classList.toggle('d-on', b.dataset.key === f.key);
+}
+// The Web Admin's requests go to the panel shown (sw.js); done once the
+// service worker has the size.
+function tellWorker() {
+  const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (!worker) return Promise.resolve();
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(resolve, 1000);
+    channel.port1.onmessage = () => { clearTimeout(timer); resolve(); };
+    worker.postMessage({ type: 'hometiles-active', format: format.id }, [channel.port2]);
+  });
+}
+function show(entry) {
+  const old = panel;
+  pendingId = null;
+  panel = entry.frame;
+  format = entry.format;
+  ready = entry.ready;
+  entry.used = Date.now();
+  tell('');
+  settle();
+  panel.classList.remove('d-wait', 'd-hidden');
+  if (old && old !== panel) old.classList.add('d-hidden');
+  // The Web Admin of this size loads once the service worker sends its
+  // requests here.
+  if (old !== panel) tellWorker().then(() => {
+    if (panel !== entry.frame) return;
+    workerFor = entry.format.id;
+    maybeLoadAdmin();
+  });
+  // Too many running: the one shown longest ago stops.
+  const idle = [...running.values()].filter((e) => e.frame !== panel).sort((a, b) => a.used - b.used);
+  while (running.size > keep && idle.length) {
+    const gone = idle.shift();
+    running.delete(gone.format.id);
+    gone.frame.remove();
+  }
+}
+// The demo starts at full brightness and with some lights on, whatever the
+// time of day: its first picture is what a visitor judges HomeTiles by (its
+// data starts at 80 %, and by day the demo home has its lights off). Set as
+// Home Assistant would set it, at every start and after a reset; what the
+// visitor changes then stays until the page loads again.
+const LIGHTS = [['light.living_room', 65, 2700], ['light.kitchen', 89, 3000], ['light.ceiling', 70, 2700],
+  ['light.couch', 60, 2400], ['light.hallway', 50, 2700], ['light.dining', 45, 2500]];
+async function liven(frame) {
+  const page = frame.contentWindow;
+  // The demo's own scripts keep these in constants of their page.
+  const demo = await until(() => {
+    const [bridge, house] = page.eval('[demoBridge, demoHouse]');
+    const base = bridge.session && bridge.session.base + '/cmnd/';
+    return base && bridge.isSubscribed(base + 'display_brightness') ? { bridge, house, base } : null;
+  }, 30000);
+  if (!demo) return;
+  demo.bridge.publish(demo.base + 'display_brightness', '100', false);
+  for (const [id, brightness_pct, color_temp_kelvin] of LIGHTS) {
+    demo.house.fromPanel(demo.base + 'light', new TextEncoder().encode(JSON.stringify({ entity_id: id, state: 'on', brightness_pct, color_temp_kelvin })), false);
+  }
+}
+function start(next) {
+  choose(next);
+  // Before the live panels may start (the boot at the end), and on a phone
+  // unless it is opened: the size's frame and picture only.
+  if (!booted || (phone && !isFull() && !wantAdmin)) {
+    format = next;
+    pendingId = null;
+    panel = null;
+    ready = false;
+    for (const entry of running.values()) entry.frame.classList.add('d-hidden');
+    settle();
+    return;
+  }
+  const known = running.get(next.id);
+  if (known && (known.frame === panel || known.ready)) {
+    known.format = next;
+    show(known);
+    return;
+  }
+  // Not ready yet: the frame takes the new size at once and shows that size's
+  // picture; its live panel fades in over it once it has its values.
+  format = next;
+  ready = false;
+  if (panel) panel.classList.add('d-hidden');
+  pendingId = next.id;
+  if (known) {
+    known.format = next;
+    settle();
+    return;
+  }
+  launch(next);
+  settle();
+}
+function launch(f) {
+  const frame = document.createElement('iframe');
+  frame.title = 'HomeTiles panel';
+  frame.allow = 'cross-origin-isolated';
+  frame.className = 'd-wait';
+  running.set(f.id, { format: f, frame, ready: false, used: 0 });
+  device.insertBefore(frame, msg);
+  frame.addEventListener('load', () => liven(frame));
+  frame.src = '/panel/' + f.id + '/panel.html';
+}
+// A size takes one to two seconds until its panel has values (4 MB, then its
+// start). So it starts unseen as soon as the pointer rests on its button, and
+// for whoever looks at a second size the others follow, one after the other
+// (user 2026-12-26: changing takes so long). Not on a phone, nor where the
+// browser is to save data.
+const ahead = !phone && keep > 2 && !(navigator.connection && navigator.connection.saveData);
+function warm(f) {
+  if (!ahead || !booted || running.has(f.id) || !builds.has(f.id)) return null;
+  launch(f);
+  return running.get(f.id);
+}
+let exploring = false;
+async function explore() {
+  if (!ahead || exploring) return;
+  exploring = true;
+  for (const f of FORMATS.filter((x) => !x.hidden).map(screenFor)) {
+    await until(() => !document.hidden && [...running.values()].every((entry) => entry.ready), 20000);
+    const entry = warm(f);
+    if (entry) await until(() => entry.ready, 20000);
+  }
+}
+
+window.addEventListener('message', (event) => {
+  const m = event.data;
+  if (event.origin !== location.origin || !m || m.source !== 'hometiles-panel') return;
+  const entry = [...running.values()].find((e) => e.frame.contentWindow === event.source);
+  if (!entry) return;
+  if (m.type === 'ready') {
+    entry.ready = true;
+    if (entry.frame === panel) {
+      ready = true;
+      settle();
+      maybeLoadAdmin();
+    } else if (pendingId === entry.format.id) show(entry);
+  } else if (m.type === 'screen' && m.w > 0 && m.h > 0) {
+    // Upright or back (a layout switch in its Web Admin): the frame turns along.
+    entry.screen = { w: m.w, h: m.h };
+    if (entry.frame === panel || pendingId === entry.format.id) layout();
+  } else if (m.type === 'restarting') {
+    entry.ready = false;
+    if (entry.frame === panel) { ready = false; settle(); }
+  } else if ((entry.frame === panel || pendingId === entry.format.id) && m.type === 'unsupported') {
+    tell('This browser cannot run the demo here.');
+  } else if ((entry.frame === panel || pendingId === entry.format.id) && m.type === 'stopped') {
+    tell('The demo stopped. Reload the page to start it again.');
+  }
+});
+
+// The Web Admin button stays as it is and only shows that it is on; the bar
+// above both keeps its place, so opening moves nothing in it. Closed, the
+// Web Admin stays loaded, so it opens again at once.
+adminButton.onclick = () => {
+  wantAdmin = !wantAdmin;
+  // On a phone the panel it belongs to starts with it, and goes with it.
+  if (phone) start(format);
+  if (wantAdmin) loadAdmin();
+  settle();
+};
+const toPanel = (type) => panel && panel.contentWindow.postMessage({ source: 'hometiles-demo', type }, location.origin);
+for (const id of ['reset', 'resetFull']) document.getElementById(id).onclick = () => toPanel('reset');
+for (const id of ['theme', 'themeFull']) document.getElementById(id).onclick = () => toPanel('theme');
+
+// 1: which display (user 2026-12-20, mockup liste.html): the size, then the
+// size's displays as one list, one row a product, every row alike, nothing
+// opening up. A product with several installer profiles has small buttons
+// for them in its row: the version on its label (V1, V2, V3) or its ESP32-P4
+// revision (< v3.0, v3.1+), so each of the installer's 34 profiles is one
+// choice of its own, as in the docs installer (user 2026-12-20). A size switches the
+// demo above; a display shows its own screen there and opens step 2. The
+// page starts with the Guition JC8012P4A1 V2, the display HomeTiles is
+// tested on most (user 2026-12-20).
+const list = document.getElementById('pills'), pageLink = document.getElementById('page');
+const flash = document.getElementById('flash'), flashText = document.getElementById('flashText');
+const flashRows = document.getElementById('flashRows');
+const checkRow = document.getElementById('checkRow'), checkText = document.getElementById('checkText');
+const exact = document.getElementById('installer-exact-hardware'), goText = document.getElementById('goText');
+// The installer's inputs of step 2 (its script stands further down).
+const deviceSelect = document.getElementById('installer-device');
+const sourceSelect = document.getElementById('installer-firmware-source');
+const fileRow = document.getElementById('fileRow'), binFile = document.getElementById('installer-firmware-file');
+const binName = document.getElementById('binName'), sources = document.getElementById('sources');
+const erase = document.getElementById('installer-factory-confirmation');
+const keepText = document.getElementById('keepText');
+const isUpdate = () => flashRows.querySelector('input[name="installer-mode"]:checked').value === 'update';
+const isLocal = () => sourceSelect.value === 'local';
+const changed = (input) => input.dispatchEvent(new Event('change', { bubbles: true }));
+// The release the installer loaded ("Published release v0.9.11").
+const releaseTag = () => (/\bv\d[\w.-]*/.exec(sourceSelect.options[0].textContent) || [''])[0];
+let confirmedFor = null;  // the choice the switches were turned on for
+const UNSURE = { Partial: 'partly tested', Experimental: 'experimental', Pending: 'untested' };
+let chip = null, mine = null, boards = [];  // the size chosen; the display chosen; the size's displays
+// A product's versions: on its label or its ESP32-P4 revisions, each one of
+// the installer's profiles. A revision's button says it short.
+const labelVersions = (p) => p.versions;
+const shortVersion = (label) => (label === 'before v3.0' ? '< v3.0' : label === 'v3.1 or newer' ? 'v3.1+' : label.replace(/ \(.*$/, ''));
+const chosen = () => !!mine && (labelVersions(mine.p).length < 2 || !!mine.version);
+// The installer profile a choice stands for.
+const profilesOf = (p, version) => (version ? [version.profile] : p.profile ? [p.profile] : []);
+const chosenProfiles = () => (chosen() ? profilesOf(mine.p, mine.version) : []);
+// The maintainer's own displays (PROJECT_CONTEXT: Tab5, Waveshare 4B and 8
+// inch, Guition S3 and JC8012P4A1 V2), in daily use: marked so, and each
+// size starts with one where it has one (user 2026-12-20). The value is the
+// version owned where the product has several.
+const OWN = new Map([['M5Stack Tab5', null], ['Waveshare 4B / 86 Panel', null], ['Waveshare Touch LCD 8', null],
+  ['Guition ESP32-4848S040C_I', null], ['Guition JC8012P4A1', 'V2']]);
+const owned = (p, version) => OWN.has(p.name) && (!OWN.get(p.name) || !version || version.label === OWN.get(p.name));
+// The newest of a product's label versions (V3 over V2, v2.4 over v2).
+const newest = (p) => { const v = labelVersions(p); return v.length ? v[v.length - 1] : null; };
+// A product chosen without naming its version takes the one chosen in it
+// last, else the one the maintainer owns, else its newest fully tested one,
+// never an untested one where a tested one exists (user 2026-12-20).
+const lastVersion = new Map();  // product name -> version label
+function versionFor(p) {
+  const versions = labelVersions(p);
+  const label = lastVersion.get(p.name) || OWN.get(p.name);
+  const sure = versions.filter((v) => !UNSURE[v.status]);
+  return versions.find((v) => v.label === label) || sure[sure.length - 1] || newest(p);
+}
+// What was chosen per size, so coming back to a size shows it again; a size
+// not chosen in yet starts with the maintainer's own display there (10.1 inch:
+// the Guition JC8012P4A1 V2, 4 inch: the Waveshare 4B), else with one that has
+// the size's own screen.
+// Something is always chosen, and the demo above shows it.
+const picked = new Map();  // size key -> product name
+function pickFor(f, from = boards) {
+  const byName = (name) => from.find((x) => x.name === name);
+  const fits = (x) => x.w + 'x' + x.h === f.id;
+  // Of the maintainer's own the one with the size's own screen: at 4″ the
+  // Waveshare 4B with 720 x 720, not the S3 with 480 x 480 (user 2026-12-26).
+  const own = from.filter((x) => OWN.has(x.name));
+  const p = byName(picked.get(f.key)) || own.find(fits) || own[0] || from.find(fits) || from[0];
+  return p ? { p, version: versionFor(p) } : null;
+}
+// How far a display (or its chosen version) is tested: the maintainer's own
+// in green, filled; fully tested in green; the others in amber.
+function badge(p, version) {
+  if (owned(p, version)) return '<span class="f-own">maintainer’s</span>';
+  const status = version ? version.status : p.status;
+  return UNSURE[status] ? '<em class="f-tag">' + UNSURE[status] + '</em>' : '<span class="f-ok">tested</span>';
+}
+
+// Step 1's card takes the height its list needs; when that changes (another
+// size) it glides there instead of jumping, and the steps under it glide along.
+const card1 = list.closest('.f-card');
+function glide(change) {
+  const from = card1.offsetHeight;
+  change();
+  const to = card1.offsetHeight;
+  if (from === to || !card1.animate) return;
+  card1.style.overflow = 'hidden';
+  const a = card1.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 200, easing: 'ease-out' });
+  a.onfinish = a.oncancel = () => { card1.style.overflow = ''; };
+}
+const boardsOf = (f) => Picker.products(Picker.SIZES.find((s) => s.inch === f.inch) || { inch: f.inch });
+// The screen a size's button shows.
+function screenFor(f) {
+  const pick = pickFor(f, boardsOf(f));
+  return (pick && builtFor(pick.p)) || f;
+}
+function pills(f) {
+  const first = !chip;
+  const fill = () => {
+    chip = f;
+    mine = null;
+    boards = boardsOf(f);
+    list.innerHTML = '';
+    pageLink.hidden = true;
+    for (const p of boards) list.appendChild(boardRow(p));
+    const pick = pickFor(f);
+    if (pick) chooseDisplay(pick.p, pick.version);
+    else { start(f); step(); }
+  };
+  if (first) fill(); else glide(fill);
+}
+// A display's row: its name, its label versions (if any), its chip (P4, S3,
+// S31), resolution and how far it is tested (of the chosen version once one
+// is chosen). Each row and version button keeps the keys of the profiles it
+// stands for.
+function boardRow(p) {
+  const row = document.createElement('div');
+  row.className = 'f-item';
+  row.setAttribute('role', 'radio');
+  row.setAttribute('aria-checked', 'false');
+  row.tabIndex = 0;
+  const versions = labelVersions(p);
+  row.dataset.keys = profilesOf(p, null).map((x) => x.key).join(' ');
+  const soc = String(p.chip).replace(/^ESP32-/, '');
+  row.innerHTML = '<span class="f-nm" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
+    '<span class="f-vers">' + (versions.length ? '<span class="f-vseg">' + versions.map((v, i) => '<button data-v="' + i +
+      '" data-keys="' + esc(v.profile.key) + '" title="' + esc(/v3/.test(v.label) ? 'ESP32-P4 ' + v.label : v.label) + '">' + esc(shortVersion(v.label)) + '</button>').join('') + '</span>' : '') + '</span>' +
+    '<span class="f-lbl" title="' + esc(p.chip) + '">' + esc(soc) + '</span>' +
+    '<span class="f-lbl">' + p.w + ' × ' + p.h + '</span><span class="f-stc">' + badge(p, null) + '</span>';
+  row.onclick = (event) => {
+    const b = event.target.closest('[data-v]');
+    const version = b ? versions[+b.dataset.v] : (mine && mine.p === p ? mine.version : versionFor(p));
+    if (mine && mine.p === p && mine.version === version) return;
+    chooseDisplay(p, version);
+  };
+  row.onkeydown = (event) => {
+    if (event.target !== row || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    row.onclick({ target: row });
+  };
+  p.row = row;
+  p.statusCell = row.querySelector('.f-stc');
+  return row;
+}
+function chooseDisplay(p, version = null) {
+  for (const b of boards) {
+    const on = b === p;
+    b.row.classList.toggle('d-on', on);
+    b.row.setAttribute('aria-checked', on ? 'true' : 'false');
+    const versions = labelVersions(b);
+    for (const x of b.row.querySelectorAll('[data-v]')) x.classList.toggle('d-on', on && versions[+x.dataset.v] === version);
+    b.statusCell.innerHTML = badge(b, on ? version : null);
+  }
+  const same = !!mine && mine.p === p;
+  mine = { p, version };
+  picked.set(chip.key, p.name);
+  if (version) lastVersion.set(p.name, version.label);
+  pageLink.href = p.page || '';
+  pageLink.hidden = !p.page;
+  if (!same) screenOf(p);
+  step();
+}
+// The board's own resolution, under the size chosen above; a screen the demo
+// has no build of shows the size's own.
+const builtFor = (p) => FORMATS.find((f) => f.id === p.w + 'x' + p.h);
+function screenOf(p) {
+  const base = builtFor(p);
+  start(base ? { ...base, key: chip.key, label: chip.label, inch: chip.inch } : chip);
+}
+
+// Step 2 is the docs' own installer (docs/assets/javascripts/installer.mjs):
+// it owns the choices' inputs, the button, the progress and the log, checks
+// the firmware and flashes. This page gives those inputs their look and adds
+// what the installer does not know: the panel chosen in step 1 becomes its
+// device, the two firmware sources are buttons over its list, and the line
+// beside the button says what is still missing. That needs Web Serial (Chrome
+// or Edge on a computer).
+function missing() {
+  if (isLocal() && binFile.files.length !== 1) return 'Choose the .bin file first.';
+  if (!isUpdate() && !erase.checked) return exact.checked ? 'Confirm the erase first.' : 'Confirm the erase and the model first.';
+  return exact.checked ? '' : 'Confirm the model first.';
+}
+// Beside the button: what is still missing, or once all is confirmed the
+// exact image (the installer profile) and what happens with it.
+function updateGo() {
+  const profile = chosenProfiles()[0];
+  const lack = chosen() ? missing() : '';
+  // Without a release (still loading, or none to be had) nothing can be
+  // flashed: the installer's own line below says why.
+  const known = !!deviceSelect.value;
+  const from = isLocal() && binFile.files.length ? binFile.files[0].name : ('release ' + releaseTag()).trim();
+  const text = document.createElement('span');
+  text.innerHTML = !known ? '' : lack || !profile ? esc(lack) : '<b>' + esc(profile.label) + '</b> · ' + (isUpdate() ? 'update' : 'first install') + ' from ' + esc(from);
+  put(goText, 'innerHTML', text.innerHTML);
+}
+// The docs installer's check in plain words: what the display's label shows.
+// Its ESP32-P4 revision is on no label (the docs name esptool for it); the
+// installer reads it when it connects (user 2026-12-20: "esptool chip-id ...
+// huh?").
+const MENTIONS_REVISION = /ESP32-P4 (?:revision|below revision)|esptool/;
+function plainCheck(profile) {
+  return profile.check
+    .replace(/,? and esptool(?: chip-id)? reports (?:an )?ESP32-P4 revision (?:v3\.1 or newer|before v3\.0)(?: \(for example v[\d.]+\))?/g, '')
+    .replace(/ with an ESP32-P4 below revision v3\.0 and board version/g, ' with board version')
+    .replace(/,? (?:with|and) an ESP32-P4 (?:revision before|below revision) v3\.0/g, '')
+    .replace(/ and the ESP32-P4 revision is before v3\.0/g, '')
+    .replace(/\s*Revision v3\.0 is unsupported by the pinned toolchain\./g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+// The check row: what to look for on the chosen display's label, its model
+// codes in bold (a word with a capital and a digit, as SKU:10153002-V2 or
+// ESP32-P4-WIFI6-Touch-LCD-4B); the model's own name stands in step 1.
+const CODE = /\b(?=[\w:./-]*\d)(?=[\w:./-]*[A-Z])[A-Za-z0-9][\w:./-]{3,}[A-Za-z0-9]\b/g;
+function checkLine() {
+  const profiles = chosenProfiles();
+  if (!profiles.length) return '';
+  const profile = profiles[0];
+  const text = plainCheck(profile) + (MENTIONS_REVISION.test(profile.check) ? ' The installer checks the chip revision when it connects.' : '');
+  return esc(text).replace(CODE, (code) => '<b>' + code + '</b>');
+}
+// The panel of step 1 as the installer's device. Its list arrives with the
+// release (and is empty without one), so this runs again when it changes.
+function applyDevice() {
+  const profile = chosen() ? chosenProfiles()[0] : null;
+  const key = profile && [...deviceSelect.options].some((o) => o.value === profile.key) ? profile.key : '';
+  if (deviceSelect.value !== key) { deviceSelect.value = key; changed(deviceSelect); }
+}
+function step() {
+  const ok = chosen();
+  const serial = 'serial' in navigator;
+  flash.classList.toggle('f-off', !ok);
+  flashText.hidden = ok && serial;
+  if (!ok) flashText.textContent = mine ? 'Pick its version first.' : 'Pick your panel first.';
+  else if (!serial) flashText.textContent = 'Flashing needs Chrome or Edge on a computer.';
+  flashRows.hidden = !ok || !serial;
+  document.getElementById('sendRow').hidden = !ok || serial;
+  // A new choice asks again: its model and, for a first install, the erase
+  // (the installer does the same when its device changes).
+  const key = chosenProfiles().map((x) => x.key).join(' ');
+  if (key !== confirmedFor) { exact.checked = erase.checked = false; confirmedFor = key; changed(exact); }
+  put(checkText, 'innerHTML', checkLine());
+  sync();
+}
+// The page's parts follow the installer's inputs, whoever changed them: the
+// visitor, this page, or the installer (it locks them during a flash, takes
+// the erase back with Update, restores an interrupted run).
+function sync() {
+  applyDevice();
+  const tag = releaseTag();
+  for (const b of sources.querySelectorAll('button')) {
+    b.classList.toggle('d-on', b.dataset.s === sourceSelect.value);
+    put(b, 'disabled', sourceSelect.disabled);
+    if (b.dataset.s === 'published') put(b, 'textContent', tag ? 'Release ' + tag : 'Release');
+  }
+  put(fileRow, 'hidden', !isLocal());
+  // Update keeps everything: in the erase's place the row says so.
+  put(keepText, 'hidden', !isUpdate());
+  put(binName, 'textContent', binFile.files.length ? binFile.files[0].name : 'No file chosen');
+  updateGo();
+}
+// The installer writes its log from the moment the page loads; it shows from
+// the first flash on, or when an interrupted one is restored (its progress
+// shows then).
+const flashButton = document.getElementById('installer-flash'), progressBox = document.getElementById('installer-progress-panel');
+flashButton.addEventListener('click', () => flashRows.classList.add('f-ran'));
+new MutationObserver(() => { if (!progressBox.hidden) flashRows.classList.add('f-ran'); }).observe(progressBox, { attributes: true, attributeFilter: ['hidden'] });
+// The address of this page with the chosen panel (?panel=<its installer
+// profile>), so step 1 is done already when it opens on a computer. A phone
+// offers its own ways to send it; else it goes to the clipboard.
+const send = document.getElementById('send'), sent = document.getElementById('sent');
+send.textContent = navigator.share ? 'Send link to my computer' : 'Copy link for my computer';
+send.onclick = async () => {
+  const url = new URL(location.pathname, location.origin);
+  const profile = chosenProfiles()[0];
+  if (profile) url.searchParams.set('panel', profile.key);
+  url.hash = 'flash';
+  if (navigator.share) {
+    try { await navigator.share({ title: 'HomeTiles', url: url.href }); return; } catch (problem) { if (problem.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url.href); sent.textContent = 'Link copied.'; } catch { sent.textContent = url.href; }
+};
+for (const b of sources.querySelectorAll('button')) b.onclick = () => { sourceSelect.value = b.dataset.s; changed(sourceSelect); };
+flashRows.addEventListener('change', sync);
+new MutationObserver(sync).observe(flashRows, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'hidden'] });
+sync();
+
+// Full screen: the device alone, as large as the screen lets it be. A page
+// that cannot take the screen (an iPhone) lays it over the page instead.
+function isFull() { return document.fullscreenElement === hold || hold.classList.contains('d-full'); }
+async function openFull() {
+  if (hold.requestFullscreen) {
+    try { await hold.requestFullscreen({ navigationUI: 'hide' }); fullChanged(); return; } catch {}
+  }
+  hold.classList.add('d-full');
+  document.documentElement.style.overflow = 'hidden';
+  fullChanged();
+}
+function leaveFull() {
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  hold.classList.remove('d-full');
+  document.documentElement.style.overflow = '';
+  fullChanged();
+}
+// On a phone the panel runs only while it is open, and it is the one chosen in
+// step 1 however the phone is held: sideways it fills the screen, upright it is
+// the same one, smaller (user 2026-12-26: it changed to an upright panel, which
+// has no page tabs, whenever the phone was held upright). Closed, it stops after
+// a minute: opened again before, it is still there.
+let opened = false;
+let stopTimer = 0;
+function fullChanged() {
+  if (phone && isFull()) {
+    clearTimeout(stopTimer);
+    opened = true;
+    if (!panel) start(format);
+  } else if (phone && opened) {
+    opened = false;
+    start(format);
+    stopTimer = setTimeout(() => {
+      if (isFull() || wantAdmin) return;
+      for (const entry of running.values()) entry.frame.remove();
+      running.clear();
+    }, 60000);
+  }
+  layout();
+}
+document.getElementById('full').onclick = document.getElementById('tap').onclick = openFull;
+document.getElementById('exitFull').onclick = leaveFull;
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && hold.classList.contains('d-full')) leaveFull(); });
+document.addEventListener('fullscreenchange', fullChanged);
+if (phone) window.addEventListener('resize', () => { if (isFull()) fullChanged(); });
+
+// The page is whole from its first picture: the size buttons, step 1 with
+// the V2 chosen and its frame with its picture. Only the live panel waits:
+// for the service worker (it brings the Web Admin to the panel) and the
+// check of which sizes have a build, all at once; a size without one loses
+// its button then.
+const sizes = document.getElementById('sizes');
+for (const f of FORMATS.filter((x) => !x.hidden)) {
+  const b = document.createElement('button');
+  b.textContent = f.label;
+  b.dataset.key = f.key;
+  b.title = f.inch + ' inch';
+  // A size shows what was chosen in it last (or its first display).
+  b.onclick = () => { pills(f); explore(); };
+  let rests = 0;
+  b.onpointerenter = () => { clearTimeout(rests); rests = setTimeout(() => warm(screenFor(f)), 90); };
+  b.onpointerleave = () => clearTimeout(rests);
+  sizes.appendChild(b);
+}
+const first = FORMATS.find((f) => !f.hidden);
+// A link from another device brings the panel chosen there (sendRow).
+const asked = new URLSearchParams(location.search).get('panel');
+let brought = null;
+for (const f of asked ? FORMATS.filter((x) => !x.hidden) : []) {
+  for (const p of Picker.products(Picker.SIZES.find((s) => s.inch === f.inch) || { inch: f.inch })) {
+    const version = p.versions.find((v) => v.profile.key === asked);
+    if (!brought && (version || (p.profile && p.profile.key === asked))) brought = { f, p, version };
+  }
+}
+if (brought) {
+  picked.set(brought.f.key, brought.p.name);
+  if (brought.version) lastVersion.set(brought.p.name, brought.version.label);
+}
+pills(brought ? brought.f : first);
+(async () => {
+  // The worker and the panels lie at the top of the server, also for the site's
+  // second address (/HomeTiles/). It adds the two headers the panel's threads
+  // need (GitHub Pages cannot send them); the page of a first visit came
+  // before it, so it loads once more, at once. Where that does not help (a
+  // private window without service workers), the panel stays its picture.
+  const again = 'hometiles-demo-again';
+  let works = false;
+  try {
+    await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    if (!window.crossOriginIsolated && !sessionStorage.getItem(again)) {
+      sessionStorage.setItem(again, '1');
+      location.reload();
+      return;
+    }
+    sessionStorage.removeItem(again);
+    works = window.crossOriginIsolated;
+  } catch {}
+  if (!works) {
+    tell('This browser cannot run the live demo.');
+    return;
+  }
+  const built = await Promise.all(FORMATS.map((f) =>
+    fetch('/panel/' + f.id + '/hometiles.wasm', { method: 'HEAD' }).then((answer) => answer.ok, () => false)));
+  FORMATS.forEach((f, i) => {
+    if (built[i]) return;
+    const b = sizes.querySelector('[data-key="' + f.key + '"]');
+    if (b) b.remove();
+  });
+  FORMATS.forEach((f, i) => { if (built[i]) builds.add(f.id); });
+  if (sizes.children.length < 2) sizes.remove();
+  booted = true;
+  // On a phone opened before all this was ready.
+  start(format);
+  if (phone && isFull()) layout();
+})();
+}
+
+  })();
+  </script>
+
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    <nav class="md-nav md-nav--primary ht-nav" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title ht-nav__title" for="__drawer">
+    <img src="images/logo.svg" alt="">HomeTiles
+  </label>
+  <ul class="md-nav__list" data-md-scrollfix>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link md-nav__link--active" href="#">Get started</a></li>
+    
+      
+        <li class="md-nav__item ht-nav__group">Getting started</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="first-dashboard/">Your first dashboard</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="panels/">Panels</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="windows/">On your Windows PC</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="bridge/">Bridge</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="advanced-setup/">Advanced setup</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Dashboard</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="web-admin/">Web Admin</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="tiles/">Tiles</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="device-ui/">On the panel</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="screensaver/">Screensaver</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="home-assistant/">In Home Assistant</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="hardware-io/">Local hardware I/O</a>
+          </li>
+        
+      
+    
+      
+        <li class="md-nav__item ht-nav__group">Help</li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="updating/">Firmware updates</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="faq/">Troubleshooting</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="device-logs/">Device logs</a>
+          </li>
+        
+          <li class="md-nav__item">
+            <a class="md-nav__link" href="releases/">Release notes</a>
+          </li>
+        
+      
+    
+    <li class="md-nav__item ht-nav__site ht-nav__more"><a class="md-nav__link" href="https://github.com/GalusPeres/HomeTiles" target="_blank" rel="noopener">GitHub</a></li>
+    <li class="md-nav__item ht-nav__site"><a class="md-nav__link" href="https://buymeacoffee.com/galusperes" target="_blank" rel="noopener">Buy me a coffee</a></li>
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#yours" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pick your panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flash" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flash it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connect it to Home Assistant
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add your tiles
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="ht-home-mark"></div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["ht.own-page", "navigation.sections", "navigation.top", "navigation.footer", "toc.follow", "content.code.copy", "search.suggest", "search.highlight"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="assets/javascripts/docs-session.mjs?v=serial-navigation-8" type="module"></script>
+      
+        <script src="assets/ht/zoom.js"></script>
+      
+    
+  </body>
+</html>

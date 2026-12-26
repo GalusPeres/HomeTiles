@@ -1,0 +1,316 @@
+/* The look of the HomeTiles site, over Material for MkDocs: one head bar over
+   the full width, the menu on the left edge, the page beside it. The
+   start page's colours everywhere (one background, so no edge under the head
+   bar), no lines around the head bar and the menu, round shapes; teal for links and the page you are on. Loaded last. */
+/* One set of Inter files (the docs' own, preloaded by overrides/main.html) for
+   both names the pages use, so a page is drawn once in its final type and
+   never switches fonts after its first paint. */
+@font-face{font-family:Inter;font-weight:300;font-display:swap;src:url(../fonts/inter-4.1-light.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(../fonts/inter-4.1-regular.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(../fonts/inter-4.1-semibold.woff2) format("woff2")}
+
+/* The docs text in the docs' own Inter Light (as docs/stylesheets/readability.css). */
+@font-face{font-family:'HomeTiles Inter';font-weight:300;font-display:swap;src:url(../fonts/inter-4.1-light.woff2) format("woff2")}
+@font-face{font-family:'HomeTiles Inter';font-weight:400;font-display:swap;src:url(../fonts/inter-4.1-regular.woff2) format("woff2")}
+@font-face{font-family:'HomeTiles Inter';font-weight:600;font-display:swap;src:url(../fonts/inter-4.1-semibold.woff2) format("woff2")}
+:root{--md-text-font:"HomeTiles Inter";--ht-head:68px;--ht-bg:#0b0d10;--ht-sur:#10131a;--ht-line:#22262e;--ht-line2:#2f3540;--ht-line3:#4a5160;--ht-hov:#1d2128;
+  --ht-tx:#e8eaed;--ht-tx2:#9aa1ab;--ht-body:#c5cad2;--ht-ac:#2dd4bf}
+[data-md-color-scheme=slate]{
+  --md-default-bg-color:var(--ht-bg);--md-default-fg-color:var(--ht-tx);
+  --md-default-fg-color--light:var(--ht-tx2);--md-default-fg-color--lighter:#5d6470;--md-default-fg-color--lightest:#1a1e26;
+  --md-primary-fg-color:var(--ht-bg);--md-primary-bg-color:var(--ht-tx);
+  --md-accent-fg-color:var(--ht-ac);--md-typeset-color:var(--ht-body);
+  --md-code-bg-color:#12161c;--md-code-fg-color:#dfe3e8;
+  --md-footer-bg-color:var(--ht-bg);--md-footer-bg-color--dark:var(--ht-bg);
+  --md-shadow-z1:none;--md-shadow-z2:none;--md-shadow-z3:none}
+/* Material sets the link colour with two attributes; the same weight wins. */
+[data-md-color-scheme=slate][data-md-color-primary]{--md-typeset-a-color:var(--ht-ac)}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+/* No scroll-padding-top here: it adds to the headings' own scroll margin (a
+   jump from "On this page" then stops too early and Material marks the entry
+   before it), and typing into the search field in the head bar made the
+   browser scroll the page to "reveal" the field. */
+html{scrollbar-gutter:stable}
+/* The site uses the window's full width; the text column has its own limit. */
+.md-grid{max-width:none}
+
+/* ---- head bar ---- */
+.md-header.ht-head{height:var(--ht-head);background:rgba(11,13,16,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-bottom:0;box-shadow:none;color:var(--ht-tx)}
+/* The docs' own sheet (stylesheets/extra.css) draws a line under the head bar. */
+.ht-head__inner{height:var(--ht-head);padding:0 24px;display:flex;align-items:center;gap:14px}
+.ht-head__brand{display:flex;align-items:center;gap:11px;font:600 20px/1 Inter,sans-serif;color:#fff;letter-spacing:-.02em;white-space:nowrap}
+.ht-head__brand img{width:28px;height:28px}
+.ht-head .md-search{margin-left:auto;padding:0}
+.ht-head__coffee{display:flex;border-radius:999px;overflow:hidden}
+.ht-head__coffee img{display:block;width:145px;height:40px}
+/* GitHub: Material's own part, which adds the version and the stars. */
+.ht-head__gh.md-source{display:flex;align-items:center;gap:10px;height:40px;padding:0 4px;
+  font:400 13.5px/1.1 Inter,sans-serif;color:#dedede;opacity:1}
+.ht-head__gh.md-source:hover{color:#fff;opacity:1}
+/* The two halves of the site beside the brand: plain links, the one you are
+   in marked. */
+.ht-head__halves{display:flex;align-items:center;gap:4px;margin-left:18px}
+.ht-head__halves a{display:inline-flex;align-items:center;height:36px;padding:0 13px;border-radius:999px;font:400 15px/1 Inter,sans-serif;color:#b7bdc6;white-space:nowrap}
+.ht-head__halves a:hover{color:#fff;background:#141821}
+.ht-head__halves a.ht-on{color:var(--ht-ac)}
+/* The docs' USB status in the head bar (serial-status.css), in this bar's
+   shapes and sizes. */
+.ht-head__status-at{display:none!important}
+.ht-head .ht-serial-status{height:32px;margin:0 0 0 8px;padding:0 13px;gap:8px;border:1px solid var(--ht-line2);border-radius:999px;font:400 13.5px/1 Inter,sans-serif;color:#dedede}
+.ht-head .ht-serial-status:hover{border-color:var(--ht-line3);color:#fff}
+/* Its dot is painted by the pill itself, 8 px wide (10 device pixels at
+   Windows' 125 %): as a box of its own the browser rounds it apart from the
+   pill's frame (the 68 px bar is 85 device pixels, so both start on a half
+   pixel) and the dot sat a pixel off the middle. */
+.ht-head .ht-serial-status-dot{display:none}
+.ht-head .ht-serial-status{--dot:#9aa3ad;padding-left:30px;background:radial-gradient(circle at 16px 50%,var(--dot) 0,var(--dot) 3.5px,transparent 4.5px)}
+.ht-head .ht-serial-status[data-kind=success]{--dot:#4ade80}
+.ht-head .ht-serial-status[data-kind=busy]{--dot:#60a5fa}
+.ht-head .ht-serial-status[data-kind=error]{--dot:#fb7185}
+/* It takes the room there is: its text is cut where the bar is full, and
+   while it shows on a window under 1400 px the coffee button and the
+   repository's name make way for it. */
+.ht-head .ht-serial-status{flex:0 1 auto;min-width:0}
+.ht-head .ht-serial-status span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+@media screen and (min-width:60em) and (max-width:87.4375em){
+  .ht-head:has(.ht-serial-status:not([hidden])) .ht-head__coffee{display:none}
+  .ht-head:has(.ht-serial-status:not([hidden])) .md-source__repository{display:none}
+}
+.ht-head__gh .md-source__icon{width:28px;height:28px;display:flex}
+.ht-head__gh .md-source__icon svg{width:28px;height:28px;margin:0;fill:currentColor}
+.ht-head__gh .md-source__repository{margin:0;padding:0;max-width:none;font:inherit;font-weight:600;overflow:visible}
+.ht-head__gh .md-source__facts{margin:3px 0 0;font-size:11.5px;font-weight:400;line-height:1.1;gap:8px;opacity:.7;animation:none}
+.ht-head .md-header__button{margin:0;padding:6px;color:#fff}
+.ht-head .md-header__button svg{width:24px;height:24px}
+
+/* The search: a real field in the head bar on a computer. */
+@media screen and (min-width:60em){
+  /* 280 px wide, less where the bar is full. */
+  .ht-head .md-search{flex:0 1 280px;min-width:150px}
+  .ht-head .md-search__inner{width:100%;float:none;padding:0}
+  .ht-head .md-search__form{height:40px;border-radius:999px;background:var(--ht-sur);border:1px solid var(--ht-line2);box-shadow:none}
+  .ht-head .md-search__form:hover{background:#141821}
+  .ht-head .md-search__input{height:100%;padding:0 18px 0 44px;font:400 15px Inter,sans-serif;color:#fff;background:none;border-radius:999px}
+  .ht-head .md-search__input::placeholder{color:var(--ht-tx2)}
+  .ht-head .md-search__icon[for=__search]{top:10px;left:14px;color:var(--ht-tx2)}
+  .ht-head .md-search__icon svg{width:20px;height:20px}
+  [data-md-toggle=search]:checked~.md-header.ht-head .md-search__inner{width:520px}
+  [data-md-toggle=search]:checked~.md-header.ht-head .md-search__form{border-radius:20px 20px 0 0;border-bottom-color:transparent}
+  .ht-head .md-search__output{top:40px;border-radius:0 0 20px 20px;background:var(--ht-sur);border:1px solid var(--ht-line2);border-top:1px solid var(--ht-line);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  .ht-head .md-search__scrollwrap{background:none}
+}
+.md-search-result__meta{background:none;color:var(--ht-tx2);font:400 13px Inter,sans-serif;padding:14px 18px 6px}
+.md-search-result__link{border-radius:12px;margin:0 6px}
+.md-search-result__link:hover,.md-search-result__link:focus{background:#171b23}
+.md-search-result__article h1{font:600 15px Inter,sans-serif;color:#fff}
+.md-search-result__article h2{font:600 14px Inter,sans-serif;color:#e8e8e8}
+.md-search-result mark{color:var(--ht-ac);text-decoration:none}
+.md-search-result__icon{color:var(--ht-tx2)}
+
+/* ---- "on this page" on the right ---- */
+/* Material's own 30 px above the page stay: it marks an entry of "On this
+   page" once its heading is within head bar + 0.8 x this margin (92 px) of the
+   window's top. The menus stand and stick at the same place, so nothing moves
+   when the page starts to scroll. */
+:root{--ht-top:calc(var(--ht-head) + 30px)}
+.md-main__inner{margin-top:30px}
+/* On a phone the menu is Material's drawer, from the window's top. */
+@media screen and (min-width:60em){.md-sidebar{top:var(--ht-top);padding:0}}
+.md-nav{font:300 15px/1.4 "HomeTiles Inter",Inter,sans-serif}
+.md-nav__link{color:#b7bdc6;margin-top:0;padding:6px 0}
+.md-nav__link:hover,.md-nav__link:focus{color:#fff}
+.md-nav__item .md-nav__link--active,.md-nav__link--active{color:var(--ht-ac)}
+.md-sidebar--secondary .md-nav{font-size:15px;line-height:1.4}
+/* Title and entries on one left edge, each level 14 px further in. */
+[dir] .md-sidebar--secondary .md-nav--secondary .md-nav__list{padding:0}
+[dir] .md-sidebar--secondary .md-nav--secondary>.md-nav__list{padding-bottom:24px}
+[dir] .md-sidebar--secondary .md-nav--secondary .md-nav{margin:0}
+.md-sidebar--secondary .md-nav__item{padding:0}
+.md-sidebar--secondary .md-nav__link,.md-sidebar--secondary .md-nav__link:focus-within{padding:3px 0;margin:0;background:none;border-radius:0}
+.md-sidebar--secondary .md-nav__item .md-nav__list .md-nav__link{padding-left:14px}
+.md-sidebar--secondary .md-nav__item .md-nav__list .md-nav__list .md-nav__link{padding-left:28px}
+.md-sidebar--secondary .md-nav__link--active{color:var(--ht-ac)!important;background:none}
+/* The title stands while the list scrolls: on the page's own colour, with a
+   short fade below it, or the entries run through its letters. */
+.md-sidebar--secondary .md-nav__title{padding:0 0 8px;font:400 15px Inter,sans-serif;color:var(--ht-tx);background:var(--ht-bg);box-shadow:none}
+.md-sidebar--secondary .md-nav__title::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px;background:linear-gradient(var(--ht-bg),rgba(11,13,16,0));pointer-events:none}
+/* The menus' scroll bars show only under the mouse, and never in teal. */
+.md-sidebar__scrollwrap{scrollbar-width:thin;scrollbar-color:transparent transparent}
+.md-sidebar__scrollwrap:hover,.md-sidebar__scrollwrap:focus-within{scrollbar-color:var(--ht-line2) transparent}
+/* The Tiles page has 33 headings, more than a window holds: its list opens
+   only the group you are reading (the page itself lists all tiles on top). */
+@media screen and (min-width:60em){
+  .md-main:has(.ht-chips) .md-sidebar--secondary .md-nav__item>.md-nav{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .2s ease,visibility .2s}
+  .md-main:has(.ht-chips) .md-sidebar--secondary .md-nav__item>.md-nav>.md-nav__list{min-height:0;overflow:hidden}
+  .md-main:has(.ht-chips) .md-sidebar--secondary .md-nav__item:has(.md-nav__link--active)>.md-nav{grid-template-rows:1fr;visibility:visible}
+}
+@media (prefers-reduced-motion:reduce){.md-main:has(.ht-chips) .md-sidebar--secondary .md-nav__item>.md-nav{transition:none}}
+.md-nav--secondary .md-nav__link{color:var(--ht-tx2)}
+.md-nav--secondary .md-nav__link:hover{color:#fff}
+
+/* ---- the page: one text column, centred in the room beside the menu ---- */
+/* One grid for every page, as docs sites do it: the menu on the left edge
+   (248 px), the same room kept free on the right edge, and the text column
+   (820 px) in the middle between them, so it stands at one place on every
+   page. The room on the right holds "On this page" or stays empty (start
+   page, pages without headings). Under 1400 px there is
+   no room for it: no list on the right, the column in the middle of what is
+   left beside the menu. */
+.md-content{flex:0 1 884px;margin:0 auto}
+[dir] .md-sidebar--primary:not([hidden])~.md-content>.md-content__inner,.md-content__inner{max-width:none;margin:0 0 64px;padding:0 32px}
+@media screen and (min-width:60em){
+  .md-sidebar--primary{order:-1}
+}
+@media screen and (min-width:87.5em){
+  .md-sidebar--secondary{width:248px;order:3}
+  .md-main__inner:not(:has(.md-sidebar--secondary:not([hidden])))::after{content:"";flex:0 0 248px;order:3}
+}
+.md-content__inner::before{display:none}
+.md-typeset{font-size:16px;font-weight:300;line-height:1.65;color:var(--ht-body)}
+/* Headings in the docs' own light type and sizes (docs/stylesheets/readability.css). */
+.md-typeset h1{font:300 25px/1.3 "HomeTiles Inter",Inter,sans-serif;letter-spacing:0;color:#fff;margin:0 0 18px}
+.md-typeset h2{font:300 21px/1.35 "HomeTiles Inter",Inter,sans-serif;letter-spacing:0;color:#fff;margin:38px 0 16px}
+.md-typeset h3{font:300 18px/1.4 "HomeTiles Inter",Inter,sans-serif;letter-spacing:0;color:#fff;margin:36px 0 12px}
+.md-typeset h4{font:300 16px/1.4 "HomeTiles Inter",Inter,sans-serif;color:#fff}
+/* The headings keep the docs' own underline (readability.css; user
+   2026-12-21). That sheet sets the text a step smaller: */
+.md-typeset p,.md-typeset li{font-size:16px}
+/* A jump to a heading ends 16 px under the head bar, inside the 92 px in
+   which Material marks its entry in "On this page". */
+.md-content .md-typeset :is(h1,h2,h3,h4,h5,h6)[id]{scroll-margin-top:calc(var(--ht-head) + 16px)}
+.md-typeset strong{color:#fff;font-weight:600}
+.md-typeset a{text-decoration:none}
+.md-typeset a:hover{text-decoration:underline;text-underline-offset:3px}
+/* Under the mouse a field gets a shade lighter, its line stays as it is; teal
+   is for links and for where you are (user 2026-12-25: no teal outlines). */
+.md-top:hover,.md-top:focus{background:var(--ht-hov);color:#fff}
+.md-code__button:hover,.ht-device-info:hover{color:#fff}
+.md-typeset pre>code:hover,.md-search__scrollwrap:hover{scrollbar-color:var(--ht-line3) transparent}
+.md-typeset hr{border-bottom-color:var(--ht-line)}
+.md-typeset code{border-radius:6px;padding:.1em .38em;font-size:.86em}
+.md-typeset pre>code{border-radius:14px;padding:14px 16px}
+.md-typeset table:not([class]){border:1px solid var(--ht-line);border-radius:16px;overflow:hidden;font-size:15px;background:none;box-shadow:none}
+.md-typeset table:not([class]) th{background:var(--ht-sur);color:#fff;font-weight:600;border-bottom:1px solid var(--ht-line)}
+.md-typeset table:not([class]) td{border-top:1px solid var(--ht-line)}
+.md-typeset table:not([class]) tr:hover{background:#0f1217;box-shadow:none}
+/* Note fields: one thin line of the same width all round in the kind's
+   colour, round like the rest (a one-line note is a pill; user 2026-12-21:
+   "nicht rund und links mehr eingefaerbt"). */
+.md-typeset .admonition,.md-typeset details{border:1px solid var(--ht-line2);border-radius:22px;overflow:hidden;background:var(--ht-sur);font-size:15px;box-shadow:none}
+.md-typeset .admonition-title,.md-typeset summary{background:none!important;border-radius:0;font-weight:600;color:#fff}
+.md-typeset .admonition.danger,.md-typeset .admonition.warning{border-color:#f59e0b}
+
+/* ---- footer ---- */
+/* No lines here either. Under the previous/next links: the docs' own note
+   "Made with Material for MkDocs". */
+.md-footer{border-top:0;padding-bottom:16px}
+/* Previous / Next stand under the text column, not at the window's edges:
+   the same room beside them as the page has (menu left, from 1400 px the
+   column on the right). */
+@media screen and (min-width:60em){
+  .md-footer{padding-left:248px}
+  .md-footer__inner,.md-footer-meta__inner{max-width:820px;margin:0 auto;padding:0}
+  /* The start page has no menu: its note stands under its steps. */
+  body:has(.ht-home-mark) .md-footer{padding-left:0;padding-right:0}
+  body:has(.ht-home-mark) .md-footer-meta__inner{max-width:836px}
+  .md-footer__link{padding-left:0;padding-right:0;margin-left:0;margin-right:0}
+  .md-footer__title{padding:0}
+}
+@media screen and (min-width:87.5em){ .md-footer{padding-right:248px} }
+.md-footer__link{opacity:1}
+.md-footer__title{font:400 14px Inter,sans-serif}
+.md-footer__direction{color:var(--ht-tx2)}
+.md-footer-meta{background:none;border-top:0}
+@media screen and (max-width:59.984375em){ .md-footer-meta__inner{padding:0 32px} }
+.md-copyright{margin:0;padding:16px 0;font:400 13.5px Inter,sans-serif;color:var(--ht-tx2)}
+.md-copyright{color:var(--ht-tx2);font:400 13px Inter,sans-serif}
+
+/* ---- head bar on a phone: menu, brand, search; the rest is in the menu ---- */
+@media screen and (max-width:59.984em){
+  .ht-head__inner{padding:0 10px;gap:8px}
+  .ht-head__gh.md-source,.ht-head__coffee,.ht-head__halves{display:none}
+  .ht-head .ht-head__find{margin-left:auto}
+  .ht-head .md-search{margin-left:0}
+  /* The search fills the window here. Material gives it "100 %" of the
+     window, but the head bar's backdrop-filter makes the bar the frame of
+     its fixed children: 100 % was the bar's 68 px and the results a strip. */
+  [data-md-toggle=search]:checked~.md-header.ht-head .md-search__inner{height:100vh;height:100dvh}
+}
+/* A narrow computer window (under 1280 px: the three links beside the brand
+   need the room): GitHub as its mark alone. The coffee button never shrinks. */
+.ht-head__coffee{flex:none}
+@media screen and (min-width:60em) and (max-width:79.9375em){
+  .ht-head__gh .md-source__repository{display:none}
+}
+
+/* ---- start page: full width, its own layout ---- */
+.md-main__inner:has(>.ht-home){max-width:none;margin:0}
+.ht-home{width:100%}
+
+/* The link under the Tiles page's title to the running panel (hooks.py). */
+.md-typeset a.ht-try{display:inline-flex;align-items:center;height:36px;margin:0 0 8px;padding:0 16px;border:1px solid var(--ht-line2);border-radius:999px;color:var(--ht-ac);font:400 15px/1 Inter,sans-serif}
+.md-typeset a.ht-try:hover{text-decoration:none;color:var(--ht-ac);background:var(--ht-hov)}
+
+/* ---- the menu (partials/nav.html): one open list, the same on every width ---- */
+.ht-nav .md-nav__list,.md-nav--primary.ht-nav .md-nav__list{padding:0;border:0;box-shadow:none}
+.md-nav--primary.ht-nav .md-nav__item{border:0;padding:0;font-size:15px;line-height:1.35}
+.md-nav--primary.ht-nav .md-nav__link{display:block;margin:1px 0;padding:6px 14px;border-radius:999px;color:#b7bdc6;font:300 15px/1.35 "HomeTiles Inter",Inter,sans-serif}
+.ht-nav .md-nav__link:hover{color:#fff;background:#141821}
+.ht-nav .md-nav__link--active,.ht-nav .md-nav__link--active:hover{color:var(--ht-ac)!important;background:rgba(45,212,191,.09)}
+.md-nav--primary.ht-nav .ht-nav__group{margin:22px 0 6px;padding:0 14px;font:400 15px/1 Inter,sans-serif;color:#fff}
+.ht-nav__title{display:none}
+/* From 960 px the menu is no drawer. Up to 1220 px Material and the docs'
+   sheet still treat it as one: a title with the logo on top, the list laid
+   over the column. */
+@media screen and (min-width:60em){
+  .md-nav--primary.ht-nav{position:static;height:auto;background:none}
+  .md-nav--primary.ht-nav>.ht-nav__title{display:none}
+}
+.ht-nav__site{display:none}
+/* A computer or tablet (from 960 px): the menu stands on the left edge, always. */
+@media screen and (min-width:60em){
+  .md-sidebar--primary{position:sticky;top:var(--ht-top);left:auto!important;right:auto!important;transform:none!important;box-shadow:none!important;
+    width:248px;height:calc(100vh - var(--ht-top));z-index:1;background:none;align-self:flex-start;flex-shrink:0;
+    padding:0 0 0 10px}
+  .md-sidebar--primary .md-sidebar__scrollwrap{position:static;height:100%;overflow-y:auto;margin:0}
+  .md-sidebar--primary .md-sidebar__inner{padding-right:10px}
+  .ht-head__menu,.md-overlay{display:none!important}
+}
+/* Up to 1400 px there is room for the menu or for "On this page": the menu
+   stays. */
+@media screen and (min-width:60em) and (max-width:87.4375em){
+  .md-sidebar--secondary,.md-sidebar--secondary:not([hidden]){display:none}
+}
+/* A phone: the menu is the drawer, with Start on top, GitHub and Buy me a
+   coffee at its end. */
+@media screen and (max-width:59.984375em){
+  .md-sidebar--primary{background:var(--ht-bg);padding:0}
+  .md-nav--primary.ht-nav .ht-nav__title{display:flex;align-items:center;gap:11px;height:var(--ht-head);padding:0 24px;background:var(--ht-bg)!important;border-bottom:1px solid var(--ht-line);color:#fff;font:600 19px/1 Inter,sans-serif}
+  .ht-nav__title img{width:26px;height:26px}
+  /* Material snaps this list to its links (scroll-snap, mandatory): with a
+     group title on top the list then starts scrolled down, the title cut. */
+  .md-nav--primary.ht-nav>.md-nav__list{padding:14px 10px 40px;overflow-y:auto;scroll-snap-type:none}
+  /* The drawer's own title stands above: the first group needs no room on top. */
+  .md-nav--primary.ht-nav .ht-nav__group:first-child{margin-top:8px}
+  .md-nav--primary.ht-nav .md-nav__item,.md-nav--primary.ht-nav .md-nav__link{font-size:15px}
+  .md-nav--primary.ht-nav .md-nav__link{padding:8px 14px}
+  .ht-nav__site{display:block}
+  .ht-nav__site .md-nav__link{color:#fff}
+  .md-nav--primary.ht-nav .ht-nav__more{margin-top:20px;padding-top:14px;border-top:1px solid var(--ht-line)}
+  .md-content__inner{padding:0 18px}
+}
+/* The start page (overrides/home.html) is the landing page: it lies right
+   under the head bar over the full width, outside Material's page (whose own
+   content is empty), and has no menu beside it. On a phone the drawer stays. */
+body:has(.ht-home-mark) .md-content{display:none}
+@media screen and (min-width:60em){
+  body:has(.ht-home-mark) .md-sidebar--primary{display:none}
+}
+
+/* The menus get their final height from here: Material sets one on the page
+   after it loaded (top and height on the sidebars), and the menus jumped. */
+@media screen and (min-width:60em){
+  .md-sidebar{top:var(--ht-top)!important}
+  .md-sidebar .md-sidebar__scrollwrap{height:calc(100vh - var(--ht-top))!important}
+}

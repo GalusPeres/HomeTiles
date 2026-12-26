@@ -7,6 +7,20 @@
 // middle and when the new page is drawn while it already comes in.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
+import {readRepoFile} from '../../lib/admin-source.mjs';
+
+// While a test build has the maintainer's panels go this way it is all of them:
+// each is built with a beta define of its own, and b5 asked for one of them, so
+// the V2 kept the old way (2026-12-26).
+const version = readRepoFile('src', 'core', 'firmware', 'firmware_version.h');
+const switched = version.match(/#if ([^\n]*)\n#define HOMETILES_SLIDE_WORK_PAGES 1\n#endif/);
+assert.equal(/HOMETILES_SLIDE_WORK_PAGES/.test(version), !!switched);
+if (switched) {
+  assert.equal(switched[1], 'defined(HOMETILES_BETA_BUILD)');
+  const beta = version.match(/#if ((?:[^\n]*\\\n)*[^\n]*)\n#define HOMETILES_BETA_BUILD 1/)[1];
+  for (const define of ['HOMETILES_TEST_BETA', 'HOMETILES_CAMERA_BETA', 'HOMETILES_ISSUE38_BETA']) assert.ok(beta.includes(define), define);
+  assert.ok(version.indexOf('#define HOMETILES_BETA_BUILD') < version.indexOf('#define HOMETILES_SLIDE_WORK_PAGES'));
+}
 
 const out = compileAndRun({
   label: 'P4 work pages',

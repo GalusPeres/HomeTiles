@@ -18,6 +18,7 @@
 
 #include "src/core/firmware/firmware_metadata.h"
 #include "src/core/firmware/firmware_version.h"
+#include "src/core/firmware/usb_restart.h"
 #include "src/core/firmware/version_order.h"
 #include "src/devices/device.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
@@ -865,6 +866,7 @@ bool install(const char* tag, ProgressFn progress, String& error_out) {
   }
   // Clean up any unfinished Web OTA session.
   if (Update.isRunning()) Update.abort();
+  const usb_restart::Forbidden no_usb_restart;
 
   String asset_device_key;
   if (!releaseAssetDeviceKey(asset_device_key, error_out)) {

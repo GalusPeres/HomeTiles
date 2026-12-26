@@ -28,6 +28,7 @@ const char* resetReasonName(esp_reset_reason_t reason) {
     case ESP_RST_DEEPSLEEP: return "deep sleep wakeup";
     case ESP_RST_BROWNOUT: return "brownout (supply voltage dip)";
     case ESP_RST_SDIO: return "sdio reset";
+    case ESP_RST_USB: return "USB port opened";
     case ESP_RST_PWR_GLITCH: return "power glitch";
     case ESP_RST_CPU_LOCKUP: return "cpu lockup (double exception)";
     default: return "unknown";

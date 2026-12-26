@@ -3,6 +3,7 @@
 #include "src/network/network_manager.h"
 #include "src/core/firmware/firmware_metadata.h"
 #include "src/core/firmware/firmware_version.h"
+#include "src/core/firmware/usb_restart.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
@@ -122,6 +123,7 @@ void stopCameraForOta() {
 }
 
 void prepareDisplayForOtaInstall() {
+  usb_restart::forbid();
   logOtaMemory("before-ota-prep");
   stopCameraForOta();
   displayManager.setInputEnabled(false);
@@ -197,6 +199,7 @@ void restoreDisplayAfterOtaFailure() {
   // Complete the Guition S3's hidden RGB/DMA resynchronisation before the
   // panel is exposed again after a failed or aborted flash write.
   endOtaStorageGuard();
+  usb_restart::allow();
   BoardHAL::displayPowerSaveOff();
   const bool fast_display_restored = tryRestoreFastDisplayAfterOta();
   if (fast_display_restored) {

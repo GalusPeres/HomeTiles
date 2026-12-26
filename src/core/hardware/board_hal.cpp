@@ -1,5 +1,6 @@
 #include "src/core/hardware/board_hal.h"
 
+#include "src/core/firmware/usb_restart.h"
 #include "src/devices/device.h"
 #include "src/devices/device_select.h"
 #include "src/video/local_camera/local_camera.h"
@@ -13,6 +14,8 @@
 #endif
 
 bool BoardHAL::init() {
+  // After an update that ended in a crash.
+  usb_restart::allow();
   return Device::init();
 }
 
@@ -94,6 +97,7 @@ void BoardHAL::prepareForRestart() {
 }
 
 void BoardHAL::restart() {
+  usb_restart::allow();
   Serial.flush();
 #if defined(DEVICE_WAVESHARE_4B)
   Serial.println("[BoardHAL] Restart via no-OS restart");

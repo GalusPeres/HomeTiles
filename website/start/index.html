@@ -610,11 +610,11 @@ function maybeLoadAdmin() {
 const put = (element, key, value) => { if (element[key] !== value) element[key] = value; };
 const msg = document.getElementById('msg');
 const tell = (text) => { msg.textContent = text; msg.classList.toggle('d-on', !!text); };
-// Every size started once keeps running (on a phone two, else four; the
-// one shown longest ago goes first), so showing it again is instant, with
-// its connection and its state. A size not running yet starts unseen and
+// Every size started once keeps running (on a phone two, the one shown longest
+// ago goes first), so showing it again is instant, with its connection and its
+// state; one takes some 40 MB. A size not running yet starts unseen and
 // replaces the shown one once it has its values; only a restart shows a start.
-const keep = window.matchMedia('(max-width: 900px)').matches ? 2 : 4;
+const keep = window.matchMedia('(max-width: 900px)').matches ? 2 : new Set(FORMATS.map((f) => f.id)).size;
 const builds = new Set();   // the format ids the demo has a build of
 const running = new Map();  // format id -> {format, frame, ready, used}
 let format = null, panel = null, pendingId = null, ready = false, booted = false;
@@ -853,15 +853,39 @@ function start(next) {
     settle();
     return;
   }
+  launch(next);
+  settle();
+}
+function launch(f) {
   const frame = document.createElement('iframe');
   frame.title = 'HomeTiles panel';
   frame.allow = 'cross-origin-isolated';
   frame.className = 'd-wait';
-  running.set(next.id, { format: next, frame, ready: false, used: Date.now() });
+  running.set(f.id, { format: f, frame, ready: false, used: 0 });
   device.insertBefore(frame, msg);
   frame.addEventListener('load', () => liven(frame));
-  frame.src = '/panel/' + next.id + '/panel.html';
-  settle();
+  frame.src = '/panel/' + f.id + '/panel.html';
+}
+// A size takes one to two seconds until its panel has values (4 MB, then its
+// start). So it starts unseen as soon as the pointer rests on its button, and
+// for whoever looks at a second size the others follow, one after the other
+// (user 2026-12-26: changing takes so long). Not on a phone, nor where the
+// browser is to save data.
+const ahead = !phone && keep > 2 && !(navigator.connection && navigator.connection.saveData);
+function warm(f) {
+  if (!ahead || !booted || running.has(f.id) || !builds.has(f.id)) return null;
+  launch(f);
+  return running.get(f.id);
+}
+let exploring = false;
+async function explore() {
+  if (!ahead || exploring) return;
+  exploring = true;
+  for (const f of FORMATS.filter((x) => !x.hidden).map(screenFor)) {
+    await until(() => !document.hidden && [...running.values()].every((entry) => entry.ready), 20000);
+    const entry = warm(f);
+    if (entry) await until(() => entry.ready, 20000);
+  }
 }
 
 window.addEventListener('message', (event) => {
@@ -962,12 +986,17 @@ function versionFor(p) {
 }
 // What was chosen per size, so coming back to a size shows it again; a size
 // not chosen in yet starts with the maintainer's own display there (10.1 inch:
-// the Guition JC8012P4A1 V2, 4 inch: the Guition S3), else its first one.
+// the Guition JC8012P4A1 V2, 4 inch: the Waveshare 4B), else with one that has
+// the size's own screen.
 // Something is always chosen, and the demo above shows it.
 const picked = new Map();  // size key -> product name
-function pickFor(f) {
-  const byName = (name) => boards.find((x) => x.name === name);
-  const p = byName(picked.get(f.key)) || boards.find((x) => OWN.has(x.name)) || boards[0];
+function pickFor(f, from = boards) {
+  const byName = (name) => from.find((x) => x.name === name);
+  const fits = (x) => x.w + 'x' + x.h === f.id;
+  // Of the maintainer's own the one with the size's own screen: at 4″ the
+  // Waveshare 4B with 720 x 720, not the S3 with 480 x 480 (user 2026-12-26).
+  const own = from.filter((x) => OWN.has(x.name));
+  const p = byName(picked.get(f.key)) || own.find(fits) || own[0] || from.find(fits) || from[0];
   return p ? { p, version: versionFor(p) } : null;
 }
 // How far a display (or its chosen version) is tested: the maintainer's own
@@ -990,13 +1019,18 @@ function glide(change) {
   const a = card1.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 200, easing: 'ease-out' });
   a.onfinish = a.oncancel = () => { card1.style.overflow = ''; };
 }
+const boardsOf = (f) => Picker.products(Picker.SIZES.find((s) => s.inch === f.inch) || { inch: f.inch });
+// The screen a size's button shows.
+function screenFor(f) {
+  const pick = pickFor(f, boardsOf(f));
+  return (pick && builtFor(pick.p)) || f;
+}
 function pills(f) {
   const first = !chip;
   const fill = () => {
     chip = f;
     mine = null;
-    const size = Picker.SIZES.find((s) => s.inch === f.inch) || { inch: f.inch };
-    boards = Picker.products(size);
+    boards = boardsOf(f);
     list.innerHTML = '';
     pageLink.hidden = true;
     for (const p of boards) list.appendChild(boardRow(p));
@@ -1239,7 +1273,10 @@ for (const f of FORMATS.filter((x) => !x.hidden)) {
   b.dataset.key = f.key;
   b.title = f.inch + ' inch';
   // A size shows what was chosen in it last (or its first display).
-  b.onclick = () => pills(f);
+  b.onclick = () => { pills(f); explore(); };
+  let rests = 0;
+  b.onpointerenter = () => { clearTimeout(rests); rests = setTimeout(() => warm(screenFor(f)), 90); };
+  b.onpointerleave = () => clearTimeout(rests);
   sizes.appendChild(b);
 }
 const first = FORMATS.find((f) => !f.hidden);

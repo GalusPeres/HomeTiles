@@ -69,7 +69,7 @@ extra_css:
   - assets/ht/pages.css
 
 extra_javascript:
-  - path: assets/javascripts/docs-session.mjs?v=serial-navigation-7
+  - path: assets/javascripts/docs-session.mjs?v=serial-navigation-8
     type: module
   - assets/ht/zoom.js
 

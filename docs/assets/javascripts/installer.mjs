@@ -1,7 +1,7 @@
 import * as esptool from "https://unpkg.com/esptool-js@0.7.0/bundle.js";
-import { defineHomeTilesEsptool } from "./installer-esptool.mjs?v=installer-ui-20";
+import { defineHomeTilesEsptool } from "./installer-esptool.mjs?v=installer-ui-21";
 import { retainPageComponent } from "./retained-page-component.mjs?v=serial-navigation-2";
-import { serialAccess } from "./serial-access.mjs?v=serial-navigation-2";
+import { serialAccess } from "./serial-access.mjs?v=serial-navigation-3";
 import { serialActivity } from "./serial-activity.mjs?v=serial-navigation-3";
 
 import {
@@ -23,7 +23,7 @@ import {
   resolveSameOriginAsset,
   unpackGzip,
   validateFirmwareDescriptor,
-} from "./installer-contract.mjs?v=installer-ui-20";
+} from "./installer-contract.mjs?v=installer-ui-21";
 
 const LAST_RUN_STORAGE_KEY = "hometiles.webInstaller.lastRun.v1";
 const LOG_MAX_LINES = 300;

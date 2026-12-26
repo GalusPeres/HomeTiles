@@ -34,7 +34,7 @@ Read live what your panel writes while it runs, for example when it restarts by 
 
 <noscript>Enable JavaScript to connect to your panel and read its serial log.</noscript>
 
-The log keeps running while you read other pages here. It stays in this tab until you close it, so copy it first.
+The log keeps running while you read other pages here; the start page then opens in a new tab. It stays in this tab until you close it, so copy it first.
 
 ## Capture a restart
 

@@ -1,4 +1,4 @@
-import { assertSupportedEspRomChip } from "./installer-contract.mjs?v=installer-ui-20";
+import { assertSupportedEspRomChip } from "./installer-contract.mjs?v=installer-ui-21";
 
 const READ_FLASH_DIGEST_LENGTH = 16;
 

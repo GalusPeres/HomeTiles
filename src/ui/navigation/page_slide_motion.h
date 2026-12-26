@@ -94,8 +94,9 @@ class Finger {
     const int32_t age_us = static_cast<int32_t>(now_us - last.us);
     const int32_t took_us = static_cast<int32_t>(last.us - points_[from].us);
     int32_t newest = 0;
-    // No new point for as long as two took: it lies still.
-    if (took_us > 0 && age_us <= kBeyondUs && age_us <= 2 * took_us / static_cast<int32_t>(count - 1 - from) + 3000) {
+    // No new point for a while: it lies still. Not sooner, a loop that was held
+    // up tells of the next one late (Waveshare 4B, test-page-finger-read-again).
+    if (took_us > 0 && age_us <= kBeyondUs) {
       newest = static_cast<int32_t>(static_cast<int64_t>(last.place16 - points_[from].place16) * 62500 / took_us);
       if (forward ? newest < 0 : newest > 0) newest = 0;
       const int32_t size = newest < 0 ? -newest : newest, line = speed < 0 ? -speed : speed;

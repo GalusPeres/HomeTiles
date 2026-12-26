@@ -40,6 +40,27 @@ await assert.rejects(access.requestInstallerPort({ requestPort: async () => "cho
 assert.equal(access.owner, "logs");
 assert.equal(access.installerPending, false);
 
+// A log in another tab of the site gives its port up before a flash starts
+// here, and only then; where no tab holds one the flash hardly waits.
+{
+  const here = new BroadcastChannel("hometiles-usb-test"), there = new BroadcastChannel("hometiles-usb-test");
+  const flasher = new SerialAccess(here), logger = new SerialAccess(there);
+  let closed = false;
+  logger.disconnectLogs = async () => { await new Promise(resolve => setTimeout(resolve, 300)); closed = true; logger.release("logs"); };
+  const idle = Date.now();
+  await flasher.requestInstallerPort({ requestPort: async () => "chosen" });
+  assert.ok(Date.now() - idle < 1500 && !closed, "Nobody to wait for");
+  flasher.release("installer");
+  logger.acquire("logs");
+  await assert.rejects(flasher.requestInstallerPort({ requestPort: async () => { throw new DOMException("Cancelled", "NotFoundError"); } }));
+  assert.equal(logger.owner, "logs", "A cancelled chooser leaves the other tab's log alone");
+  assert.equal(await flasher.requestInstallerPort({ requestPort: async () => "chosen" }), "chosen");
+  assert.equal(closed, true, "The flash started while the other tab's log held the port");
+  assert.equal(logger.owner, null);
+  here.close();
+  there.close();
+}
+
 const activity = new SerialActivity();
 let notifications = 0;
 activity.subscribe(() => notifications++);
@@ -153,6 +174,25 @@ try {
   await click('.md-search-result__link[href*="device-logs"]');
   await until("document.querySelector('[data-device-logs]') === logRoot", "Search result navigation");
   assert.equal(await evaluate("window.navigationToken === 'retained' && fixture.opened"), true, "Search result interrupted capture");
+  // The start page loads as a whole and would end the log, and so would a page
+  // of another site: they open beside it (user 2026-12-26: a click on "Get
+  // started" in the head bar ended the live log). Reloading asks first.
+  const leaves = "(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return !event.defaultPrevented; })()";
+  await evaluate("window.opened = []; window.open = (url) => { opened.push(url); return null; }");
+  for (const page of ["faq/", "device-logs/"]) {
+    await navigate(page);
+    await evaluate("opened.length = 0; document.querySelector('.ht-head__brand').click(); [...document.querySelectorAll('.ht-head a')].find(a => a.textContent.trim() === 'Get started').click()");
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert.deepEqual(await evaluate("opened"), [base, base], `From ${page} the start page opens beside the running log`);
+    assert.equal(await evaluate("window.navigationToken === 'retained' && fixture.opened && fixture.closes === 0"), true, "The start page ended the log");
+    assert.equal(await evaluate("location.href"), base + page);
+  }
+  await evaluate("{ const away = document.createElement('a'); away.href = 'https://example.org/'; document.body.append(away); opened.length = 0; away.click(); away.remove(); }");
+  assert.deepEqual(await evaluate("opened"), ["https://example.org/"]);
+  assert.equal(await evaluate(leaves), false, "A running log must hold the page");
+  await evaluate("fixture.emit('Still running\\n')");
+  await until("logRoot.querySelector('[data-log-output]').textContent.includes('Still running')", "The log goes on");
+  await navigate("faq/");
   await navigate("panels/");
   await until("!!document.querySelector('.ht-device-info')", "Panels loaded");
   await click(".ht-device-info");
@@ -176,11 +216,14 @@ try {
   await browser.send("Emulation.clearDeviceMetricsOverride");
   await navigate("device-logs/", ".ht-serial-status");
   const snapshot = await evaluate("document.querySelector('[data-log-output]').textContent");
+  browser.dialogs.length = 0;
   await browser.send("Page.reload");
   await until("!!document.querySelector('[data-log-connect]') && !document.querySelector('[data-log-connect]').disabled", "Reload logger");
+  assert.deepEqual(browser.dialogs, ["beforeunload"], "The browser asks before a reload ends the log");
   assert.equal(await evaluate("document.querySelector('[data-log-output]').textContent"), snapshot, "Full reload lost captured output");
   assert.equal(await evaluate("fixture.requests"), 0, "Reload must not reconnect automatically");
   assert.equal(await headerVisible(), false, "A restored log is not an active USB connection");
+  assert.equal(await evaluate(leaves), true, "Without a connection nothing holds the page");
 
   // The addresses of the old docs lead to the start page's steps.
   for (const [page, step] of [["installer/", "#yours"], ["flashing/", "#yours"], ["home-assistant-setup/", "#connect"], ["installer/#add-your-tiles", "#tiles"]]) {
@@ -218,14 +261,18 @@ try {
   await until("!document.querySelector('#installer-flash').disabled && fixture.requests === 1", "Cancelled flash chooser");
   assert.equal(await evaluate("fixture.writes"), 0);
   await evaluate("fixture.cancelChooser = false");
-  const leaves = "(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return !event.defaultPrevented; })()";
   assert.equal(await evaluate(leaves), true, "Nothing holds the page before a flash");
   await click("#installer-flash");
   await until("!!fixture.finishWrite", "Simulated update reached flash write");
   assert.equal(await evaluate("document.querySelector('.ht-serial-status').textContent"), "Flashing · 48%");
   // The start page loads as a whole page: a link followed now would end the
-  // flash, so the browser asks first.
+  // flash. It opens beside it, and the browser asks before a reload.
   assert.equal(await evaluate(leaves), false, "A running flash must hold the page");
+  await evaluate("window.navigationToken = 'flashing'; window.opened = []; window.open = (url) => { opened.push(url); return null; }; for (const link of document.querySelectorAll('.ht-head a:not([target]), .ht-serial-status, a.f-link')) link.click()");
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(await evaluate("window.navigationToken"), "flashing", "A link ended the flash");
+  assert.equal(await evaluate("location.href.replace(/#.*/, '')"), start);
+  assert.ok((await evaluate("opened")).includes(base + "device-logs/") && (await evaluate("opened")).includes(base + "first-dashboard/"), "Docs open beside the flash");
   assert.equal(await evaluate("document.querySelector('#installer-clear-log').disabled"), true, "A running flash must keep its log");
   assert.equal(await evaluate("document.querySelector('#installer-progress-panel').hidden"), false);
   await evaluate("fixture.finishWrite()");

@@ -1,17 +1,19 @@
-import { mountSerialStatus } from "./serial-status.mjs?v=serial-navigation-3";
+import { guardSerialSession } from "./serial-guard.mjs?v=1";
+import { mountSerialStatus } from "./serial-status.mjs?v=serial-navigation-4";
 import { serialActivity } from "./serial-activity.mjs?v=serial-navigation-3";
 import { mountTocEndSpace } from "./toc-end-space.mjs?v=2";
 
 const baseUrl = new URL("../../", import.meta.url);
 mountSerialStatus(document, baseUrl);
+guardSerialSession();
 
 // Load each interactive page once, without making documentation navigation
 // wait for esptool's CDN. The page modules retain their controls and sessions.
 const components = [
   { selector: "[data-device-logs]", status: "[data-log-status]", source: "logs",
-    module: "./device-logs.mjs?v=device-logs-7" },
+    module: "./device-logs.mjs?v=device-logs-8" },
   { selector: "[data-hometiles-installer]", status: "#installer-status", source: "installer",
-    module: "./installer.mjs?v=installer-ui-20" },
+    module: "./installer.mjs?v=installer-ui-21" },
 ];
 
 function update() {

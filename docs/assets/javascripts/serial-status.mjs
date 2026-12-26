@@ -13,8 +13,8 @@ export function mountSerialStatus(document, baseUrl) {
   title.after(link);
   serialActivity.subscribe(({ source, label, kind, active }) => {
     link.hidden = !active;
-    const page = source === "installer" ? "installer/" : "device-logs/";
-    link.href = new URL(page, baseUrl).href;
+    // The flasher is a step of the start page, the one that runs it.
+    link.href = source === "installer" ? new URL("#flash", window.location.href).href : new URL("device-logs/", baseUrl).href;
     link.dataset.kind = kind;
     text.textContent = label;
     link.title = `${label} — Open ${source === "installer" ? "firmware installer" : "device logs"}`;

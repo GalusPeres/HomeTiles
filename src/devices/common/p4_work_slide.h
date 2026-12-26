@@ -19,6 +19,7 @@ namespace p4_work_slide {
 struct Next {
   p4_dsi_slide::RowFrame* frame = nullptr;
   bool again = false;                        // in: the last one did not come about, also if it is the same
+  uint32_t work_page = 0;                    // in: where it goes (p4_work_pages::place_in)
   bool redrawn = false;                      // the new page was drawn since
   const p4_work_pages::Layout* at = nullptr;  // a trial: there, and copied whole
 };

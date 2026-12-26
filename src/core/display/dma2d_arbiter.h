@@ -18,6 +18,10 @@ namespace dma2d_arbiter {
 // true = the lock is held and unlock() is mandatory. false = timed out.
 bool lock(uint32_t timeout_ms);
 void unlock();
+// For one that needs the engine again at once: unlocks it, and a moment is
+// given to another core that waits for it. Without that the next lock() of the
+// same task mostly comes first.
+void hand_over();
 
 }  // namespace dma2d_arbiter
 

@@ -126,6 +126,7 @@ DRAM_ATTR bool g_whole_grouped = false;  // the bridge is told of the short list
 bool g_work_ready = false;
 DRAM_ATTR bool g_work = false;  // this slide
 DRAM_ATTR p4_work_slide::Shown g_work_shown;
+volatile bool g_work_behind = false;  // the last picture is not quite where the page is
 bool g_work_trial = false;
 DRAM_ATTR BridgeWay g_driver_way;
 DRAM_ATTR BridgeWay g_ring_way;
@@ -358,8 +359,13 @@ struct Composed {
 bool compose_work(p4_work_slide::Next& next) {
   static p4_work_pages::Layout trial_at;
   portENTER_CRITICAL(&g_lock);
-  const int32_t place = g_is_card ? g_run.next() : g_motion.next(static_cast<uint32_t>(esp_timer_get_time()));
+  const int32_t wanted = g_is_card ? g_run.next() : g_motion.next(static_cast<uint32_t>(esp_timer_get_time()));
   portEXIT_CRITICAL(&g_lock);
+  // Along the panel's rows each work page has places of its own.
+  const bool along_rows = !g_is_card && !g_work_trial && way_is_upright(g_way) != g_panel.lies;
+  const int32_t last = g_composed.place == INT32_MIN ? 0 : g_composed.place;
+  const int32_t place = along_rows ? p4_work_pages::place_in(next.work_page, wanted, last, g_length) : wanted;
+  g_work_behind = place != wanted;
   Composed now = g_composed;
   now.place = place;
   now.opened = g_opened;
@@ -1027,10 +1033,15 @@ void log_trials(const Tested& tested) {
 // after a slide in which the head moved along, and after the first one.
 uint32_t g_state_ms = 0;
 bool g_slid = false;
+#if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
+constexpr bool kEverySlide = true;
+#else
+constexpr bool kEverySlide = false;
+#endif
 void log_state() {
   if (g_work_ready) {
     const p4_work_slide::Report made = p4_work_slide::report();
-    Serial.printf("[Slide/%s] Work pages: %lu pictures made, %lu us each, longest %lu us, %lu shown twice\n", g_config.device_name,
+    Serial.printf("[Slide/%s] Work pages, way %d: %lu pictures made, %lu us each, longest %lu us, %lu shown twice\n", g_config.device_name, static_cast<int>(g_way),
                   static_cast<unsigned long>(made.made), static_cast<unsigned long>(made.average_us),
                   static_cast<unsigned long>(made.longest_us), static_cast<unsigned long>(made.repeated));
     return;
@@ -1230,7 +1241,7 @@ void service() {
   } else if (!g_ending && !g_ring_on) {
     drop_copies();
     const bool fallback = g_work_ready || g_sideways_kind < 0 || !cards_ready();
-    if (g_slid && (!g_state_ms || (fallback && millis() - g_state_ms > 60000U))) {
+    if (g_slid && (!g_state_ms || (g_work_ready && kEverySlide) || (fallback && millis() - g_state_ms > 60000U))) {
       g_state_ms = millis() | 1U;
       log_state();
     }
@@ -1277,7 +1288,7 @@ bool settled() {
   portENTER_CRITICAL(&g_lock);
   const bool done = g_is_card ? g_run.done() : g_motion.settled();
   portEXIT_CRITICAL(&g_lock);
-  return done && (!g_work || p4_work_slide::idle());
+  return done && (!g_work || (p4_work_slide::idle() && !g_work_behind));
 }
 
 void end() {

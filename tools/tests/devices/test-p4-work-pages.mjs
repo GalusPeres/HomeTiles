@@ -65,7 +65,9 @@ int main() {
         for (size_t i = 0; i < pixels; ++i) { old_page[i] = static_cast<uint16_t>(dice() & 0x7FFF); new_page[i] = 0x8000; }
         WorkPage holds[2];
         holds[0].begin(); holds[1].begin();
-        int d = 0, speed = small ? 5 : 26; bool open = false; int opened_at = -1;
+        int d = 0, was = 0, speed = small ? 5 : 26; bool open = false; int opened_at = -1;
+        // Along the rows the pictures are where their work page can have them.
+        const bool placed = way_is_upright(way) != s.lies && run % 4 != 3;
         for (int n = 0; n < (small ? 60 : 56); ++n) {
           // The finger pulls, turns round and lets go; until the page is drawn
           // only its first pixels come in.
@@ -77,7 +79,15 @@ int main() {
           if (small) { if (dice() % 9 == 0) speed = static_cast<int>(dice() % 23) - 9; }
           else speed = n < 40 ? 26 : 90;
           d = std::clamp(d + speed, 0, open ? length : std::min(length, 16));
-          if (n == (small ? 59 : 55)) d = run % 2 ? 0 : length;
+          if (n >= (small ? 57 : 53)) d = run % 2 ? 0 : length;
+          const int wanted = d;
+          if (placed) {
+            d = place_in(n & 1, wanted, was, length);
+            if (wanted >= was ? d < was || d > wanted : d > was || d < wanted) fail("a place beyond the finger's", wanted, was, d);
+            if (std::abs(d - wanted) > 3) fail("too far behind", wanted, was, d);
+            if (n == (small ? 59 : 55) && d != wanted) fail("not at the end", wanted, was, d);
+            was = d;
+          }
           const bool new_head = open && d * 2 > length;
           compose_rows(frame, panel, way, d, old_page.data(), new_page.data(), new_head ? new_page.data() : old_page.data(), Moving());
           if (!parts_of(frame, shape, old_page.data(), new_page.data(), picture)) fail("parts", w, flipped, with_head, d);
@@ -109,6 +119,7 @@ int main() {
             bytes += piece.bytes;
           }
           if (bytes != pixels * 2) fail("not a whole picture", bytes);
+          d = wanted;
           // What it should be: the bands themselves.
           uint32_t band = 0; size_t at = 0;
           for (int row = 0; row < s.h; ++row) {

@@ -46,6 +46,29 @@ constexpr int32_t kCopyCost = 1800;
 // next ones, too: without them the head stayed where it was and the whole page
 // was copied again and again.
 constexpr int64_t kPicturesAhead = 4;
+// The panel's DMA reads whole words: along the rows a picture can only begin at
+// every fourth pixel of its work page.
+constexpr int32_t kWord = 4;
+
+// How far a page that moves along the rows is in the next picture, when it goes
+// into this work page (0 or 1) and the last picture had it at `last`. A page
+// that has moved on by a whole number of words is in its place there already;
+// by anything else all of it is copied again, 22 ms on the V2 for a picture
+// that lasts 14.6 (2026-12-26). So one work page has it at 0, 4, 8, ... and the
+// other one at 2, 6, 10, ...: two pixels at a time, never beyond `wanted`. The
+// end of the way is always reached.
+constexpr int32_t place_in(uint32_t work_page, int32_t wanted, int32_t last, int32_t length) {
+  const int32_t first = work_page ? kWord / 2 : 0;
+  int32_t place = last;
+  if (wanted > last) {
+    place = wanted - ((wanted - first) % kWord + kWord) % kWord;
+    if (place < last) place = last;
+  } else if (wanted < last) {
+    place = wanted + ((first - wanted) % kWord + kWord) % kWord;
+    if (place > last) place = last;
+  }
+  return place == last && (wanted == 0 || wanted == length) ? wanted : place;
+}
 
 struct Parts {
   Part list[kMostParts];
@@ -80,9 +103,13 @@ struct Shape {
 
 namespace detail {
 
-// It lies as in its page, only some rows further down: it stays when the page
+// It lies as in its page, only some rows further down and up to a word before
+// its place there (place_in), always on the same side: it stays when the page
 // has moved on.
-inline bool stays(const Part& part) { return part.x == part.from_x && part.y >= part.from_y && part.y - part.from_y <= 2; }
+inline bool stays(const Part& part) {
+  const int32_t before = part.from_x - part.x;
+  return before >= 0 && before < kWord && part.y >= part.from_y && part.y - part.from_y <= 2;
+}
 
 inline bool same_place(const Part& a, const Part& b) {
   return a.page == b.page && a.x - a.from_x == b.x - b.from_x && a.y - a.from_y == b.y - b.from_y;
@@ -204,7 +231,7 @@ class WorkPage {
     const auto consider = [&](Layout layout) {
       if (layout.rows < 0) layout.rows += shape.rows;
       if (layout.rows >= shape.rows) layout.rows -= shape.rows;
-      layout.pixels = layout.pixels / 4 * 4;
+      layout.pixels = (layout.pixels - (layout.pixels % kWord + kWord) % kWord);
       if (layout.pixels <= -shape.width || layout.pixels >= shape.width) return;
       if (best.cost >= 0 && best.layout.rows == layout.rows && best.layout.pixels == layout.pixels) return;
       try_layout(shape, picture, layout, best, spare, rest);

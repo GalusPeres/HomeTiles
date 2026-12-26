@@ -28,6 +28,10 @@ constexpr uint32_t kTaskStack = 4096;
 constexpr UBaseType_t kTaskPriority = 6;
 // The finger's place is taken as late as the copies allow, this much early.
 constexpr int32_t kEarlyUs = 3500;
+// So many pixels, some 2 ms, and the engine goes round: the loop's bands of the
+// new page wait for it meanwhile, and the page came 100 ms later on the V2
+// (2026-12-26, 128 of its 179 ms were this wait).
+constexpr int32_t kTurnPixels = 80000;
 // What stays free beside the work pages.
 constexpr size_t kReserve = 2 * 1024 * 1024;
 
@@ -74,37 +78,30 @@ bool IRAM_ATTR copied(async_memcpy_dma2d_handle_t, async_memcpy_dma2d_event_data
   return woken == pdTRUE;
 }
 
-// One engine for the PPA, the JPEG decoder and this (dma2d_arbiter.h).
-bool copy(const Plan& plan, uint8_t* to) {
-  if (!plan.count) return true;
-  if (!dma2d_arbiter::lock(kCopyTimeoutMs)) return false;
-  bool ok = true;
+// `rows` rows of a part, from its row `first` on.
+bool submit(const Part& part, int32_t first, int32_t rows, uint8_t* to) {
+  async_memcpy_dma2d_trans_desc_t job = {};
+  job.src_buffer = g_pages[part.page];
+  job.src_stride = job.dst_stride = static_cast<uint32_t>(g_shape.width);
+  job.src_height = static_cast<uint32_t>(g_shape.rows);
+  job.src_x = static_cast<uint32_t>(part.from_x);
+  job.src_y = static_cast<uint32_t>(part.from_y + first);
+  job.dst_buffer = to;
+  job.dst_height = static_cast<uint32_t>(g_shape.all_rows());
+  job.dst_x = static_cast<uint32_t>(part.x);
+  job.dst_y = static_cast<uint32_t>(part.y + first);
+  job.copy_width = static_cast<uint32_t>(part.w);
+  job.copy_height = static_cast<uint32_t>(rows);
+  job.pixel_format = ESP_COLOR_FOURCC_RGB16;
+  if (xSemaphoreTake(g_slots, pdMS_TO_TICKS(kCopyTimeoutMs)) != pdTRUE) return false;
+  if (esp_async_memcpy_dma2d(g_dma, &job, copied, nullptr) == ESP_OK) return true;
+  xSemaphoreGive(g_slots);
+  return false;
+}
+
+// All of them are back when every slot is free again.
+bool all_back() {
   uint32_t taken = 0;
-  for (uint32_t i = 0; i < plan.count && ok; ++i) {
-    const Part& part = plan.copies[i];
-    async_memcpy_dma2d_trans_desc_t job = {};
-    job.src_buffer = g_pages[part.page];
-    job.src_stride = job.dst_stride = static_cast<uint32_t>(g_shape.width);
-    job.src_height = static_cast<uint32_t>(g_shape.rows);
-    job.src_x = static_cast<uint32_t>(part.from_x);
-    job.src_y = static_cast<uint32_t>(part.from_y);
-    job.dst_buffer = to;
-    job.dst_height = static_cast<uint32_t>(g_shape.all_rows());
-    job.dst_x = static_cast<uint32_t>(part.x);
-    job.dst_y = static_cast<uint32_t>(part.y);
-    job.copy_width = static_cast<uint32_t>(part.w);
-    job.copy_height = static_cast<uint32_t>(part.h);
-    job.pixel_format = ESP_COLOR_FOURCC_RGB16;
-    if (xSemaphoreTake(g_slots, pdMS_TO_TICKS(kCopyTimeoutMs)) != pdTRUE) {
-      ok = false;
-      break;
-    }
-    if (esp_async_memcpy_dma2d(g_dma, &job, copied, nullptr) != ESP_OK) {
-      xSemaphoreGive(g_slots);
-      ok = false;
-    }
-  }
-  // All of them are back when every slot is free again.
   while (taken < kBacklog && xSemaphoreTake(g_slots, pdMS_TO_TICKS(kCopyTimeoutMs)) == pdTRUE) ++taken;
   if (taken < kBacklog) {
     // One never came back and may still write: the engine stays taken, too.
@@ -112,6 +109,32 @@ bool copy(const Plan& plan, uint8_t* to) {
     return false;
   }
   for (uint32_t i = 0; i < kBacklog; ++i) xSemaphoreGive(g_slots);
+  return true;
+}
+
+// One engine for the PPA, the JPEG decoder and this (dma2d_arbiter.h).
+bool copy(const Plan& plan, uint8_t* to) {
+  if (!plan.count) return true;
+  if (!dma2d_arbiter::lock(kCopyTimeoutMs)) return false;
+  int32_t left = kTurnPixels;
+  bool ok = true;
+  for (uint32_t i = 0; i < plan.count && ok; ++i) {
+    const Part& part = plan.copies[i];
+    for (int32_t first = 0; first < part.h && ok;) {
+      if (left < part.w) {
+        if (!all_back()) return false;
+        dma2d_arbiter::hand_over();
+        if (!dma2d_arbiter::lock(kCopyTimeoutMs)) return false;
+        left = kTurnPixels;
+      }
+      int32_t rows = left / part.w;
+      if (rows > part.h - first) rows = part.h - first;
+      ok = submit(part, first, rows, to);
+      first += rows;
+      left -= rows * part.w;
+    }
+  }
+  if (!all_back()) return false;
   dma2d_arbiter::unlock();
   return ok;
 }
@@ -121,6 +144,8 @@ bool make() {
   Next next;
   next.frame = &g_room->frame;
   next.again = g_again;
+  const int32_t page = g_shown_page == 0 ? 1 : 0;
+  next.work_page = static_cast<uint32_t>(page);
   if (!g_compose(next)) return false;
   g_again = true;
   const uint32_t started = static_cast<uint32_t>(esp_timer_get_time());
@@ -128,7 +153,6 @@ bool make() {
   if (next.redrawn) {
     for (WorkPage& holds : g_room->holds) holds.changed(1);
   }
-  const int32_t page = g_shown_page == 0 ? 1 : 0;
   WorkPage& holds = g_room->holds[page];
   if (next.at) holds.begin();
   Plan& plan = g_room->plan;

@@ -58,7 +58,15 @@ assert.match(body(slide, 'void start_over(What broken) {'), /p4_slide_tests::sto
 assert.match(body(slide, 'Trial try_ring('), /since_us\(g_last_us\) < 6 \* period_us/);
 assert.match(body(slide, 'bool settled() {'), /since_us\(g_last_us\) > 200000U/);
 // What the log of a slide without its own way needs to say why.
-assert.match(body(slide, 'void service() {'), /g_slid && \(!g_state_ms \|\| \(fallback && millis\(\) - g_state_ms > 60000U\)\)[\s\S]*log_state\(\);/);
+assert.match(body(slide, 'void service() {'), /g_slid && \(!g_state_ms \|\| \(g_work_ready && kEverySlide\) \|\| \(fallback && millis\(\) - g_state_ms > 60000U\)\)[\s\S]*log_state\(\);/);
+// The work pages have every second pixel only while a page moves along the
+// rows: the slide is over when the page is where it belongs, not before.
+assert.match(body(slide, 'bool compose_work(p4_work_slide::Next& next) {'),
+  /along_rows \? p4_work_pages::place_in\(next\.work_page, wanted, last, g_length\) : wanted;\n\s*g_work_behind = place != wanted;/);
+// The loop draws the new page with the same engine: it goes round while the
+// work pages are filled.
+const filled = read('src/devices/common/p4_work_slide.cpp');
+assert.match(body(filled, 'bool copy(const Plan& plan, uint8_t* to) {'), /if \(!all_back\(\)\) return false;\n\s*dma2d_arbiter::hand_over\(\);\n\s*if \(!dma2d_arbiter::lock\(kCopyTimeoutMs\)\) return false;/);
 // Up and down by one pixel: every piece starts on a 64 bit word (read 16 bit
 // at a time the panel ran dry, V2 b19), three copies hold the page one to
 // three pixels further on. They go when no picture needs them any more.
@@ -88,9 +96,13 @@ before(make, 'g_again = true;', 'g_again = false;', 'one that was not made is ma
 assert.match(work, /bool idle\(\) \{ return g_waiting_page < 0 && !g_making && !g_again; \}/);
 assert.match(body(work, 'void task(void*) {'), /if \(!g_on \|\| g_waiting_page >= 0\) continue;/, 'never a second one before the first is shown');
 const copying = body(work, 'bool copy(const Plan& plan, uint8_t* to) {');
-before(copying, 'dma2d_arbiter::lock(', 'esp_async_memcpy_dma2d(', 'not beside the PPA or the JPEG decoder');
-assert.match(copying, /if \(taken < kBacklog\) \{[^}]*g_broken = true;\s*return false;/, 'a copy that never came back keeps the engine');
-assert.match(body(slide, 'bool settled() {'), /return done && \(!g_work \|\| p4_work_slide::idle\(\)\);/);
+before(copying, 'dma2d_arbiter::lock(', 'submit(', 'not beside the PPA or the JPEG decoder');
+assert.equal(work.match(/esp_async_memcpy_dma2d\(g_dma/g).length, 1, 'nothing is copied but in submit()');
+assert.equal(work.match(/[^_]submit\(/g).length, 2, 'which only copy() asks for');
+before(copying, 'if (!all_back()) return false;', 'dma2d_arbiter::hand_over();', 'nothing of it still runs when another one has the engine');
+assert.match(copying, /if \(!all_back\(\)\) return false;\n\s*dma2d_arbiter::unlock\(\);\n\s*return ok;/);
+assert.match(body(work, 'bool all_back() {'), /if \(taken < kBacklog\) \{[^}]*g_broken = true;\s*return false;/, 'a copy that never came back keeps the engine');
+assert.match(body(slide, 'bool settled() {'), /return done && \(!g_work \|\| \(p4_work_slide::idle\(\) && !g_work_behind\)\);/);
 assert.match(body(slide, 'void end() {'), /if \(g_work\) p4_work_slide::end\(\);/);
 assert.match(slide, /return efuse_hal_chip_revision\(\) >= 300;/);
 assert.match(body(slide, 'bool begin(const Start& wanted) {'), /const bool along_rows = upright != wanted\.lies;\s*g_both = along_rows && !way_uncovers\(wanted\.way\) && [^;]*!display_slide::only_pulled\(\);\s*if \(g_copies && along_rows && \(g_both \|\| way_uncovers\(wanted\.way\)\)\) make_copies\(0\);/);

@@ -763,6 +763,19 @@ void WebAdminServer::handleRestart() {
 // (left, right, top, bottom), POST takes "left", "right", "top" and "bottom"
 // (0 off, 1 Settings, 2 Home, 3 Back, 4 screensaver) and answers what the
 // panel keeps (one action per edge; a hidden Settings tile keeps its swipe).
+void WebAdminServer::handleSaveHaSetup() {
+  webAdminMarkActivity();
+  const String value = server.arg("enabled");
+  const bool enabled = value == "1" || value == "true" || value == "on";
+  if (!configManager.saveHaSetup(enabled)) {
+    sendJsonError(server, 500, "Save failed");
+    return;
+  }
+  Serial.printf("[Dashboard] Changes from Home Assistant: %s\n", enabled ? "on" : "off");
+  server.send(200, "application/json", enabled ? "{\"success\":true,\"enabled\":true}"
+                                               : "{\"success\":true,\"enabled\":false}");
+}
+
 void WebAdminServer::handleGestures() {
   webAdminMarkActivity();
   if (server.method() == HTTP_POST) {

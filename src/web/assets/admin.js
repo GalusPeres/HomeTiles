@@ -1260,6 +1260,22 @@ async function saveGestureEdge(select) {
       }
     });
   }
+
+// Whether Home Assistant may change pages and tiles (web_admin_remote.h).
+async function saveHaSetup(box) {
+  const wanted = box.checked;
+  try {
+    const response = await fetch('/api/home-assistant/setup', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'enabled=' + (wanted ? '1' : '0')
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+  } catch (error) {
+    box.checked = !wanted;
+    showNotification(t('networkErrorSave'), false);
+  }
+}
   // Optional Web Admin password section (Settings tab). The password never
   // leaves the browser: auth.js derives a PBKDF2-HMAC-SHA256 key and the
   // panel stores only salt, iteration count and key.

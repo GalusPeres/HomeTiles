@@ -3677,6 +3677,23 @@ bool TileConfig::updateFolder(uint16_t folder_id, const String& name, const Stri
   return false;
 }
 
+bool TileConfig::setFolderParent(uint16_t folder_id, uint16_t parent_id) {
+  if (folder_id == kRootFolderId || folder_id == parent_id || !folderExists(parent_id)) return false;
+  for (auto& entry : folders) {
+    if (entry.id != folder_id) continue;
+    if (entry.parent_id == parent_id) return true;
+    const uint16_t before = entry.parent_id;
+    entry.parent_id = parent_id;
+    if (!saveFolders()) {
+      entry.parent_id = before;
+      return false;
+    }
+    view_revision_ = view_revision_ + 1;
+    return true;
+  }
+  return false;
+}
+
 bool TileConfig::isFolderPinEnabled(uint16_t folder_id) const {
   const FolderEntry* entry = getFolder(folder_id);
   return entry && entry->id != kRootFolderId && entry->pin_enabled &&

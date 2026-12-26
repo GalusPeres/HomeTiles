@@ -2,7 +2,7 @@
 #define WEB_ADMIN_H
 
 #include <Arduino.h>
-#include <WebServer.h>
+#include "src/web/server/admin_http_server.h"
 #include "src/core/config/config_manager.h"
 #include "src/core/firmware/github_update.h"
 #include "src/network/bridge/ha_bridge_config.h"
@@ -60,6 +60,8 @@ public:
   void handleGetTiles();
   void handleSaveTiles();
   void handleReorderTiles();
+  // POST /api/tiles/move: a tile to another place, also on another page.
+  void handleMoveTile();
   void handleGetFolders();
   void handleGetFolderTab();
   void handleSaveFolderAccess();
@@ -84,6 +86,9 @@ public:
   void handleSaveHeadSwitch();
   void handleSaveHomeHead();
   void handleGestures();
+  // POST /api/home-assistant/setup: whether Home Assistant may change the
+  // dashboard (handlers/web_admin_remote.h).
+  void handleSaveHaSetup();
   void handleSaveTheme();
   void handleLocalCamera();
   void handleNotifications();
@@ -136,7 +141,7 @@ public:
   String getStatusJSON();
 
   // Public access to server for handler methods
-  WebServer server;
+  AdminHttpServer server;
 
 private:
   bool running;

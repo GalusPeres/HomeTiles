@@ -1032,6 +1032,8 @@ public:
   bool folderExists(uint16_t folder_id) const;
   bool createFolder(uint16_t parent_id, const String& name, const String& icon, uint16_t& out_id);
   bool updateFolder(uint16_t folder_id, const String& name, const String& icon);
+  // A folder's tile moved to another page (Web Admin handleMoveTile).
+  bool setFolderParent(uint16_t folder_id, uint16_t parent_id);
   // An unnamed folder's name, "Folder 17" in the panel's language, as the
   // Web Admin's tab shows it.
   static String unnamedFolderName(uint16_t folder_id);

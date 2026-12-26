@@ -25,7 +25,7 @@
 using namespace web_admin_handlers;
 
 void WebAdminServer::handleCreateScreenshot() {
-  ui_screenshot::Picture picture;
+  PsramBytes picture;
   const char* error = "";
   String body;
   if (!ui_screenshot::take(picture, error)) {

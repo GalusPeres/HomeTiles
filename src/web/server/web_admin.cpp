@@ -7,6 +7,7 @@
 #include "src/web/server/web_admin_utils.h"
 #include "src/web/server/web_background_send.h"
 #include "src/web/server/web_touch_first.h"
+#include "src/web/server/handlers/web_admin_remote.h"
 #include "src/core/display/display_manager.h"
 #include "src/web/server/auth/web_admin_auth.h"
 #include "src/core/diagnostics/loop_stall.h"
@@ -229,6 +230,8 @@ bool WebAdminServer::start() {
               guarded(withStorageHold([this]() { this->handleSaveTiles(); })));
     server.on("/api/tiles/reorder", HTTP_POST,
               guarded(withStorageHold([this]() { this->handleReorderTiles(); })));
+    server.on("/api/tiles/move", HTTP_POST,
+              guarded(withStorageHold([this]() { this->handleMoveTile(); })));
     server.on("/api/folders", HTTP_GET,
               guarded([this]() { this->handleGetFolders(); }));
     server.on("/api/folders/tab", HTTP_GET,
@@ -269,6 +272,8 @@ bool WebAdminServer::start() {
               guarded(withStorageHold([this]() { this->handleSaveHardwareIo(); })));
     server.on("/api/display/tile-borders", HTTP_POST,
               guarded(withStorageHold([this]() { this->handleSaveTileBorders(); })));
+    server.on("/api/home-assistant/setup", HTTP_POST,
+              guarded(withStorageHold([this]() { this->handleSaveHaSetup(); })));
     server.on("/api/display/gestures", HTTP_GET,
               guarded([this]() { this->handleGestures(); }));
     server.on("/api/display/gestures", HTTP_POST,
@@ -397,6 +402,7 @@ void WebAdminServer::handle() {
   g_heap_drop_named = false;
   server.handleClient();
   loop_stall::webIdle();
+  web_admin_remote::service(*this);
   const uint32_t lowest_after = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
   if (!g_heap_drop_named && lowest_after + kHeapDropBytes < lowest_before) {
     Serial.printf("[Mem] Web Admin lowered the internal minimum %u -> %u KB outside a request handler\n",

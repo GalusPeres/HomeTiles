@@ -244,8 +244,10 @@ void sendBesideDisplay(WebServer& server, int code, const char* content_type, St
     server.send(code, content_type, body);
     return;
   }
-  // A picture is packed already.
-  const bool packs = body.length() >= kPackFromBytes && strncmp(content_type, "image/", 6) != 0 && wantsPacked(server);
+  // A picture is packed already; the Bridge takes the bytes as they are
+  // (AdminHttpServer::answer, no connection).
+  const bool packs = body.length() >= kPackFromBytes && strncmp(content_type, "image/", 6) != 0 &&
+                     server.client().fd() >= 0 && wantsPacked(server);
   if (packs && web_background_send::take_packed(std::move(body))) {
     server.sendHeader("Content-Encoding", "gzip");
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);

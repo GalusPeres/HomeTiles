@@ -27,37 +27,15 @@ namespace {
 constexpr uint32_t kJpegQuality = 92;
 
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-// The encoder's bytes in PSRAM, as many as come. fmt2jpg() has a fixed 128 KB
-// instead and cuts what is longer without a word: a screensaver photo at this
-// quality can be.
-struct Growing {
-  uint8_t* data = nullptr;
-  size_t size = 0;
-  size_t room = 0;
-  bool failed = false;
-};
-
+// Into PSRAM, as many bytes as come. fmt2jpg() has a fixed 128 KB instead and
+// cuts what is longer without a word: a screensaver photo at this quality can be.
 size_t append(void* arg, size_t, const void* data, size_t length) {
-  Growing& to = *static_cast<Growing*>(arg);
-  if (!data || length == 0 || to.failed) return 0;
-  if (length > to.room - to.size) {
-    const size_t room = std::max(to.size + length, to.room ? to.room * 2 : static_cast<size_t>(64 * 1024));
-    uint8_t* bigger = static_cast<uint8_t*>(heap_caps_realloc(to.data, room, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (!bigger) {
-      to.failed = true;
-      return 0;
-    }
-    to.data = bigger;
-    to.room = room;
-  }
-  memcpy(to.data + to.size, data, length);
-  to.size += length;
-  return length;
+  return data && static_cast<PsramBytes*>(arg)->append(data, length) ? length : 0;
 }
 
 // No JPEG encoder in this chip: the esp32-camera converter (Apache-2.0) that
 // comes with the Arduino core.
-bool encode(const uint8_t* pixels, size_t bytes, int32_t width, int32_t height, Picture& out, const char*& error) {
+bool encode(const uint8_t* pixels, size_t bytes, int32_t width, int32_t height, PsramBytes& out, const char*& error) {
   // It takes RGB565 as big-endian unless told otherwise, LVGL's snapshot has
   // the low byte first; and it halves the colors' resolution unless told.
   jpgSetRgb565BE(false);
@@ -66,24 +44,20 @@ bool encode(const uint8_t* pixels, size_t bytes, int32_t width, int32_t height, 
   Serial.printf("[S3Diag/Screenshot] input=%ldx%ld cf=RGB565 rgb565_be=0 bytes=%u\n", static_cast<long>(width),
                 static_cast<long>(height), static_cast<unsigned>(bytes));
 #endif
-  Growing jpeg;
   const bool encoded =
       fmt2jpg_cb(const_cast<uint8_t*>(pixels), bytes, static_cast<uint16_t>(width), static_cast<uint16_t>(height),
-                 PIXFORMAT_RGB565, static_cast<uint8_t>(kJpegQuality), append, &jpeg);
-  if (!encoded || jpeg.failed || jpeg.size == 0) {
-    free(jpeg.data);
-    error = jpeg.failed ? "Not enough memory for the JPEG" : "JPEG software encoding failed";
-    return false;
-  }
-  out.own(jpeg.data, jpeg.size);
-  return true;
+                 PIXFORMAT_RGB565, static_cast<uint8_t>(kJpegQuality), append, &out);
+  if (encoded && !out.failed() && out.size()) return true;
+  error = out.failed() ? "Not enough memory for the JPEG" : "JPEG software encoding failed";
+  out.reset();
+  return false;
 }
 #else
 // Other 2D-DMA users hold the arbiter for at most one frame or decode, so
 // waiting this long lets a requested screenshot finish instead of failing.
 constexpr uint32_t kArbiterTimeoutMs = 2000;
 
-bool encode(const uint8_t* pixels, size_t bytes, int32_t width, int32_t height, Picture& out, const char*& error) {
+bool encode(const uint8_t* pixels, size_t bytes, int32_t width, int32_t height, PsramBytes& out, const char*& error) {
   jpeg_encode_memory_alloc_cfg_t output_mem_cfg = {};
   output_mem_cfg.buffer_direction = JPEG_ENC_ALLOC_OUTPUT_BUFFER;
   size_t capacity = 0;
@@ -144,7 +118,7 @@ bool encode(const uint8_t* pixels, size_t bytes, int32_t width, int32_t height, 
 
 // The snapshot's rows without what LVGL leaves between them, in memory the
 // encoder takes.
-bool encode_snapshot(const lv_draw_buf_t* draw_buf, Picture& out, const char*& error) {
+bool encode_snapshot(const lv_draw_buf_t* draw_buf, PsramBytes& out, const char*& error) {
   if (!draw_buf || !draw_buf->data) {
     error = "Screenshot buffer missing";
     return false;
@@ -288,19 +262,7 @@ bool blendArgb8888OverRgb565(lv_draw_buf_t* base,
 
 }  // namespace
 
-void Picture::reset() {
-  free(data_);
-  data_ = nullptr;
-  size_ = 0;
-}
-
-void Picture::own(uint8_t* data, size_t size) {
-  reset();
-  data_ = data;
-  size_ = size;
-}
-
-bool take(Picture& out, const char*& error) {
+bool take(PsramBytes& out, const char*& error) {
   out.reset();
   lv_display_t* disp = displayManager.getDisplay();
   lv_obj_t* screen = lv_screen_active();

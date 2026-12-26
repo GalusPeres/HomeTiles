@@ -85,6 +85,7 @@ static bool persisted_config_equal(const DeviceConfig& a,
          a.popup_close_seconds == b.popup_close_seconds &&
          night_mode::same(a.night, b.night) &&
          a.page_slide == b.page_slide &&
+         a.ha_setup == b.ha_setup &&
          a.auto_sleep_battery_enabled == b.auto_sleep_battery_enabled &&
          a.auto_sleep_battery_seconds == b.auto_sleep_battery_seconds &&
          a.status_time_font_size == b.status_time_font_size &&
@@ -296,6 +297,7 @@ ConfigManager::ConfigManager() {
   config.popup_close_seconds = 60;
   config.night = night_mode::kDefaults;
   config.page_slide = false;
+  config.ha_setup = false;
   config.auto_sleep_battery_enabled = config.auto_sleep_enabled;
   config.auto_sleep_battery_seconds = config.auto_sleep_seconds;
   config.status_time_font_size = 48;
@@ -494,6 +496,7 @@ bool ConfigManager::load() {
   config.night.after_seconds = prefs.getUShort("night_after", night_mode::kDefaults.after_seconds);
   config.night = normalized_night(config.night);
   config.page_slide = prefs.getBool("page_follow", false);
+  config.ha_setup = prefs.getBool("ha_setup", false);
   config.auto_sleep_battery_enabled = prefs.isKey("sleep_bat_en")
                                       ? prefs.getBool("sleep_bat_en", config.auto_sleep_enabled)
                                       : config.auto_sleep_enabled;
@@ -806,6 +809,7 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
   prefs.putUShort("popup_cl_sec", normalize_sleep_seconds(normalized.popup_close_seconds));
   put_night(prefs, normalized_night(normalized.night));
   prefs.putBool("page_follow", normalized.page_slide);
+  prefs.putBool("ha_setup", normalized.ha_setup);
   prefs.putBool("sleep_bat_en", normalized.auto_sleep_battery_enabled);
   prefs.putUShort("sleep_bat_sec", normalized.auto_sleep_battery_seconds);
   prefs.putUChar(STATUS_TIME_FONT_KEY,
@@ -1094,6 +1098,8 @@ bool ConfigManager::saveHeadMicDot(bool enabled) {
 
 bool ConfigManager::savePageSlide(bool enabled) { return saveHeadSwitch(config.page_slide, "page_follow", enabled); }
 
+bool ConfigManager::saveHaSetup(bool enabled) { return saveHeadSwitch(config.ha_setup, "ha_setup", enabled); }
+
 // At most size - 1 bytes, never cutting a UTF-8 character.
 static void copy_utf8(const String& src, char* dst, size_t size) {
   size_t length = src.length() < size - 1 ? src.length() : size - 1;
@@ -1363,6 +1369,7 @@ void ConfigManager::clear() {
   config.head_mic_dot = true;
   config.night = night_mode::kDefaults;
   config.page_slide = false;
+  config.ha_setup = false;
   config.theme = 0;
   config.theme_auto_last = 0;
   config.display_rotated_180 = false;

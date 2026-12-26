@@ -2542,6 +2542,16 @@ autocomplete="new-password" value=")html";
                          paired ? tr.settings_paired : "", paired ? "shield-check" : nullptr);
   // The Web Admin password row folds out its fields (web_admin_security_html.cpp).
   appendWebAdminPasswordSettingsHtml(html, tr);
+  // Whether Home Assistant may change pages and tiles (web_admin_remote.h);
+  // that needs the direct link.
+  if (link) {
+    html += R"html(
+<label class="settings-checkbox"><input type="checkbox" id="ha_setup" onchange="saveHaSetup(this)")html";
+    if (cfg.ha_setup) html += " checked";
+    html += "><span>";
+    appendHtmlEscaped(html, tr.ha_setup_allowed);
+    html += "</span></label>";
+  }
   html += R"html(
 </div>
 </section>

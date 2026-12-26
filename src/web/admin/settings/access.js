@@ -503,3 +503,19 @@
       }
     });
   }
+
+// Whether Home Assistant may change pages and tiles (web_admin_remote.h).
+async function saveHaSetup(box) {
+  const wanted = box.checked;
+  try {
+    const response = await fetch('/api/home-assistant/setup', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'enabled=' + (wanted ? '1' : '0')
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+  } catch (error) {
+    box.checked = !wanted;
+    showNotification(t('networkErrorSave'), false);
+  }
+}

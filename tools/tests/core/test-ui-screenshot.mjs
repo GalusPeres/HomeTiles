@@ -27,7 +27,7 @@ assert.doesNotMatch(read('src/core/i18n/i18n.cpp'), /ui_screenshot/, 'no text sp
 const page = read('src/web/admin/settings/diagnostics.js');
 assert.match(page, /fetch\('\/api\/screenshot', \{ method: 'POST' \}\);\s*if \(!res\.ok\)[^]*await res\.blob\(\)/, 'the page saves the answer');
 // A JPEG packed again as gzip would only cost time.
-assert.match(read('src/web/server/web_admin_utils.cpp'), /strncmp\(content_type, "image\/", 6\) != 0 && wantsPacked\(server\)/);
+assert.match(read('src/web/server/web_admin_utils.cpp'), /strncmp\(content_type, "image\/", 6\) != 0 &&\s+server\.client\(\)\.fd\(\) >= 0 && wantsPacked\(server\)/);
 
 // --- One quality ---------------------------------------------------------------
 const quality = [...source.matchAll(/kJpegQuality = (\d+);/g)].map(m => Number(m[1]));
@@ -38,19 +38,22 @@ assert.match(source, /encode_cfg\.image_quality = kJpegQuality;/);
 // --- The S3's way, run ---------------------------------------------------------
 const from = source.indexOf('constexpr uint32_t kJpegQuality'), to = source.indexOf('\n#else\n', from);
 assert.ok(from > 0 && to > from, 'the S3 branch');
-const told = compileAndRun({label: 'S3 screenshot', harness: `
+const told = compileAndRun({label: 'S3 screenshot', files: {'esp_heap_caps.h': `#pragma once
+#include <cstdint>
+#include <cstdlib>
+#define MALLOC_CAP_SPIRAM 1
+#define MALLOC_CAP_8BIT 2
+inline size_t g_most = SIZE_MAX;
+inline void* heap_caps_realloc(void* old, size_t size, int) { return size > g_most ? nullptr : realloc(old, size); }
+`}, harness: `
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include "src/core/diagnostics/ui_screenshot.h"
-#define MALLOC_CAP_SPIRAM 1
-#define MALLOC_CAP_8BIT 2
+#include "src/core/memory/psram_bytes.h"
 #define HOMETILES_GUITION_S3_DIAGNOSTICS_ACTIVE 0
-static size_t g_most = SIZE_MAX, g_kept = 0;
-void* heap_caps_realloc(void* old, size_t size, int) { g_kept = size; return size > g_most ? nullptr : realloc(old, size); }
 enum pixformat_t { PIXFORMAT_RGB565 };
 enum chroma_t { CHROMA_444 = 1, CHROMA_422, CHROMA_420 };
 typedef size_t (*jpg_out_cb)(void*, size_t, const void*, size_t);
@@ -70,8 +73,6 @@ bool fmt2jpg_cb(uint8_t*, size_t, uint16_t, uint16_t, pixformat_t, uint8_t quali
   return true;
 }
 namespace ui_screenshot {
-void Picture::reset() { free(data_); data_ = nullptr; size_ = 0; }
-void Picture::own(uint8_t* data, size_t size) { reset(); data_ = data; size_ = size; }
 namespace {
 ${source.slice(from, to).replace('#if defined(CONFIG_IDF_TARGET_ESP32S3)\n', '')}
 }
@@ -80,16 +81,16 @@ int main() {
   using namespace ui_screenshot;
   uint8_t pixels[8] = {};
   for (size_t length : {size_t(700), size_t(64 * 1024), size_t(300 * 1024 + 7)}) {
-    Picture picture; const char* error = ""; g_length = length;
+    PsramBytes picture; const char* error = ""; g_length = length;
     assert(encode(pixels, sizeof(pixels), 2, 2, picture, error));
     assert(picture.size() == length);
     for (size_t i = 0; i < length; ++i) assert(picture.data()[i] == uint8_t(i * 31 >> 3));
   }
   assert(!g_big && g_chroma == CHROMA_444);
   // No room: no half picture.
-  { Picture picture; const char* error = ""; g_most = 100 * 1024; g_length = 300 * 1024;
+  { PsramBytes picture; const char* error = ""; g_most = 100 * 1024; g_length = 300 * 1024;
     assert(!encode(pixels, sizeof(pixels), 2, 2, picture, error) && picture.size() == 0 && *error); }
-  { Picture picture; const char* error = ""; g_length = 0; assert(!encode(pixels, sizeof(pixels), 2, 2, picture, error)); }
+  { PsramBytes picture; const char* error = ""; g_length = 0; assert(!encode(pixels, sizeof(pixels), 2, 2, picture, error)); }
   printf("%d", g_quality);
 }
 `});

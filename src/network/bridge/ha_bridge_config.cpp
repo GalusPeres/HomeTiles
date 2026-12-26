@@ -388,6 +388,8 @@ String HaBridgeConfig::buildJsonPayload(const char* device_id,
   // Bridge that knows this drops Home Assistant's Timer sound and Timer
   // volume and lists the user's own sounds for the page.
   json += ",\"timer_settings\":true";
+  // Pages, tiles and a screenshot from Home Assistant (web_admin_remote.h).
+  json += ",\"dashboard\":true";
   json += "}";
   if (data.has_editable_lists) {
     json += ",\"numbers\":";

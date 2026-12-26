@@ -40,6 +40,7 @@
 #include "src/video/local_camera/local_camera.h"
 #include "src/audio/speaker.h"
 #include "src/ui/status/panel_messages.h"
+#include "src/web/server/handlers/web_admin_remote.h"
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -2189,6 +2190,8 @@ static void processMqttMessage(char* topic, uint8_t* payload, unsigned int lengt
   if (speaker::handleMqttMessage(topic, payload, length)) return;
   // The status card's message list (panel_messages.h).
   if (panel_messages::handleMqttMessage(topic, payload, length)) return;
+  // Home Assistant asks for pages and tiles or changes them.
+  if (web_admin_remote::handleMqttMessage(topic, payload, length)) return;
   if (editable_handle_ack(topic, reinterpret_cast<const char*>(payload), length)) return;
   const char* apply_topic = networkManager.getBridgeApplyTopic();
   if (apply_topic && strcmp(topic, apply_topic) == 0) {
@@ -2449,6 +2452,11 @@ void mqttSubscribeTopics() {
   // {base}/cmnd/messages: the status card's messages, on every profile.
   if (const char* messages_topic = panel_messages::commandTopic()) {
     if (networkManager.mqttEnqueueSubscribe(messages_topic)) ++queued;
+  }
+  // {base}/cmnd/dashboard: pages and tiles, on the direct link only.
+  if (networkManager.linkConfigured()) {
+    const char* dashboard_topic = web_admin_remote::commandTopic();
+    if (dashboard_topic && networkManager.mqttEnqueueSubscribe(dashboard_topic)) ++queued;
   }
   Serial.printf("[%s] %u fixed subscriptions queued\n", networkManager.bridgeLogName(), queued);
 

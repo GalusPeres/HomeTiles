@@ -612,7 +612,8 @@ void WebAdminServer::handleGetTiles() {
     out += ",\"folder_pin\":\"";
     if (tile.type == TILE_FOLDER) {
       String folder_pin;
-      if (!web_admin_auth::storedSecretsHidden() &&
+      // Never to Home Assistant (web_admin_remote.h).
+      if (!web_admin_auth::storedSecretsHidden() && !server.remote() &&
           tileConfig.getFolderPin(getNavigateTargetId(tile), folder_pin)) {
         appendJsonEscaped(out, folder_pin);
       }
@@ -635,10 +636,17 @@ void WebAdminServer::handleGetTiles() {
     return;
   }
 
+  // filled=1: only the slots with a tile, each with its number ("index"). A
+  // page of six tiles is 5 KB then instead of 45.
+  const bool filled = server.arg("filled") == "1";
   String json = "[";
   for (uint8_t i = 0; i < TILES_PER_GRID; i++) {
-    if (i > 0) json += ",";
+    if (filled && grid.tiles[i].type == TILE_EMPTY) continue;
+    if (json.length() > 1) json += ",";
     appendTileJson(json, grid.tiles[i]);
+    if (!filled) continue;
+    json.remove(json.length() - 1);
+    json += ",\"index\":" + String(i) + "}";
   }
   json += "]";
 
@@ -1047,7 +1055,7 @@ void WebAdminServer::handleSaveTiles() {
                       : "false";
       response += ",\"folder_pin\":\"";
       String folder_pin;
-      if (!web_admin_auth::storedSecretsHidden() &&
+      if (!web_admin_auth::storedSecretsHidden() && !server.remote() &&
           tileConfig.getFolderPin(getNavigateTargetId(tile), folder_pin)) {
         appendJsonEscaped(response, folder_pin);
       }
@@ -1189,6 +1197,125 @@ void WebAdminServer::handleReorderTiles() {
                 static_cast<unsigned>(folder_id), shown_now ? 1U : 0U,
                 static_cast<unsigned long>(save_started_ms - show_started_ms),
                 static_cast<unsigned long>(saved_ms - save_started_ms));
+}
+
+void WebAdminServer::handleMoveTile() {
+  // folder, index: the tile. to: the page it goes to. col, row: its place
+  // there. The tile stays the same one: its stable ID (Home Assistant's View
+  // names it), colors, entities, options and the page behind a folder tile go
+  // with it. Copying and pasting makes another tile.
+  webAdminMarkActivity();
+  uint16_t folder_id = 0;
+  const long to_raw = server.hasArg("to") ? server.arg("to").toInt() : -1;
+  if (!parseFolderIdArg(server, folder_id) || !tileConfig.folderExists(folder_id) || to_raw < 0 || to_raw > UINT16_MAX ||
+      !tileConfig.folderExists(static_cast<uint16_t>(to_raw))) {
+    sendJsonError(server, 404, "Folder not found");
+    return;
+  }
+  const uint16_t to_id = static_cast<uint16_t>(to_raw);
+  const int index = server.hasArg("index") ? server.arg("index").toInt() : -1;
+  if (index < 0 || index >= static_cast<int>(TILES_PER_GRID)) {
+    sendJsonError(server, 400, "Invalid parameters");
+    return;
+  }
+  const bool same = to_id == folder_id;
+  std::unique_ptr<TileGridConfig> from(new (std::nothrow) TileGridConfig{});
+  std::unique_ptr<TileGridConfig> other(same ? nullptr : new (std::nothrow) TileGridConfig{});
+  if (!from || (!same && !other)) {
+    sendJsonError(server, 500, "No memory");
+    return;
+  }
+  if (!tileConfig.loadFolderGrid(folder_id, *from) || (!same && !tileConfig.loadFolderGrid(to_id, *other))) {
+    sendJsonError(server, 500, "Folder load failed");
+    return;
+  }
+  setPlaceGrid(false);
+  TileGridConfig& target = same ? *from : *other;
+  const Tile moving = from->tiles[index];
+  if (moving.type == TILE_EMPTY) {
+    sendJsonError(server, 404, "No tile there");
+    return;
+  }
+  if (!same && (moving.type == TILE_SETTINGS || moving.type == TILE_BACK)) {
+    sendJsonError(server, 400, moving.type == TILE_SETTINGS ? "Settings tile only allowed in Home"
+                                                            : "Back tile stays on its page");
+    return;
+  }
+  const uint16_t page = moving.type == TILE_FOLDER ? getNavigateTargetId(moving) : 0;
+  if (page && grid_layout::head_bar() && tile_layouts::page_number(page) > 0) {
+    sendJsonError(server, 409, "A page of the head bar has no tile");
+    return;
+  }
+  // A page never ends up inside itself, out of reach.
+  for (uint16_t above = to_id, steps = 0; page && !same && steps < 64; ++steps) {
+    if (above == page) {
+      sendJsonError(server, 409, "A page cannot go into itself");
+      return;
+    }
+    if (above == TileConfig::rootFolderId()) break;
+    above = tileConfig.getFolderParent(above);
+  }
+  int slot = same ? index : -1;
+  for (size_t i = 0; slot < 0 && i < TILES_PER_GRID; ++i) {
+    if (target.tiles[i].type == TILE_EMPTY) slot = static_cast<int>(i);
+  }
+  if (slot < 0) {
+    sendJsonError(server, 409, "No room for another tile");
+    return;
+  }
+  const float col = server.hasArg("col") ? server.arg("col").toFloat() : moving.col;
+  const float row = server.hasArg("row") ? server.arg("row").toFloat() : moving.row;
+  TileRect rect{};
+  if (!tile_geometry::half_step(col) || !tile_geometry::half_step(row) ||
+      !buildTileRect(col, row, moving.span_w, moving.span_h, rect)) {
+    sendJsonError(server, 400, "Unsupported tile size");
+    return;
+  }
+  if (placementOverlaps(target, static_cast<size_t>(slot), rect)) {
+    sendJsonError(server, 409, "Tile overlaps");
+    return;
+  }
+  Tile& placed = target.tiles[slot];
+  placed = moving;
+  placed.col = col;
+  placed.row = row;
+  placed.layout_hidden = false;
+
+  // The new place first: a write that fails leaves the tile where it was.
+  const bool awake = !powerManager.isInSleep();
+  const bool shown_target = awake && tileConfig.previewActiveFolderGrid(to_id, target) && tiles_show_active_layout_now();
+  if (!tileConfig.saveFolderGrid(to_id, target)) {
+    if (shown_target && tileConfig.setActiveFolder(to_id)) tiles_request_reload(GridType::TAB0);
+    sendJsonError(server, 500, "Save failed");
+    return;
+  }
+  bool shown_source = false;
+  if (!same) {
+    from->tiles[index] = Tile();
+    clearEmptyTileFields(from->tiles[index]);
+    shown_source = awake && tileConfig.previewActiveFolderGrid(folder_id, *from) && tiles_show_active_layout_now();
+    if (!tileConfig.saveFolderGrid(folder_id, *from) || (page && !tileConfig.setFolderParent(page, to_id))) {
+      // Back: never the same tile on two pages.
+      target.tiles[slot] = Tile();
+      clearEmptyTileFields(target.tiles[slot]);
+      from->tiles[index] = moving;
+      tileConfig.saveFolderGrid(to_id, target);
+      tileConfig.saveFolderGrid(folder_id, *from);
+      tiles_request_reload_all();
+      sendJsonError(server, 500, "Save failed");
+      return;
+    }
+    tiles_invalidate_folder_only(folder_id);
+    if (!shown_source && tileConfig.getActiveFolderId() == folder_id) tiles_request_reload_if_loaded(GridType::TAB0);
+    mqttRequestDynamicSlotsReload(5000);
+    entity_search::scheduleTilesReport();
+  }
+  tiles_invalidate_folder_only(to_id);
+  if (!shown_target && tileConfig.getActiveFolderId() == to_id) tiles_request_reload_if_loaded(GridType::TAB0);
+  if (page) tiles_rebuild_heads(awake);
+  Serial.printf("[WebAdmin] Tile moved: folder %u[%d] -> %u[%d]\n", static_cast<unsigned>(folder_id), index,
+                static_cast<unsigned>(to_id), slot);
+  server.send(200, "application/json", String("{\"success\":true,\"index\":") + String(slot) + "}");
 }
 
 void WebAdminServer::handleGetSensorValues() {

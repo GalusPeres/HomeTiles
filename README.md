@@ -80,11 +80,13 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
 
 ## New in v0.9.12
 
+- **Live video on tiles:** a Camera tile can play its camera right on the page.
 - **Faster on every panel:** pages, popups, sliders and camera pictures.
 - **Swipe animation:** the page follows your finger, if you switch it on.
 - **Night mode:** dimmer or off between two times.
 - **Buttons, rotary encoders, DHT sensors and LED strips** on panels with free pins.
 - **Import** also fits a dashboard to a smaller panel.
+- **[HomeTiles for Windows](https://galusperes.github.io/windows/):** no panel yet? Run it on your PC (preview).
 
 [All changes](https://github.com/GalusPeres/HomeTiles/releases) · [Coming from v0.8.0 or older](https://galusperes.github.io/advanced-setup/#from-mqtt)
 

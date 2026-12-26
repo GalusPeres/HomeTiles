@@ -14,7 +14,9 @@
 // the host test.
 namespace p4_slide_tests {
 
-enum class What : uint8_t { Ring, Sideways, Upright, Card, Copies };
+// Long: the ring alone in a few long pieces. Whole: a page in whole rows, three
+// pieces a picture and no ring.
+enum class What : uint8_t { Ring, Sideways, Upright, Card, Copies, Long, Whole };
 
 // One test, as it is kept and logged. The second half says where the DMA
 // stood when no picture came any more.
@@ -44,7 +46,9 @@ struct Trial {
   uint32_t events = 0;    // the channel's that nobody took
 };
 
-// To be raised with every change to how the pieces are sent or tested.
+// To be raised with every change to how the pieces of a way that passed are
+// sent or tested. More ways for panels that passed with none need no new number:
+// those are asked again by every firmware.
 constexpr uint32_t kVersion = 1;
 
 constexpr uint32_t kMostTrials = 14;
@@ -85,29 +89,74 @@ inline bool rows_due(const Tested& tested, bool kept) {
                    tested.stops < kMostStops);
 }
 
-// Notes each test before it runs. hooks: run(What, kind), by_timer(),
-// panel_runs(), keep(), restart(); the last one does not come back.
+// How many of the ring's pieces go together for What::Long: a picture is a
+// whole number of them.
+constexpr uint32_t joined(uint32_t pieces) {
+  uint32_t of = 8;
+  while (of < pieces && pieces % of) ++of;
+  return of < pieces ? of : pieces;
+}
+
+// A page in whole rows: 1 it can, 0 it cannot, -1 not tried.
+inline int whole_rows(const Tested& tested) {
+  for (uint32_t i = tested.count < kMostTrials ? tested.count : kMostTrials; i-- > 0;) {
+    if (tested.trials[i].what == static_cast<uint8_t>(What::Whole)) return tested.trials[i].ok ? 1 : 0;
+  }
+  return -1;
+}
+inline void no_whole_rows(Tested& tested) {
+  for (uint32_t i = 0; i < tested.count && i < kMostTrials; ++i) {
+    if (tested.trials[i].what == static_cast<uint8_t>(What::Whole)) tested.trials[i].ok = 0;
+  }
+  if (whole_rows(tested) == 0) return;
+  Trial& trial = tested.trials[tested.count < kMostTrials ? tested.count++ : kMostTrials - 1];
+  trial = Trial();
+  trial.what = static_cast<uint8_t>(What::Whole);
+  trial.stopped = 1;
+}
+
+// The ring alone, looked after by the channel's own messages or, where they do
+// not come, by a timer.
 template <typename Hooks>
-void test_rows(Tested& tested, bool kept, uint32_t firmware, uint32_t period_us, int kinds, int upright_kinds, Hooks& hooks) {
+bool ring_runs(Tested& tested, int kind, bool first, Hooks& hooks) {
+  tested.by_timer = 0;
+  if (hooks.run(What::Ring, kind)) return true;
+  // Where the DMA stands and waits for nobody a timer cannot help either
+  // (ESP32-P4 v3.2, 2026-12-25: after six of the ring's pieces).
+  if (!first && !(tested.count && tested.trials[tested.count - 1].rescued)) return false;
+  if (!hooks.by_timer()) return false;
+  tested.by_timer = 1;
+  if (hooks.run(What::Ring, kind)) return true;
+  tested.by_timer = 0;
+  return false;
+}
+
+// Notes each test before it runs. `order`: the kinds, the best one first;
+// `upright_kinds`: a bit for each that can go up and down. hooks:
+// run(What, kind), by_timer(), whole(), panel_runs(), keep(), restart(); the
+// last one does not come back.
+template <typename Hooks>
+void test_rows(Tested& tested, bool kept, uint32_t firmware, uint32_t period_us, const uint8_t* order, int kinds, int upright_kinds,
+               Hooks& hooks) {
   uint8_t starts = kept ? tested.starts : 0;
   while (starts < kMostStarts) {
     tested = Tested();
     tested.firmware = firmware;
     tested.period_us = period_us;
     tested.starts = ++starts;
-    // The ring alone, looked after by the channel's own messages or, where
-    // they do not come, by a timer.
-    bool looked_after = hooks.run(What::Ring, 0);
-    if (!looked_after && hooks.by_timer()) {
-      tested.by_timer = 1;
-      looked_after = hooks.run(What::Ring, 0);
+    // The first kind whose ring runs; those before it need not be asked again.
+    int first = 0;
+    while (first < kinds && !ring_runs(tested, order[first], first == 0, hooks)) ++first;
+    for (int i = first; i < kinds && tested.sideways < 0; ++i) {
+      if (hooks.run(What::Sideways, order[i])) tested.sideways = order[i];
     }
-    for (int kind = 0; kind < kinds && looked_after && tested.sideways < 0; ++kind) {
-      if (hooks.run(What::Sideways, kind)) tested.sideways = kind;
+    for (int i = first; i < kinds && tested.sideways >= 0 && tested.upright < 0; ++i) {
+      if ((upright_kinds >> order[i] & 1) && hooks.run(What::Upright, order[i])) tested.upright = order[i];
     }
-    for (int kind = 0; kind < kinds && tested.sideways >= 0 && tested.upright < 0; ++kind) {
-      if ((upright_kinds >> kind & 1) && hooks.run(What::Upright, kind)) tested.upright = kind;
-    }
+    // No ring at all: whether it is the number of pieces says a ring of a few.
+    if (first == kinds) hooks.run(What::Long, order[0]);
+    // What is left then has to be true, too: the page with its head.
+    if (tested.sideways < 0 && hooks.whole()) hooks.run(What::Whole, order[0]);
     const bool passed = tested.sideways >= 0 && tested.upright >= 0;
     if (!hooks.panel_runs()) {
       // Nothing but a restart brings its picture back.
@@ -130,6 +179,7 @@ inline bool stopped(Tested& tested, What broken) {
   if (tested.stops < 255) ++tested.stops;
   if (tested.stops < kMostStops) return false;
   if (broken == What::Copies) tested.copies = 0;
+  else if (broken == What::Whole) no_whole_rows(tested);
   else tested.no_cards = 1;
   if (broken < What::Card) tested.sideways = tested.upright = -1;
   return true;

@@ -48,7 +48,7 @@ assert.doesNotMatch(ring, /enable_intr/);
 assert.match(body(slide, 'bool IRAM_ATTR timer_tick('), /if \(!g_ring_on\) \{\s*g_timer_on = false;\s*gptimer_stop\(timer\);/);
 // The ring alone is one picture long too.
 assert.match(slide, /g_feed\.rows = g_plain \? static_cast<int32_t>\(g_frame_bytes \/ g_plain_bytes\) : g_panel\.rows;/);
-assert.match(init, /g_plain_bytes = whole_bursts \? p4_dsi_slide::kBurstBytes : config\.row_bytes;/, 'a 720 pixel panel has no picture of whole bursts');
+assert.match(init, /g_plain_bytes = g_whole_bursts \? p4_dsi_slide::kBurstBytes : config\.row_bytes;/, 'a 720 x 720 panel has no picture of whole bursts');
 // The panel never stays blue: the test helps a waiting DMA on, and a panel
 // without pictures restarts; the third stop gives the way up.
 assert.match(body(slide, 'Trial try_ring('), /if \(help_on\(\)\) \+\+trial\.rescued;/);
@@ -93,7 +93,12 @@ assert.match(once, /tested\.trials\[tested\.count\+\+\];[\s\S]*keep_tested\(\);[
 // Nobody sees it (user 2026-12-26: black for a moment as it was switched on):
 // both framebuffers hold the picture on show, or the light is off.
 assert.match(once, /if \(!asked\) g_still = same_picture\(\);\s*asked = true;\s*if \(!g_still && !hidden\) \{\s*hidden = true;\s*display_slide::trials\(true\);\s*\}[\s\S]*trial = try_ring\([^;]*;\s*if \(!trial\.ok\) g_still = false;/);
-before(once, 'g_still = false;\n  if (hidden)', 'if (tested.finished) tested.finished = p4_slide_tests::kAllTested;', 'the next slide moves');
+before(once, 'g_still = false;\n  if (tested.finished)', 'if (hidden) display_slide::trials(false);', 'the next slide moves');
+// A panel that stopped in the middle of a picture starts once more, still dark,
+// and only where the answers were kept: never one restart after the other.
+assert.match(once, /if \(trial\.stopped\) stopped = true;/);
+assert.match(once, /const bool noted = keep_tested\(\);\s*if \(open\) store\.end\(\);[\s\S]*if \(stopped && noted\) restart_panel\(\);\s*if \(hidden\) display_slide::trials\(false\);/);
+assert.match(once, /return open && store\.putBytes\(kTestedKey, &tested, sizeof\(tested\)\) == sizeof\(tested\);/);
 before(body(slide, 'bool same_picture() {'), 'esp_cache_msync(shown', 'memcpy(other, shown', 'the picture in the memory, not in the cache');
 assert.match(body(slide, 'bool IRAM_ATTR picture_done('), /if \(g_still\) p4_dsi_slide::stand_still\(g_feed\.frame, g_from, g_to\);/);
 assert.match(once, /if \(hidden\) display_slide::trials\(false\);/);
@@ -104,8 +109,27 @@ before(once, 'p4_slide_tests::test_rows(', 'run_trial(What::Copies, tested.uprig
 before(once, 'tested.paces_tried++;', 'run_trial(What::Copies, tested.upright)', 'nor to a pace of the copies');
 before(once, 'run_trial(What::Copies, tested.upright)', 'if (tested.finished) tested.finished = p4_slide_tests::kAllTested;', 'done after the last');
 // The pieces are whole requests of the kind, except the driver's own.
-const kinds = [...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_(\d+), (\d+), (?:true|false), "/g)].map(([, items, step]) => [Number(items), Number(step)]);
-assert.ok(kinds.length >= 4);
+const kinds = [...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_(\d+), (\d+), (?:true|false), (?:true|false), "/g)].map(([, items, step]) => [Number(items), Number(step)]);
+assert.equal(kinds.length, 6);
+// Kept in NVS by their place: a panel that passed with one goes on with it.
+assert.deepEqual([...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_\d+, \d+, (?:true|false), (?:true|false), "([^"]+)"\}/g)].map(([, name]) => name),
+  ['2048', '64', '32', '2048 calm', '2048 grouped', '2048 grouped calm']);
+const order = slide.match(/constexpr uint8_t kKindOrder\[\] = \{([\d, ]+)\};/)[1].split(',').map(Number);
+assert.deepEqual([...order].sort(), [0, 1, 2, 3, 4, 5], 'every kind once');
+assert.equal(order[0], 0, "the driver's own first");
+// The bridge has the ring's way only while the ring's pictures go out, and the
+// driver's before its next one: changed where the channel rests.
+assert.match(body(slide, 'void use_kind(int kind) {'), /g_ring_way\.interval = interval\.val;\s*g_ring_way\.flow = flow\.val;/);
+assert.doesNotMatch(body(slide, 'void use_kind(int kind) {'), /MIPI_DSI_BRIDGE/);
+assert.match(body(slide, 'bool IRAM_ATTR picture_done('), /set_bridge\(g_driver_way\);\s*return g_driver_done\(/);
+before(body(slide, 'bool IRAM_ATTR picture_done('), 'set_bridge(g_ring_way);', 'dw_gdma_channel_enable_ctrl(channel, true);', 'before the ring starts');
+before(body(slide, 'void give_back(bool announce = true) {'), 'dw_gdma_channel_abort(g_channel);', 'set_bridge(g_driver_way);', 'the channel rests');
+before(body(slide, 'void give_back(bool announce = true) {'), 'set_bridge(g_driver_way);', 'dw_gdma_channel_enable_ctrl(g_channel, true);', 'the driver finds its own');
+before(init, 'g_driver_way.interval = MIPI_DSI_BRIDGE.dma_frame_interval.val;', 'test_once(', "read before the ring's");
+// Whole rows were tried where nothing else goes; a panel that stopped at them
+// three times changes its pages at once.
+assert.match(init, /whole = p4_slide_tests::whole_rows\(tested\); whole >= 0\) g_whole_rows = g_whole_bursts && whole;/);
+assert.match(body(slide, 'void give_back(bool announce = true) {'), /start_over\(!g_row_by_row \? What::Whole :/);
 for (const [items, step] of kinds) assert.ok(items === 256 || step * 2 % (items * 8) === 0, `${items} x 8 bytes in ${step} pixels`);
 
 // The interrupt: PSRAM only with the cache on, the marks for every picture,

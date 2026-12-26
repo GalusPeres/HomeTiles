@@ -41,6 +41,7 @@ Panel and Bridge belong together. Newer functions need both up to date, while ol
 ??? info "Which function needs which version"
     | Function | HomeTiles | Bridge |
     | --- | --- | --- |
+    | Live video on tiles | v0.9.12 | v0.9.12 |
     | Push buttons, encoders, DHT sensors, LED strips | v0.9.12 | v0.9.12 |
     | Fixed ports and address of Home Assistant | any | v0.9.12 |
     | Night mode on the panel, swipe animation, exFAT cards, two sensors in Power Flow | v0.9.12 | any |

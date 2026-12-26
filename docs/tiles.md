@@ -385,7 +385,7 @@ Choose the **Source**:
 
 Then:
 
-- **Show:** the **Picture** on the tile, or only the icon. **Scaling** fits the picture into the tile, **Circle and title** makes them dark or light and lets the picture through.
+- **Show:** the **Picture** on the tile, **Live** video, or only the icon. **Scaling** fits the picture into the tile, **Circle and title** makes them dark or light and lets the picture through.
 - **Tap opens:** the **Popup**, or the **Full screen** at once.
 - **Tile shows:** a fixed entry, or the one last chosen in the popup.
 - **Button:** a scene, script or button for this entry, for example the door opener. It stands at the bottom right of the popup.
@@ -395,7 +395,9 @@ popup-camera | A door camera with a button | Camera popup with a button Open doo
 popup-radar | Rain radar of the last two hours | Rain radar popup with the time bar
 :::
 
-ESP32-P4 panels play up to 30 frames per second, ESP32-S3 panels about 15. A doorbell can open a camera by itself, see [Open a view from an automation](home-assistant.md#open-a-view). No picture? See [Troubleshooting](faq.md#no-camera-video).
+**Live** is there for cameras of Home Assistant and plays while the tile is on the screen, with up to 15 pictures per second. On an ESP32-S3 a large tile gets fewer. Every live tile gives your Home Assistant computer some work.
+
+In the popup and in full screen, ESP32-P4 panels play up to 30 frames per second, ESP32-S3 panels about 15. A doorbell can open a camera by itself, see [Open a view from an automation](home-assistant.md#open-a-view). No picture? See [Troubleshooting](faq.md#no-camera-video).
 
 #### Add a webcam { #add-a-webcam }
 

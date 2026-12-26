@@ -8,8 +8,8 @@
 
 // What shows of a page before the UI has drawn it, for the panels whose
 // pictures are put together by p4_dsi_slide_rows.h: the first `strip` pixels
-// that come in are cleared to `background`, and a page that is pushed up or
-// down gets a line of `edge` at its rim. `sync(framebuffer, rect)` hands the
+// that come in are cleared to `background`, and a page that is pushed off the
+// new one gets a line of `edge` at its rim. `sync(framebuffer, rect)` hands the
 // painted part of the framebuffer over to whatever reads it.
 namespace slide_start {
 
@@ -29,18 +29,22 @@ bool paint(const p4_dsi_slide::Panel& panel, PageWay way, int32_t head, int32_t 
     return static_cast<bool>(sync(framebuffer, at));
   };
   // From below or above the new page lies still: its lower rim comes first, or
-  // the one right under the head.
+  // the one right under the head; under one that goes off to the side the rim
+  // that one leaves first.
   card_grow::Rect first{0, 0, ui_w, strip};
   switch (way) {
-    case PageWay::FromRight: first = {0, 0, strip, ui_h}; break;
-    case PageWay::FromLeft: first = {ui_w - strip, 0, strip, ui_h}; break;
+    case PageWay::FromRight:
+    case PageWay::OffRight: first = {0, 0, strip, ui_h}; break;
+    case PageWay::FromLeft:
+    case PageWay::OffLeft: first = {ui_w - strip, 0, strip, ui_h}; break;
     case PageWay::FromBelow: first.y = ui_h - strip; break;
     case PageWay::FromAbove: first.y = head; break;
   }
   if (!fill(incoming, first, background)) return false;
-  if (!way_is_upright(way)) return true;
-  // The rim of the page that goes: its last rows, or its first ones.
+  if (!way_uncovers(way)) return true;
+  // The rim of the page that goes: its last rows, its first ones, or a side.
   constexpr int32_t kLine = 2;
+  if (!way_is_upright(way)) return fill(shown, {way_goes_left(way) ? ui_w - kLine : 0, head, kLine, ui_h - head}, edge);
   return fill(shown, {0, way == PageWay::FromBelow ? ui_h - kLine : head, ui_w, kLine}, edge);
 }
 

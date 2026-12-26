@@ -184,7 +184,7 @@ void end() {} void service() {} bool still() { return false; } Report report() {
 int main() {
   long pictures = 0;
   constexpr int32_t kWidth = 80, kRows = 128, kStrip = 24;
-  for (uint8_t turns = 0; turns < 4; ++turns) for (int32_t head : {0, 16, 18}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
+  for (uint8_t turns = 0; turns < 4; ++turns) for (int32_t head : {0, 16, 18}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove, PageWay::OffRight, PageWay::OffLeft}) {
     const p4_dsi_slide_engine::Turn turn = p4_dsi_slide_engine::turn_of(turns);
     const int32_t W = turn.lies ? kWidth : kRows, H = turn.lies ? kRows : kWidth;
     p4_dsi_slide::Panel panel; panel.width = kWidth; panel.rows = kRows; panel.lies = turn.lies; panel.flipped = turn.flipped;
@@ -215,13 +215,14 @@ int main() {
       for (int32_t y = 0; y < H; ++y) for (int32_t x = 0; x < W; ++x) {
         int32_t sx = x, sy = y;
         if (y >= h0) switch (way) {
-          case PageWay::FromRight: sx += moved; break;
-          case PageWay::FromLeft: sx -= moved; break;
+          case PageWay::FromRight: case PageWay::OffLeft: sx += moved; break;
+          case PageWay::FromLeft: case PageWay::OffRight: sx -= moved; break;
           case PageWay::FromBelow: sy += moved; break;
           case PageWay::FromAbove: sy -= moved; break;
         }
         const bool fresh = sx < 0 || sx >= W || sy >= H || (y >= h0 && sy < h0);
-        const bool rim = (way == PageWay::FromBelow && sy >= H - 2) || (way == PageWay::FromAbove && sy >= h0 && sy < h0 + 2);
+        const bool rim = (way == PageWay::FromBelow && sy >= H - 2) || (way == PageWay::FromAbove && sy >= h0 && sy < h0 + 2) ||
+          (y >= h0 && ((way == PageWay::OffRight && sx < 2) || (way == PageWay::OffLeft && sx >= W - 2)));
         const uint16_t want = fresh ? kGround : rim ? kEdge : name(sx, sy);
         if (picture[at(x, y)] != want) { std::printf("turns=%u head=%d way=%d moved=%d at %d,%d: %04x not %04x\n", turns, int(head), int(way), int(moved), int(x), int(y), picture[at(x, y)], want); return 1; }
       }
@@ -233,5 +234,5 @@ int main() {
 `,
 });
 if (out === null) process.exit(0);
-assert.equal(Number(out), 4 * 3 * 4 * 7);
+assert.equal(Number(out), 4 * 3 * 6 * 7);
 console.log(`Page slide on every board: ${ways.shared.length} P4 boards share one layer, ${ways.s3.length} S3 boards one class, ${ways.bounce.length} an engine for the CPU's rows, ${ways.single.length} moves them past its driver, ${ways.own.length} have drivers of their own, ${ways.none.length} turn at once; ${out.trim()} first pictures right`);

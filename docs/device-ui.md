@@ -110,7 +110,7 @@ screen-settings-display | On panels with a speaker the page is called Display & 
 - **Rotation** turns the picture, in quarter turns or upside down, whatever the panel can do.
 - **Advanced:** **Back to Home** returns to the first page after a time, **Close popup** closes an open one.
 - **Night mode** makes the screen dimmer or turns it off between two times. A touch or a new message brightens it for a while; on a dimmed screen the first touch does only that.
-- **Swipe animation** lets the page follow your finger. On a new panel it is off.
+- **Swipe animation** lets the page follow your finger. Folders and Settings are pushed off to the side when you swipe back. On a new panel it is off.
 
 **Never** switches a time off.
 

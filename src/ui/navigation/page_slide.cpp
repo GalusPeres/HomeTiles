@@ -108,12 +108,8 @@ int32_t place_of(int32_t distance) { return g_slide.pulled ? gives_way(distance,
 
 // The finger goes against the side the new page comes from.
 int32_t along(PageWay way, int32_t x, int32_t y) {
-  switch (way) {
-    case PageWay::FromRight: return -x;
-    case PageWay::FromLeft: return x;
-    case PageWay::FromBelow: return -y;
-    default: return y;
-  }
+  if (way_is_upright(way)) return way == PageWay::FromBelow ? -y : y;
+  return way_goes_left(way) ? -x : x;
 }
 
 void settle_if_ready() {

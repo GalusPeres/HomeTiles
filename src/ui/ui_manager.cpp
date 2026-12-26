@@ -1217,6 +1217,8 @@ bool UIManager::startSlide(lv_indev_t* input, PageWay way, uint16_t target, bool
   const bool from_settings = active_tab_index == kSettingsTab && !settings_screen::overlay_open();
   if ((active_tab_index != 0 && !from_settings) || access_over_popup || page_preview::is_open() || tiles_folder_switch_pending()) return false;
   const uint16_t active = tileConfig.getActiveFolderId();
+  // A folder and Settings lie over the pages: they are pushed off them.
+  if (from_settings || tile_layouts::page_number(active) < 0) way = way_off_the_pages(way);
   // A folder that asks for its PIN shows nothing of itself before. The way
   // back to it does not ask (runSwipeAction, turnPage).
   const bool back = target == active || target == tileConfig.getFolderParent(active);

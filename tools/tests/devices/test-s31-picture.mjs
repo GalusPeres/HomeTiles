@@ -432,8 +432,8 @@ int main() {
       if (forward) page = to;
       ++slides;
     }
-    // Up and down: Settings and Home.
-    for (PageWay way : {PageWay::FromBelow, PageWay::FromAbove}) for (bool forward : {true, false}) {
+    // Up and down, and off to the side: Settings, a folder and Home.
+    for (PageWay way : {PageWay::FromBelow, PageWay::FromAbove, PageWay::OffRight, PageWay::OffLeft}) for (bool forward : {true, false}) {
       g_look = nullptr;
       const int to = 1 + page % 5;
       if (!display_slide::begin(way, 0, kStrip, kGround, kEdge)) return fail("begin upright");
@@ -453,5 +453,5 @@ int main() {
 });
 if (out === null) process.exit(0);
 const [slides, full, pictures] = out.trim().split(/\s+/).map(Number);
-assert.ok(slides === 56 && full === 3 && pictures > 1000, out);
+assert.ok(slides === 64 && full === 3 && pictures > 1000, out);
 console.log(`The S31 panel: ${slides} slides and ${full} camera full screens, ${pictures} pictures looked at`);

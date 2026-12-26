@@ -35,13 +35,15 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
 
   // The UI draws the page into the other framebuffer while the panel moves
   // both. The first `strip` pixels that come in show before it is drawn.
-  // A page that is pushed off Home gets a line of `edge` at its rim.
+  // A page that is pushed off the new one gets a line of `edge` at its rim.
   bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
     if (!slideReady() || strip < 0 || head < 0 || strip > _fb_width || strip + head > _fb_height) return false;
     int32_t x = 0, y = head, w = _fb_width, h = _fb_height - head;
     switch (way) {
-      case PageWay::FromRight: w = strip; break;
-      case PageWay::FromLeft: w = strip; x = _fb_width - strip; break;
+      case PageWay::FromRight:
+      case PageWay::OffRight: w = strip; break;
+      case PageWay::FromLeft:
+      case PageWay::OffLeft: w = strip; x = _fb_width - strip; break;
       // It lies still under the page that is pushed away.
       case PageWay::FromBelow: h = strip; y = _fb_height - strip; break;
       case PageWay::FromAbove: h = strip; break;
@@ -66,6 +68,15 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       uint16_t* const line = framebuffers_[active_index_] + static_cast<size_t>(flipped ? _fb_height - rim - kLine : rim) * _fb_width;
       for (int32_t i = 0; i < kLine * _fb_width; ++i) line[i] = edge;
       Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(line), static_cast<uint32_t>(kLine * _fb_width * 2));
+    } else if (way_uncovers(way)) {
+      // The side it leaves with, on the panel.
+      constexpr int32_t kLine = 2;
+      const int32_t side = way_goes_left(way) != flipped ? _fb_width - kLine : 0;
+      uint16_t* const first = framebuffers_[active_index_] + static_cast<size_t>(flipped ? 0 : head) * _fb_width;
+      for (int32_t row = 0; row < _fb_height - head; ++row) {
+        for (int32_t i = 0; i < kLine; ++i) first[static_cast<size_t>(row) * _fb_width + side + i] = edge;
+      }
+      Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(first), static_cast<uint32_t>(_fb_width * (_fb_height - head) * 2));
     }
     rgb_page_slide::Start start;
     start.from = active_index_;

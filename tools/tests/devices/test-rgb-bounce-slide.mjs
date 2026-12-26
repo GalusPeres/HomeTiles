@@ -167,7 +167,7 @@ int main() {
   config.width = W; config.height = H; config.bounce_bytes = W * kRows * 2; config.burst_bytes = 64;
   if (!rgb_bounce_slide::init(config)) { std::puts("init"); return 1; }
   long slides = 0, moving = 0;
-  for (int round = 0; round < 6; ++round) for (int turns = 0; turns < 4; ++turns) for (int head : {0, 8}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) for (bool forward : {false, true}) {
+  for (int round = 0; round < 6; ++round) for (int turns = 0; turns < 4; ++turns) for (int head : {0, 8}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove, PageWay::OffRight, PageWay::OffLeft}) for (bool forward : {false, true}) {
     g_slide = {way, (turns & 1) == 0, (turns & 2) != 0, head};
     g_old = shown_index()[0];
     g_panel = p4_dsi_slide::Panel(); g_panel.width = W; g_panel.rows = H; g_panel.lies = g_slide.lies; g_panel.flipped = g_slide.flipped; g_panel.head = head; g_panel.step = 2;
@@ -215,7 +215,7 @@ int main() {
 });
 if (out === null) process.exit(0);
 const [slides, pictures] = out.trim().split(' ').map(Number);
-assert.equal(slides, 6 * 4 * 2 * 4 * 2);
+assert.equal(slides, 6 * 4 * 2 * 6 * 2);
 assert.ok(pictures > 4000, out);
 
 // Both boards hand the driver's questions on, and end a slide before anything

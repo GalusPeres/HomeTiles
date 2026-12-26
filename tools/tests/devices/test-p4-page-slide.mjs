@@ -73,7 +73,7 @@ assert.match(copies, /if \(count && p4_frame_copier::start\(jobs, count\)\) \{\s
 // and until the end not drawn into; not a page that only gives way.
 assert.match(body(slide, 'void take_copies() {'), /if \(g_both && !g_copied && g_opened && !p4_frame_copier::busy\(\)\) make_copies\(1\);/);
 assert.match(slide, /bool still\(\) \{ return g_active && g_both && g_opened; \}/);
-assert.match(body(slide, 'bool begin(const Start& wanted) {'), /g_both = wanted\.lies && !upright && [^;]*!display_slide::only_pulled\(\);/);
+assert.match(body(slide, 'bool begin(const Start& wanted) {'), /const bool along_rows = upright != wanted\.lies;\s*g_both = along_rows && !way_uncovers\(wanted\.way\) && [^;]*!display_slide::only_pulled\(\);\s*if \(g_copies && along_rows && \(g_both \|\| way_uncovers\(wanted\.way\)\)\) make_copies\(0\);/);
 before(begin, 'if (!wait_for_driver()) return false;', 'drop_copies();', 'nor is it shown');
 assert.match(body(slide, 'void service() {'), /else if \(!g_ending && !g_ring_on\) \{\s*drop_copies\(\);/);
 // A card: what is uncovered is known before the first picture asks for it, and

@@ -132,8 +132,10 @@ void pieces(const Panel& panel, const Picture& picture, Emit emit) {
   // backwards: every way becomes its opposite, the head stands at the end.
   const int32_t body = panel.rows - panel.head;
   const int32_t body_first = panel.flipped ? 0 : panel.head;
-  const bool new_after = (picture.way == PageWay::FromRight || picture.way == PageWay::FromBelow) != panel.flipped;
+  const bool new_after = (way_goes_left(picture.way) || picture.way == PageWay::FromBelow) != panel.flipped;
   const uint32_t moved_bytes = static_cast<uint32_t>(d * kPixelBytes);
+  // Under a page that goes off to the side the new one lies still, too.
+  const uint32_t still_bytes = way_uncovers(picture.way) ? row_bytes - moved_bytes : 0;
   for (int32_t row = 0; row < panel.rows; ++row) {
     const uint32_t offset = static_cast<uint32_t>(row) * row_bytes;
     const int32_t line = row - body_first;
@@ -147,9 +149,9 @@ void pieces(const Panel& panel, const Picture& picture, Emit emit) {
       add((fresh ? picture.to : picture.from) + static_cast<uint32_t>(source + body_first) * row_bytes, row_bytes);
     } else if (new_after) {
       add(picture.from + offset + moved_bytes, row_bytes - moved_bytes);
-      add(picture.to + offset, moved_bytes);
+      add(picture.to + offset + still_bytes, moved_bytes);
     } else {
-      add(picture.to + offset + row_bytes - moved_bytes, moved_bytes);
+      add(picture.to + offset + row_bytes - moved_bytes - still_bytes, moved_bytes);
       add(picture.from + offset, row_bytes - moved_bytes);
     }
   }

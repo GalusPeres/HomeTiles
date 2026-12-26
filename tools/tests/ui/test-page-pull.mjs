@@ -140,6 +140,10 @@ const page = body(manager, 'bool UIManager::slidePage(');
 assert.match(page, /if \(page < 0\) \{\s*return step < 0 && folder != tileConfig\.rootFolderId\(\) &&\s*startSlide\(input, PageWay::FromLeft, tileConfig\.getFolderParent\(folder\), released\);/);
 assert.match(start, /const bool head_goes = from_settings \|\| tile_layouts::page_number\(active\) < 0 \|\| tile_layouts::page_number\(target\) < 0;/);
 assert.match(start, /const bool back = target == active \|\| target == tileConfig\.getFolderParent\(active\);\s*if \(!back && tileConfig\.isFolderPinEnabled\(target\)\) return false;/);
+// Both lie over the pages: swiped back they are pushed off to the side like a
+// curtain, and the page under them lies still, as Home does under a page that
+// is pushed up (user 2026-12-26). Side by side is for the pages.
+assert.match(start, /if \(from_settings \|\| tile_layouts::page_number\(active\) < 0\) way = way_off_the_pages\(way\);[\s\S]*page_slide::possible\(way, target\)[\s\S]*page_slide::begin\(way,/);
 // An edge set to Back moves the same page from its own edge.
 assert.match(manager, /if \(access_gesture_action == swipe_gestures::kBack &&\s*slideFromEdge\(input, active_tab_index == kSettingsTab \? tileConfig\.getActiveFolderId\(\)\s*: tileConfig\.getFolderParent\(tileConfig\.getActiveFolderId\(\)\), released\)\) \{\s*return;/);
 assert.match(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), /bool goes_back = grid_layout::head_bar\(\) && page < 0 && source_folder_id != TileConfig::rootFolderId\(\);[\s\S]{0,260}?if \(goes_back\) navigation_preload_add_target\(source_folder_id, tileConfig\.getFolderParent\(source_folder_id\), true\);/);

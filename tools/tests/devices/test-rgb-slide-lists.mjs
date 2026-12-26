@@ -37,6 +37,8 @@ uint16_t wanted(const Panel& p, PageWay way, int moved, int x, int y, int from, 
   if (y < p.head) page = head_page;
   else if (way == PageWay::FromRight) { sx = x + d; if (sx >= W) { sx -= W; page = to; } }
   else if (way == PageWay::FromLeft) { sx = x - d; if (sx < 0) { sx += W; page = to; } }
+  else if (way == PageWay::OffRight) { sx = x - d; if (sx < 0) { sx = x; page = to; } }
+  else if (way == PageWay::OffLeft) { sx = x + d; if (sx >= W) { sx = x; page = to; } }
   else if (way == PageWay::FromBelow) { sy = y + d; if (sy >= H) { sy = y; page = to; } }
   else { sy = y - d; if (sy < p.head) { sy = y; page = to; } }
   return uint16_t(page << 13 | (sy * W + sx));
@@ -49,7 +51,7 @@ int still() {
   for (int head : {0, 13}) for (bool flipped : {false, true}) {
     paint(a, flipped, 1); paint(b, flipped, 2);
     Panel p; p.width = W; p.rows = H; p.head = head; p.flipped = flipped;
-    for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove})
+    for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove, PageWay::OffRight, PageWay::OffLeft})
       for (int moved = -2; moved <= way_length(p, way) + 2; ++moved) for (bool new_head : {false, true}) {
         Picture picture; picture.way = way; picture.moved = moved;
         picture.from = reinterpret_cast<uint8_t*>(a.data()); picture.to = reinterpret_cast<uint8_t*>(b.data());

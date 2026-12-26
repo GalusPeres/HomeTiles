@@ -292,12 +292,33 @@ int main() {
     if (rows == 0) CHECK(f.count == 1 && f.pieces[0].from == a.data());
     ++frames;
   }
+  // A folder goes off to the side: the page under it lies still.
+  for (bool up : {false, true}) for (uint32_t rows = 0; rows <= kRows; ++rows) {
+    const p4_dsi_slide::Frame f = p4_dsi_slide::uncover(a.data(), b.data(), up, rows, kRow, kBytes, seam,
+        [](uint8_t* to, const uint8_t* from, uint32_t bytes) { std::memcpy(to, from, bytes); });
+    CHECK(f.count >= 1 && f.count <= 3);
+    uint32_t at = 0;
+    for (uint32_t i = 0; i < f.count; ++i) {
+      const uint8_t* from = f.pieces[i].from;
+      const uint32_t bytes = f.pieces[i].bytes;
+      CHECK(bytes > 0 && bytes % p4_dsi_slide::kBurstBytes == 0 && at + bytes <= kBytes);
+      CHECK((from >= a.data() && from + bytes <= a.data() + kBytes) || (from >= b.data() && from + bytes <= b.data() + kBytes) || from == seam);
+      CHECK(from == seam || ((from - (from >= a.data() && from < a.data() + kBytes ? a.data() : b.data())) % 64) == 0);
+      std::memcpy(seen.data() + at, from, bytes);
+      at += bytes;
+    }
+    CHECK(at == kBytes);
+    const uint32_t gone = rows * kRow, stays = kBytes - gone;
+    CHECK(std::memcmp(seen.data() + (up ? 0 : gone), a.data() + (up ? gone : 0), stays) == 0);
+    CHECK(std::memcmp(seen.data() + (up ? stays : 0), b.data() + (up ? stays : 0), gone) == 0);
+    ++frames;
+  }
   std::printf("ok %ld\n", frames);
 }
 `,
 });
 if (out === null) process.exit(0);
-assert.equal(out.trim(), 'ok 1280', out);
+assert.equal(out.trim(), 'ok 3842', out);
 assert.match(fs.readFileSync('src/devices/common/rgb_page_slide.cpp', 'utf8'), /g_motion\.begin\([^;]*page_slide::kAtTheFinger\);/);
 assert.doesNotMatch(fs.readFileSync('src/devices/common/p4_dsi_page_slide.cpp', 'utf8'), /kAtTheFinger/, "the V2's points tremble");
-console.log('page slide: motion, speed and 1280 pictures put together exactly');
+console.log('page slide: motion, speed and 3842 pictures put together exactly');

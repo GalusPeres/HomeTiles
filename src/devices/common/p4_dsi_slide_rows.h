@@ -76,6 +76,36 @@ __attribute__((always_inline)) inline Band& add_band(RowFrame& frame, int32_t en
 }
 __attribute__((always_inline)) constexpr int32_t floor_to(int32_t value, int32_t step) { return (value >= 0 ? value : value - step + 1) / step * step; }
 
+// A page that is pushed along the rows, over the new one that lies still: from
+// pixel `page` on, `body` pixels of a row. Pixel p shows the old page's
+// p + shift. Its first and last pixel are rounded outwards; what that takes in
+// are up to three empty pixels beyond the page's edge.
+__attribute__((always_inline)) inline void add_pushed(Band& band, const Panel& panel, int32_t page, int32_t body, bool to_start, int32_t d,
+                             int32_t length, uintptr_t old_page, uintptr_t new_page, const Moving& moving) {
+  // What a piece may start on: a word, or where the CPU copies less.
+  const int32_t word = panel.step < kStep ? panel.step : kStep;
+  int32_t a = 0, b = 0;
+  uintptr_t old_at = 0;
+  if (panel.step > kStep) d = d / panel.step * panel.step;
+  for (;; --d) {
+    a = floor_to(page + (to_start ? 0 : d), panel.step);
+    b = -floor_to(-(page + body - (to_start ? d : 0)), panel.step);
+    const int32_t source = a + (to_start ? d : -d);
+    const int32_t k = source - floor_to(source, word);
+    const uintptr_t base = k == 0 ? old_page : moving.at[k];
+    if (!base) continue;  // at the latest four pixels before
+    old_at = base + static_cast<uintptr_t>(source - k) * kPixelBytes;
+    break;
+  }
+  const auto fresh = [&](int32_t pixel) __attribute__((always_inline)) {
+    return new_page + static_cast<uintptr_t>(pixel) * kPixelBytes;
+  };
+  add_piece(band, fresh(page), a - page);
+  if (d < length) add_piece(band, old_at, b - a);
+  else add_piece(band, fresh(a), b - a);
+  add_piece(band, fresh(b), page + body - b);
+}
+
 // The same on a panel whose rows are the screen's. Up and down a page moves by
 // whole rows. To the side both pages do along the rows, in the pieces' step;
 // where that is a word, by single pixels once the copies of both are there.
@@ -100,9 +130,11 @@ __attribute__((always_inline)) inline void compose_lying(RowFrame& frame, const 
     const uintptr_t old_at = up ? old_page + static_cast<uintptr_t>(d) * row : old_page - static_cast<uintptr_t>(d) * row;
     if (split > first) add_piece(add_band(frame, split), up ? old_at : new_page, panel.width);
     if (split < end) add_piece(add_band(frame, end), up ? new_page : old_at, panel.width);
+  } else if (way_uncovers(way)) {
+    add_pushed(add_band(frame, end), panel, 0, panel.width, way_goes_left(way) != panel.flipped, d, length, old_page, new_page, moving);
   } else {
     // The new page after the old one in a row, or before it.
-    const bool after = (way == PageWay::FromRight) != panel.flipped;
+    const bool after = way_goes_left(way) != panel.flipped;
     int32_t k = 0;
     if (d < length && panel.step != kStep) d = d / panel.step * panel.step;
     for (; d < length && panel.step == kStep; --d) {
@@ -142,8 +174,8 @@ __attribute__((always_inline)) inline void stand_still(RowFrame& frame, const vo
 
 // `moved` of way_length() pixels: the new page `to` has come in so far over
 // the old one `from`; `head` holds the head that is shown. From the side the
-// pages lie beside each other. From below or above the new one lies still and
-// the old one is pushed off it.
+// pages lie beside each other. From below or above, and where the old one goes
+// off to the side, the new one lies still and the old one is pushed off it.
 // `moving` and `coming`: the copies of the old and of the new page.
 // `frame` lies where it is used: the interrupt's stack is too small for one.
 __attribute__((always_inline)) inline void compose_rows(RowFrame& frame, const Panel& panel, PageWay way, int32_t moved, const void* from,
@@ -167,14 +199,14 @@ __attribute__((always_inline)) inline void compose_rows(RowFrame& frame, const P
   if (!way_is_upright(way)) {
     const uintptr_t x = static_cast<uintptr_t>(page) * kPixelBytes;
     // Flipped, the panel's first row is the screen's right edge.
-    const bool after = (way == PageWay::FromRight) != panel.flipped;
+    const bool after = way_goes_left(way) != panel.flipped;
     const int32_t split = after ? panel.rows - d : d;
     for (int part = 0; part < 2; ++part) {
       if (part == 0 ? split <= 0 : split >= panel.rows) continue;
       const bool old_part = after == (part == 0);
       // Unsigned: a base before the framebuffer comes back with its rows.
-      const uintptr_t shift = static_cast<uintptr_t>(after ? (part == 0 ? d : d - panel.rows) : (part == 0 ? panel.rows - d : -d)) *
-                              static_cast<uintptr_t>(row);
+      const int32_t rows = way_uncovers(way) && !old_part ? 0 : after ? (part == 0 ? d : d - panel.rows) : (part == 0 ? panel.rows - d : -d);
+      const uintptr_t shift = static_cast<uintptr_t>(rows) * static_cast<uintptr_t>(row);
       Band& band = add_band(frame, part == 0 ? split : panel.rows);
       if (panel.head > 0 && panel.flipped) add_piece(band, head_at, panel.head);
       add_piece(band, (old_part ? old_page : new_page) + x + shift, body);
@@ -183,33 +215,9 @@ __attribute__((always_inline)) inline void compose_rows(RowFrame& frame, const P
     return;
   }
 
-  // Upright: pixel p of a row shows the old page's p + shift. Its first and
-  // last pixel are rounded outwards; what that takes in are up to three empty
-  // rows beyond the page's edge.
-  int32_t a = 0, b = 0, shift = 0;
-  uintptr_t old_at = 0;
-  if (panel.step > kStep) d = d / panel.step * panel.step;
-  for (;; --d) {
-    const bool up = (way == PageWay::FromBelow) == panel.flipped;  // towards the row's start
-    shift = up ? d : -d;
-    a = floor_to(page + (up ? 0 : d), panel.step);
-    b = -floor_to(-(page + body - (up ? d : 0)), panel.step);
-    const int32_t source = a + shift;
-    const int32_t k = source - floor_to(source, kStep);
-    const uintptr_t base = k == 0 ? old_page : moving.at[k];
-    if (!base) continue;  // at the latest four pixels before
-    old_at = base + static_cast<uintptr_t>(source - k) * kPixelBytes;
-    break;
-  }
-  const auto fresh = [&](int32_t pixel) __attribute__((always_inline)) {
-    return new_page + static_cast<uintptr_t>(pixel) * kPixelBytes;
-  };
   Band& band = add_band(frame, panel.rows);
   if (panel.head > 0 && panel.flipped) add_piece(band, head_at, panel.head);
-  add_piece(band, fresh(page), a - page);
-  if (d < length) add_piece(band, old_at, b - a);
-  else add_piece(band, fresh(a), b - a);
-  add_piece(band, fresh(b), page + body - b);
+  add_pushed(band, panel, page, body, (way == PageWay::FromBelow) == panel.flipped, d, length, old_page, new_page, moving);
   if (panel.head > 0 && !panel.flipped) add_piece(band, head_at, panel.head);
 }
 

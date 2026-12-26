@@ -147,8 +147,8 @@ DRAM_ATTR p4_dsi_slide::Panel g_panel;
 DRAM_ATTR PageWay g_way = PageWay::FromRight;
 // A page once more, one to three pixels further on (Moving::at): what goes
 // along the panel's rows moves by single pixels. That is the old page where it
-// goes up or down on a panel that stands inside, and on one that lies as the
-// screen does both pages where they go to the side (Waveshare 4B: 4 and 8
+// goes up or down on a panel that stands inside, or off to the side on one that
+// lies as the screen does, and there both pages where they go beside each other (Waveshare 4B: 4 and 8
 // pixels in turn under a slow finger, video 2026-12-26). Made while the slide
 // already runs, two pixels first, the new page's once it is drawn; until then
 // it goes in steps.
@@ -187,8 +187,9 @@ __attribute__((always_inline)) inline void set_short_list(int32_t place) {
   const uint8_t* first = all_new ? g_to : g_after || moved == 0 ? g_from : g_to;
   const uint8_t* second = first == g_from ? g_to : g_from;
   const uint32_t rows = all_new || moved == 0 ? 0 : g_after ? moved : g_rows - moved;
-  const p4_dsi_slide::Frame frame = p4_dsi_slide::compose(first, second, rows, g_row_bytes, g_frame_bytes,
-                                                          g_seam_uncached, copy_words);
+  const p4_dsi_slide::Frame frame =
+      way_uncovers(g_way) ? p4_dsi_slide::uncover(g_from, g_to, g_after, moved, g_row_bytes, g_frame_bytes, g_seam_uncached, copy_words)
+                          : p4_dsi_slide::compose(first, second, rows, g_row_bytes, g_frame_bytes, g_seam_uncached, copy_words);
   for (uint32_t i = 0; i < frame.count; ++i) {
     const uint8_t* from = frame.pieces[i].from == g_seam_uncached ? g_seam : frame.pieces[i].from;
     g_items[i]->sar_lo.sar0 = reinterpret_cast<uint32_t>(from);
@@ -531,7 +532,7 @@ bool start(const Start& start, int kind, int32_t strip) {
   g_from = reinterpret_cast<const uint8_t*>(start.from);
   g_to = reinterpret_cast<const uint8_t*>(start.to);
   g_way = start.way;
-  g_after = (start.way == PageWay::FromRight) != start.flipped;
+  g_after = way_goes_left(start.way) != start.flipped;
   set_panel(start, kind);
   // Nothing reads the last slide's copies: its ring has ended.
   g_moving = g_coming = p4_dsi_slide::Moving();
@@ -1024,8 +1025,9 @@ bool begin(const Start& wanted) {
   g_slid = true;
   // One that only gives way is drawn into all the time, a copy of it would be
   // an old one.
-  g_both = wanted.lies && !upright && kKinds[kind].step <= p4_dsi_slide::kStep && !display_slide::only_pulled();
-  if (g_copies && (g_both || (upright && !wanted.lies))) make_copies(0);
+  const bool along_rows = upright != wanted.lies;
+  g_both = along_rows && !way_uncovers(wanted.way) && kKinds[kind].step <= p4_dsi_slide::kStep && !display_slide::only_pulled();
+  if (g_copies && along_rows && (g_both || way_uncovers(wanted.way))) make_copies(0);
   else g_both = false;
   return true;
 }

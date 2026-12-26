@@ -1,8 +1,8 @@
 // The head stays while a page slides, Home lies still under the page that is
-// pushed away, and a card grows out of its middle or its corner (user
+// pushed away, so do the pages under a folder that goes off to the side, and a card grows out of its middle or its corner (user
 // 2026-12-23), lying in its place from the first picture on: every picture is
 // put together row by row from the two framebuffers. Checked against what the screen should show, pixel by pixel,
-// for all four ways, all mountings (a panel that stands upright inside and one
+// for all six ways, all mountings (a panel that stands upright inside and one
 // that lies as the screen does), with and without a head.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
@@ -120,7 +120,7 @@ int main() {
       moving.at[k] = reinterpret_cast<uintptr_t>(copies[k].data() + 4);
       coming.at[k] = reinterpret_cast<uintptr_t>(coming_copies[k].data() + 4);
     }
-    for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove}) {
+    for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::FromBelow, PageWay::FromAbove, PageWay::OffRight, PageWay::OffLeft}) {
       Panel panel; panel.width = row_pixels(); panel.rows = rows_there(); panel.head = head; panel.flipped = flipped; panel.lies = lies;
       const int length = way_length(panel, way);
       if (length != (way_is_upright(way) ? H - head : W)) { std::puts("length"); return 1; }
@@ -137,6 +137,8 @@ int main() {
           if (y < head) is_new = new_head;
           else if (way == PageWay::FromRight) { sx = x + d; if (sx >= W) { sx -= W; is_new = true; } }
           else if (way == PageWay::FromLeft) { sx = x - d; if (sx < 0) { sx += W; is_new = true; } }
+          else if (way == PageWay::OffRight) { sx = x - d; if (sx < 0) { sx = x; is_new = true; } }
+          else if (way == PageWay::OffLeft) { sx = x + d; if (sx >= W) { sx = x; is_new = true; } }
           else if (way == PageWay::FromBelow) { sy = y + d; if (sy >= H) { sy = y; is_new = true; } }
           else { sy = y - d; if (sy < head) { sy = y; is_new = true; } }
           const uint16_t want = static_cast<uint16_t>((is_new ? 0x8000 : 0) | (sy * W + sx));
@@ -147,7 +149,7 @@ int main() {
           if (!lies && way_is_upright(way) && is_new && std::abs(y - edge) <= 3 && !(got & 0x8000)) { ++gaps; continue; }
           // Lying, up to three columns beside the pages' border come from the
           // empty rim at the other end of a row.
-          const int border = way == PageWay::FromRight ? W - d : d, column = (got & 0x7FFF) % W;
+          const int border = way_goes_left(way) ? W - d : d, column = (got & 0x7FFF) % W;
           if (lies && !way_is_upright(way) && std::abs(x - border) <= 3 && (column < 4 || column >= W - 4)) { ++gaps; continue; }
           std::printf("lies=%d head=%d flipped=%d ready=%d way=%d moved=%d at %d,%d: %04x not %04x\n", lies, head, flipped, ready, int(way), moved, x, y, got, want); return 1;
         }
@@ -174,7 +176,7 @@ int main() {
   // A panel whose pieces may start on any pixel or on every second one (the S3
   // panels that are copied by the CPU, the PC) needs no copies for that.
   lies = true;
-  for (int step : {1, 2, 8}) for (bool flipped : {false, true}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft}) for (int moved = 0; moved <= W; ++moved) {
+  for (int step : {1, 2, 8}) for (bool flipped : {false, true}) for (PageWay way : {PageWay::FromRight, PageWay::FromLeft, PageWay::OffRight, PageWay::OffLeft}) for (int moved = 0; moved <= W; ++moved) {
     paint(flipped);
     Panel panel; panel.width = W; panel.rows = H; panel.head = 16; panel.flipped = flipped; panel.lies = true; panel.step = step;
     static RowFrame frame; compose_rows(frame, panel, way, moved, old_page(), to.data(), old_page(), Moving());
@@ -188,8 +190,8 @@ int main() {
       }
     }
     for (int y = 16; y < H; ++y) for (int x = 0; x < W; ++x) {
-      int sx = way == PageWay::FromRight ? x + d : x - d;
-      const bool is_new = sx < 0 || sx >= W; if (is_new) sx += sx < 0 ? W : -W;
+      int sx = way_goes_left(way) ? x + d : x - d;
+      const bool is_new = sx < 0 || sx >= W; if (is_new) sx = way_uncovers(way) ? x : sx + (sx < 0 ? W : -W);
       if (out[panel_at(flipped, x, y)] != static_cast<uint16_t>((is_new ? 0x8000 : 0) | (y * W + sx))) { std::printf("step=%d way=%d moved=%d at %d,%d\n", step, int(way), moved, x, y); return 1; }
     }
   }

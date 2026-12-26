@@ -9,7 +9,7 @@ inline constexpr char kHomeTilesReleaseTag[] = FW_VERSION;
 // The name of the test builds: the coming release and a number that restarts
 // at b1 for each release, like the Bridge betas. Count it up before every test
 // build. System Update treats it as older than its release (version_order.h).
-#define HOMETILES_BETA_VERSION "v0.9.13b7"
+#define HOMETILES_BETA_VERSION "v0.9.13b8"
 
 #if defined(DEVICE_GUITION_JC8012P4A1) && \
     defined(HOMETILES_ISSUE30_SAFE_BETA)
@@ -33,7 +33,7 @@ inline constexpr char kHomeTilesReleaseTag[] = FW_VERSION;
 #define HOMETILES_BETA_BUILD 1
 #endif
 
-// v0.9.13b5 to b7 only: the maintainer's P4 panels slide the way the ESP32-P4
+// v0.9.13b5 to b8 only: the maintainer's P4 panels slide the way the ESP32-P4
 // v3.x has to (p4_work_pages.h), so it can be seen here before it goes to an owner
 // of one. All of them: each has a beta define of its own, b5 asked for one.
 #if defined(HOMETILES_BETA_BUILD)

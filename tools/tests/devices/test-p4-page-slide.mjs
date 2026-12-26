@@ -104,6 +104,14 @@ assert.match(copying, /if \(!all_back\(\)\) return false;\n\s*dma2d_arbiter::unl
 assert.match(body(work, 'bool all_back() {'), /if \(taken < kBacklog\) \{[^}]*g_broken = true;\s*return false;/, 'a copy that never came back keeps the engine');
 assert.match(body(slide, 'bool settled() {'), /return done && \(!g_work \|\| \(p4_work_slide::idle\(\) && !g_work_behind\)\);/);
 assert.match(body(slide, 'void end() {'), /if \(g_work\) p4_work_slide::end\(\);/);
+// Their 4 MB are there for as long as a page slides, not longer: held all the
+// time the V2 had no room left for an update that is sent to it (b6).
+assert.doesNotMatch(body(work, 'bool init('), /heap_caps_aligned_alloc|take_pages/, 'not from the start');
+assert.equal(work.match(/heap_caps_aligned_alloc\(/g).length, 1);
+assert.match(body(work, 'bool take_pages() {'), /if \(!room_for_pages\(\)\) return false;[\s\S]*heap_caps_aligned_alloc\([\s\S]*esp_cache_msync\([\s\S]*if \(!ok\) free_pages\(\);/);
+assert.match(body(work, 'bool begin('), /if \(g_making \|\| !take_pages\(\)\) return false;/);
+assert.match(body(work, 'void drop() {'), /if \(g_memory\[0\] && !g_on && !g_making && !g_broken\) free_pages\(\);/, 'and nothing writes into them then');
+assert.match(body(slide, 'void service() {'), /else if \(!g_ending && !g_ring_on\) \{\s*drop_copies\(\);\s*p4_work_slide::drop\(\);/, 'the panel shows its own picture again');
 assert.match(slide, /return efuse_hal_chip_revision\(\) >= 300;/);
 assert.match(body(slide, 'bool begin(const Start& wanted) {'), /const bool along_rows = upright != wanted\.lies;\s*g_both = along_rows && !way_uncovers\(wanted\.way\) && [^;]*!display_slide::only_pulled\(\);\s*if \(g_copies && along_rows && \(g_both \|\| way_uncovers\(wanted\.way\)\)\) make_copies\(0\);/);
 before(begin, 'if (!wait_for_driver()) return false;', 'drop_copies();', 'nor is it shown');

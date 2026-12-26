@@ -1240,6 +1240,7 @@ void service() {
     take_copies();
   } else if (!g_ending && !g_ring_on) {
     drop_copies();
+    p4_work_slide::drop();
     const bool fallback = g_work_ready || g_sideways_kind < 0 || !cards_ready();
     if (g_slid && (!g_state_ms || (g_work_ready && kEverySlide) || (fallback && millis() - g_state_ms > 60000U))) {
       g_state_ms = millis() | 1U;

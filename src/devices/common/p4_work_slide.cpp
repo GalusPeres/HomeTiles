@@ -33,7 +33,7 @@ constexpr int32_t kEarlyUs = 3500;
 // (2026-12-26, 128 of its 179 ms were this wait).
 constexpr int32_t kTurnPixels = 80000;
 // What stays free beside the work pages.
-constexpr size_t kReserve = 2 * 1024 * 1024;
+constexpr size_t kReserve = 1024 * 1024;
 
 // What the task needs for a plan, some 25 KB: in PSRAM.
 struct Room {
@@ -205,6 +205,32 @@ void task(void*) {
   }
 }
 
+size_t page_bytes() { return (g_shape.bytes() + 127) / 128 * 128; }
+bool room_for_pages() { return heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >= 2 * page_bytes() + kReserve; }
+
+void free_pages() {
+  for (uint8_t*& memory : g_memory) {
+    heap_caps_free(memory);
+    memory = nullptr;
+  }
+}
+
+// Only for as long as a page slides: 4 MB on the V2, and an update that is sent
+// to the panel needs 6 of the 9 that are free there. Held all the time they left
+// 5, and the panel took no update any more (b6, 2026-12-26).
+bool take_pages() {
+  if (g_memory[0]) return true;
+  if (!room_for_pages()) return false;
+  bool ok = true;
+  for (uint8_t*& memory : g_memory) {
+    memory = static_cast<uint8_t*>(heap_caps_aligned_alloc(128, page_bytes(), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    // Never touched by the CPU: nothing of them may come out of its cache.
+    ok = ok && memory && esp_cache_msync(memory, page_bytes(), ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE) == ESP_OK;
+  }
+  if (!ok) free_pages();
+  return ok;
+}
+
 }  // namespace
 
 bool init(int32_t width, int32_t rows, uint32_t period_us, const char* name) {
@@ -212,20 +238,13 @@ bool init(int32_t width, int32_t rows, uint32_t period_us, const char* name) {
   g_shape = {width, rows};
   g_period_us = period_us;
   g_name = name;
-  const size_t bytes = (g_shape.bytes() + 127) / 128 * 128;
-  if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < 2 * bytes + sizeof(Room) + kReserve) return false;
+  if (!room_for_pages()) return false;
   void* room = heap_caps_calloc(1, sizeof(Room), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  for (uint8_t*& memory : g_memory) memory = static_cast<uint8_t*>(heap_caps_aligned_alloc(128, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   g_slots = xSemaphoreCreateCounting(kBacklog, kBacklog);
   async_memcpy_dma2d_config_t config = {};
   config.backlog = kBacklog;
   config.dma_burst_size = 128;
-  bool ok = room && g_memory[0] && g_memory[1] && g_slots;
-  // Never touched by the CPU again: nothing of them may come out of its cache.
-  for (uint8_t* memory : g_memory) {
-    ok = ok && esp_cache_msync(memory, bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE) == ESP_OK;
-  }
-  ok = ok && esp_async_memcpy_install_dma2d(&config, &g_dma) == ESP_OK;
+  bool ok = room && g_slots && esp_async_memcpy_install_dma2d(&config, &g_dma) == ESP_OK;
   if (ok) {
     g_room = new (room) Room();
     ok = xTaskCreatePinnedToCore(task, "work_slide", kTaskStack, nullptr, kTaskPriority, &g_task, 0) == pdPASS;
@@ -235,10 +254,6 @@ bool init(int32_t width, int32_t rows, uint32_t period_us, const char* name) {
   g_dma = nullptr;
   heap_caps_free(room);
   g_room = nullptr;
-  for (uint8_t*& memory : g_memory) {
-    heap_caps_free(memory);
-    memory = nullptr;
-  }
   if (g_slots) vSemaphoreDelete(g_slots);
   g_slots = nullptr;
   g_task = nullptr;
@@ -251,7 +266,7 @@ bool begin(const uint8_t* old_page, const uint8_t* new_page, Compose compose) {
   if (!usable()) return false;
   // The last slide's picture that nobody waited for.
   for (const uint32_t started = millis(); g_making && millis() - started < 2 * kCopyTimeoutMs;) delay(1);
-  if (g_making) return false;
+  if (g_making || !take_pages()) return false;
   g_pages[0] = old_page;
   g_pages[1] = new_page;
   g_compose = compose;
@@ -268,6 +283,11 @@ bool begin(const uint8_t* old_page, const uint8_t* new_page, Compose compose) {
 }
 
 void end() { g_on = false; }
+
+void drop() {
+  // A copy that never came back may still write into them.
+  if (g_memory[0] && !g_on && !g_making && !g_broken) free_pages();
+}
 
 bool idle() { return g_waiting_page < 0 && !g_making && !g_again; }
 

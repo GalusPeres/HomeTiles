@@ -25,13 +25,16 @@ struct Next {
 };
 using Compose = bool (*)(Next& next);
 
-// Memory, copier and task, once. False: not on this panel.
+// Copier and task, once. False: not on this panel.
 bool init(int32_t width, int32_t rows, uint32_t period_us, const char* name);
 bool usable();
 
-// A slide begins; the one before has to have ended.
+// A slide begins; the one before has to have ended. The work pages come with it.
+// False: no memory for them now.
 bool begin(const uint8_t* old_page, const uint8_t* new_page, Compose compose);
 void end();
+// The panel shows nothing of them any more: their memory goes.
+void drop();
 // Every picture there is to be has been shown.
 bool idle();
 

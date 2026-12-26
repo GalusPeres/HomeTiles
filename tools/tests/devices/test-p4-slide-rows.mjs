@@ -34,7 +34,8 @@ int panel_at(bool flipped, int x, int y) {
 // sometimes of two halves at once.
 constexpr uint32_t kPlaces = 32;
 struct Sent { uintptr_t from; uint32_t bytes; bool tell, last, marked; };
-long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
+long in_groups = 0;
+long send_in(uint32_t group, const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
   static Sent ring[kPlaces];
   static RingFeed<kPlaces> feed;
   for (Sent& piece : ring) { if (piece.marked) { std::puts("a mark is left over"); right = false; } }
@@ -44,7 +45,9 @@ long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
   };
   const auto marked = [&](uint32_t place) { return ring[place].marked; };
   feed.frame = frame; feed.rows = rows_there(); feed.row_bytes = row_pixels() * 2;
+  feed.group = group;
   feed.start(put);
+  uint32_t pieces = 0;
   uint8_t* to = reinterpret_cast<uint8_t*>(out);
   uint32_t at = 0; int told = -1; long waits = 0;
   for (int steps = 0; steps < 100000; ++steps) {
@@ -53,12 +56,31 @@ long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
     if (!piece.marked) { ++waits; if (told < 0) told = 0; feed.refill(marked, put); if (!ring[at].marked) { std::puts("stuck"); right = false; return 0; } continue; }
     if (to + piece.bytes > reinterpret_cast<uint8_t*>(out) + W * H * 2) { std::puts("too much"); right = false; return 0; }
     std::memcpy(to, reinterpret_cast<const void*>(piece.from), piece.bytes); to += piece.bytes;
+    ++pieces;
+    if (!piece.bytes || piece.bytes % 2 || (group > 1 && piece.bytes % 8) || (group > 1 && piece.from % 8)) { std::puts("no whole words"); right = false; }
     piece.marked = false;
     if (piece.tell && told < 0) told = lateness ? std::rand() % lateness : 0;
     if (piece.last) break;
     at = (at + 1) % kPlaces;
   }
   if (to != reinterpret_cast<uint8_t*>(out) + W * H * 2) { std::puts("not a whole picture"); right = false; }
+  // The panel's bridge counts to 15 and stands still where a picture ends in
+  // between (chip manual 44.4.1; Waveshare 5-inch, ESP32-P4 v3.2).
+  if (pieces % group) { std::printf("%u pieces\n", pieces); right = false; }
+  return waits;
+}
+long send(const RowFrame& frame, int lateness, uint16_t* out, bool& right) {
+  static std::vector<uint16_t> grouped(W * H);
+  bool words = true;
+  for (uint32_t b = 0; b < frame.count; ++b) for (uint32_t i = 0; i < frame.bands[b].count; ++i) {
+    words = words && frame.bands[b].pieces[i].bytes % 8 == 0 && frame.bands[b].pieces[i].base % 8 == 0;
+  }
+  if (words) for (uint32_t group : {15U, 8U}) {
+    ++in_groups;
+    send_in(group, frame, lateness, grouped.data(), right);
+  }
+  const long waits = send_in(1, frame, lateness, out, right);
+  if (words && std::memcmp(out, grouped.data(), W * H * 2)) { std::puts("another picture in groups"); right = false; }
   return waits;
 }
 std::vector<uint16_t> from(W * H + 8), to(W * H), out(W * H), sent(W * H);
@@ -236,11 +258,11 @@ int main() {
       if (!read(frame, 4, "whole", 0) || std::memcmp(out.data(), page, W * H * 2)) { std::puts("whole"); return 1; }
     }
   }
-  std::printf("%ld %ld %ld %ld\n", pictures, waits, gaps, cards);
+  std::printf("%ld %ld %ld %ld %ld\n", pictures, waits, gaps, cards, in_groups);
 }
 `,
 });
 if (out === null) process.exit(0);
-const [pictures, waits, gaps, cards] = out.trim().split(' ').map(Number);
-assert.ok(pictures > 13000 && waits > 100 && gaps > 1000 && cards === 600, out);
-console.log(`P4 slide rows: ${pictures} pictures of pages and ${cards} of cards equal the screen they stand for, also through the ring (the DMA had to wait ${waits} times)`);
+const [pictures, waits, gaps, cards, inGroups] = out.trim().split(' ').map(Number);
+assert.ok(pictures > 13000 && waits > 100 && gaps > 1000 && cards === 600 && inGroups > 10000, out);
+console.log(`P4 slide rows: ${pictures} pictures of pages and ${cards} of cards equal the screen they stand for, also through the ring (the DMA had to wait ${waits} times), ${inGroups} times in whole groups of pieces`);

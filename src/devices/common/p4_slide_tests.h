@@ -97,12 +97,23 @@ constexpr uint32_t joined(uint32_t pieces) {
   return of < pieces ? of : pieces;
 }
 
+// The kind whose pieces the bridge is told of (p4_dsi_page_slide.cpp).
+constexpr uint8_t kGrouped = 4;
+
 // A page in whole rows: 1 it can, 0 it cannot, -1 not tried.
 inline int whole_rows(const Tested& tested) {
   for (uint32_t i = tested.count < kMostTrials ? tested.count : kMostTrials; i-- > 0;) {
     if (tested.trials[i].what == static_cast<uint8_t>(What::Whole)) return tested.trials[i].ok ? 1 : 0;
   }
   return -1;
+}
+// It can where the bridge is told of its two or three pieces.
+inline bool whole_rows_grouped(const Tested& tested) {
+  for (uint32_t i = 0; i < tested.count && i < kMostTrials; ++i) {
+    const Trial& trial = tested.trials[i];
+    if (trial.what == static_cast<uint8_t>(What::Whole) && trial.ok) return trial.kind == kGrouped;
+  }
+  return false;
 }
 inline void no_whole_rows(Tested& tested) {
   for (uint32_t i = 0; i < tested.count && i < kMostTrials; ++i) {
@@ -156,7 +167,7 @@ void test_rows(Tested& tested, bool kept, uint32_t firmware, uint32_t period_us,
     // No ring at all: whether it is the number of pieces says a ring of a few.
     if (first == kinds) hooks.run(What::Long, order[0]);
     // What is left then has to be true, too: the page with its head.
-    if (tested.sideways < 0 && hooks.whole()) hooks.run(What::Whole, order[0]);
+    if (tested.sideways < 0 && hooks.whole() && !hooks.run(What::Whole, order[0])) hooks.run(What::Whole, kGrouped);
     const bool passed = tested.sideways >= 0 && tested.upright >= 0;
     if (!hooks.panel_runs()) {
       // Nothing but a restart brings its picture back.

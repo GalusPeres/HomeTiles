@@ -283,6 +283,11 @@ struct RingFeed {
   uint32_t column = 0;
   uint32_t offset = 0;
   uint32_t half = 0;     // the half that is filled next
+  // Where the panel's bridge counts the pieces, a picture has a whole number of
+  // so many: a few of them then go as two.
+  uint32_t group = 1;
+  uint32_t split = 0;    // halves still to come of such pieces, odd: the second is next
+  uint32_t ahead = 0;    // bytes of the first
 
   // put(place, address, bytes, tell, last): the mark goes in last.
   template <typename Put>
@@ -290,14 +295,29 @@ struct RingFeed {
     while (place < end && row < rows) {
       const Band& now = frame.bands[band];
       const RowPiece& piece = now.pieces[column];
-      const uintptr_t from = piece.base + offset;
+      uintptr_t from = piece.base + offset;
+      uint32_t bytes = piece.bytes;
+      if (split) {
+        constexpr uint32_t kWord = kStep * kPixelBytes;
+        if (split & 1U) {
+          from += ahead;
+          bytes -= ahead;
+          --split;
+        } else if (bytes >= 2 * kWord) {
+          ahead = bytes / 2 / kWord * kWord;
+          put(place, from, ahead, (place + 1) % kHalf == 0, false);
+          --split;
+          ++place;
+          continue;
+        }
+      }
       if (++column == now.count) {
         column = 0;
         ++row;
         offset += row_bytes;
         if (row >= now.end) ++band;
       }
-      put(place, from, piece.bytes, (place + 1) % kHalf == 0, row == rows);
+      put(place, from, bytes, (place + 1) % kHalf == 0, row == rows);
       ++place;
     }
   }
@@ -310,6 +330,16 @@ struct RingFeed {
     column = 0;
     offset = 0;
     half = 0;
+    split = 0;
+    if (group > 1) {
+      uint32_t pieces = 0;
+      for (int32_t first = 0, at = 0; first < rows && at < static_cast<int32_t>(frame.count); ++at) {
+        const int32_t end = frame.bands[at].end < rows ? frame.bands[at].end : rows;
+        pieces += static_cast<uint32_t>(end - first) * frame.bands[at].count;
+        first = end;
+      }
+      split = 2 * ((group - pieces % group) % group);
+    }
     fill(0, kPlaces, put);
   }
 

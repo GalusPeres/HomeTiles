@@ -55,7 +55,7 @@ struct Panel {
     } hooks{*this, tested};
     try {
       if (rows_due(tested, kept)) {
-        static constexpr uint8_t order[] = {0, 3, 4, 5, 1, 2};
+        static constexpr uint8_t order[] = {0, 4, 5, 3, 1, 2};
         test_rows(tested, kept, firmware, 14564, order, 6, 0x3D, hooks);
       }
     } catch (const Reset&) { return false; }
@@ -127,10 +127,16 @@ int main() {
   Panel timer; timer.waits = true;
   timer.answer = [&](int, What, int kind) { return kind == 3 && timer.timed ? 1 : 0; };
   if (!timer.start(1) || !timer.rows() || !timer.stored.by_timer || timer.stored.sideways != 3) return fail("another way by the timer");
-  // None of them: all are asked, then a few long pieces and whole rows.
-  for (int whole : {0, 1}) {
-    Panel none; none.answer = [whole](int, What what, int) { return what == What::Whole ? whole : 0; };
-    if (!none.start(1) || none.rows() || none.stored.count != 9 || !none.stored.finished) return fail("no ring at all");
+  // The manual's way comes right after the driver's.
+  Panel told = newer(kGrouped);
+  if (!told.start(1) || told.stored.trials[2].kind != kGrouped || told.stored.count != 5) return fail("the manual's way first");
+  // None of them: all are asked, then a few long pieces and whole rows, these
+  // also with the bridge told of them.
+  for (int runs : {-1, 0, static_cast<int>(kGrouped)}) {
+    const int whole = runs >= 0;
+    Panel none; none.answer = [runs](int, What what, int kind) { return what == What::Whole && kind == runs ? 1 : 0; };
+    if (!none.start(1) || none.rows() || none.stored.count != (runs ? 10U : 9U) || !none.stored.finished) return fail("no ring at all");
+    if (whole_rows_grouped(none.stored) != (runs == kGrouped)) return fail("whole rows in a group");
     if (none.stored.trials[7].what != static_cast<uint8_t>(What::Long) || whole_rows(none.stored) != whole) return fail("what is left");
     if (rows_due(none.stored, true)) return fail("not again with this firmware");
     // Whole rows that stop the panel later: given up at the third stop.

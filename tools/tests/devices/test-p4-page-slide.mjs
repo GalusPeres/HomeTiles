@@ -38,7 +38,7 @@ assert.match(ring, /heap_caps_aligned_calloc\(64, kRing, sizeof\(Item\),\s*MALLO
 assert.doesNotMatch(slide, /sizeof\(Item\)[^;]*MALLOC_CAP_SPIRAM/);
 assert.match(slide, /item\.block_ts_lo\.val = bytes \/ 8 - 1;\s*__sync_synchronize\(\);\s*item\.ctrl_hi\.val = /, 'the mark goes in last');
 // After end() the ring is filled until its picture is out.
-assert.match(body(slide, 'void end() {'), /if \(g_row_by_row\) \{\s*g_ending = true;\s*\} else \{\s*hook\(false\);/);
+assert.match(body(slide, 'void end() {'), /if \(g_row_by_row \|\| g_whole_grouped\) \{\s*g_ending = true;\s*\} else \{\s*hook\(false\);/);
 // Measured in the dark before anybody sees one.
 assert.match(body(slide, 'Trial try_ring('), /trial\.ok = ran && !trial\.dry && !trial\.rescued && trial\.waits <= 2 && trial\.longest_us <= period_us \+ period_us \/ 20;/);
 // The channel's messages are switched on while it rests: done while it ran,
@@ -116,10 +116,16 @@ assert.deepEqual([...slide.matchAll(/\{DW_GDMA_BURST_ITEMS_\d+, \d+, (?:true|fal
   ['2048', '64', '32', '2048 calm', '2048 grouped', '2048 grouped calm']);
 const order = slide.match(/constexpr uint8_t kKindOrder\[\] = \{([\d, ]+)\};/)[1].split(',').map(Number);
 assert.deepEqual([...order].sort(), [0, 1, 2, 3, 4, 5], 'every kind once');
-assert.equal(order[0], 0, "the driver's own first");
+assert.deepEqual(order.slice(0, 2), [0, 4], "the driver's own first, then the manual's");
+// The bridge counts a picture's pieces in groups; it is told where the channel
+// rests, and never while the driver's single piece goes out.
+assert.match(slide, /interval\.dma_multiblk_en = 1;\s*flow\.dma_flow_multiblk_num = pieces;/);
+assert.match(slide, /constexpr uint32_t kGroup = 15;/);
+assert.match(body(slide, 'void use_kind(int kind) {'), /g_feed\.group = kKinds\[kind\]\.grouped \? kGroup : 1;\s*g_ring_way = grouped_way\(g_feed\.group\);/);
+before(body(slide, 'bool IRAM_ATTR picture_done('), 'set_bridge(grouped_way(g_whole_grouped ? g_used : 1));', 'dw_gdma_channel_use_link_list(channel, g_list);', 'whole rows, too');
 // The bridge has the ring's way only while the ring's pictures go out, and the
 // driver's before its next one: changed where the channel rests.
-assert.match(body(slide, 'void use_kind(int kind) {'), /g_ring_way\.interval = interval\.val;\s*g_ring_way\.flow = flow\.val;/);
+assert.match(body(slide, 'void use_kind(int kind) {'), /g_ring_way\.interval = interval\.val;\s*g_ring_way\.block = block\.val;/);
 assert.doesNotMatch(body(slide, 'void use_kind(int kind) {'), /MIPI_DSI_BRIDGE/);
 assert.match(body(slide, 'bool IRAM_ATTR picture_done('), /set_bridge\(g_driver_way\);\s*return g_driver_done\(/);
 before(body(slide, 'bool IRAM_ATTR picture_done('), 'set_bridge(g_ring_way);', 'dw_gdma_channel_enable_ctrl(channel, true);', 'before the ring starts');
@@ -139,7 +145,7 @@ before(done, 'if (spi_flash_cache_enabled()) {', 'set_short_list(', 'no PSRAM wi
 before(done, 'dw_gdma_lli_set_block_markers(', 'dw_gdma_channel_enable_ctrl(channel, true);', 'marks before the start');
 assert.match(done, /marks\.is_last = i \+ 1 == g_used;/);
 assert.match(done, /return g_refresh_done \? g_refresh_done\([\s\S]*/);
-assert.match(done, /if \(g_ending\) \{[\s\S]*return g_driver_done\(channel, event, user\);/);
+assert.match(done, /if \(g_ending\) \{[\s\S]*return g_driver_done\(channel, event, user\);[\s\S]*if \(g_row_by_row\) \{/);
 assert.doesNotMatch(done, /Serial|heap_caps|esp_cache_msync/);
 // A panel that stops asking gets its driver back.
 assert.match(body(slide, 'bool settled() {'), /> 200000U\) \{\s*give_back\(\);/);

@@ -64,17 +64,21 @@ struct Kind {
 };
 // Their places are kept in NVS: new ones go to the end. An ESP32-P4 v3.2 stops
 // asking after some six pieces sent the first way (Waveshare 5-inch,
-// 2026-12-25); which of the others it takes is not known yet.
+// 2026-12-25). The chip's manual (1.0, 44.4.1) wants the bridge told that a
+// picture has more than one: grouped. Which of them it takes is not known yet.
 constexpr Kind kKinds[] = {
     {DW_GDMA_BURST_ITEMS_256, 4, false, false, "2048"}, {DW_GDMA_BURST_ITEMS_8, 32, false, false, "64"},
     {DW_GDMA_BURST_ITEMS_4, 16, false, false, "32"},    {DW_GDMA_BURST_ITEMS_256, 4, true, false, "2048 calm"},
     {DW_GDMA_BURST_ITEMS_256, 4, false, true, "2048 grouped"}, {DW_GDMA_BURST_ITEMS_256, 4, true, true, "2048 grouped calm"},
 };
 constexpr int kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
-// Tried in this order: a page moves best in the smallest steps.
-constexpr uint8_t kKindOrder[] = {0, 3, 4, 5, 1, 2};
-static_assert(sizeof(kKindOrder) == kKindCount, "every kind has its turn");
-constexpr uint32_t kMostGrouped = 15;  // the bridge's field has four bits
+// Tried in this order: the manual's way first, and a page moves best in the
+// smallest steps.
+constexpr uint8_t kKindOrder[] = {0, 4, 5, 3, 1, 2};
+static_assert(sizeof(kKindOrder) == kKindCount && kKinds[p4_slide_tests::kGrouped].grouped, "every kind has its turn");
+// The bridge counts to 15 pieces and starts again. A picture has to have a
+// whole number of such groups, or the panel stays on one color.
+constexpr uint32_t kGroup = 15;
 // Up and down a page moves by the kind's step: 32 pixels would jerk.
 constexpr int kUprightStep = 16;
 
@@ -110,9 +114,11 @@ uint32_t g_ring_control = 0;
 // The bridge's way with pieces: the driver's, and the one of the ring's kind.
 // Changed only while the channel rests between two pictures.
 struct BridgeWay {
+  uint32_t block = 0;
   uint32_t interval = 0;
   uint32_t flow = 0;
 };
+DRAM_ATTR bool g_whole_grouped = false;  // the bridge is told of the short list's pieces
 DRAM_ATTR BridgeWay g_driver_way;
 DRAM_ATTR BridgeWay g_ring_way;
 dw_gdma_channel_handle_t g_channel = nullptr;
@@ -191,7 +197,23 @@ DRAM_ATTR Window g_windows[card_grow::kMostSizes];
 
 __attribute__((always_inline)) inline void set_bridge(const BridgeWay& way) {
   if (MIPI_DSI_BRIDGE.dma_flow_ctrl.val != way.flow) MIPI_DSI_BRIDGE.dma_flow_ctrl.val = way.flow;
+  if (MIPI_DSI_BRIDGE.dma_block_interval.val != way.block) MIPI_DSI_BRIDGE.dma_block_interval.val = way.block;
   if (MIPI_DSI_BRIDGE.dma_frame_interval.val != way.interval) MIPI_DSI_BRIDGE.dma_frame_interval.val = way.interval;
+}
+
+// The driver's way with `pieces` in a group; one is no group.
+__attribute__((always_inline)) inline BridgeWay grouped_way(uint32_t pieces) {
+  BridgeWay way = g_driver_way;
+  if (pieces < 2) return way;
+  dsi_brg_dma_frame_interval_reg_t interval;
+  dsi_brg_dma_flow_ctrl_reg_t flow;
+  interval.val = way.interval;
+  flow.val = way.flow;
+  interval.dma_multiblk_en = 1;
+  flow.dma_flow_multiblk_num = pieces;
+  way.interval = interval.val;
+  way.flow = flow.val;
+  return way;
 }
 
 // Four bytes at a time; both ends are aligned to them.
@@ -321,16 +343,16 @@ __attribute__((always_inline)) inline void compose_card(int32_t picture) {
 // The end of a picture: the DMA rests until it gets the next one.
 bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_trans_done_event_data_t* event, void* user) {
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
+  if (g_ending) {
+    // The last picture is out: the driver goes on.
+    hook_ring(false);
+    field<volatile AllDone>(g_channel, kChannelAllDone) = g_driver_done;
+    g_ending = false;
+    g_ring_on = false;
+    set_bridge(g_driver_way);
+    return g_driver_done(channel, event, user);
+  }
   if (g_row_by_row) {
-    if (g_ending) {
-      // The ring's last picture is out: the driver goes on.
-      hook_ring(false);
-      field<volatile AllDone>(g_channel, kChannelAllDone) = g_driver_done;
-      g_ending = false;
-      g_ring_on = false;
-      set_bridge(g_driver_way);
-      return g_driver_done(channel, event, user);
-    }
     portENTER_CRITICAL_ISR(&g_lock);
     const int32_t place = g_is_card ? g_run.next() : g_motion.next(now);
     portEXIT_CRITICAL_ISR(&g_lock);
@@ -373,6 +395,7 @@ bool IRAM_ATTR picture_done(dw_gdma_channel_handle_t channel, const dw_gdma_tran
       marks.is_last = i + 1 == g_used;
       dw_gdma_lli_set_block_markers(g_items[i], marks);
     }
+    set_bridge(grouped_way(g_whole_grouped ? g_used : 1));
     dw_gdma_channel_use_link_list(channel, g_list);
   }
   dw_gdma_channel_enable_ctrl(channel, true);
@@ -428,17 +451,17 @@ void use_kind(int kind) {
   control.dst_msize = kKinds[kind].items;
   for (uint32_t i = 0; i < kRing; ++i) g_ring_uncached[i].ctrl_lo.val = control.val;
   // Taken over with the ring's first picture.
+  g_feed.group = kKinds[kind].grouped ? kGroup : 1;
+  g_ring_way = grouped_way(g_feed.group);
+  if (!kKinds[kind].calm) return;
   dsi_brg_dma_frame_interval_reg_t interval;
-  dsi_brg_dma_flow_ctrl_reg_t flow;
-  interval.val = g_driver_way.interval;
-  flow.val = g_driver_way.flow;
-  if (kKinds[kind].calm) interval.dma_frame_interval_en = 0;
-  if (kKinds[kind].grouped) {
-    interval.dma_multiblk_en = 1;
-    flow.dma_flow_multiblk_num = kMostGrouped;
-  }
+  dsi_brg_dma_block_interval_reg_t block;
+  interval.val = g_ring_way.interval;
+  block.val = g_ring_way.block;
+  interval.dma_frame_interval_en = 0;
+  block.dma_block_interval_en = 0;
   g_ring_way.interval = interval.val;
-  g_ring_way.flow = flow.val;
+  g_ring_way.block = block.val;
 }
 
 // The driver sends pictures again.
@@ -698,6 +721,7 @@ Trial try_ring(What what, int kind, uint32_t period_us) {
     g_feed.frame.bands[0].pieces[0].base = reinterpret_cast<uintptr_t>(slide.from);
     g_feed.frame.bands[0].pieces[0].bytes = g_plain_bytes;
   }
+  if (what == What::Whole) g_whole_grouped = kKinds[kind].grouped;
   bool ran = start(slide, what == What::Whole ? -1 : kind, 0);
   if (ran) {
     open();
@@ -1008,6 +1032,7 @@ bool init(const Config& config) {
   g_row_bytes = config.row_bytes;
   g_frame_bytes = static_cast<uint32_t>(config.frame_bytes);
   g_rows = g_frame_bytes / g_row_bytes;
+  g_driver_way.block = MIPI_DSI_BRIDGE.dma_block_interval.val;
   g_driver_way.interval = MIPI_DSI_BRIDGE.dma_frame_interval.val;
   g_driver_way.flow = MIPI_DSI_BRIDGE.dma_flow_ctrl.val;
   g_ready = true;
@@ -1023,6 +1048,7 @@ bool init(const Config& config) {
     g_ring_kind = -1;
     // Where a page cannot go row by row its whole rows were tried, too.
     if (const int whole = p4_slide_tests::whole_rows(tested); whole >= 0) g_whole_rows = g_whole_bursts && whole;
+    g_whole_grouped = p4_slide_tests::whole_rows_grouped(tested);
     g_sideways_kind = tested.sideways;
     g_upright_kind = tested.upright;
     g_no_cards = tested.no_cards != 0;
@@ -1146,9 +1172,9 @@ bool settled() {
 void end() {
   if (!g_active) return;
   g_active = false;
-  // The ring has to be filled until its picture is out; then the interrupt
-  // hands over by itself.
-  if (g_row_by_row) {
+  // The ring has to be filled until its picture is out, and the bridge to be as
+  // it was before the driver's next one; then the interrupt hands over by itself.
+  if (g_row_by_row || g_whole_grouped) {
     g_ending = true;
   } else {
     hook(false);

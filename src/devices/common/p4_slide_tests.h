@@ -15,8 +15,9 @@
 namespace p4_slide_tests {
 
 // Long: the ring alone in a few long pieces. Whole: a page in whole rows, three
-// pieces a picture and no ring.
-enum class What : uint8_t { Ring, Sideways, Upright, Card, Copies, Long, Whole };
+// pieces a picture and no ring. Work: pictures put together in memory
+// (p4_work_pages.h), one or two pieces each.
+enum class What : uint8_t { Ring, Sideways, Upright, Card, Copies, Long, Whole, Work };
 
 // One test, as it is kept and logged. The second half says where the DMA
 // stood when no picture came any more.
@@ -76,17 +77,35 @@ struct Tested {
   Trial trials[kMostTrials];
 };
 
+// Whether that way was tried last with success: 1 it can, 0 it cannot, -1 not
+// tried.
+inline int outcome(const Tested& tested, What what) {
+  for (uint32_t i = tested.count < kMostTrials ? tested.count : kMostTrials; i-- > 0;) {
+    if (tested.trials[i].what == static_cast<uint8_t>(what)) return tested.trials[i].ok ? 1 : 0;
+  }
+  return -1;
+}
+// Everything goes over the work pages there, nothing else is needed.
+inline bool work_pages(const Tested& tested) { return outcome(tested, What::Work) == 1; }
+
 // What is stored holds for this firmware, too.
 inline bool still_true(const Tested& tested, uint32_t tests, uint32_t firmware) {
   if (tested.tests != tests || tested.count > kMostTrials) return false;
   return tested.firmware == firmware ||
-         (tested.finished == kAllTested && tested.sideways >= 0 && tested.upright >= 0 && tested.copies && !tested.no_cards);
+         (tested.finished == kAllTested && !tested.no_cards &&
+          (work_pages(tested) || (tested.sideways >= 0 && tested.upright >= 0 && tested.copies)));
+}
+
+// The work pages were tried first where the chip takes few pieces, and only
+// there: a build that has another one try them leaves no answer behind.
+inline bool asked_first(const Tested& tested, bool few_pieces) {
+  return !tested.count || (tested.trials[0].what == static_cast<uint8_t>(What::Work)) == few_pieces;
 }
 
 // The rows are to be tested at this start. `kept`: `tested` is still true.
 inline bool rows_due(const Tested& tested, bool kept) {
-  return !kept || ((!tested.finished || tested.sideways < 0 || tested.upright < 0) && tested.starts < kMostStarts &&
-                   tested.stops < kMostStops);
+  return !kept || ((!tested.finished || (!work_pages(tested) && (tested.sideways < 0 || tested.upright < 0))) &&
+                   tested.starts < kMostStarts && tested.stops < kMostStops);
 }
 
 // How many of the ring's pieces go together for What::Long: a picture is a
@@ -101,12 +120,7 @@ constexpr uint32_t joined(uint32_t pieces) {
 constexpr uint8_t kGrouped = 4;
 
 // A page in whole rows: 1 it can, 0 it cannot, -1 not tried.
-inline int whole_rows(const Tested& tested) {
-  for (uint32_t i = tested.count < kMostTrials ? tested.count : kMostTrials; i-- > 0;) {
-    if (tested.trials[i].what == static_cast<uint8_t>(What::Whole)) return tested.trials[i].ok ? 1 : 0;
-  }
-  return -1;
-}
+inline int whole_rows(const Tested& tested) { return outcome(tested, What::Whole); }
 // It can where the bridge is told of its two or three pieces.
 inline bool whole_rows_grouped(const Tested& tested) {
   for (uint32_t i = 0; i < tested.count && i < kMostTrials; ++i) {
@@ -115,14 +129,14 @@ inline bool whole_rows_grouped(const Tested& tested) {
   }
   return false;
 }
-inline void no_whole_rows(Tested& tested) {
+inline void give_up(Tested& tested, What what) {
   for (uint32_t i = 0; i < tested.count && i < kMostTrials; ++i) {
-    if (tested.trials[i].what == static_cast<uint8_t>(What::Whole)) tested.trials[i].ok = 0;
+    if (tested.trials[i].what == static_cast<uint8_t>(what)) tested.trials[i].ok = 0;
   }
-  if (whole_rows(tested) == 0) return;
+  if (outcome(tested, what) == 0) return;
   Trial& trial = tested.trials[tested.count < kMostTrials ? tested.count++ : kMostTrials - 1];
   trial = Trial();
-  trial.what = static_cast<uint8_t>(What::Whole);
+  trial.what = static_cast<uint8_t>(what);
   trial.stopped = 1;
 }
 
@@ -144,8 +158,8 @@ bool ring_runs(Tested& tested, int kind, bool first, Hooks& hooks) {
 
 // Notes each test before it runs. `order`: the kinds, the best one first;
 // `upright_kinds`: a bit for each that can go up and down. hooks:
-// run(What, kind), by_timer(), whole(), panel_runs(), keep(), restart(); the
-// last one does not come back.
+// run(What, kind), by_timer(), whole(), few_pieces(), panel_runs(), keep(),
+// restart(); the last one does not come back.
 template <typename Hooks>
 void test_rows(Tested& tested, bool kept, uint32_t firmware, uint32_t period_us, const uint8_t* order, int kinds, int upright_kinds,
                Hooks& hooks) {
@@ -155,6 +169,13 @@ void test_rows(Tested& tested, bool kept, uint32_t firmware, uint32_t period_us,
     tested.firmware = firmware;
     tested.period_us = period_us;
     tested.starts = ++starts;
+    // A chip that is known to stop at many pieces is not asked for them: the
+    // panel would stop at each, and start once more afterwards.
+    if (hooks.few_pieces() && hooks.run(What::Work, kGrouped)) {
+      tested.finished = kRowsTested;
+      hooks.keep();
+      return;
+    }
     // The first kind whose ring runs; those before it need not be asked again.
     int first = 0;
     while (first < kinds && !ring_runs(tested, order[first], first == 0, hooks)) ++first;
@@ -168,7 +189,8 @@ void test_rows(Tested& tested, bool kept, uint32_t firmware, uint32_t period_us,
     if (first == kinds) hooks.run(What::Long, order[0]);
     // What is left then has to be true, too: the page with its head.
     if (tested.sideways < 0 && hooks.whole() && !hooks.run(What::Whole, order[0])) hooks.run(What::Whole, kGrouped);
-    const bool passed = tested.sideways >= 0 && tested.upright >= 0;
+    if (tested.sideways < 0 && !hooks.few_pieces()) hooks.run(What::Work, kGrouped);
+    const bool passed = work_pages(tested) || (tested.sideways >= 0 && tested.upright >= 0);
     if (!hooks.panel_runs()) {
       // Nothing but a restart brings its picture back.
       tested.sideways = tested.upright = -1;
@@ -190,7 +212,7 @@ inline bool stopped(Tested& tested, What broken) {
   if (tested.stops < 255) ++tested.stops;
   if (tested.stops < kMostStops) return false;
   if (broken == What::Copies) tested.copies = 0;
-  else if (broken == What::Whole) no_whole_rows(tested);
+  else if (broken == What::Whole || broken == What::Work) give_up(tested, broken);
   else tested.no_cards = 1;
   if (broken < What::Card) tested.sideways = tested.upright = -1;
   return true;

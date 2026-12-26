@@ -23,6 +23,7 @@ struct Panel {
   bool hangs = false;
   bool waits = false;      // a test found the DMA waiting for its messages
   bool timed = false;      // by the timer now
+  bool few = false;        // a chip known to take few pieces only
   // One start of the firmware; false: it ended early.
   bool start(uint32_t firmware) {
     ++starts;
@@ -49,6 +50,7 @@ struct Panel {
       }
       bool by_timer() { return true; }
       bool whole() { return true; }
+      bool few_pieces() { return panel.few; }
       bool panel_runs() { return !panel.hangs; }
       void keep() { tested.tests = panel.version; panel.stored = tested; panel.has = true; }
       void restart() { throw Reset(); }
@@ -109,7 +111,7 @@ int main() {
   // with the driver's picture. Every other way is tried within one start.
   const auto newer = [](int runs) {
     Panel panel;
-    panel.answer = [runs](int, What what, int kind) { return what == What::Whole || what == What::Long ? 0 : kind == runs ? 1 : 0; };
+    panel.answer = [runs](int, What what, int kind) { return what >= What::Long ? 0 : kind == runs ? 1 : 0; };
     return panel;
   };
   for (int runs : {3, 4, 5}) {
@@ -135,7 +137,7 @@ int main() {
   for (int runs : {-1, 0, static_cast<int>(kGrouped)}) {
     const int whole = runs >= 0;
     Panel none; none.answer = [runs](int, What what, int kind) { return what == What::Whole && kind == runs ? 1 : 0; };
-    if (!none.start(1) || none.rows() || none.stored.count != (runs ? 10U : 9U) || !none.stored.finished) return fail("no ring at all");
+    if (!none.start(1) || none.rows() || none.stored.count != (runs ? 11U : 10U) || !none.stored.finished) return fail("no ring at all");
     if (whole_rows_grouped(none.stored) != (runs == kGrouped)) return fail("whole rows in a group");
     if (none.stored.trials[7].what != static_cast<uint8_t>(What::Long) || whole_rows(none.stored) != whole) return fail("what is left");
     if (rows_due(none.stored, true)) return fail("not again with this firmware");
@@ -143,7 +145,23 @@ int main() {
     if (stopped(none.stored, What::Whole) || stopped(none.stored, What::Whole) || whole_rows(none.stored) != whole) return fail("two stops of whole rows");
     if (!stopped(none.stored, What::Whole) || whole_rows(none.stored) != 0) return fail("whole rows given up");
   }
-  Tested full = good.stored; full.count = kMostTrials; no_whole_rows(full);
+  // Pictures put together in memory where no ring runs: everything goes that way,
+  // and what works stays known after an update.
+  for (bool few : {false, true}) {
+    Panel work; work.few = few; work.answer = [](int, What what, int) { return what == What::Work ? 1 : 0; };
+    if (!work.start(1) || !work_pages(work.stored) || work.stored.starts != 1) return fail("work pages");
+    // A chip that is known to need them is not asked for a ring it stops at.
+    if (few != (work.tests == 1) || asked_first(work.stored, few) != true || asked_first(work.stored, !few)) return fail("work pages first");
+    work.stored.finished = kAllTested;
+    const int asked = work.tests;
+    if (!work.start(1) || !work.start(2) || work.tests != asked) return fail("work pages are asked for once");
+    if (stopped(work.stored, What::Work) || stopped(work.stored, What::Work) || !work_pages(work.stored)) return fail("two stops of the work pages");
+    if (!stopped(work.stored, What::Work) || work_pages(work.stored) || rows_due(work.stored, true)) return fail("the work pages are given up");
+  }
+  // They do not run there either: then as without them.
+  { Panel other; other.few = true; other.answer = [](int, What what, int kind) { return what == What::Whole && kind == kGrouped ? 1 : 0; };
+    if (!other.start(1) || work_pages(other.stored) || !whole_rows_grouped(other.stored) || other.stored.trials[0].what != static_cast<uint8_t>(What::Work)) return fail("whole rows after the work pages"); }
+  Tested full = good.stored; full.count = kMostTrials; give_up(full, What::Whole);
   if (whole_rows(good.stored) != -1 || whole_rows(full) != 0 || full.count != kMostTrials) return fail("noted also where no place is left");
   for (uint32_t pieces : {900U, 1000U, 720U, 7U, 1U, 997U}) {
     const uint32_t of = joined(pieces);

@@ -72,7 +72,27 @@ assert.match(copies, /if \(count && p4_frame_copier::start\(jobs, count\)\) \{\s
 // Both pages of a panel that lies as the screen, the new one once it is drawn
 // and until the end not drawn into; not a page that only gives way.
 assert.match(body(slide, 'void take_copies() {'), /if \(g_both && !g_copied && g_opened && !p4_frame_copier::busy\(\)\) make_copies\(1\);/);
-assert.match(slide, /bool still\(\) \{ return g_active && g_both && g_opened; \}/);
+assert.match(slide, /bool still\(\) \{ return g_active && g_opened && \(g_both \|\| \(g_work && !g_is_card && !display_slide::only_pulled\(\)\)\); \}/);
+// The work pages (ESP32-P4 v3.x, test-p4-work-pages.mjs): the interrupt only
+// takes what is ready, their task never writes into the one on show, and the
+// slide is over once its last picture was shown.
+const work = read('src/devices/common/p4_work_slide.cpp');
+const next = body(work, 'bool IRAM_ATTR next_picture(');
+assert.doesNotMatch(next, /Serial|heap_caps|esp_cache|esp_async|g_room/);
+assert.match(next, /shown = g_waiting;\s*g_shown_page = g_waiting_page;\s*g_waiting_page = -1;/);
+const make = body(work, 'bool make() {');
+assert.match(make, /const int32_t page = g_shown_page == 0 \? 1 : 0;/);
+before(make, 'copy(plan, g_memory[page])', 'g_waiting_page = page;', 'copied before it is shown');
+assert.match(make, /if \(!copy\(plan, g_memory\[page\]\)\) \{[\s\S]*?holds\.begin\(\);\s*return false;/, 'an interrupted copy leaves nothing known');
+before(make, 'g_again = true;', 'g_again = false;', 'one that was not made is made again');
+assert.match(work, /bool idle\(\) \{ return g_waiting_page < 0 && !g_making && !g_again; \}/);
+assert.match(body(work, 'void task(void*) {'), /if \(!g_on \|\| g_waiting_page >= 0\) continue;/, 'never a second one before the first is shown');
+const copying = body(work, 'bool copy(const Plan& plan, uint8_t* to) {');
+before(copying, 'dma2d_arbiter::lock(', 'esp_async_memcpy_dma2d(', 'not beside the PPA or the JPEG decoder');
+assert.match(copying, /if \(taken < kBacklog\) \{[^}]*g_broken = true;\s*return false;/, 'a copy that never came back keeps the engine');
+assert.match(body(slide, 'bool settled() {'), /return done && \(!g_work \|\| p4_work_slide::idle\(\)\);/);
+assert.match(body(slide, 'void end() {'), /if \(g_work\) p4_work_slide::end\(\);/);
+assert.match(slide, /return efuse_hal_chip_revision\(\) >= 300;/);
 assert.match(body(slide, 'bool begin(const Start& wanted) {'), /const bool along_rows = upright != wanted\.lies;\s*g_both = along_rows && !way_uncovers\(wanted\.way\) && [^;]*!display_slide::only_pulled\(\);\s*if \(g_copies && along_rows && \(g_both \|\| way_uncovers\(wanted\.way\)\)\) make_copies\(0\);/);
 before(begin, 'if (!wait_for_driver()) return false;', 'drop_copies();', 'nor is it shown');
 assert.match(body(slide, 'void service() {'), /else if \(!g_ending && !g_ring_on\) \{\s*drop_copies\(\);/);
@@ -80,12 +100,12 @@ assert.match(body(slide, 'void service() {'), /else if \(!g_ending && !g_ring_on
 // nothing is made or waited for (b21 scaled it, 32 ms a picture).
 before(begin, 'g_run.begin(', '  hook(true);', 'the order is there first');
 before(begin, 'set_windows(start.card);', '  hook(true);', 'and its parts');
-assert.match(body(slide, 'bool begin_card(const Start& wanted) {'), /return cards_ready\(\) && !g_active && [^;]*start\(wanted, g_upright_kind, 0\);/);
+assert.match(body(slide, 'bool begin_card(const Start& wanted) {'), /return cards_ready\(\) && !g_active && [^;]*start\(wanted, g_work_ready \? kWorkPages : g_upright_kind, 0\);/);
 assert.match(body(slide, 'bool cards_ready() {'), /!g_no_cards && g_copies && g_upright_kind >= 0 && kKinds\[g_upright_kind\]\.step == p4_dsi_slide::kStep/);
 // The list of a picture is large: it is written where it is used, never on the
 // interrupt's stack.
 assert.doesNotMatch(body(slide, 'bool IRAM_ATTR picture_done('), /RowFrame/);
-assert.match(slide, /p4_dsi_slide::compose_window\(g_feed\.frame, g_panel, window\.at, window\.rounding, g_to, g_from\);/);
+assert.match(slide, /p4_dsi_slide::compose_window\(frame, g_panel, window\.at, window\.rounding, g_to, g_from\);/);
 // Several ways to hand the pieces over; the first that keeps up is used, each
 // noted before it runs (p4_slide_tests.h, test-p4-slide-tests.mjs).
 const once = body(slide, 'void test_once(');
@@ -135,16 +155,16 @@ before(init, 'g_driver_way.interval = MIPI_DSI_BRIDGE.dma_frame_interval.val;', 
 // Whole rows were tried where nothing else goes; a panel that stopped at them
 // three times changes its pages at once.
 assert.match(init, /whole = p4_slide_tests::whole_rows\(tested\); whole >= 0\) g_whole_rows = g_whole_bursts && whole;/);
-assert.match(body(slide, 'void give_back(bool announce = true) {'), /start_over\(!g_row_by_row \? What::Whole :/);
+assert.match(body(slide, 'void give_back(bool announce = true) {'), /start_over\(g_work \? What::Work : !g_row_by_row \? What::Whole :/);
 for (const [items, step] of kinds) assert.ok(items === 256 || step * 2 % (items * 8) === 0, `${items} x 8 bytes in ${step} pixels`);
 
 // The interrupt: PSRAM only with the cache on, the marks for every picture,
 // and the board's own refresh callback still runs.
 const done = body(slide, 'bool IRAM_ATTR picture_done(');
-before(done, 'if (spi_flash_cache_enabled()) {', 'set_short_list(', 'no PSRAM without the cache');
+before(done, 'spi_flash_cache_enabled()) {', 'set_short_list(', 'no PSRAM without the cache');
 before(done, 'dw_gdma_lli_set_block_markers(', 'dw_gdma_channel_enable_ctrl(channel, true);', 'marks before the start');
 assert.match(done, /marks\.is_last = i \+ 1 == g_used;/);
-assert.match(done, /return g_refresh_done \? g_refresh_done\([\s\S]*/);
+assert.match(done, /const bool told = g_refresh_done \? g_refresh_done\([\s\S]*return told \|\| yields;/);
 assert.match(done, /if \(g_ending\) \{[\s\S]*return g_driver_done\(channel, event, user\);[\s\S]*if \(g_row_by_row\) \{/);
 assert.doesNotMatch(done, /Serial|heap_caps|esp_cache_msync/);
 // A panel that stops asking gets its driver back.

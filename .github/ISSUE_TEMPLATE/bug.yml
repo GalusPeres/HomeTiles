@@ -18,7 +18,7 @@ body:
         - Waveshare Touch LCD 4.3 inch (ESP32-P4 before v3.0)
         - Waveshare Touch LCD 4.3 inch (ESP32-P4 v3.1 or newer)
         - Waveshare Touch LCD 5 inch (ESP32-P4 before v3.0)
-        - Waveshare Touch LCD 5 inch (ESP32-P4 v3.1 or newer, experimental)
+        - Waveshare Touch LCD 5 inch (ESP32-P4 v3.1 or newer)
         - Waveshare Touch LCD 7 inch (ESP32-P4 before v3.0)
         - Waveshare Touch LCD 7 inch (ESP32-P4 v3.1 or newer, experimental)
         - Waveshare Touch LCD 7B / 7B-C (ESP32-P4 before v3.0)

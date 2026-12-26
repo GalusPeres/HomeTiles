@@ -125,7 +125,8 @@ struct FS {
     return f;
   }
 } filesystem;
-FS& storageFS() { return filesystem; }
+namespace Device { FS& storageFS() { return filesystem; } }
+using Device::storageFS;
 bool storageReady() { return true; }
 void yield() {}
 struct SerialPort { template <typename... A> void printf(const char*, A...) {} } Serial;

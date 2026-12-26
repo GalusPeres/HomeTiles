@@ -130,7 +130,7 @@ for (const [key, chipFamily, flashSize, labelPattern, status = "validation-pendi
   ["waveshare_4b", "ESP32-P4", 32 * 1024 * 1024, /86 Panel \(ESP32-P4 before v3\.0\)/, "supported"],
   ["waveshare_4b_rev3", "ESP32-P4", 32 * 1024 * 1024, /86 Panel \(ESP32-P4 v3\.1 or newer\)/, "supported"],
   ["waveshare_touch_lcd_5", "ESP32-P4", 32 * 1024 * 1024, /5 inch \(ESP32-P4 before v3\.0\)/],
-  ["waveshare_touch_lcd_5_rev3", "ESP32-P4", 32 * 1024 * 1024, /5 inch \(ESP32-P4 v3\.1 or newer, experimental\)/],
+  ["waveshare_touch_lcd_5_rev3", "ESP32-P4", 32 * 1024 * 1024, /5 inch \(ESP32-P4 v3\.1 or newer\)/, "supported"],
   ["waveshare_touch_lcd_7b", "ESP32-P4", 32 * 1024 * 1024, /before v3\.0/, "supported"],
   ["waveshare_touch_lcd_7b_rev3", "ESP32-P4", 32 * 1024 * 1024, /7B-C \(ESP32-P4 v3\.1 or newer\)/, "supported"],
   ["guition_jc8012p4a1_v3", "ESP32-P4", 16 * 1024 * 1024, /JC8012P4A1 V3 \(ESP32-P4 v3\.1 or newer\)/, "supported"],

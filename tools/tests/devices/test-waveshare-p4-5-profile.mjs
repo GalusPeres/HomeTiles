@@ -288,7 +288,7 @@ assert.deepEqual([rev3.buildProfile, rev3.metadataDeviceKey, rev3.define, rev3.c
   rev3.siliconVariant, rev3.minimumRevision, rev3.maximumRevision, rev3.rxVariant, rev3.installer.status,
   rev3.installer.acceptsLegacyDescriptor],
 ['waveshare_5_rev3', 'waveshare_touch_lcd_5', 'DEVICE_WAVESHARE_TOUCH_LCD_5', 'ESP32-P4', 32 * 1024 * 1024,
-  'post_v3', 301, 399, 'repo-a8204', 'validation-pending', false]);
+  'post_v3', 301, 399, 'repo-a8204', 'supported', false]);
 assert.match(pre.installer.hardwareCheck, /ESP32-P4-WIFI6-Touch-LCD-5 with a 720x1280 HX8394 panel.*before v3\.0/);
 assert.match(rev3.installer.hardwareCheck, /ESP32-P4-WIFI6-Touch-LCD-5 with a 720x1280 HX8394 panel.*v3\.1 or newer\. Revision v3\.0 is unsupported/);
 assert.equal(getBuildProfile('waveshare_5_rev3').define, 'DEVICE_WAVESHARE_TOUCH_LCD_5');

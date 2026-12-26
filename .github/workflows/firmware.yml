@@ -274,7 +274,7 @@ jobs:
             silicon_variant: pre_v3
             rx_variant: repo-a8204
             publish: true
-          - label: Waveshare Touch LCD 5 inch (ESP32-P4 v3.1 or newer, experimental)
+          - label: Waveshare Touch LCD 5 inch (ESP32-P4 v3.1 or newer)
             profile: waveshare_5_rev3
             key: waveshare_touch_lcd_5_rev3
             metadata_key: waveshare_touch_lcd_5

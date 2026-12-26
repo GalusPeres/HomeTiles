@@ -84,10 +84,10 @@ export const DEVICE_PROFILES = Object.freeze([
   Object.freeze({
     "key": "waveshare_touch_lcd_5_rev3",
     "buildProfile": "waveshare_5_rev3",
-    "label": "Waveshare Touch LCD 5 inch (ESP32-P4 v3.1 or newer, experimental)",
+    "label": "Waveshare Touch LCD 5 inch (ESP32-P4 v3.1 or newer)",
     "chipFamily": "ESP32-P4",
     "flashSize": 33554432,
-    "status": "validation-pending",
+    "status": "supported",
     "hardwareCheck": "The exact product is ESP32-P4-WIFI6-Touch-LCD-5 with a 720x1280 HX8394 panel and esptool chip-id reports ESP32-P4 revision v3.1 or newer. Revision v3.0 is unsupported by the pinned toolchain.",
     "metadataDeviceKey": "waveshare_touch_lcd_5",
     "siliconVariant": "post_v3",

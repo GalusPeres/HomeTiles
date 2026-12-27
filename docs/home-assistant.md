@@ -151,7 +151,7 @@ Claude, ChatGPT and other assistants can read and change the panel's pages throu
     claude mcp add --transport http hometiles http://homeassistant.local:8123/api/mcp/hometiles --header "Authorization: Bearer YOUR_TOKEN"
     ```
 
-The assistant knows every tile type, its sizes and options, finds your entities by name, room or device, and gets a few rules for a tidy page. When a tile gets a new place or grows, the others make room, as when you drag it in the Web Admin. It can also set the panel's brightness, standby, screensaver, theme, rotation and night mode. It does not see the panel. It cannot reach passwords, the network, files or updates, and only an administrator of Home Assistant can use it. The panel needs the direct connection to the Bridge.
+The assistant knows every tile type, its sizes and options, finds your entities by name, room or device, and gets a few rules for a tidy page. When a tile gets a new place or grows, the others make room, as when you drag it in the Web Admin. A whole page goes to the panel in one step, and one "take that back" undoes all of it. It can also set the panel's brightness, standby, screensaver, theme, rotation and night mode. It does not see the panel. It cannot reach passwords, the network, files or updates, and only an administrator of Home Assistant can use it. The panel needs the direct connection to the Bridge.
 
 The same is there as actions for your automations and scripts:
 

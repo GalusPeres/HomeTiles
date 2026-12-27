@@ -43,6 +43,7 @@ const harness = String.raw`
 #include <esp_heap_caps.h>
 #include "src/tiles/config/grid_file_cache.h"
 #include "src/tiles/config/grid_slots.h"
+#include "src/tiles/config/page_texts.h"
 class String : public std::string {
  public:
   using std::string::string;
@@ -74,7 +75,7 @@ struct File {
   }
   size_t write(const uint8_t* data, size_t bytes) {
     if (fail_write) bytes /= 2;
-    files[path].assign(data, data + bytes);
+    files[path].insert(files[path].end(), data, data + bytes);
     return bytes;
   }
   void flush() {}
@@ -110,6 +111,8 @@ struct PackedQuarterGridV7 {
   uint8_t version, quarter_index, reserved[2];
   uint8_t tiles[960];
 };
+// What the end of a page's file says is test-page-texts.mjs.
+static void keepPageTexts(uint16_t, bool, page_texts::Texts&&, bool = false) {}
 ` + storedFileOverFs + ['removeIfThere', 'dirReady', 'tmpPathFor', 'backupPathFor', 'ensureTileGridDir', 'replaceFileWithPreparedTmp', 'promoteRecoveryFile',
   'tileGridFile', 'writeGridSd', 'readPackedGridFileV7', 'readGridFilesSd', 'readGridSd'].map(fn).join('\n') + String.raw`
 using Grid = std::vector<PackedQuarterGridV7>;
@@ -123,7 +126,7 @@ Grid grid(uint8_t mark) {
   return g;
 }
 bool same(const Grid& a, const Grid& b) { return memcmp(a.data(), b.data(), a.size() * sizeof(a[0])) == 0; }
-bool save(uint16_t id, const Grid& g) { return writeGridSd(id, g.data(), g.size()); }
+bool save(uint16_t id, const Grid& g) { return writeGridSd(id, g.data(), g.size(), {}); }
 bool load(uint16_t id, Grid& g) { g = Grid(QUARTERS_PER_GRID); return readGridSd(id, g.data(), g.size()); }
 void put_file(uint16_t id, const Grid& g, const char* ending = "") {
   const uint8_t* bytes = reinterpret_cast<const uint8_t*>(g.data());

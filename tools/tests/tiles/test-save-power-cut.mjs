@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
-import {readTextFileOverFs, storedFileOverFs} from '../../lib/stored-file.mjs';
+import {readTextFileOverFs, storedFileOverFs, textsInOldFiles} from '../../lib/stored-file.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
 
 const functions = cppFunctionDefinitions(readRepoFile('src/tiles/config/tile_config.cpp').replace(/\r\n?/g, '\n'));
@@ -29,6 +29,13 @@ const code = names.map(name => {
 
 const out = compileAndRun({
   label: 'Power cuts',
+  files: {'esp_heap_caps.h': `#pragma once
+#include <cstdlib>
+#define MALLOC_CAP_SPIRAM 1
+#define MALLOC_CAP_8BIT 2
+inline void* heap_caps_malloc(size_t bytes, int) { return std::malloc(bytes); }
+inline void heap_caps_free(void* p) { std::free(p); }
+`},
   harness: String.raw`
 #include <algorithm>
 #include <cstdint>
@@ -41,6 +48,8 @@ const out = compileAndRun({
 #include <set>
 #include <string>
 #include <vector>
+#include "src/tiles/config/grid_slots.h"
+#include "src/tiles/config/page_texts.h"
 #define CHECK(x) do { if (!(x)) { std::cerr << "line " << __LINE__ << ": " #x << " | " << where << std::endl; std::exit(1); } } while (0)
 std::string where;
 class String : public std::string {
@@ -133,9 +142,6 @@ struct SerialPort { template <typename... A> void printf(const char*, A...) {} }
 namespace grid_file_cache {
 struct Write { explicit Write(uint16_t) {} void written(const void*, size_t) {} };
 }
-namespace grid_slots {
-size_t readableQuarters(size_t bytes, size_t each, size_t count, size_t) { return bytes == each * count ? count : 0; }
-}
 namespace hometiles_title { constexpr size_t kMaxBytes = 255; }
 namespace tile_icon_colors { constexpr size_t kMaxRecordBytes = 400; }
 constexpr size_t ENTITY_MAX = 64, TITLE_MAX = 32, QUARTERS_PER_GRID = 2,
@@ -147,13 +153,12 @@ const char *kTileGridDir = "/_tile_grids", *kTitlePathDir = "/_tile_titles", *kI
 bool g_sidecar_index_built = false;
 std::vector<uint32_t> g_title_sidecar_keys, g_image_sidecar_keys, g_entity_sidecar_keys, g_icon_color_sidecar_keys,
     g_weather_sensor_sidecar_keys, g_flow_entity_sidecar_keys;
-using PsString = std::string;
 struct SidecarText { uint32_t key; PsString text; };
 using SidecarTexts = std::vector<SidecarText>;
 SidecarTexts g_image_sidecar_texts, g_entity_sidecar_texts, g_title_sidecar_texts, g_icon_color_sidecar_texts,
     g_weather_sensor_sidecar_texts, g_flow_entity_sidecar_texts;
 struct SidecarTextsGuard { SidecarTextsGuard() {} ~SidecarTextsGuard() {} };
-` + storedFileOverFs + readTextFileOverFs + code + String.raw`
+` + storedFileOverFs + readTextFileOverFs + textsInOldFiles.replace(/^namespace page_texts .*$/m, '') + code + String.raw`
 void restart() {
   g_sidecar_index_built = false;
   for (auto* keys : {&g_title_sidecar_keys, &g_image_sidecar_keys, &g_entity_sidecar_keys, &g_icon_color_sidecar_keys,
@@ -181,11 +186,20 @@ bool put_grid(const String& s) {
     grid[q].quarter_index = static_cast<uint8_t>(q);
     memcpy(grid[q].tiles, s.data(), std::min<size_t>(s.size(), sizeof(grid[q].tiles)));
   }
-  return writeGridSd(3, grid, 2);
+  // The tiles' texts go with them, in the same file.
+  page_texts::Texts texts{page_texts::Text{page_texts::Kind::Colors, 5, PsString(s.data(), s.size())}};
+  page_texts::Bytes end;
+  CHECK(page_texts::pack(texts, end));
+  return writeGridSd(3, grid, 2, end);
 }
 String grid_text() {
   PackedQuarterGridV7 grid[2] = {};
-  if (!readGridFilesSd(3, grid, 2)) return String();
+  page_texts::Texts texts;
+  bool own = false;
+  if (!readGridFilesSd(3, grid, 2, texts, own)) return String();
+  // Tiles and texts of the same save.
+  CHECK(own && texts.size() == 1 && texts[0].slot == 5);
+  CHECK(memcmp(grid[0].tiles, texts[0].text.data(), sizeof(grid[0].tiles)) == 0);
   CHECK(memcmp(grid[0].tiles, grid[1].tiles, sizeof(grid[0].tiles)) == 0);
   return String(std::string(reinterpret_cast<const char*>(grid[0].tiles), sizeof(grid[0].tiles)));
 }

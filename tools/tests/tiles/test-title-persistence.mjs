@@ -4,7 +4,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
-import {readTextFileOverFs} from '../../lib/stored-file.mjs';
+import {readTextFileOverFs, textsInOldFiles} from '../../lib/stored-file.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 const source=fs.readFileSync(path.join(root,'src/tiles/config/tile_config.cpp'),'utf8');
 const fn=name=>{const f=cppFunctionDefinitions(source).find(f=>f.name===name);assert(f,name);return f.source;};
@@ -12,7 +12,8 @@ const compiler=[process.env.CXX,'clang++','g++'].filter(Boolean).find(c=>spawnSy
 if(!compiler){console.log('SKIP: Title persistence needs a native C++ compiler');process.exit(0);}
 assert(cppFunctionDefinitions(source).some(f=>f.name==='TileConfig::loadGrid'&&f.source.includes('applyLongTitlesFromSd')));
 assert(source.includes('writeLongTitleSd(id, i, "")'));
-assert(source.includes('stored_title != tile.title'));
+assert(fn('collectPageTexts').includes('if (tile.type != TILE_EMPTY && tile.title.length() >= TITLE_MAX) add(Kind::Title, tile.title, hometiles_title::kMaxBytes);'));
+assert(fn('readLongTitleSd').includes('pageText(folder_id, page_texts::Kind::Title, index, out)'));
 const cpp=String.raw`
 #include "src/core/text/title_text.h"
 #include <map>
@@ -52,7 +53,7 @@ using PsString=std::string;struct SidecarText{uint32_t key;PsString text;};using
 SidecarTexts g_image_sidecar_texts,g_entity_sidecar_texts,g_title_sidecar_texts,g_icon_color_sidecar_texts,g_weather_sensor_sidecar_texts,g_flow_entity_sidecar_texts;
 struct SidecarTextsGuard{SidecarTextsGuard(){}~SidecarTextsGuard(){}};
 struct Tile {int type=0;String title;};struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
-`+ readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey','sidecarKeyPresent','sidecarKeyAdd','sidecarTextCached','sidecarTextStore','sidecarTextForget','sidecarTextsFor','sidecarKeyRemove','scanSidecarDir','ensureSidecarIndexBuilt',
+`+ readTextFileOverFs + textsInOldFiles + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey','sidecarKeyPresent','sidecarKeyAdd','sidecarTextCached','sidecarTextStore','sidecarTextForget','sidecarTextsFor','sidecarKeyRemove','scanSidecarDir','ensureSidecarIndexBuilt',
  'tmpPathFor','backupPathFor','replaceFileWithPreparedTmp','writeTextFile','readStoredText','removeStoredText','titlePathFile','readLongTitleSd','writeLongTitleSd','applyLongTitlesFromSd'].map(fn).join('\n')+String.raw`
 void reboot(){g_sidecar_index_built=false;g_title_sidecar_keys.clear();g_image_sidecar_texts.clear();g_entity_sidecar_texts.clear();g_title_sidecar_texts.clear();g_icon_color_sidecar_texts.clear();}
 int main(){

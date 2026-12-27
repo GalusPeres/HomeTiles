@@ -14,7 +14,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {spawnSync} from 'node:child_process';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
-import {readTextFileOverFs} from '../../lib/stored-file.mjs';
+import {readTextFileOverFs, textsInOldFiles} from '../../lib/stored-file.mjs';
 import {readAdminDeliverySource, readRepoFile, repoRoot, inlineScriptSafe} from '../../lib/admin-source.mjs';
 import {runDomHarness} from '../../lib/headless-dom.mjs';
 
@@ -166,10 +166,12 @@ const fn = name => {
 };
 assert.ok(fn('TileConfig::loadGrid').includes('applyIconColorsFromSd(folder_id, grid);'), 'Load applies the sidecar');
 assert.ok(fn('TileConfig::saveGridInPlace').includes('working.tiles[i].icon_colors = normalizeTileIconColors('), 'Save normalizes');
-assert.ok(fn('TileConfig::saveGridInPlace').includes('if (!writeIconColorsSd(folder_id, grid_idx, tile.icon_colors)) {'), 'Save writes the sidecar');
+assert.ok(fn('TileConfig::saveGridInPlace').includes('collectPageTexts(working, texts)') &&
+  fn('collectPageTexts').includes('add(Kind::Colors, tile.icon_colors, tile_icon_colors::kMaxRecordBytes);'), 'Save writes them with the page');
+assert.ok(fn('readIconColorsSd').includes('pageText(folder_id, page_texts::Kind::Colors, index, out)'), 'and they are read from there');
 assert.ok(fn('TileConfig::deleteFolder').includes('writeIconColorsSd(id, i, "");'), 'Folder deletion removes sidecars');
 assert.ok(fn('ensureSidecarIndexBuilt').includes('scanSidecarDir(kIconColorPathDir, g_icon_color_sidecar_keys);'));
-assert.ok(config.includes('stored_colors != tile.icon_colors'), 'The S3 no-op check compares the sidecar');
+assert.ok(fn('packedGridMatchesStored').includes('same(end.data(), end.size())'), 'The S3 no-op check compares the texts too');
 const policy = read('src/types/tile_type_policy.h');
 assert.match(policy, /tileTypeIconColorsByValue\(int type\) \{\s*return type == TILE_SENSOR \|\| type == TILE_ENERGY \|\| type == TILE_NUMBER;/);
 assert.match(policy, /tileTypeIconColorsByState\(int type\) \{\s*return type == TILE_SENSOR \|\| type == TILE_BINARY_SENSOR \|\| type == TILE_SELECT \|\|\s*type == TILE_DATETIME;/);
@@ -325,7 +327,7 @@ SidecarTexts g_image_sidecar_texts,g_entity_sidecar_texts,g_title_sidecar_texts,
 struct SidecarTextsGuard{SidecarTextsGuard(){}~SidecarTextsGuard(){}};
 struct Tile {TileType type=TILE_EMPTY;String icon_colors;};struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 ${normalizeTile}
-` + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor', 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt',
+` + readTextFileOverFs + textsInOldFiles + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor', 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt',
     'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp', 'writeTextFile', 'readStoredText', 'removeStoredText', 'iconColorPathFile', 'readIconColorsSd',
     'writeIconColorsSd', 'applyIconColorsFromSd'].map(fn).join('\n') + String.raw`
 std::string norm(const char* in,bool bar,bool rows){char out[tile_icon_colors::kMaxRecordBytes+1];tile_icon_colors::normalize(in,out,sizeof(out),bar,rows);return out;}

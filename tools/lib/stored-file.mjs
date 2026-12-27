@@ -25,3 +25,12 @@ static bool readTextFile(const String& path, size_t least, size_t most, String& 
   return true;
 }
 `;
+
+// For harnesses of the files a page's texts were in up to v0.9.13, which are
+// still read, and removed with their folder: no page has its texts in its own
+// file. tools/tests/tiles/test-page-texts.mjs runs the real pageText().
+export const textsInOldFiles = `
+namespace page_texts { enum class Kind : uint8_t { Link = 1, Entity = 2, Title = 3, Colors = 4, Sensors = 5, Flow = 6 }; }
+enum class PageText : uint8_t { OldFiles, Missing, Found };
+static PageText pageText(uint16_t, page_texts::Kind, size_t, String&) { return PageText::OldFiles; }
+`;

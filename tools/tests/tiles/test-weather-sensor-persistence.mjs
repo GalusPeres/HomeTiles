@@ -9,7 +9,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
-import {readTextFileOverFs} from '../../lib/stored-file.mjs';
+import {readTextFileOverFs, textsInOldFiles} from '../../lib/stored-file.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const source = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.cpp'), 'utf8');
 const header = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.h'), 'utf8');
@@ -27,9 +27,10 @@ if (!compiler) { console.log('SKIP: Weather sensor persistence needs a native C+
 assert(cppFunctionDefinitions(source).some(f => f.name === 'TileConfig::loadGrid' && f.source.includes('applyWeatherSensorsFromSd(folder_id, grid);')));
 assert(cppFunctionDefinitions(source).some(f => f.name === 'TileConfig::saveGridInPlace' &&
   f.source.includes('normalizeWeatherSensors(working.tiles[i]);') &&
-  f.source.includes('writeWeatherSensorsSd(folder_id, grid_idx, weatherSensorsRecord(tile))')));
+  f.source.includes('collectPageTexts(working, texts)')));
+assert(fn('collectPageTexts').includes('add(Kind::Sensors, weatherSensorsRecord(tile), kWeatherSensorRecordMax);'));
 assert(cppFunctionDefinitions(source).some(f => f.name === 'TileConfig::deleteFolder' && f.source.includes('writeWeatherSensorsSd(id, i, "");')));
-assert(fn('gridSidecarsMatchStored').includes('readWeatherSensorsSd(folder_id, index, stored_sensors)'));
+assert(fn('readWeatherSensorsSd').includes('pageText(folder_id, page_texts::Kind::Sensors, index, out)'));
 assert(fn('TileConfig::loadFolderGridEntitiesOnly').includes('out[i].extra_entities = weatherSensorsRecord(sensors);'));
 
 const cpp = String.raw`
@@ -73,7 +74,7 @@ struct Tile {TileType type=TILE_EMPTY;String weather_temperature_sensor;String w
 struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 static constexpr size_t kWeatherSensorEntityMax = 128;
 ` + ['normalizeWeatherSensorEntity', 'normalizeWeatherSensors', 'weatherSensorsRecord', 'applyWeatherSensorsRecord']
-  .map(name => fnIn(header, name)).join('\n') + '\nstatic constexpr size_t kWeatherSensorRecordMax = 2 * kWeatherSensorEntityMax;\n' + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
+  .map(name => fnIn(header, name)).join('\n') + '\nstatic constexpr size_t kWeatherSensorRecordMax = 2 * kWeatherSensorEntityMax;\n' + readTextFileOverFs + textsInOldFiles + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
  'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp','writeTextFile','readStoredText','removeStoredText',
  'weatherSensorPathFile', 'readWeatherSensorsSd', 'writeWeatherSensorsSd', 'applyWeatherSensorsFromSd'].map(fn).join('\n') + String.raw`
 void reboot(){g_sidecar_index_built=false;g_weather_sensor_sidecar_keys.clear();g_weather_sensor_sidecar_texts.clear();}

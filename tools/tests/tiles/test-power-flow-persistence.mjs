@@ -11,7 +11,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
-import {readTextFileOverFs} from '../../lib/stored-file.mjs';
+import {readTextFileOverFs, textsInOldFiles} from '../../lib/stored-file.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const source = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.cpp'), 'utf8');
 const header = fs.readFileSync(path.join(root, 'src/tiles/config/tile_config.h'), 'utf8');
@@ -28,9 +28,10 @@ const defs = cppFunctionDefinitions(source);
 assert(defs.some(f => f.name === 'TileConfig::loadGrid' && f.source.includes('applyFlowEntitiesFromSd(folder_id, grid);')));
 assert(defs.some(f => f.name === 'TileConfig::saveGridInPlace' &&
   f.source.includes('normalizeFlowEntities(working.tiles[i]);') &&
-  f.source.includes('writeFlowEntitiesSd(folder_id, grid_idx, tile.flow_entities)')));
+  f.source.includes('collectPageTexts(working, texts)')));
+assert(fn('collectPageTexts').includes('add(Kind::Flow, tile.flow_entities, kFlowEntityRecordMax);'));
 assert(defs.some(f => f.name === 'TileConfig::deleteFolder' && f.source.includes('writeFlowEntitiesSd(id, i, "");')));
-assert(fn('gridSidecarsMatchStored').includes('readFlowEntitiesSd(folder_id, index, stored_flow)'));
+assert(fn('readFlowEntitiesSd').includes('pageText(folder_id, page_texts::Kind::Flow, index, out)'));
 const slots = fn('TileConfig::loadFolderGridEntitiesOnly');
 assert(slots.includes('out[i].extra_entities = flow.flow_entities;'));
 assert(slots.includes('tileKeepsFlowEntities(full.tiles[i].type) ? full.tiles[i].flow_entities : sensors'));
@@ -94,7 +95,7 @@ static constexpr size_t kWeatherSensorEntityMax = 128;
   ['tileKeepsFlowEntities', 'normalizeFlowEntities', 'flowEntityAt'].map(name => fnIn(header, name)).join('\n') +
   '\nstatic constexpr uint8_t kFlowHeaderBit = 0x01;\nstatic constexpr uint8_t kFlowNoCardBit = 0x02;\n' +
   fnIn(header, 'powerFlowOption') +
-  '\nstatic constexpr size_t kFlowEntityRecordMax = camera_entries::kMaxRecord;\n' + readTextFileOverFs + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
+  '\nstatic constexpr size_t kFlowEntityRecordMax = camera_entries::kMaxRecord;\n' + readTextFileOverFs + textsInOldFiles + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',
  'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt', 'tmpPathFor', 'backupPathFor', 'replaceFileWithPreparedTmp','writeTextFile','readStoredText','removeStoredText',
  'flowEntityPathFile', 'readFlowEntitiesSd', 'writeFlowEntitiesSd', 'applyFlowEntitiesFromSd'].map(fn).join('\n') + String.raw`
 void reboot(){g_sidecar_index_built=false;g_flow_entity_sidecar_keys.clear();g_flow_entity_sidecar_texts.clear();}

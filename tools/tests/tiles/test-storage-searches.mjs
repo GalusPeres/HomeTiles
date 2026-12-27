@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {cppFunctionDefinitions} from '../../lib/cpp-source.mjs';
-import {readTextFileOverFs} from '../../lib/stored-file.mjs';
+import {readTextFileOverFs, textsInOldFiles} from '../../lib/stored-file.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
 
 const source = readRepoFile('src/tiles/config/tile_config.cpp').replace(/\r\n?/g, '\n');
@@ -25,7 +25,7 @@ for (const f of functions) {
   assert.doesNotMatch(f.source, /exists\((\w+)\)\) storageFS\(\)\.remove\(\1\);/, f.name);
 }
 const save = fn('TileConfig::saveGridInPlace');
-assert.match(save, /packedGridMatchesStored\([^;]*gridSidecarsMatchStored\([^;]*!storageFS\(\)\.exists\(tileGridFileLegacyV6/,
+assert.match(save, /packedGridMatchesStored\([^;]*, end\) &&\s*!storageFS\(\)\.exists\(tileGridFileLegacyV6/,
   'the old files are looked for only when nothing else changed');
 assert.match(save, /removeIfThere\(tileGridFileLegacyV6\(folder_id\)\);\n {2}if \(folder_id == kRootFolderId\) removeIfThere\(tileGridFileLegacy\("tab0"\)\);/);
 assert.match(fn('TileConfig::deleteFolder'), /writeImagePathSd\(id, i, ""\);\s*writeLongEntityIdSd\(id, i, ""\);/);
@@ -78,7 +78,7 @@ struct File {
   }
   String readString() { return files[path]; }
   size_t print(const String& s) { files[path] = s; return s.size(); }
-  size_t write(const uint8_t* data, size_t bytes) { files[path].assign(reinterpret_cast<const char*>(data), bytes); return bytes; }
+  size_t write(const uint8_t* data, size_t bytes) { files[path].append(reinterpret_cast<const char*>(data), bytes); return bytes; }
   void flush() {}
   void close() {}
 };
@@ -113,6 +113,7 @@ namespace grid_file_cache {
 struct Write { explicit Write(uint16_t) {} void written(const void*, size_t) {} };
 }
 constexpr size_t ENTITY_MAX = 64, TILES_PER_GRID = 64, kPathFileMax = 4096;
+namespace page_texts { using Bytes = std::vector<uint8_t>; }
 struct PackedQuarterGridV7 { uint8_t bytes[964]; };
 const char *kTileGridDir = "/_tile_grids", *kTitlePathDir = "/_tile_titles", *kImagePathDir = "/_tile_links",
            *kEntityPathDir = "/_tile_entities", *kIconColorPathDir = "/_tile_icon_colors",
@@ -126,7 +127,7 @@ using SidecarTexts = std::vector<SidecarText>;
 SidecarTexts g_image_sidecar_texts, g_entity_sidecar_texts, g_title_sidecar_texts, g_icon_color_sidecar_texts,
     g_weather_sensor_sidecar_texts, g_flow_entity_sidecar_texts;
 struct SidecarTextsGuard { SidecarTextsGuard() {} ~SidecarTextsGuard() {} };
-` + readTextFileOverFs + ['removeIfThere', 'dirReady', 'ensureImagePathDir', 'ensureEntityPathDir', 'ensureTileGridDir', 'tmpPathFor', 'backupPathFor',
+` + readTextFileOverFs + textsInOldFiles + ['removeIfThere', 'dirReady', 'ensureImagePathDir', 'ensureEntityPathDir', 'ensureTileGridDir', 'tmpPathFor', 'backupPathFor',
     'replaceFileWithPreparedTmp', 'writeTextFile', 'readStoredText', 'removeStoredText', 'tileGridFile', 'writeGridSd', 'imagePathFile', 'imagePathFileLegacy', 'entityPathFile',
     'entityPathFileLegacy', 'sidecarKey', 'legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached',
     'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor', 'sidecarKeyRemove', 'scanSidecarDir', 'ensureSidecarIndexBuilt',
@@ -164,14 +165,15 @@ int main() {
   assert(writeLongEntityIdSd(4, 1, entity + "4") && files["/_tile_entities/f4_01.ent"] == entity + "4");
   // A page saved: the old .tmp, the new one, the exchange, the old .bak.
   std::vector<PackedQuarterGridV7> grid(16);
-  assert(writeGridSd(3, grid.data(), grid.size()));
+  const page_texts::Bytes texts(300, 7);
+  assert(writeGridSd(3, grid.data(), grid.size(), texts));
   files["/_tile_grids/f00003_v7.bin.bak"] = "old";
   files["/_tile_grids/f00003_v7.bin.tmp"] = "cut off";
   grid[0].bytes[0] = 9;
   searches = 0;
-  assert(writeGridSd(3, grid.data(), grid.size()));
+  assert(writeGridSd(3, grid.data(), grid.size(), texts));
   assert(searches == 5);
-  assert(files["/_tile_grids/f00003_v7.bin"].size() == 16 * 964 && files["/_tile_grids/f00003_v7.bin"][0] == 9);
+  assert(files["/_tile_grids/f00003_v7.bin"].size() == 16 * 964 + 300 && files["/_tile_grids/f00003_v7.bin"].back() == 7 && files["/_tile_grids/f00003_v7.bin"][0] == 9);
   assert(!files.count("/_tile_grids/f00003_v7.bin.bak") && !files.count("/_tile_grids/f00003_v7.bin.tmp"));
   // A folder deleted by hand (a test build's file manager): the next long
   // entity makes it again.

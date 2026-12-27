@@ -4,6 +4,7 @@
 #include "src/types/sensor/sensor_look.h"
 #include "src/tiles/config/tile_layouts.h"
 #include "src/tiles/config/grid_file_cache.h"
+#include "src/tiles/config/page_texts.h"
 #include "src/tiles/config/stored_file.h"
 #include "src/devices/device.h"
 #include "src/core/config/config_manager.h"
@@ -517,9 +518,12 @@ static bool dirReady(const char* dir) {
   return true;
 }
 
+static void forgetPageTexts();
+
 void TileConfig::filesDeletedByHand() {
   dirReady(nullptr);
   grid_file_cache::clear();
+  forgetPageTexts();
 }
 
 static bool ensureImagePathDir() {
@@ -718,6 +722,54 @@ class SidecarTextsGuard {
   SemaphoreHandle_t lock_;
 };
 
+// What a page's own file says about its texts (page_texts.h): `own`, they are
+// all in it; otherwise it is from before v0.9.14 and they are in files of their
+// own. A page that is not in the list has not been read yet. Under the lock.
+struct PageTexts {
+  uint16_t folder_id;
+  bool own;
+  page_texts::Texts texts;
+};
+static std::vector<PageTexts> g_page_texts;
+
+static PageTexts* findPageTexts(uint16_t folder_id) {
+  for (PageTexts& page : g_page_texts) {
+    if (page.folder_id == folder_id) return &page;
+  }
+  return nullptr;
+}
+
+// `overtaken`: read from a file that was changed meanwhile. Whoever changed it
+// says what is in it now.
+static void keepPageTexts(uint16_t folder_id, bool own, page_texts::Texts&& texts, bool overtaken = false) {
+  SidecarTextsGuard guard;
+  PageTexts* page = findPageTexts(folder_id);
+  if (page && overtaken) return;
+  if (!page) {
+    g_page_texts.push_back(PageTexts{folder_id, own, {}});
+    page = &g_page_texts.back();
+  }
+  page->own = own;
+  page->texts = std::move(texts);
+}
+
+static void forgetPageTexts(uint16_t folder_id) {
+  SidecarTextsGuard guard;
+  g_page_texts.erase(std::remove_if(g_page_texts.begin(), g_page_texts.end(),
+                                    [folder_id](const PageTexts& page) { return page.folder_id == folder_id; }),
+                     g_page_texts.end());
+}
+
+static void forgetPageTexts() {
+  SidecarTextsGuard guard;
+  g_page_texts.clear();
+}
+
+static bool pageTextsKnown(uint16_t folder_id) {
+  SidecarTextsGuard guard;
+  return findPageTexts(folder_id) != nullptr;
+}
+
 static bool sidecarTextCached(const SidecarTexts& texts, uint32_t key, String& out) {
   SidecarTextsGuard guard;
   for (const SidecarText& entry : texts) {
@@ -814,7 +866,8 @@ static String tileGridFileLegacy(const char* prefix) {
   return String(buf);
 }
 
-static bool writeGridSd(uint16_t folder_id, const PackedQuarterGridV7* packed, size_t count) {
+// `end`: the page's texts as they follow its tiles (page_texts::pack).
+static bool writeGridSd(uint16_t folder_id, const PackedQuarterGridV7* packed, size_t count, const page_texts::Bytes& end) {
   if (!storageReady()) return false;
   if (!ensureTileGridDir()) return false;
 
@@ -839,8 +892,10 @@ static bool writeGridSd(uint16_t folder_id, const PackedQuarterGridV7* packed, s
     return false;
   }
 
-  const size_t expected = count * sizeof(PackedQuarterGridV7);
-  const size_t written = f.write(reinterpret_cast<const uint8_t*>(packed), expected);
+  const size_t tiles = count * sizeof(PackedQuarterGridV7);
+  const size_t expected = tiles + end.size();
+  size_t written = f.write(reinterpret_cast<const uint8_t*>(packed), tiles);
+  if (written == tiles) written += f.write(end.data(), end.size());
   f.flush();
   f.close();
   yield();
@@ -861,40 +916,46 @@ static bool writeGridSd(uint16_t folder_id, const PackedQuarterGridV7* packed, s
     return false;
   }
 
-  change.written(packed, expected);
+  change.written(packed, tiles);
   return true;
 }
 
 #if defined(DEVICE_ESP32_S3_RGB_480)
 static bool packedGridMatchesStored(uint16_t folder_id,
                                     const PackedQuarterGridV7* packed,
-                                    size_t count) {
+                                    size_t count,
+                                    const page_texts::Bytes& end) {
   if (!storageReady() || !packed || count == 0) return false;
   StoredFile file(tileGridFile(folder_id));
   if (!file) return false;
 
-  const size_t expected = count * sizeof(PackedQuarterGridV7);
-  if (file.size() != expected) return false;
+  const size_t tiles = count * sizeof(PackedQuarterGridV7);
+  if (file.size() != tiles + end.size()) return false;
 
-  const uint8_t* source = reinterpret_cast<const uint8_t*>(packed);
   uint8_t chunk[256];
-  size_t offset = 0;
-  while (offset < expected) {
-    const size_t wanted = min(sizeof(chunk), expected - offset);
-    if (file.read(chunk, wanted) != wanted || memcmp(chunk, source + offset, wanted) != 0) return false;
-    offset += wanted;
-  }
-  return true;
+  auto same = [&](const uint8_t* source, size_t bytes) {
+    for (size_t offset = 0; offset < bytes;) {
+      const size_t wanted = min(sizeof(chunk), bytes - offset);
+      if (file.read(chunk, wanted) != wanted || memcmp(chunk, source + offset, wanted) != 0) return false;
+      offset += wanted;
+    }
+    return true;
+  };
+  return same(reinterpret_cast<const uint8_t*>(packed), tiles) && same(end.data(), end.size());
 }
 #endif
 
-static bool readPackedGridFileV7(const String& filePath, PackedQuarterGridV7* packed, size_t count) {
+// `texts`: what follows the tiles; `own` says whether that is there (page_texts.h).
+static bool readPackedGridFileV7(const String& filePath, PackedQuarterGridV7* packed, size_t count,
+                                 page_texts::Texts& texts, bool& own) {
+  own = false;
   StoredFile f(filePath);
   if (!f) return false;
+  const size_t size = f.size();
   // A file from before the storage entries holds only the classic cells: it
   // reads as it is and the rest of the list stays empty (grid_slots.h).
   const size_t quarters = grid_slots::readableQuarters(
-      f.size(), sizeof(PackedQuarterGridV7), count,
+      size, sizeof(PackedQuarterGridV7), count,
       count == QUARTERS_PER_GRID ? LEGACY_QUARTERS_PER_GRID : count);
   if (quarters == 0) return false;
   const size_t expected = quarters * sizeof(PackedQuarterGridV7);
@@ -908,6 +969,11 @@ static bool readPackedGridFileV7(const String& filePath, PackedQuarterGridV7* pa
     memset(&packed[q], 0, sizeof(packed[q]));
     packed[q].version = 7;
     packed[q].quarter_index = static_cast<uint8_t>(q);
+  }
+  if (size > expected && size - expected <= page_texts::kHeadBytes + page_texts::kMostBytes) {
+    page_texts::Bytes end(size - expected);
+    own = f.read(end.data(), end.size()) == end.size() && page_texts::unpack(end.data(), end.size(), texts);
+    if (!own) Serial.printf("[TileConfig] WARN: Texts at the end of %s are damaged\n", filePath.c_str());
   }
   return true;
 }
@@ -931,20 +997,21 @@ static bool readPackedGridFileV6(const String& filePath, PackedQuarterGridV6* pa
   return true;
 }
 
-static bool readGridFilesSd(uint16_t folder_id, PackedQuarterGridV7* packed, size_t count) {
+static bool readGridFilesSd(uint16_t folder_id, PackedQuarterGridV7* packed, size_t count,
+                            page_texts::Texts& texts, bool& own) {
   const String filePath = tileGridFile(folder_id);
   const String tmpPath = tmpPathFor(filePath);
-  if (readPackedGridFileV7(tmpPath, packed, count)) {
+  if (readPackedGridFileV7(tmpPath, packed, count, texts, own)) {
     Serial.printf("[TileConfig] Grid %u restored from .tmp\n",
                   static_cast<unsigned>(folder_id));
     promoteRecoveryFile(tmpPath, filePath);
     return true;
   }
-  if (readPackedGridFileV7(filePath, packed, count)) {
+  if (readPackedGridFileV7(filePath, packed, count, texts, own)) {
     return true;
   }
   const String backupPath = backupPathFor(filePath);
-  if (readPackedGridFileV7(backupPath, packed, count)) {
+  if (readPackedGridFileV7(backupPath, packed, count, texts, own)) {
     Serial.printf("[TileConfig] Grid %u restored from .bak\n",
                   static_cast<unsigned>(folder_id));
     promoteRecoveryFile(backupPath, filePath);
@@ -958,9 +1025,35 @@ static bool readGridSd(uint16_t folder_id, PackedQuarterGridV7* packed, size_t c
   const size_t bytes = count * sizeof(PackedQuarterGridV7);
   if (grid_file_cache::read(folder_id, packed, bytes)) return true;
   const uint32_t changes = grid_file_cache::changes();
-  if (!readGridFilesSd(folder_id, packed, count)) return false;
+  page_texts::Texts texts;
+  bool own = false;
+  if (!readGridFilesSd(folder_id, packed, count, texts, own)) return false;
+  keepPageTexts(folder_id, own, std::move(texts), grid_file_cache::changes() != changes);
   grid_file_cache::keep_read(folder_id, packed, bytes, changes);
   return true;
+}
+
+// Where a tile's text is: in a file of its own (a page from before v0.9.14),
+// or in the page's file, there or not.
+enum class PageText : uint8_t { OldFiles, Missing, Found };
+
+static PageText pageText(uint16_t folder_id, page_texts::Kind kind, size_t index, String& out) {
+  if (!pageTextsKnown(folder_id)) {
+    auto packed = allocPackedGridScratch<PackedQuarterGridV7>(QUARTERS_PER_GRID, "Page-Texts");
+    // Without the memory nothing is known, and nobody may take that for "none".
+    if (packed && !readGridSd(folder_id, packed.get(), QUARTERS_PER_GRID) && !pageTextsKnown(folder_id)) {
+      keepPageTexts(folder_id, false, {});  // No file yet, or one of version 6.
+    }
+  }
+  SidecarTextsGuard guard;
+  const PageTexts* page = findPageTexts(folder_id);
+  if (!page || !page->own) return PageText::OldFiles;
+  for (const page_texts::Text& one : page->texts) {
+    if (one.kind != kind || one.slot != index) continue;
+    out = one.text.c_str();
+    return PageText::Found;
+  }
+  return PageText::Missing;
 }
 
 static bool readGridSdV6(uint16_t folder_id, PackedQuarterGridV6* packed, size_t count) {
@@ -1020,6 +1113,8 @@ static bool writeImagePathSd(uint16_t folder_id, size_t index, const String& pat
 static bool readImagePathSd(uint16_t folder_id, size_t index, String& out) {
   out = "";
   if (!storageReady()) return false;
+  const PageText own = pageText(folder_id, page_texts::Kind::Link, index, out);
+  if (own != PageText::OldFiles) return own == PageText::Found;
   ensureSidecarIndexBuilt();
   const uint32_t key = sidecarKey(folder_id, index);
   if (sidecarKeyPresent(g_image_sidecar_keys, key)) {
@@ -1090,6 +1185,8 @@ static String titlePathFile(uint16_t folder_id, size_t index) {
 
 static bool readLongTitleSd(uint16_t folder_id, size_t index, String& out) {
   if (!storageReady()) return false;
+  const PageText own = pageText(folder_id, page_texts::Kind::Title, index, out);
+  if (own != PageText::OldFiles) return own == PageText::Found;
   ensureSidecarIndexBuilt();
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_title_sidecar_keys, key)) return false;
@@ -1146,6 +1243,8 @@ static String iconColorPathFile(uint16_t folder_id, size_t index) {
 
 static bool readIconColorsSd(uint16_t folder_id, size_t index, String& out) {
   if (!storageReady()) return false;
+  const PageText own = pageText(folder_id, page_texts::Kind::Colors, index, out);
+  if (own != PageText::OldFiles) return own == PageText::Found;
   ensureSidecarIndexBuilt();
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_icon_color_sidecar_keys, key)) return false;
@@ -1201,6 +1300,8 @@ static String weatherSensorPathFile(uint16_t folder_id, size_t index) {
 
 static bool readWeatherSensorsSd(uint16_t folder_id, size_t index, String& out) {
   if (!storageReady()) return false;
+  const PageText own = pageText(folder_id, page_texts::Kind::Sensors, index, out);
+  if (own != PageText::OldFiles) return own == PageText::Found;
   ensureSidecarIndexBuilt();
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_weather_sensor_sidecar_keys, key)) return false;
@@ -1258,6 +1359,8 @@ static String flowEntityPathFile(uint16_t folder_id, size_t index) {
 
 static bool readFlowEntitiesSd(uint16_t folder_id, size_t index, String& out) {
   if (!storageReady()) return false;
+  const PageText own = pageText(folder_id, page_texts::Kind::Flow, index, out);
+  if (own != PageText::OldFiles) return own == PageText::Found;
   ensureSidecarIndexBuilt();
   const uint32_t key = sidecarKey(folder_id, index);
   if (!sidecarKeyPresent(g_flow_entity_sidecar_keys, key)) return false;
@@ -1301,71 +1404,41 @@ static void applyFlowEntitiesFromSd(uint16_t folder_id, TileGridConfig& grid) {
   }
 }
 
-#if defined(DEVICE_ESP32_S3_RGB_480)
-static bool sidecarTextMatches(bool has_sidecar, const String& file_path,
-                               const String& expected,
-                               bool sidecar_required) {
-  if (!sidecar_required) return !has_sidecar;
-  if (!has_sidecar) return false;
-  String current;
-  if (!readStoredText(file_path, 1, kPathFileMax, current)) return false;
-  current.trim();
-  return current == expected;
-}
-
-static bool gridSidecarsMatchStored(uint16_t folder_id,
-                                    const TileGridConfig& grid) {
-  ensureSidecarIndexBuilt();
+// Every text of the page that does not fit its packed tiles. False: one is
+// longer than any may be, nothing is saved then.
+static bool collectPageTexts(const TileGridConfig& grid, page_texts::Texts& out) {
+  using page_texts::Kind;
+  out.clear();
+  bool fits = true;
   for (size_t index = 0; index < TILES_PER_GRID; ++index) {
     const Tile& tile = grid.tiles[index];
-    const uint32_t key = sidecarKey(folder_id, index);
-    if (tile.type == TILE_IMAGE || tile.type == TILE_SCENE) {
-      if (!sidecarTextMatches(
-              sidecarKeyPresent(g_image_sidecar_keys, key),
-              imagePathFile(folder_id, index), tile.image_path,
-              tile.image_path.length() != 0)) {
-        return false;
+    auto add = [&](Kind kind, const String& text, size_t most) {
+      if (!text.length()) return;
+      if (text.length() > most) {
+        Serial.printf("[TileConfig] Tile %u: text %u is too long (%u bytes)\n", static_cast<unsigned>(index),
+                      static_cast<unsigned>(kind), static_cast<unsigned>(text.length()));
+        fits = false;
+        return;
       }
-    }
-
-    String stored_title;
-    const bool title_required = tile.type != TILE_EMPTY && tile.title.length() >= TITLE_MAX;
-    if (title_required ? (!readLongTitleSd(folder_id, index, stored_title) || stored_title != tile.title)
-                       : sidecarKeyPresent(g_title_sidecar_keys, key)) return false;
-
-    String stored_colors;
-    if (tile.icon_colors.length()
-            ? (!readIconColorsSd(folder_id, index, stored_colors) || stored_colors != tile.icon_colors)
-            : sidecarKeyPresent(g_icon_color_sidecar_keys, key)) return false;
-
-    String stored_sensors;
-    const String sensors = weatherSensorsRecord(tile);
-    if (sensors.length()
-            ? (!readWeatherSensorsSd(folder_id, index, stored_sensors) || stored_sensors != sensors)
-            : sidecarKeyPresent(g_weather_sensor_sidecar_keys, key)) return false;
-
-    String stored_flow;
-    if (tile.flow_entities.length()
-            ? (!readFlowEntitiesSd(folder_id, index, stored_flow) || stored_flow != tile.flow_entities)
-            : sidecarKeyPresent(g_flow_entity_sidecar_keys, key)) return false;
-
-    const bool entity_required =
-        entityTileStoresSensorEntity(tile.type) &&
-        tile.sensor_entity.length() >= ENTITY_MAX;
-    if (!sidecarTextMatches(
-            sidecarKeyPresent(g_entity_sidecar_keys, key),
-            entityPathFile(folder_id, index), tile.sensor_entity,
-            entity_required)) {
-      return false;
+      out.push_back(page_texts::Text{kind, static_cast<uint8_t>(index), PsString(text.c_str(), text.length())});
+    };
+    if (tile.type != TILE_EMPTY && tile.title.length() >= TITLE_MAX) add(Kind::Title, tile.title, hometiles_title::kMaxBytes);
+    add(Kind::Colors, tile.icon_colors, tile_icon_colors::kMaxRecordBytes);
+    add(Kind::Sensors, weatherSensorsRecord(tile), kWeatherSensorRecordMax);
+    add(Kind::Flow, tile.flow_entities, kFlowEntityRecordMax);
+    if (tile.type == TILE_IMAGE || tile.type == TILE_SCENE) add(Kind::Link, tile.image_path, kPathFileMax);
+    if (entityTileStoresSensorEntity(tile.type) && tile.sensor_entity.length() >= ENTITY_MAX) {
+      add(Kind::Entity, tile.sensor_entity, kPathFileMax);
     }
   }
-  return true;
+  return fits;
 }
-#endif
 
 static bool readLongEntityIdSd(uint16_t folder_id, size_t index, String& out) {
   out = "";
   if (!storageReady()) return false;
+  const PageText own = pageText(folder_id, page_texts::Kind::Entity, index, out);
+  if (own != PageText::OldFiles) return own == PageText::Found;
   ensureSidecarIndexBuilt();
   const uint32_t key = sidecarKey(folder_id, index);
   if (sidecarKeyPresent(g_entity_sidecar_keys, key)) {
@@ -1504,9 +1577,7 @@ static void applyImagePathsFromSd(uint16_t folder_id, TileGridConfig& grid) {
         folder_id, (unsigned)i, tile.type, sd_path.c_str());
       continue;
     }
-    if (have_storage && tile.image_path.length() > 0) {
-      writeImagePathSd(folder_id, i, tile.image_path);
-    }
+    // One from inside an old page file goes with the page's next save.
     if (!have_storage) {
       tile.image_path = "";
     }
@@ -3930,8 +4001,10 @@ bool TileConfig::deleteFolder(uint16_t folder_id) {
       String grid_path = tileGridFile(id);
       removeIfThere(grid_path);
     }
+    forgetPageTexts(id);
     for (size_t i = 0; i < TILES_PER_GRID; ++i) {
-      // Both remove a file only where the list of files has one.
+      // Files of their own from before v0.9.14: each removes one only where
+      // the list of files has it.
       writeImagePathSd(id, i, "");
       writeLongEntityIdSd(id, i, "");
       writeLongTitleSd(id, i, "");
@@ -4387,13 +4460,18 @@ bool TileConfig::saveGridInPlace(uint16_t folder_id, TileGridConfig& grid,
       tile.span_h = shown.span_h;
     }
   }
+  page_texts::Texts texts;
+  page_texts::Bytes end;
+  if (!collectPageTexts(working, texts) || !page_texts::pack(texts, end)) {
+    Serial.println("[TileConfig] Error saving the tiles' texts");
+    return false;
+  }
   // The layout file before the tiles: a place is never lost to a failed
   // grid write, an unused one is dropped on the next save.
   tile_layouts::commit();
 
 #if defined(DEVICE_ESP32_S3_RGB_480)
-  if (packedGridMatchesStored(folder_id, packed, QUARTERS_PER_GRID) &&
-      gridSidecarsMatchStored(folder_id, working) &&
+  if (packedGridMatchesStored(folder_id, packed, QUARTERS_PER_GRID, end) &&
       !storageFS().exists(tileGridFileLegacyV6(folder_id)) &&
       !(folder_id == kRootFolderId && storageFS().exists(tileGridFileLegacy("tab0")))) {
     Serial.printf("[TileConfig] Grid %u unchanged, write skipped\n",
@@ -4404,57 +4482,14 @@ bool TileConfig::saveGridInPlace(uint16_t folder_id, TileGridConfig& grid,
 
   ScopedStorageWriteDisplayGuard storage_write_guard;
   // Save timing (one log line per save) shows where a reorder spends time.
-  const uint32_t sidecars_started_ms = millis();
-  for (size_t grid_idx = 0; grid_idx < TILES_PER_GRID; ++grid_idx) {
-    const Tile& tile = working.tiles[grid_idx];
-    if (!writeLongTitleSd(folder_id, grid_idx, tile.type == TILE_EMPTY ? String() : tile.title)) {
-      Serial.println("[TileConfig] Error saving full tile title");
-      invalidateFolderEntityCache();
-      return false;
-    }
-    if (!writeIconColorsSd(folder_id, grid_idx, tile.icon_colors)) {
-      Serial.println("[TileConfig] Error saving tile icon colors");
-      invalidateFolderEntityCache();
-      return false;
-    }
-    if (!writeWeatherSensorsSd(folder_id, grid_idx, weatherSensorsRecord(tile))) {
-      Serial.println("[TileConfig] Error saving weather sensors");
-      invalidateFolderEntityCache();
-      return false;
-    }
-    if (!writeFlowEntitiesSd(folder_id, grid_idx, tile.flow_entities)) {
-      Serial.println("[TileConfig] Error saving power flow or vacuum map entities");
-      invalidateFolderEntityCache();
-      return false;
-    }
-    if (working.tiles[grid_idx].type == TILE_IMAGE ||
-        working.tiles[grid_idx].type == TILE_SCENE) {
-      if (!storageReady()) {
-        Serial.println("[TileConfig] WARN: Storage unavailable, image_path will not be saved");
-      } else if (!writeImagePathSd(folder_id, grid_idx,
-                                   working.tiles[grid_idx].image_path)) {
-        Serial.println("[TileConfig] WARN: image_path could not be saved to storage");
-      }
-    }
-    if (entityTileStoresSensorEntity(working.tiles[grid_idx].type)) {
-      if (!writeLongEntityIdSd(folder_id, grid_idx,
-                               working.tiles[grid_idx].sensor_entity)) {
-        Serial.println("[TileConfig] WARN: Long sensor_entity could not be saved to storage");
-      }
-    } else {
-      writeLongEntityIdSd(folder_id, grid_idx, "");
-    }
-  }
-
   const uint32_t grid_started_ms = millis();
-  const uint32_t sidecars_ms = grid_started_ms - sidecars_started_ms;
-  if (!writeGridSd(folder_id, packed, QUARTERS_PER_GRID)) {
+  if (!writeGridSd(folder_id, packed, QUARTERS_PER_GRID, end)) {
     Serial.printf("[TileConfig] Error saving grid %u (storage write failed)\n",
                   static_cast<unsigned>(folder_id));
-    // Entity sidecars above may already be written; invalidate the cache anyway.
     invalidateFolderEntityCache();
     return false;
   }
+  keepPageTexts(folder_id, true, std::move(texts));
   // Invalidate AFTER the write completes. If the loop task concurrently builds
   // a cache entry from old data, its generation will differ and force a reload.
   invalidateFolderEntityCache();
@@ -4464,11 +4499,11 @@ bool TileConfig::saveGridInPlace(uint16_t folder_id, TileGridConfig& grid,
   if (folder_id == kRootFolderId) removeIfThere(tileGridFileLegacy("tab0"));
 
   Serial.printf("[TileConfig] Grid %u saved (storage, %u x %u bytes) "
-                "sidecars=%lu ms grid=%lu ms\n",
+                "texts=%u bytes, %lu ms\n",
                 static_cast<unsigned>(folder_id),
                 static_cast<unsigned>(QUARTERS_PER_GRID),
                 static_cast<unsigned>(sizeof(PackedQuarterGridV7)),
-                static_cast<unsigned long>(sidecars_ms),
+                static_cast<unsigned>(end.size()),
                 static_cast<unsigned long>(millis() - grid_started_ms));
   return true;
 }

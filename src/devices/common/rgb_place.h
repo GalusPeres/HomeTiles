@@ -13,10 +13,12 @@
 // This one counts instead. Between two pictures the display engine takes
 // nothing, and the DMA has filled its FIFOs as far as they go, always in the
 // same pieces from the picture's first pixel on. So the bytes that wait there
-// are the same in every blanking, to the byte, whenever one looks; a pixel that
-// was lost or sent twice changes them by two. What is right is learnt behind
-// the start of engine, FIFO and DMA together, the only one that is sure to
-// begin with the first pixel.
+// are the same in every blanking whenever one looks; a pixel too late or too
+// early on the way changes them. Each framebuffer has its own number, it goes
+// by where in the memory the picture begins (Guition S3, user log 2026-12-27:
+// 28 and 24, through 17 pages and lists; b18 took the second one for a shift).
+// What is right is learnt behind the start of engine, FIFO and DMA together,
+// the only one that is sure to begin with the first pixel.
 //
 // Such a start also puts the picture right (rgb_stream_start.h). When it does
 // not bring the right number back, the number says something else than the
@@ -42,8 +44,13 @@ class Check {
   // Between two starts.
   static constexpr uint32_t kPauseMs = 3000;
 
-  Found look(uint32_t bytes, uint32_t now_ms) {
-    if (off_) return Found::Nothing;
+  // `framebuffer`: the one the panel is sent, 0 or 1.
+  Found look(uint8_t framebuffer, uint32_t bytes, uint32_t now_ms) {
+    if (off_ || framebuffer > 1) return Found::Nothing;
+    if (framebuffer != framebuffer_) {
+      framebuffer_ = framebuffer;
+      forget_looks();
+    }
     if (same_ && bytes == bytes_) {
       ++same_;
     } else {
@@ -57,12 +64,12 @@ class Check {
     }
     same_ = 0;
     looks_ = 0;
-    if (!known_) {
-      known_ = true;
-      right_ = bytes;
+    if (!known_[framebuffer]) {
+      known_[framebuffer] = true;
+      right_[framebuffer] = bytes;
       return Found::Right;
     }
-    if (bytes == right_) {
+    if (bytes == right_[framebuffer]) {
       const bool back = started_;
       started_ = false;
       return back ? Found::Back : Found::Right;
@@ -91,20 +98,21 @@ class Check {
 
   void switch_off() { off_ = true; }
   bool on() const { return !off_; }
-  bool known() const { return known_; }
-  uint32_t right() const { return right_; }
+  bool known() const { return known_[0] && known_[1]; }
+  uint32_t right(uint8_t framebuffer) const { return right_[framebuffer & 1U]; }
   uint32_t last() const { return bytes_; }
 
  private:
   bool off_ = false;
-  bool known_ = false;
+  bool known_[2] = {false, false};
+  uint8_t framebuffer_ = 0;
   bool started_ = false;  // anew, and not seen right since
   bool ever_started_ = false;
   uint32_t started_ms_ = 0;
   uint8_t same_ = 0;
   uint16_t looks_ = 0;
   uint32_t bytes_ = 0;
-  uint32_t right_ = 0;
+  uint32_t right_[2] = {0, 0};
 };
 
 // From when on, and until when, one can look in a blanking of that length: the

@@ -290,8 +290,8 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       at += snprintf(line + at, sizeof(line) - at, " %u:%u", trace.picture[i], trace.bytes[i]);
     }
     line[at < static_cast<int>(sizeof(line)) ? at : static_cast<int>(sizeof(line)) - 1] = 0;
-    Serial.printf("[Display/S3] Bytes waiting while it moved, %u pictures:%s%s, right are %lu\n", trace.pictures, line,
-                  trace.changes > rgb_place::Trace::kPlaces ? " ..." : "", static_cast<unsigned long>(place_.right()));
+    Serial.printf("[Display/S3] Bytes waiting while it moved, %u pictures:%s%s, right are %lu and %lu\n", trace.pictures, line,
+                  trace.changes > rgb_place::Trace::kPlaces ? " ..." : "", static_cast<unsigned long>(place_.right(0)), static_cast<unsigned long>(place_.right(1)));
   }
 #endif
 
@@ -299,27 +299,40 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     return stream_.line_clocks * (stream_.lines - static_cast<uint32_t>(_fb_height)) / (stream_.pclk_hz / 1000000U);
   }
 
-  // The backlight is still off, and the stream has just started with the first
-  // pixel: two pictures tell what waits for the panel when it is right.
+  // The end of the picture that is sent now. False: none came.
+  bool waitForPicture() const {
+    const uint32_t before = frames_ended_;
+    const uint32_t started_us = micros();
+    while (frames_ended_ == before) {
+      if (micros() - started_us > 3U * periodUs()) return false;
+    }
+    return true;
+  }
+
+  // Right behind the start, which begins with the first pixel, and with the
+  // backlight still off: what waits for the panel when the picture is right,
+  // for each framebuffer. Both are black.
   void learnPlace() {
     const int dma = rgb_pause::channel();
-    for (int picture = 0; dma >= 0 && picture < 3; ++picture) {
-      const uint32_t before = frames_ended_;
-      const uint32_t started_us = micros();
-      while (frames_ended_ == before && micros() - started_us < 3U * periodUs()) {
-      }
-      if (frames_ended_ == before) break;
-      if (!picture) continue;
-      delayMicroseconds(rgb_place::kFromUs);
-      for (int i = 0; i < rgb_place::Check::kSame / 2; ++i) {
-        place_.look(rgb_panel_dma::waiting(dma), millis());
-        delayMicroseconds(20);
+    uint32_t fifo[2] = {0, 0};
+    bool looked = dma >= 0;
+    for (uint8_t framebuffer = 0; looked && framebuffer < 2; ++framebuffer) {
+      if (framebuffer && esp_lcd_panel_draw_bitmap(panel_handle_, 0, 0, _fb_width, _fb_height, framebuffers_[framebuffer]) != ESP_OK) break;
+      // The one that is sent now, one the DMA may already have begun, and the
+      // first of this framebuffer.
+      looked = waitForPicture() && waitForPicture() && waitForPicture();
+      for (int i = 0; looked && i < rgb_place::Check::kSame; ++i) {
+        delayMicroseconds(rgb_place::kFromUs);
+        fifo[framebuffer] = rgb_panel_dma::fifo_state(dma);
+        place_.look(framebuffer, rgb_panel_dma::waiting(dma), millis());
       }
     }
-    if (place_.known()) {
-      Serial.printf("[Display/S3] Picture in its place: %lu bytes wait for the panel between two pictures\n", static_cast<unsigned long>(place_.right()));
+    if (esp_lcd_panel_draw_bitmap(panel_handle_, 0, 0, _fb_width, _fb_height, framebuffers_[0]) != ESP_OK || !place_.known()) place_.switch_off();
+    if (place_.on()) {
+      Serial.printf("[Display/S3] Picture in its place: %lu and %lu bytes wait for the panel between two pictures (0x%lx 0x%lx)\n",
+                    static_cast<unsigned long>(place_.right(0)), static_cast<unsigned long>(place_.right(1)),
+                    static_cast<unsigned long>(fifo[0]), static_cast<unsigned long>(fifo[1]));
     } else {
-      place_.switch_off();
       Serial.printf("[Display/S3] The picture's place cannot be told: %lu bytes at last\n", static_cast<unsigned long>(place_.last()));
     }
   }
@@ -334,10 +347,12 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     const int dma = rgb_pause::channel();
     if (dma < 0) return;
     const uint32_t bytes = rgb_panel_dma::waiting(dma);
+    const uint32_t fifo = rgb_panel_dma::fifo_state(dma);
     // Held up on the way here: the panel may take pixels again.
     if (bytes != rgb_panel_dma::waiting(dma) || !rgb_place::looks_now(since_us(rgb_readout::g_frame_end_us), blank_us)) return;
     const char* said = nullptr;
-    switch (place_.look(bytes, millis())) {
+    const uint8_t shown = active_index_;
+    switch (place_.look(shown, bytes, millis())) {
       case rgb_place::Check::Found::Nothing: return;
       case rgb_place::Check::Found::Right: since_right_ = SinceRight(); return;
       case rgb_place::Check::Found::Moved: {
@@ -348,9 +363,9 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
         delayMicroseconds(rgb_place::kFromUs);
         const bool started = reviveStream();
         place_.started_anew(millis());
-        char line[176];
-        snprintf(line, sizeof(line), "Picture beside its place: %lu bytes wait for the panel, not %lu; since it was right %u pauses of the pixel clock, %u restarts, %u pages, %u lists. Started anew: %s",
-                 static_cast<unsigned long>(bytes), static_cast<unsigned long>(place_.right()), since.pauses, since.restarts, since.pages, since.lists, started ? "ok" : "failed");
+        char line[208];
+        snprintf(line, sizeof(line), "Picture beside its place: %lu bytes wait for the panel, not %lu (framebuffer %u, 0x%lx); since it was right %u pauses of the pixel clock, %u restarts, %u pages, %u lists. Started anew: %s",
+                 static_cast<unsigned long>(bytes), static_cast<unsigned long>(place_.right(shown)), shown, static_cast<unsigned long>(fifo), since.pauses, since.restarts, since.pages, since.lists, started ? "ok" : "failed");
         Serial.printf("[Display/S3] %s\n", line);
         // For a panel nobody listens to. Once per run is enough.
         if (!place_reported_) CrashLog::appendPanelStreamReport(line);
@@ -362,7 +377,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       case rgb_place::Check::Found::Unsteady: said = "What waits for the panel changes all the time, the picture's place cannot be told"; break;
     }
     since_right_ = SinceRight();
-    Serial.printf("[Display/S3] %s: %lu bytes, right are %lu\n", said, static_cast<unsigned long>(bytes), static_cast<unsigned long>(place_.right()));
+    Serial.printf("[Display/S3] %s: %lu bytes, right are %lu\n", said, static_cast<unsigned long>(bytes), static_cast<unsigned long>(place_.right(shown)));
   }
 
   // At most one restart in that time: a cure that does not help must not blink.
@@ -415,9 +430,9 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
 #if defined(HOMETILES_TEST_BUILD) || defined(HOMETILES_TEST_BETA)
     if (now - watch_logged_ms_ >= 60000U) {
       watch_logged_ms_ = now;
-      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks, %lu frames so far, %lu bytes wait, right are %lu%s\n",
+      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks, %lu frames so far, %lu bytes wait in framebuffer %u, right are %lu%s\n",
                     static_cast<long>(watch_.take_spread()), static_cast<unsigned long>(frames_ended_), static_cast<unsigned long>(place_.last()),
-                    static_cast<unsigned long>(place_.right()), place_.on() ? "" : " (off)");
+                    active_index_, static_cast<unsigned long>(place_.right(active_index_)), place_.on() ? "" : " (off)");
     }
 #endif
   }

@@ -33,6 +33,8 @@ inline uint32_t waiting(int channel) {
   const auto& fifo = GDMA.channel[channel].out.outfifo_status;
   return fifo.outfifo_cnt_l1 + fifo.outfifo_cnt_l2 + fifo.outfifo_cnt_l3;
 }
+// Everything the chip says about them, for the log.
+inline uint32_t fifo_state(int channel) { return GDMA.channel[channel].out.outfifo_status.val; }
 
 #else
 

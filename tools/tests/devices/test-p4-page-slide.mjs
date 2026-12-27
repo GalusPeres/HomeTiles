@@ -140,6 +140,11 @@ assert.match(once, /if \(trial\.stopped\) stopped = true;/);
 assert.match(once, /const bool noted = keep_tested\(\);\s*if \(open\) store\.end\(\);[\s\S]*if \(stopped && noted\) restart_panel\(\);\s*if \(hidden\) display_slide::trials\(false\);/);
 assert.match(once, /return open && store\.putBytes\(kTestedKey, &tested, sizeof\(tested\)\) == sizeof\(tested\);/);
 before(body(slide, 'bool same_picture() {'), 'esp_cache_msync(shown', 'memcpy(other, shown', 'the picture in the memory, not in the cache');
+// What the interrupt asks lies in it: a function of its own would lie in the
+// flash, which a write has switched off (v0.9.14b8 had way_goes_left() there).
+for (const [, inlined, name] of read('src/ui/navigation/page_way.h').matchAll(/^(__attribute__\(\(always_inline\)\) )?constexpr bool (way_\w+)\(/gm)) {
+  assert.ok(inlined, `${name}() is always inlined`);
+}
 assert.match(body(slide, 'bool IRAM_ATTR picture_done('), /if \(g_still\) p4_dsi_slide::stand_still\(g_feed\.frame, g_from, g_to\);/);
 assert.match(once, /if \(hidden\) display_slide::trials\(false\);/);
 assert.match(once, /g_by_timer = tested\.by_timer != 0;\s*trial = try_ring\(/, 'a second round starts with the messages again');

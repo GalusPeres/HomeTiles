@@ -26,13 +26,18 @@ class AdminHttpServer : public WebServer {
     _currentVersion = 0;
     _chunked = false;
     _contentLength = CONTENT_LENGTH_NOT_SET;
-    _clearRequestHeaders();
+    // Only what a browser sent goes, as before every request of one. The list
+    // itself says which headers are kept and is made once: without it the next
+    // browser's first header ended in an assert, a restart (Guition S3
+    // 2026-12-27; the core's _clearRequestHeaders() deletes the list).
+    for (RequestArgument* header = _currentHeaders; header; header = header->next) header->value = String();
     _clearResponseHeaders();
     _parseArguments(form);
     handler();
     _parseArguments(String());
     _clearResponseHeaders();
     _contentLength = CONTENT_LENGTH_NOT_SET;
+    _currentUri = String();
     out_ = nullptr;
   }
   // The request running now came from Home Assistant.

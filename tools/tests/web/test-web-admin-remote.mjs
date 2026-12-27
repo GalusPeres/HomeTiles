@@ -62,6 +62,17 @@ for (const {run} of routes) {
 assert.equal(pins, 2, 'both answers that carry one were looked at');
 
 // --- The server that answers into memory, run ----------------------------------------
+// The core's own code for the request headers, the same the panels are built
+// with: it keeps a list of wanted headers from the start on, and an answer to
+// Home Assistant had thrown it away. The next browser restarted the panel
+// (Guition S3, user log 2026-12-27).
+const core = cppFunctionDefinitions(
+  ['WebServer.cpp', 'Parsing.cpp'].map(file => read('pc/third_party/arduino-esp32/WebServer/' + file)).join('\n'));
+const headerCode = ['collectAllHeaders', 'collectHeaders', '_clearRequestHeaders', '_collectHeader'].map(name => {
+  const found = core.filter(one => one.name === 'WebServer::' + name);
+  assert.equal(found.length, 1, name);
+  return 'inline ' + found[0].source;
+}).join('\n');
 const said = compileAndRun({label: 'Admin server without a browser', files: {
   'esp_heap_caps.h': `#pragma once
 #include <cstdint>
@@ -72,13 +83,29 @@ inline void* heap_caps_realloc(void* old, size_t size, int) { return realloc(old
 `,
   // The core's class where the answer passes through it.
   'WebServer.h': `#pragma once
+#include <cassert>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <string>
 typedef const char* PGM_P;
-struct String : std::string { using std::string::string; String() {} String(const std::string& s) : std::string(s) {} };
+#define FPSTR(text) text
+#define log_v(...)
+#define AUTHORIZATION_HEADER "Authorization"
+#define ETAG_HEADER "If-None-Match"
+struct String : std::string {
+  using std::string::string;
+  String() {}
+  String(const std::string& s) : std::string(s) {}
+  bool equalsIgnoreCase(const String& other) const {
+    if (size() != other.size()) return false;
+    for (size_t i = 0; i < size(); ++i) if (std::tolower((*this)[i]) != std::tolower(other[i])) return false;
+    return true;
+  }
+};
 enum HTTPMethod { HTTP_ANY, HTTP_GET, HTTP_POST };
 #define CONTENT_LENGTH_NOT_SET ((size_t)-2)
 #define CONTENT_LENGTH_UNKNOWN ((size_t)-1)
@@ -92,6 +119,12 @@ struct WebServer {
   const String& responseHeader(const String& name) { return headers[name]; }
   int responseCode() const { return code_; }
   String arg(const String& name) const { auto i = args.find(name); return i == args.end() ? String() : i->second; }
+  void collectAllHeaders();
+  void collectHeaders(const char* headerKeys[], const size_t headerKeysCount);
+  String header(const String& name) const {
+    for (RequestArgument* one = _currentHeaders; one; one = one->next) if (one->key.equalsIgnoreCase(name)) return one->value;
+    return String();
+  }
   HTTPMethod method() const { return _currentMethod; }
   String uri() const { return _currentUri; }
   void send(int code, const char* type, const String& body) {
@@ -108,7 +141,10 @@ struct WebServer {
  protected:
   virtual size_t _currentClientWrite(const char* b, size_t l) { return client().write(b, l); }
   virtual size_t _currentClientWrite_P(PGM_P b, size_t l) { return client().write(b, l); }
-  void _clearRequestHeaders() {}
+  struct RequestArgument { String key, value; RequestArgument* next = nullptr; };
+  void _clearRequestHeaders();
+  bool _collectHeader(const char* headerName, const char* headerValue);
+  RequestArgument* _currentHeaders = nullptr; int _headerKeysCount = 0; bool _collectAllHeaders = false;
   void _clearResponseHeaders() { headers.clear(); }
   void _parseArguments(const String& form) {
     args.clear(); size_t at = 0;
@@ -119,22 +155,46 @@ struct WebServer {
   size_t _contentLength = CONTENT_LENGTH_NOT_SET; bool _chunked = false;
   std::map<std::string, String> headers, args; int code_ = 0;
 };
+${headerCode}
 `}, harness: `
 #include <cassert>
 #include "src/web/server/admin_http_server.h"
-struct Server : AdminHttpServer { using AdminHttpServer::AdminHttpServer; NetworkClient& browser() { return _currentClient; } };
+struct Server : AdminHttpServer { using AdminHttpServer::AdminHttpServer; NetworkClient& browser() { return _currentClient; }
+  // What the core does with a browser's headers, one after the other.
+  void browserAsks(std::initializer_list<std::pair<const char*, const char*>> sent) {
+    for (RequestArgument* header = _currentHeaders; header; header = header->next) header->value = String();
+    for (const auto& [name, value] : sent) _collectHeader(name, value);
+  }
+};
 int main() {
   Server server(80);
+  const char* wanted[] = {"Cookie", "Accept-Encoding"};
+  server.collectHeaders(wanted, 2);
+  server.browserAsks({{"Host", "panel"}, {"Cookie", "session=1"}, {"Accept-Encoding", "gzip"}});
+  assert(server.header("Cookie") == "session=1");
   server.browser().number = 7;  // A browser is still connected.
   PsramBytes out;
   server.answer(HTTP_POST, "/api/tiles", "folder=3&index=5", out, [&]() {
     assert(server.remote() && server.method() == HTTP_POST && server.uri() == "/api/tiles");
     assert(server.arg("folder") == "3" && server.arg("index") == "5");
     assert(server.client().fd() < 0);
+    // Not the browser's session, nor what it can unpack.
+    assert(server.header("Cookie").empty() && server.header("Accept-Encoding").empty());
     server.send(409, "application/json", "{\\"error\\":\\"Tile overlaps\\"}");
   });
   printf("%.*s|", (int)out.size(), (const char*)out.data());
-  assert(!server.remote() && server.arg("folder").empty() && server.client().fd() == 7);
+  assert(!server.remote() && server.arg("folder").empty() && server.client().fd() == 7 && server.uri().empty());
+  // The next browser: its headers are read as before.
+  server.browserAsks({{"Host", "panel"}, {"cookie", "session=2"}, {"X-Other", "1"}});
+  assert(server.header("Cookie") == "session=2" && server.header("X-Other").empty());
+  // Home Assistant asks again and again, browsers in between.
+  for (int i = 0; i < 100; ++i) {
+    out.reset();
+    server.answer(HTTP_GET, "/api/folders", "", out, [&]() { server.send(200, "application/json", "{}"); });
+    if (i % 3) continue;
+    server.browserAsks({{"Host", "panel"}, {"Accept-Encoding", "gzip"}});
+    assert(server.header("Accept-Encoding") == "gzip" && server.header("Cookie").empty());
+  }
   // In pieces, of a length nobody said: no chunk marks in between.
   out.reset();
   server.answer(HTTP_GET, "/api/screenshot", "", out, [&]() {

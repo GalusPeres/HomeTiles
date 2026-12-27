@@ -52,3 +52,11 @@ Add it to `KINDS` in the Bridge's `dashboard_tiles.py`: its form fields in
 `form_of()` as the importer posts them (`import-export.js` postTile), and its
 options with their words. `form_of()` has to give back every field of the type:
 what a form leaves out, the panel clears.
+
+## Room for a tile, and several places at once (Bridge v0.9.14b2)
+
+`dashboard_room.py` in the Bridge is the Web Admin's drag rule (`src/web/admin/tiles/placement.js`, `simulateGridReorderLayouts`): a tile in the way takes the nearest free place to its own, the first of them the nearest to where the moved tile was. The firmware has the same rule in `applySmartReorder()`. Whoever changes one of them changes all three; `tests/dashboard_room_cases.json` in the Bridge holds answers of the JavaScript.
+
+The places go to the panel in one `POST /api/layouts` for the layout it shows: one save, one new picture, one step back. That request always names every tile of the page, a tile that is missing would leave the layout.
+
+The test bench on the PC is built without `assert` (Release): an assert of the core stays silent there. v0.9.14b2 and b3 restarted the panels that way (`WebServer::_collectHeader`).

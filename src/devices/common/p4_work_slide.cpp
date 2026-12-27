@@ -83,7 +83,7 @@ bool submit(const Part& part, int32_t first, int32_t rows, uint8_t* to) {
   async_memcpy_dma2d_trans_desc_t job = {};
   job.src_buffer = g_pages[part.page];
   job.src_stride = job.dst_stride = static_cast<uint32_t>(g_shape.width);
-  job.src_height = static_cast<uint32_t>(g_shape.rows);
+  job.src_height = static_cast<uint32_t>(g_shape.rows_of(part.page));
   job.src_x = static_cast<uint32_t>(part.from_x);
   job.src_y = static_cast<uint32_t>(part.from_y + first);
   job.dst_buffer = to;
@@ -152,6 +152,13 @@ bool make() {
   g_wanted = true;
   if (next.redrawn) {
     for (WorkPage& holds : g_room->holds) holds.changed(1);
+  }
+  if (next.all) {
+    for (WorkPage& holds : g_room->holds) holds.begin();
+  }
+  for (uint32_t i = 0; i < next.changed_count; ++i) {
+    const Next::Changed& part = next.changed[i];
+    for (WorkPage& holds : g_room->holds) holds.changed(part.page, part.x, part.y, part.w, part.h, g_room->rest);
   }
   WorkPage& holds = g_room->holds[page];
   if (next.at) holds.begin();
@@ -262,11 +269,13 @@ bool init(int32_t width, int32_t rows, uint32_t period_us, const char* name) {
 
 bool usable() { return g_task && !g_broken; }
 
-bool begin(const uint8_t* old_page, const uint8_t* new_page, Compose compose) {
+bool begin(const uint8_t* old_page, const uint8_t* new_page, Compose compose, int32_t new_rows, bool goes_on) {
   if (!usable()) return false;
   // The last slide's picture that nobody waited for.
   for (const uint32_t started = millis(); g_making && millis() - started < 2 * kCopyTimeoutMs;) delay(1);
   if (g_making || !take_pages()) return false;
+  g_shape.new_rows = new_rows;
+  g_shape.goes_on = goes_on;
   g_pages[0] = old_page;
   g_pages[1] = new_page;
   g_compose = compose;
@@ -287,6 +296,13 @@ void end() { g_on = false; }
 void drop() {
   // A copy that never came back may still write into them.
   if (g_memory[0] && !g_on && !g_making && !g_broken) free_pages();
+}
+
+bool room() { return g_memory[0] || room_for_pages(); }
+bool busy() { return g_making; }
+uint32_t early_us() {
+  const uint32_t early = g_usual_us + kEarlyUs;
+  return early < g_period_us ? early : g_period_us;
 }
 
 bool idle() { return g_waiting_page < 0 && !g_making && !g_again; }

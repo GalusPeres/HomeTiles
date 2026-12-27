@@ -210,11 +210,16 @@ class Client {
 `,
   'src/devices/common/p4_dsi_page_slide.h': String.raw`#pragma once
 #include "src/devices/common/p4_dsi_slide_rows.h"
+#include "src/devices/common/p4_work_slide.h"
 namespace p4_dsi_page_slide {
 struct Report { uint32_t pictures, longest_us, late; bool row_by_row; };
+struct ListSide { const uint16_t* memory = nullptr; int32_t rows = 0; bool goes_on = false; p4_work_slide::Compose compose = nullptr; };
 bool lists_ready(bool lies);
-bool begin_list(const uint16_t* screen, bool lies, const p4_dsi_slide::RowFrame& picture);
+bool lists_copied();
+bool begin_list(const uint16_t* screen, bool lies, const p4_dsi_slide::RowFrame& picture, const ListSide& side);
 void show_list(const p4_dsi_slide::RowFrame& picture);
+bool copy_list();
+bool list_held();
 bool list_taken();
 bool idle();
 bool active();
@@ -239,14 +244,88 @@ size_t on_panel(int x, int y) {
   return PANEL_FLIPPED ? size_t(PH - 1 - x) * PW + y : size_t(x) * PW + (PW - 1 - y);
 #endif
 }
+// The ESP32-P4 v3.x: p4_work_slide.cpp's make(), with the real planner.
+p4_dsi_page_slide::ListSide g_side;
+bool g_again = false, g_broken_picture = false;
+uint32_t g_made = 0;
+uint64_t g_copied_pixels = 0;
+p4_work_pages::WorkPage g_holds[2];
+std::vector<uint16_t> g_work[2];
+p4_work_slide::Next g_next;
+std::vector<uint16_t> g_shown_picture;
+namespace p4_work_slide {
+bool busy() { return false; }
+uint32_t early_us() { return 0; }
+Report report() { return {g_made, 0, 0, 0}; }
+}
+std::vector<uint16_t> read_picture(const p4_dsi_slide::RowFrame& frame) {
+  std::vector<uint16_t> read;
+  read.reserve(W * H);
+  uint32_t band = 0;
+  for (int row = 0; row < PH; ++row) {
+    while (frame.bands[band].end <= row) ++band;
+    for (uint32_t i = 0; i < frame.bands[band].count; ++i) {
+      const auto& piece = frame.bands[band].pieces[i];
+      const auto* from = reinterpret_cast<const uint16_t*>(piece.base + uintptr_t(row) * PW * 2);
+      read.insert(read.end(), from, from + piece.bytes / 2);
+    }
+  }
+  return read;
+}
+// One picture of the panel. False: the same once more.
+bool make_picture() {
+  using namespace p4_work_pages;
+  static p4_dsi_slide::RowFrame frame;
+  static Parts picture, placed, rest;
+  static Plan plan;
+  g_next = p4_work_slide::Next();
+  g_next.frame = &frame;
+  g_next.work_page = g_made & 1;
+  if (!g_side.compose(g_next)) return false;
+  Shape shape; shape.width = PW; shape.rows = PH; shape.new_rows = g_side.rows; shape.goes_on = g_side.goes_on;
+  if (g_next.all) for (auto& holds : g_holds) holds.begin();
+  for (uint32_t i = 0; i < g_next.changed_count; ++i) for (auto& holds : g_holds) holds.changed(g_next.changed[i].page, g_next.changed[i].x, g_next.changed[i].y, g_next.changed[i].w, g_next.changed[i].h, rest);
+  WorkPage& holds = g_holds[g_made & 1];
+  std::vector<uint16_t>& memory = g_work[g_made & 1];
+  const void* pages[2] = {g_panel.data(), g_side.memory};
+  if (!parts_of(frame, shape, pages[0], pages[1], picture) || !holds.plan(shape, picture, plan, placed, rest)) { g_broken_picture = true; return true; }
+  for (uint32_t c = 0; c < plan.count; ++c) {
+    const Part& part = plan.copies[c];
+    if (part.from_x < 0 || part.from_x + part.w > PW || part.from_y < 0 || part.from_y + part.h > shape.rows_of(part.page) || part.x < 0 || part.x + part.w > PW || part.y < 0 || part.y + part.h > shape.all_rows()) { g_broken_picture = true; return true; }
+    for (int y = 0; y < part.h; ++y) std::memcpy(&memory[size_t(part.y + y) * PW + part.x], static_cast<const uint16_t*>(pages[part.page]) + size_t(part.from_y + y) * PW + part.from_x, part.w * 2);
+    g_copied_pixels += uint64_t(part.w) * part.h;
+  }
+  holds.done(shape, picture, plan.layout);
+  g_shown_picture.clear();
+  for (uint32_t p = 0; p < plan.piece_count; ++p) {
+    const auto* from = reinterpret_cast<const uint16_t*>(reinterpret_cast<const uint8_t*>(memory.data()) + plan.pieces[p].at);
+    g_shown_picture.insert(g_shown_picture.end(), from, from + plan.pieces[p].bytes / 2);
+  }
+  ++g_made;
+  // What the panel gets is what the bands say.
+  if (g_shown_picture != read_picture(frame)) g_broken_picture = true;
+  return true;
+}
 namespace p4_dsi_page_slide {
 bool lists_ready(bool) { return true; }
+bool lists_copied() { return PANEL_COPIES; }
+bool list_held() { return g_on; }
+bool copy_list() {
+  if (!g_shown) {
+    p4_work_pages::Shape shape; shape.width = PW; shape.rows = PH;
+    for (int i = 0; i < 2; ++i) { g_holds[i].begin(); g_work[i].assign(shape.bytes() / 2, 0xDEAD); }
+    g_made = 0;
+  }
+  g_shown = true;
+  return true;
+}
 bool idle() { return !g_on; }
 bool active() { return g_on; }
 bool list_taken() { return true; }
 Report report() { return {100, 0, 0, true}; }
-bool begin_list(const uint16_t* screen, bool lies, const p4_dsi_slide::RowFrame& picture) {
+bool begin_list(const uint16_t* screen, bool lies, const p4_dsi_slide::RowFrame& picture, const ListSide& side) {
   if (screen != g_panel.data() || lies != PANEL_LIES) return false;
+  g_side = side;
   std::lock_guard<std::mutex> lock(g_picture_lock);
   g_picture = picture; g_on = true; g_shown = false;
   return true;
@@ -271,17 +350,20 @@ std::vector<uint16_t> on_glass() {
   // With every copy there the list stands on the very pixel.
   let_the_task_finish();
   for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) g_panel[on_panel(x, y)] = g_screen[size_t(y) * W + x];
-  std::lock_guard<std::mutex> lock(g_picture_lock);
   std::vector<uint16_t> read;
-  read.reserve(W * H);
-  uint32_t band = 0;
-  for (int row = 0; row < PH; ++row) {
-    while (g_picture.bands[band].end <= row) ++band;
-    for (uint32_t i = 0; i < g_picture.bands[band].count; ++i) {
-      const auto& piece = g_picture.bands[band].pieces[i];
-      const auto* from = reinterpret_cast<const uint16_t*>(piece.base + uintptr_t(row) * PW * 2);
-      read.insert(read.end(), from, from + piece.bytes / 2);
-    }
+  if (PANEL_COPIES) {
+    if (!g_shown) return g_screen;
+    // One or two pictures while it moves, and now and then it rests: then it
+    // stands at its very place.
+    static int calls = 0;
+    const bool rests = ++calls % 3 == 0;
+    for (int i = 0; i < (rests ? 5 : 1 + calls % 2); ++i) make_picture();
+    if (g_broken_picture) return std::vector<uint16_t>(W * H);
+    if (!rests) return truth(g_display);
+    read = g_shown_picture;
+  } else {
+    std::lock_guard<std::mutex> lock(g_picture_lock);
+    read = read_picture(g_picture);
   }
   std::vector<uint16_t> glass(W * H);
   if (read.size() != glass.size()) return glass;
@@ -353,9 +435,9 @@ std::vector<uint16_t> on_glass() {
 
 let frames = 0;
 for (const flipped of [0, 1]) {
-  for (const lies of [0, 1]) {
-    const all = runListGlide(root, host, {name: `p4-${lies ? 'lies' : 'stands'}${flipped ? '-flipped' : ''}`, engine: p4Engine, files: p4Files,
-      sources: ['src/devices/common/p4_list_ring.cpp'], defines: [`PANEL_LIES=${lies}`, `PANEL_FLIPPED=${flipped}`]});
+  for (const [lies, copies] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const all = runListGlide(root, host, {name: `p4-${lies ? 'lies' : 'stands'}${copies ? '-v3' : ''}${flipped ? '-flipped' : ''}`, engine: p4Engine, files: p4Files,
+      sources: ['src/devices/common/p4_list_ring.cpp'], defines: [`PANEL_LIES=${lies}`, `PANEL_FLIPPED=${flipped}`, `PANEL_COPIES=${copies}`]});
     // Whole rows, each one piece, where the panel's are the screen's.
     assert.equal(all.wide_window, lies ? 480 : 464);
     frames += framesOf(all);

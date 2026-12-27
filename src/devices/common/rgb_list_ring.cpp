@@ -115,7 +115,7 @@ bool begin(const Place& place, const display_slide::ListWindow& wanted) {
   ring.write = write;
   ring.show = rgb_page_slide::show_list;
   ring.taken = rgb_page_slide::list_taken;
-  ring.early_us = rgb_page_slide::kPreparedUs;
+  ring.early_us = [] { return rgb_page_slide::kPreparedUs; };
   display_slide::hold(ring);
   g_over_ms = 0;
   g_ran = true;

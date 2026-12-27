@@ -152,7 +152,7 @@ int main() {
     ring.write = [](int32_t, int32_t, int32_t, int32_t, const uint16_t*) { return true; };
     ring.show = [](int32_t top) { g_top = top; g_top_us = g_now_us; g_new = true; };
     ring.taken = [] { return !g_new; };
-    ring.early_us = g_board.early_us;
+    ring.early_us = [] { return g_board.early_us; };
     display_slide::hold(ring);
     g_on = true; g_glass = 0; g_top = 0;
     return true;

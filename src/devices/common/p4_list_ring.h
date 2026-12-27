@@ -19,6 +19,13 @@
 // made beside the UI by the 2D-DMA, the engine of the PPA and the JPEG decoder,
 // in short turns; until one is there the list stands up to three pixels beside
 // its place.
+//
+// A panel that takes only a few large pieces (ESP32-P4 v3.x) gets its pictures
+// out of two work pages instead (p4_work_slide.h). The list keeps its place in
+// them while the picture's beginning moves, so the screen beside it is copied
+// and the rows that come in, not the list. Along the panel's rows a picture can
+// begin at every fourth pixel there, too: the work pages take turns two pixels
+// apart, and a list that rests is copied once more at its very place.
 namespace p4_list_ring {
 
 struct Place {

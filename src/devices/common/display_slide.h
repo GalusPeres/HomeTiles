@@ -70,8 +70,12 @@ struct ListRing {
   bool (*taken)() = nullptr;
   // False: the panel stopped, the driver has it back. May be null.
   bool (*alive)() = nullptr;
-  // How long before a picture begins the driver has to know its rows.
-  uint32_t early_us = 0;
+  // For a driver that copies the screen beside the window, too: that part of it
+  // was drawn. Before the show() of the same frame. May be null.
+  void (*beside)(int32_t x, int32_t y, int32_t w, int32_t h) = nullptr;
+  // How long before a picture begins the driver has to know its rows; null: at
+  // its beginning.
+  uint32_t (*early_us)() = nullptr;
 };
 
 namespace detail {

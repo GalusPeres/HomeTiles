@@ -124,6 +124,47 @@ inline bool compose_list(RowFrame& frame, const ListShape& shape, const void* sc
   return true;
 }
 
+// The same for whoever copies the pieces instead of sending them: a panel that
+// takes a few large ones (p4_work_pages.h) and one behind bounce buffers
+// (rgb_bounce_slide.h). A piece may begin at any pixel there, so `memory` alone
+// is enough and the list stands exactly at `top`; none goes on in the next row.
+inline void compose_list_exactly(RowFrame& frame, const ListShape& shape, const void* screen, const void* memory, int32_t top) {
+  const Panel& panel = shape.panel;
+  const uintptr_t row_bytes = static_cast<uintptr_t>(panel.width) * kPixelBytes;
+  const uintptr_t beside = reinterpret_cast<uintptr_t>(screen);
+  const uintptr_t list = reinterpret_cast<uintptr_t>(memory);
+  const int32_t first = shape.first_row, end = shape.first_row + shape.rows;
+  frame.count = 0;
+  if (first > 0) add_piece(add_band(frame, first), beside, panel.width);
+  const auto rows = [&](int32_t until, auto window) {
+    Band& band = add_band(frame, until);
+    add_piece(band, beside, shape.from);
+    window(band);
+    add_piece(band, beside + static_cast<uintptr_t>(shape.from + shape.pixels) * kPixelBytes, panel.width - shape.from - shape.pixels);
+  };
+  if (panel.lies) {
+    const int32_t start = panel.flipped ? shape.length - 1 - list_ring::place(top + shape.rows - 1, shape.length) : list_ring::place(top, shape.length);
+    const int32_t split = first + (shape.rows < shape.length - start ? shape.rows : shape.length - start);
+    const auto from_row = [&](int32_t row, int32_t source) {
+      return [&, row, source](Band& band) {
+        add_piece(band, list + static_cast<uintptr_t>(shape.from) * kPixelBytes + static_cast<uintptr_t>(source - row) * row_bytes, shape.pixels);
+      };
+    };
+    rows(split, from_row(first, start));
+    if (split < end) rows(end, from_row(split, 0));
+  } else {
+    const int32_t source = first_pixel(shape, top);
+    const int32_t left = kRim + shape.length - source;
+    const int32_t before = left < shape.pixels ? left : shape.pixels;
+    const uintptr_t base = list - static_cast<uintptr_t>(first) * row_bytes;
+    rows(end, [&](Band& band) {
+      add_piece(band, base + static_cast<uintptr_t>(source) * kPixelBytes, before);
+      add_piece(band, base + static_cast<uintptr_t>(kRim) * kPixelBytes, shape.pixels - before);
+    });
+  }
+  if (end < panel.rows) add_piece(add_band(frame, panel.rows), beside, panel.width);
+}
+
 // Which parts of the three copies are as the memory is. Four pixels at a time
 // over all of its rows: what comes in lies over the window's whole width.
 class ListPhases {

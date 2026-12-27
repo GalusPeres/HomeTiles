@@ -46,6 +46,8 @@ int32_t g_ring_rows = 0;
 display_slide::ListWindow g_taken;  // as the driver took it
 bool engine_begin(PageWay, int32_t, int32_t, uint16_t, uint16_t);
 std::vector<uint16_t> on_glass();
+std::vector<uint16_t> truth(lv_display_t* display);
+extern lv_display_t* g_display;
 `;
 
 const tail = String.raw`void flush_cb(lv_display_t* display, const lv_area_t* area, uint8_t* pixels) {
@@ -61,7 +63,7 @@ const tail = String.raw`void flush_cb(lv_display_t* display, const lv_area_t* ar
 // and what is marked stay as they are.
 std::vector<uint16_t> truth(lv_display_t* display) {
   std::vector<uint16_t> all(W * H);
-  lv_obj_t* const layers[] = {lv_display_get_screen_active(display), lv_layer_top()};
+  lv_obj_t* const layers[] = {lv_display_get_screen_active(display), lv_layer_top(), lv_layer_sys()};
   // As lv_snapshot does it, but both into one picture, one after the other.
   static lv_draw_buf_t* page = lv_draw_buf_create(W, H, LV_COLOR_FORMAT_RGB565, 0);
   lv_draw_buf_clear(page, nullptr);
@@ -208,6 +210,39 @@ int main() {
   lv_obj_t* screen = lv_screen_active();
   lv_obj_set_style_bg_color(screen, lv_color_hex(0x000000), 0);
   lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+  // The light theme's screen corners (UIManager::applyScreenCorners()): over
+  // every list that reaches into one, but not over what it shows (V2 b11).
+  constexpr int32_t box = 40;
+  lv_obj_t* corners[4];
+  for (int i = 0; i < 4; ++i) {
+    constexpr lv_align_t kCorners[4] = {LV_ALIGN_TOP_LEFT, LV_ALIGN_TOP_RIGHT, LV_ALIGN_BOTTOM_LEFT, LV_ALIGN_BOTTOM_RIGHT};
+    corners[i] = plain_box(lv_layer_sys());
+    lv_obj_set_size(corners[i], box, box);
+    lv_obj_align(corners[i], kCorners[i], 0, 0);
+    lv_obj_remove_flag(corners[i], lv_obj_flag_t(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+    lv_obj_t* ring = plain_box(corners[i]);
+    lv_obj_set_size(ring, 3 * box, 3 * box);
+    lv_obj_set_pos(ring, (i & 1) ? -2 * box : 0, (i & 2) ? -2 * box : 0);
+    lv_obj_remove_flag(ring, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(ring, 26, 0);
+    lv_obj_set_style_outline_width(ring, box, 0);
+    lv_obj_set_style_outline_color(ring, lv_color_hex(0xFF00FF), 0);
+    lv_obj_set_style_outline_opa(ring, LV_OPA_COVER, 0);
+  }
+  // And the test builds' probes, which listen on LVGL's layers and on the screen
+  // (tile_frame_probe.cpp).
+  for (lv_obj_t* obj : {lv_layer_top(), lv_layer_sys(), screen}) {
+    lv_obj_add_event_cb(obj, [](lv_event_t*) {}, LV_EVENT_DRAW_MAIN_BEGIN, nullptr);
+    lv_obj_add_event_cb(obj, [](lv_event_t*) {}, LV_EVENT_DRAW_POST_END, nullptr);
+  }
+  // A popup that is closed leaves its clear holder on the layer.
+  lv_obj_t* holder = plain_box(lv_layer_top());
+  lv_obj_set_size(holder, W, H);
+  lv_obj_add_event_cb(holder, [](lv_event_t*) {}, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* closed = lv_label_create(holder);
+  lv_obj_set_pos(closed, 200, 150);
+  lv_obj_add_flag(closed, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(holder, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_t* head = lv_label_create(screen);
   lv_label_set_text(head, "Settings");
   lv_obj_t* side = plain_box(screen);
@@ -339,6 +374,17 @@ int main() {
   run(300);
   report("deleted");
 
+  // With the corners a list alone on the page is one from side to side, but not
+  // the screen's whole rows: they lie over those.
+  lv_obj_add_flag(side, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_pos(list, 8, 67);
+  lv_obj_set_size(list, W - 16, 326);
+  run(50);
+  drag(300, 330, -150, 12, 16);
+  const int cornered = g_taken.w;
+  run(700);
+  report("corners");
+  for (lv_obj_t* corner : corners) lv_obj_add_flag(corner, LV_OBJ_FLAG_HIDDEN);
   // The page's list alone from side to side: whole rows for the panel.
   lv_obj_delete(side);
   lv_obj_set_pos(list, 8, 67);
@@ -352,7 +398,7 @@ int main() {
   drag(300, 330, -250, 5, 9);
   run(1500);
   report("wide");
-  std::printf("\"let_go\":%d,\"right\":%d,\"wide_window\":%d}\n", let_go, right, wide);
+  std::printf("\"let_go\":%d,\"right\":%d,\"wide_window\":%d,\"cornered\":%d}\n", let_go, right, wide, cornered);
   return 0;
 }
 `;
@@ -396,11 +442,12 @@ export function runListGlide(root, host, {name, engine, files = {}, sources = []
     assert.equal(part.outside, 0, `${name}, ${scene}`);
     assert.equal(part.active, 0, `${name}, ${scene}: at rest the screen has its list again`);
   }
-  for (const scene of ['moved', 'everything', 'card', 'wide']) {
+  for (const scene of ['moved', 'everything', 'card', 'corners', 'wide']) {
     const part = all[scene];
     assert.ok(part.begun && part.moved > part.frames * 0.6, `${name}, ${scene}: the panel moves it ${JSON.stringify(part)}`);
   }
   assert.equal(all.gradient.begun, 0, 'over a gradient LVGL draws it');
+  assert.equal(all.cornered, 464, 'the screen corners stay where they are');
   assert.ok(all.let_go && all.right, `${name}: a swipe gets the panel at once, with the list in its place`);
   return all;
 }

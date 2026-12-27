@@ -45,6 +45,8 @@ int32_t g_top = 0;              // the memory's row at the window's upper edge
 int32_t g_sent = 0;             // on the panel, or with its next picture
 int32_t g_before = 0;           // on it until then
 bool g_wrote = false;           // into the memory, since the last show()
+lv_area_t g_beside[8];          // drawn on the screen in this frame
+uint32_t g_beside_count = 0;
 uint32_t g_moved_ms = 0;
 bool g_expects = false;         // the next area LVGL marks is the whole list's
 lv_area_t g_strip;
@@ -72,22 +74,33 @@ bool has_line(const lv_obj_t* obj) {
          lv_obj_get_style_border_side(obj, LV_PART_MAIN) != LV_BORDER_SIDE_NONE;
 }
 
-// Draws something itself.
-bool draws(const lv_obj_t* obj) {
+// Draws something itself there. `area` lies within what its parents let out.
+bool draws(const lv_obj_t* obj, const lv_area_t& area) {
   if (obj->class_p != &lv_obj_class && obj->class_p != &lv_button_class) return true;
   if (lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) > LV_OPA_MIN || lv_obj_get_style_bg_image_src(obj, LV_PART_MAIN) || has_line(obj)) return true;
-  if (lv_obj_get_style_outline_width(obj, LV_PART_MAIN) > 0 && lv_obj_get_style_outline_opa(obj, LV_PART_MAIN) > LV_OPA_MIN) return true;
+  // An outline lies around it: the light theme's screen corners are one each,
+  // and a list in a corner lies within its rounding (V2 b11: "something over
+  // everything", and every list was drawn as before).
+  if (lv_obj_get_style_outline_width(obj, LV_PART_MAIN) > 0 && lv_obj_get_style_outline_opa(obj, LV_PART_MAIN) > LV_OPA_MIN &&
+      !lv_area_is_in(&area, &obj->coords, lv_obj_get_style_radius(obj, LV_PART_MAIN))) {
+    return true;
+  }
   if (lv_obj_get_style_shadow_width(obj, LV_PART_MAIN) > 0 && lv_obj_get_style_shadow_opa(obj, LV_PART_MAIN) > LV_OPA_MIN) return true;
   if (!obj->spec_attr) return false;
-  // Or somebody draws for it.
+  // Or somebody draws for it. Not at the begin or the end of a drawing: that is
+  // where the test builds' probes listen, on LVGL's own layers, too
+  // (tile_frame_probe.cpp; V2 b11).
   const lv_array_t& list = obj->spec_attr->event_list.array;
   lv_event_dsc_t* const* at = reinterpret_cast<lv_event_dsc_t* const*>(list.data);
   for (uint32_t i = 0; i < list.size; ++i) {
     const uint32_t code = at[i]->filter & ~static_cast<uint32_t>(LV_EVENT_PREPROCESS);
-    if (code >= LV_EVENT_DRAW_MAIN_BEGIN && code <= LV_EVENT_DRAW_TASK_ADDED) return true;
+    if (code == LV_EVENT_DRAW_MAIN || code == LV_EVENT_DRAW_MAIN_END || code == LV_EVENT_DRAW_POST) return true;
   }
   return false;
 }
+
+// What is in the way, for the log.
+const lv_obj_t* g_in_the_way = nullptr;
 
 // The object or something in it shows there.
 bool shows(const lv_obj_t* obj, const lv_area_t& area) {
@@ -95,11 +108,15 @@ bool shows(const lv_obj_t* obj, const lv_area_t& area) {
   lv_area_t own = obj->coords;
   const int32_t beyond = lv_obj_get_ext_draw_size(obj);
   lv_area_increase(&own, beyond, beyond);
-  const bool there = lv_area_is_on(&own, &area);
-  if (!there && !lv_obj_has_flag(obj, LV_OBJ_FLAG_OVERFLOW_VISIBLE)) return false;
-  if (there && draws(obj)) return true;
+  if (lv_area_is_on(&own, &area) && draws(obj, area)) {
+    g_in_the_way = obj;
+    return true;
+  }
+  // What it holds shows inside it, unless it lets it out.
+  lv_area_t inside = area;
+  if (!lv_obj_has_flag(obj, LV_OBJ_FLAG_OVERFLOW_VISIBLE) && !lv_area_intersect(&inside, &area, &obj->coords)) return false;
   for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) {
-    if (shows(lv_obj_get_child(obj, static_cast<int32_t>(i)), area)) return true;
+    if (shows(lv_obj_get_child(obj, static_cast<int32_t>(i)), inside)) return true;
   }
   return false;
 }
@@ -317,7 +334,7 @@ void plan() {
   uint32_t wait_us = 0;
   if (panel_clock::read(since_us, period_us)) {
     const display_slide::ListRing* ring = display_slide::list();
-    const uint32_t lead_us = g_took_us + kSpareUs + (ring ? ring->early_us : 0);
+    const uint32_t lead_us = g_took_us + kSpareUs + (ring && ring->early_us ? ring->early_us() : 0);
     // Not twice for the same picture.
     const uint32_t least_us = gone_us + 500 > period_us * 3 / 4 ? 500 : period_us * 3 / 4 - gone_us;
     wait_us = frame_pace::until_start_us(since_us, period_us, lead_us, least_us);
@@ -390,6 +407,7 @@ void start(lv_obj_t* list) {
   g_asked_at = g_input->pr_timestamp;
   if (display_slide::active()) return;
   g_why = "the panel";
+  g_in_the_way = nullptr;
   lv_area_t seen;
   if (!visible_part(list, seen) || lv_obj_get_ext_draw_size(list) || lv_obj_has_flag(list, LV_OBJ_FLAG_OVERFLOW_VISIBLE)) return;
   // Its scrollbar stays with the screen, and so do up to three pixels at every
@@ -420,8 +438,14 @@ void start(lv_obj_t* list) {
   if (!begun || !ring) {
     if (begun) display_slide::end_list();
 #if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
-    Serial.printf("[List] %ldx%ld drawn as before: %s\n", static_cast<long>(lv_area_get_width(&seen)),
-                  static_cast<long>(lv_area_get_height(&seen)), g_why);
+    Serial.printf("[List] %ldx%ld drawn as before: %s", static_cast<long>(lv_area_get_width(&seen)), static_cast<long>(lv_area_get_height(&seen)), g_why);
+    if (const lv_obj_t* const other = g_in_the_way) {
+      Serial.printf(" (%s %ldx%ld@%ld,%ld, child %ld of %lu)", other->class_p->name ? other->class_p->name : "?",
+                    static_cast<long>(lv_area_get_width(&other->coords)), static_cast<long>(lv_area_get_height(&other->coords)),
+                    static_cast<long>(other->coords.x1), static_cast<long>(other->coords.y1), static_cast<long>(lv_obj_get_index(other)),
+                    static_cast<unsigned long>(lv_obj_get_parent(other) ? lv_obj_get_child_count(lv_obj_get_parent(other)) : 0));
+    }
+    Serial.println("");
 #endif
     return;
   }
@@ -431,6 +455,7 @@ void start(lv_obj_t* list) {
   g_scroll = lv_obj_get_scroll_y(list);
   g_top = g_sent = g_before = 0;
   g_wrote = false;
+  g_beside_count = 0;
   g_moved_ms = lv_tick_get();
   g_count = Count();
   g_count.since_ms = g_moved_ms;
@@ -507,8 +532,16 @@ void on_ready(lv_event_t*) {
   }
   const display_slide::ListRing* const ring = display_slide::list();
   if (!ring) return;  // on_refresh() finds it lost
-  const bool wrote = g_wrote;
+  bool wrote = g_wrote;
   g_wrote = false;
+  if (ring->beside && g_beside_count) {
+    wrote = true;
+    for (uint32_t i = 0; i < g_beside_count; ++i) {
+      const lv_area_t& area = g_beside[i];
+      ring->beside(area.x1, area.y1, lv_area_get_width(&area), lv_area_get_height(&area));
+    }
+  }
+  g_beside_count = 0;
   if (g_state == State::Filling) {
     g_state = State::Gliding;
     g_count.first_us = took_us;
@@ -549,7 +582,14 @@ bool flush(const lv_area_t& area, const uint8_t* pixels, bool last) {
   if (g_state != State::Filling && g_state != State::Gliding) return false;
   const display_slide::ListRing* const ring = display_slide::list();
   lv_area_t in;
-  if (!ring || !lv_area_intersect(&in, &area, &g_window)) return false;
+  if (!ring) return false;
+  if (!lv_area_is_in(&area, &g_window, 0)) {
+    // The screen gets it, and some panels a copy of that.
+    lv_area_t* const last = &g_beside[sizeof(g_beside) / sizeof(g_beside[0]) - 1];
+    if (g_beside_count < sizeof(g_beside) / sizeof(g_beside[0])) g_beside[g_beside_count++] = area;
+    else lv_area_join(last, last, &area);
+  }
+  if (!lv_area_intersect(&in, &area, &g_window)) return false;
   const uint16_t* const data = reinterpret_cast<const uint16_t*>(pixels);
   const int32_t width = lv_area_get_width(&area);
   const int32_t height = lv_area_get_height(&area);

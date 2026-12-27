@@ -210,9 +210,72 @@ int main() {
 }
 `}));
 
+// A panel that takes a few large pieces only (ESP32-P4 v3.x): what is copied for
+// a picture while the list goes with the finger, with the sizes of the real
+// panels. The copies have to be done within a picture.
+const copied = compileAndRun({
+  label: 'what a scrolled list copies',
+  harness: String.raw`
+#include <cstdint>
+#include <cstdio>
+#include <algorithm>
+#include "src/devices/common/p4_list_rows.h"
+#include "src/devices/common/p4_work_pages.h"
+using namespace p4_dsi_slide;
+using namespace p4_work_pages;
+struct Case { const char* name; int width, rows; bool lies; int x, y, w, h; double pixels_us, picture_us; };
+int main() {
+  static RowFrame frame; static Parts picture, placed, rest; static Plan plan;
+  // Settings' list; the copies' pace as measured (V2 2026-12-26: a picture in
+  // 25.8 ms; Waveshare 4B: in 10.0).
+  const Case cases[] = {{"V2", 800, 1280, false, 384, 136, 888, 656, 39.7, 14564}, {"JC8012 V3", 800, 1280, false, 384, 136, 888, 656, 51.7, 14564},
+                        {"Waveshare 5", 720, 1280, false, 384, 128, 888, 584, 51.7, 18200}, {"Waveshare 4B", 720, 720, true, 0, 120, 720, 592, 51.7, 16888},
+                        {"JC1060 V3", 1024, 600, true, 320, 104, 696, 488, 51.7, 16900}, {"JC1060 V3 alone", 1024, 600, true, 0, 104, 1024, 488, 51.7, 16900}};
+  for (const Case& c : cases) {
+    ListShape shape;
+    shape.panel.width = c.width; shape.panel.rows = c.rows; shape.panel.lies = c.lies;
+    shape.first_row = c.lies ? c.y : c.x; shape.rows = c.lies ? c.h : c.w;
+    shape.from = c.lies ? c.x : c.width - c.y - c.h; shape.pixels = c.lies ? c.w : c.h;
+    shape.length = c.lies ? list_ring::rows_for(c.h) : length_along(c.width);
+    Shape work; work.width = c.width; work.rows = c.rows; work.new_rows = c.lies ? shape.length : c.w; work.goes_on = !c.lies;
+    // Only places count here: nothing is read. Two places far apart.
+    const auto* a = reinterpret_cast<const void*>(uintptr_t(0x10000000)); const auto* m = reinterpret_cast<const void*>(uintptr_t(0x20000000));
+    double worst = 0;
+    std::printf("%s:", c.name);
+    for (int speed : {1, 5, 17, 40, 90}) {
+      static WorkPage holds[2]; holds[0].begin(); holds[1].begin();
+      int top = 0, stands = 0; long pixels = 0, most = 0; int counted = 0;
+      for (int n = 0; n < 90; ++n) {
+        top += speed;
+        stands = c.lies ? top : place_in(n & 1, top, stands, INT32_MAX);
+        compose_list_exactly(frame, shape, a, m, stands);
+        // The rows that came in, as LVGL wrote them.
+        list_ring::stretches(top + shape.window() - speed, speed, shape.length, [&](int32_t at, int32_t, int32_t rows) {
+          for (WorkPage& h : holds) c.lies ? h.changed(1, c.x, at, c.w, rows, rest) : h.changed(1, pixels_from(shape, kRim + at, rows), 0, rows, c.w, rest);
+        });
+        if (!parts_of(frame, work, a, m, picture) || !holds[n & 1].plan(work, picture, plan, placed, rest)) return 1;
+        long here = 0;
+        for (uint32_t i = 0; i < plan.count; ++i) here += long(plan.copies[i].w) * plan.copies[i].h;
+        holds[n & 1].done(work, picture, plan.layout);
+        if (n >= 4) { pixels += here; ++counted; most = std::max(most, here); }
+      }
+      const double us = pixels / counted / c.pixels_us;
+      worst = std::max(worst, us / c.picture_us);
+      std::printf(" %d px %.1f ms (%.1f)", speed, us / 1000, most / c.pixels_us / 1000);
+    }
+    std::printf(" of %.1f | %.2f\n", c.picture_us / 1000, worst);
+  }
+  return 0;
+}
+`});
+
 if (!p4 || chips.some((chip) => !chip)) {
   console.log('SKIP: no C++ compiler');
   process.exit(0);
 }
 assert.ok(Number(p4.match(/(\d+)%/)[1]) >= 50, 'the copies keep up with a slow finger: ' + p4);
+if (process.env.LOOK) console.log(copied);
+// The V2 has the older chip and takes its rows in pieces; it only goes this way
+// to try it out, and a quick flick is just too much for its copies.
+for (const line of copied.trim().split('\n')) assert.ok(Number(line.split('|')[1]) < (line.startsWith('V2') ? 1.05 : 0.9), `the copies are done within a picture ${line}`);
 console.log(`P4: ${p4.trim()}; S3: ${chips[0].trim()}; S31: ${chips[1].trim()}`);

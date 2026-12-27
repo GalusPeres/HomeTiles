@@ -92,12 +92,20 @@ struct Plan {
 };
 
 // A work page has a row in front of the picture and, for one whose rows go
-// round, some of its first ones once more behind its last.
+// round, some of its first ones once more behind its last. A list that is
+// scrolled along the rows (p4_list_ring.h) goes on and on: the picture's
+// beginning moves with it, by a row further down for every width of the panel,
+// into kSpareRows more. What comes in then takes the place of what the row above
+// had there that long ago.
 struct Shape {
+  static constexpr int32_t kSpareRows = 48;
   int32_t width = 0;
   int32_t rows = 0;
+  int32_t new_rows = 0;  // of page 1, where it has others: a scrolled list's memory
+  bool goes_on = false;  // and it moves along the panel's rows
+  int32_t rows_of(uint8_t page) const { return page && new_rows ? new_rows : rows; }
   int32_t tail() const { return (kBurst - 1 + width * kPixelBytes) / (width * kPixelBytes); }
-  int32_t all_rows() const { return 1 + rows + (tail() > 1 ? tail() : 1); }
+  int32_t all_rows() const { return 1 + rows + (tail() > 1 ? tail() : 1) + kSpareRows; }
   uint32_t bytes() const { return static_cast<uint32_t>(all_rows() * width * kPixelBytes); }
 };
 
@@ -140,16 +148,12 @@ inline void place(const Shape& shape, const Layout& layout, const Part& part, Pa
   if (layout.pixels) {
     // Along the rows: what passes a row's end goes on in the next one, what
     // lies before its beginning in the one above.
-    const int32_t first = part.x + layout.pixels, end = first + part.w, width = shape.width;
-    if (first < 0) cut(0, (end < 0 ? end : 0) - first, 0, part.h, first + width, part.y);
-    if (end > 0 && first < width) {
-      const int32_t a = first > 0 ? first : 0, b = end < width ? end : width;
-      cut(a - first, b - a, 0, part.h, a, part.y + 1);
-    }
-    if (end > width) {
-      const int32_t a = first > width ? first : width;
-      cut(a - first, end - a, 0, part.h, a - width, part.y + 2);
-    }
+    const int32_t at = part.x + layout.pixels, width = shape.width;
+    const int32_t down = (at >= 0 ? at : at - width + 1) / width;
+    const int32_t first = at - down * width;
+    const int32_t here = part.w < width - first ? part.w : width - first;
+    cut(0, here, 0, part.h, first, part.y + 1 + down);
+    cut(here, part.w - here, 0, part.h, 0, part.y + 2 + down);
     return;
   }
   const auto rows = [&](int32_t y, int32_t h, int32_t to_y) {
@@ -175,7 +179,8 @@ inline void place(const Shape& shape, const Layout& layout, const Part& part, Pa
 // of them is from neither page.
 inline bool parts_of(const p4_dsi_slide::RowFrame& frame, const Shape& shape, const void* old_page, const void* new_page, Parts& out) {
   const int32_t row = shape.width * kPixelBytes;
-  const int64_t size = static_cast<int64_t>(row) * shape.rows;
+  const int64_t old_size = static_cast<int64_t>(row) * shape.rows;
+  const int64_t new_size = static_cast<int64_t>(row) * shape.rows_of(1);
   out.count = 0;
   out.full = false;
   int32_t first = 0;
@@ -195,13 +200,13 @@ inline bool parts_of(const p4_dsi_slide::RowFrame& frame, const Shape& shape, co
       part.h = end - first;
       const int64_t in_old = static_cast<int64_t>(at) - static_cast<int64_t>(reinterpret_cast<uintptr_t>(old_page));
       const int64_t in_new = static_cast<int64_t>(at) - static_cast<int64_t>(reinterpret_cast<uintptr_t>(new_page));
-      const bool is_old = in_old >= 0 && in_old < size;
-      if (!is_old && (in_new < 0 || in_new >= size)) return false;
+      const bool is_old = in_old >= 0 && in_old < old_size;
+      if (!is_old && (in_new < 0 || in_new >= new_size)) return false;
       const int32_t offset = static_cast<int32_t>((is_old ? in_old : in_new) / kPixelBytes);
       part.page = is_old ? 0 : 1;
       part.from_x = offset % shape.width;
       part.from_y = offset / shape.width;
-      if (part.from_x + w > shape.width || part.from_y + part.h > shape.rows) return false;
+      if (part.from_x + w > shape.width || part.from_y + part.h > shape.rows_of(part.page)) return false;
       out.add(part);
       x += w;
     }
@@ -224,6 +229,20 @@ class WorkPage {
     have_.count = kept;
   }
 
+  // The same for a part of that page only. `spare`: room to work in.
+  void changed(uint8_t page, int32_t x, int32_t y, int32_t w, int32_t h, Parts& spare) {
+    spare.count = 0;
+    spare.full = false;
+    for (uint32_t i = 0; i < have_.count; ++i) {
+      const Part& part = have_.list[i];
+      if (part.page != page) spare.add(part);
+      else detail::without(part, {page, x - part.from_x + part.x, y - part.from_y + part.y, w, h, x, y}, spare);
+    }
+    have_.count = 0;
+    if (spare.full) return;  // all of it is copied again
+    for (uint32_t i = 0; i < spare.count; ++i) have_.add(spare.list[i]);
+  }
+
   // The cheapest way to have this picture here, or `only` that one. False: too
   // many parts.
   bool plan(const Shape& shape, const Parts& picture, Plan& best, Parts& spare, Parts& rest, const Layout* only = nullptr) const {
@@ -232,7 +251,7 @@ class WorkPage {
       if (layout.rows < 0) layout.rows += shape.rows;
       if (layout.rows >= shape.rows) layout.rows -= shape.rows;
       layout.pixels = (layout.pixels - (layout.pixels % kWord + kWord) % kWord);
-      if (layout.pixels <= -shape.width || layout.pixels >= shape.width) return;
+      if (layout.pixels <= -shape.width || layout.pixels >= (shape.goes_on ? Shape::kSpareRows : 1) * shape.width) return;
       if (best.cost >= 0 && best.layout.rows == layout.rows && best.layout.pixels == layout.pixels) return;
       try_layout(shape, picture, layout, best, spare, rest);
     };
@@ -241,6 +260,11 @@ class WorkPage {
       if (best.cost < 0) return false;
       pieces(shape, best);
       return true;
+    }
+    if (shape.goes_on) {
+      // In the middle, room for both ways, and then where the list lies already.
+      if (!have_.count) consider({0, Shape::kSpareRows / 2 * shape.width});
+      consider({0, list_stays(shape, picture)});
     }
     consider(Layout());
     consider(layout_);
@@ -270,6 +294,35 @@ class WorkPage {
   }
 
  private:
+  // The list's pixels keep the places they have: the picture's beginning for that.
+  int32_t list_stays(const Shape& shape, const Parts& picture) const {
+    int64_t best = 0;
+    int32_t pixels = layout_.pixels;
+    for (uint32_t i = 0; i < picture.count; ++i) {
+      const Part& part = picture.list[i];
+      for (uint32_t h = 0; part.page && h < have_.count; ++h) {
+        const Part& have = have_.list[h];
+        if (!have.page) continue;
+        const int32_t w = (part.from_x + part.w < have.from_x + have.w ? part.from_x + part.w : have.from_x + have.w) -
+                          (part.from_x > have.from_x ? part.from_x : have.from_x);
+        const int32_t rows = (part.from_y + part.h < have.from_y + have.h ? part.from_y + part.h : have.from_y + have.h) -
+                             (part.from_y > have.from_y ? part.from_y : have.from_y);
+        if (w <= 0 || rows <= 0 || static_cast<int64_t>(w) * rows <= best) continue;
+        best = static_cast<int64_t>(w) * rows;
+        // Both as one long row.
+        pixels = (have.y - have.from_y - (part.y + 1 - part.from_y)) * shape.width + have.x - have.from_x - (part.x - part.from_x);
+      }
+    }
+    return pixels;
+  }
+
+  bool keeps_place(const Part& part) const {
+    for (uint32_t h = 0; h < have_.count; ++h) {
+      if (detail::same_place(have_.list[h], part)) return true;
+    }
+    return false;
+  }
+
   void try_layout(const Shape& shape, const Parts& picture, const Layout& layout, Plan& best, Parts& placed, Parts& rest) const {
     placed.count = 0;
     placed.full = false;
@@ -279,7 +332,7 @@ class WorkPage {
     uint32_t copies = 0;
     int64_t score = 0;
     for (uint32_t i = 0; i < placed.count; ++i) {
-      if (!detail::stays(placed.list[i])) score += kPicturesAhead * (placed.list[i].w * placed.list[i].h);
+      if (!(shape.goes_on ? keeps_place(placed.list[i]) : detail::stays(placed.list[i]))) score += kPicturesAhead * (placed.list[i].w * placed.list[i].h);
     }
     // First what it would cost, then its copies where it is the cheapest.
     for (int pass = 0; pass < 2; ++pass) {

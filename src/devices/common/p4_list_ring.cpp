@@ -18,6 +18,7 @@
 #include "src/devices/common/p4_dsi_ui_ppa.h"
 #include "src/devices/common/p4_dsi_writeback.h"
 #include "src/devices/common/p4_list_rows.h"
+#include "src/devices/common/p4_work_slide.h"
 
 namespace p4_list_ring {
 namespace {
@@ -70,11 +71,21 @@ RowFrame g_picture;
 int32_t g_top = 0;                // wanted
 int32_t g_stands = 0;             // on the panel, or with its next picture
 
+// Pictures out of work pages: what changed since the last one was composed, and
+// how many in a row the list was wanted at the same place.
+bool g_copied = false;
+p4_work_slide::Next::Changed g_changed[p4_work_slide::Next::kMostChanged];
+uint32_t g_changed_count = 0;
+bool g_changed_all = false;
+int32_t g_asked = 0;
+uint32_t g_rests = 0;
+bool g_composed = false;
+
 struct Count {
   uint32_t exact = 0, near = 0, copied = 0, ppa = 0, cpu = 0;
 } g_count;
 
-bool on() { return p4_dsi_page_slide::active() && g_memory[0]; }
+bool on() { return p4_dsi_page_slide::list_held() && g_memory[0]; }
 
 struct Locked {
   Locked() { xSemaphoreTake(g_lock, portMAX_DELAY); }
@@ -100,10 +111,23 @@ bool engine_wrote(int32_t x, int32_t y, int32_t w, int32_t h) {
   return true;
 }
 
-void changed(int32_t row, int32_t rows) {
-  if (g_shape.panel.lies) return;
+// With the lock held: a rectangle on the panel, or of the list's memory.
+void note(uint8_t page, const p4_dsi_ui_ppa::Client::PanelRect& at) {
+  if (g_changed_count == p4_work_slide::Next::kMostChanged) g_changed_all = true;
+  else g_changed[g_changed_count++] = {page, at.x, at.y, at.w, at.h};
+}
+
+void changed(int32_t x, int32_t row, int32_t w, int32_t rows) {
+  if (!g_copied && g_shape.panel.lies) return;
   Locked locked;
-  g_phases.changed(pixels_from(g_shape, row, rows), rows);
+  if (g_copied) note(1, p4_dsi_ui_ppa::Client::panelRect(g_place.width, memory_rows(), x, row, w, rows, rotation(), g_shape.panel.lies));
+  else g_phases.changed(pixels_from(g_shape, row, rows), rows);
+}
+
+// The screen beside the window.
+void beside(int32_t x, int32_t y, int32_t w, int32_t h) {
+  Locked locked;
+  note(0, p4_dsi_ui_ppa::Client::panelRect(g_place.width, g_place.rows, x, y, w, h, rotation(), g_shape.panel.lies));
 }
 
 // `row`: of the memory's own screen.
@@ -141,14 +165,14 @@ bool write(int32_t x, int32_t row, int32_t w, int32_t h, const uint16_t* pixels)
     } else {
       cpu_write(memory_x(x), to, w, rows, data);
     }
-    changed(to, rows);
+    changed(memory_x(x), to, w, rows);
   });
   return true;
 }
 
 // A band of the list's first picture runs on while LVGL draws the next one.
 struct Beside {
-  int32_t row = 0, rows = 0;
+  int32_t x = 0, row = 0, w = 0, rows = 0;
 } g_beside;
 bool write_beside(int32_t x, int32_t row, int32_t w, int32_t h, const uint16_t* pixels) {
   if (!on() || x < 0 || w <= 0 || h <= 0 || x + w > g_window.w || h > g_shape.length) return false;
@@ -158,14 +182,14 @@ bool write_beside(int32_t x, int32_t row, int32_t w, int32_t h, const uint16_t* 
     if (!parts++) to = at;
   });
   if (parts != 1 || !ppa_begin(memory_x(x), to, w, h, pixels)) return false;
-  g_beside = {to, h};
+  g_beside = {memory_x(x), to, w, h};
   ++g_count.ppa;
   return true;
 }
 bool written() { return g_ppa.rotateDone(); }
 void finish() {
   g_ppa.rotateFinishInto(engine_wrote);
-  changed(g_beside.row, g_beside.rows);
+  changed(g_beside.x, g_beside.row, g_beside.w, g_beside.rows);
 }
 
 // ---- What the panel shows ----------------------------------------------------
@@ -184,6 +208,16 @@ void stand() {
 
 void show(int32_t top) {
   if (!on()) return;
+  if (g_copied) {
+    {
+      Locked locked;
+      g_top = top + g_base;
+      if (!g_shown) g_stands = g_top;
+      g_shown = true;
+    }
+    p4_dsi_page_slide::copy_list();
+    return;
+  }
   {
     Locked locked;
     // Where it stands already only the copies have to follow.
@@ -195,6 +229,34 @@ void show(int32_t top) {
     }
   }
   if (g_task && !g_shape.panel.lies) xTaskNotifyGive(g_task);
+}
+
+// The next picture for the work pages, in their task.
+bool compose(p4_work_slide::Next& next) {
+  if (!on()) return false;
+  Locked locked;
+  if (!g_shown) return false;
+  g_rests = g_top == g_asked ? g_rests + 1 : 0;
+  g_asked = g_top;
+  int32_t at = g_top;
+  if (!g_shape.panel.lies && g_composed && g_rests < 2) at = p4_work_pages::place_in(next.work_page, g_top, g_stands, INT32_MAX);
+  if (g_composed && at == g_stands && !g_changed_count && !g_changed_all && !next.again) return false;
+  compose_list_exactly(*next.frame, g_shape, g_place.screen, g_memory[0], at);
+  if (g_changed_all) next.all = true;
+  for (uint32_t i = 0; i < g_changed_count; ++i) next.changed[i] = g_changed[i];
+  next.changed_count = g_changed_count;
+  g_changed_count = 0;
+  g_changed_all = false;
+  g_stands = at;
+  g_composed = true;
+  at == g_top ? ++g_count.exact : ++g_count.near;
+  return true;
+}
+
+// Nothing is copied any more of the rows an older picture had.
+bool copies_taken() {
+  Locked locked;
+  return g_composed && g_asked == g_top && !p4_work_slide::busy();
 }
 
 // ---- The copies ----------------------------------------------------------------
@@ -349,6 +411,7 @@ bool begin(const Place& place, const display_slide::ListWindow& wanted) {
   shape.from = at.x;
   shape.pixels = at.w;
   shape.length = place.lies ? list_ring::rows_for(window.h) : length_along(place.width);
+  const bool copied = p4_dsi_page_slide::lists_copied();
   if (at.x % kStep || at.w % kStep || at.x < 0 || at.y < 0 || at.x + at.w > place.width || at.y + at.h > place.rows ||
       shape.length < window.h + 32) {
     return false;
@@ -359,7 +422,7 @@ bool begin(const Place& place, const display_slide::ListWindow& wanted) {
   }
   const int32_t height = place.lies ? shape.length : window.w;
   const size_t bytes = (static_cast<size_t>(place.width) * height * sizeof(uint16_t) + kAlign - 1) / kAlign * kAlign;
-  const int32_t copies = take_memory(bytes, !place.lies && make_copier());
+  const int32_t copies = take_memory(bytes, !copied && !place.lies && make_copier());
   if (copies < 0) return false;
   {
     Locked locked;
@@ -375,11 +438,16 @@ bool begin(const Place& place, const display_slide::ListWindow& wanted) {
     g_drawn = {g_base, g_base};
     g_top = g_stands = g_base;
     g_shown = false;
+    g_copied = copied;
+    g_changed_count = 0;
+    g_changed_all = g_composed = false;
+    g_asked = g_base;
+    g_rests = 0;
     g_count = Count();
     g_picture.count = 0;
     add_piece(add_band(g_picture, place.rows), reinterpret_cast<uintptr_t>(place.screen), place.width);
   }
-  if (!p4_dsi_page_slide::begin_list(place.screen, place.lies, g_picture)) return false;
+  if (!p4_dsi_page_slide::begin_list(place.screen, place.lies, g_picture, {g_memory[0], height, !place.lies, compose})) return false;
   display_slide::ListRing ring;
   ring.window = window;
   ring.rows = shape.length;
@@ -388,10 +456,11 @@ bool begin(const Place& place, const display_slide::ListWindow& wanted) {
   ring.written = written;
   ring.finish = finish;
   ring.show = show;
-  ring.taken = p4_dsi_page_slide::list_taken;
-  ring.alive = p4_dsi_page_slide::active;
-  // The interrupt at a picture's end puts the next one together.
-  ring.early_us = 300;
+  ring.taken = copied ? copies_taken : p4_dsi_page_slide::list_taken;
+  ring.alive = p4_dsi_page_slide::list_held;
+  if (copied) ring.beside = beside;
+  // Otherwise the interrupt at a picture's end puts the next one together.
+  if (copied) ring.early_us = p4_work_slide::early_us;
   display_slide::hold(ring);
   g_over_ms = 0;
   return true;
@@ -408,6 +477,11 @@ void service() {
 #if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
     if (g_count.exact + g_count.near > 8) {
       const p4_dsi_page_slide::Report panel = p4_dsi_page_slide::report();
+      if (g_copied) {
+        const p4_work_slide::Report made = p4_work_slide::report();
+        Serial.printf("[List/P4] Work pages: %lu pictures made, %lu us each, longest %lu us, %lu shown twice\n", static_cast<unsigned long>(made.made),
+                      static_cast<unsigned long>(made.average_us), static_cast<unsigned long>(made.longest_us), static_cast<unsigned long>(made.repeated));
+      }
       Serial.printf("[List/P4] %lu pictures, longest %lu us, late %lu; %lu frames in place, %lu beside it, %lu copies, %lu by the PPA, %lu by the CPU, "
                     "%u KB free\n",
                     static_cast<unsigned long>(panel.pictures), static_cast<unsigned long>(panel.longest_us), static_cast<unsigned long>(panel.late),

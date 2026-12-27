@@ -22,6 +22,15 @@ struct Next {
   uint32_t work_page = 0;                    // in: where it goes (p4_work_pages::place_in)
   bool redrawn = false;                      // the new page was drawn since
   const p4_work_pages::Layout* at = nullptr;  // a trial: there, and copied whole
+  // Rectangles of either page that were drawn since, nothing else of it.
+  struct Changed {
+    uint8_t page = 1;
+    int32_t x = 0, y = 0, w = 0, h = 0;
+  };
+  static constexpr uint32_t kMostChanged = 16;
+  Changed changed[kMostChanged];
+  uint32_t changed_count = 0;
+  bool all = false;  // more than that: everything is copied again
 };
 using Compose = bool (*)(Next& next);
 
@@ -30,11 +39,18 @@ bool init(int32_t width, int32_t rows, uint32_t period_us, const char* name);
 bool usable();
 
 // A slide begins; the one before has to have ended. The work pages come with it.
-// False: no memory for them now.
-bool begin(const uint8_t* old_page, const uint8_t* new_page, Compose compose);
+// False: no memory for them now. The others: of a list instead of the new page
+// (p4_work_pages::Shape).
+bool begin(const uint8_t* old_page, const uint8_t* new_page, Compose compose, int32_t new_rows = 0, bool goes_on = false);
 void end();
 // The panel shows nothing of them any more: their memory goes.
 void drop();
+// There is memory for them.
+bool room();
+// A picture is being copied, also after end().
+bool busy();
+// So long before a picture begins its copies do.
+uint32_t early_us();
 // Every picture there is to be has been shown.
 bool idle();
 

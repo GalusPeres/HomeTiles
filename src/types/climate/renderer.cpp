@@ -428,6 +428,13 @@ uint8_t build_automatic_slot_kinds(
     }
   };
 
+  // A thermostat that tells neither a temperature nor a target: its mode, not
+  // an empty tile (user 2026-12-27). The header with the value names it already.
+  auto never_empty = [&]() {
+    if (!count && !header && state.hvac_mode[0]) append(ClimateTileSlotKind::HVAC_MODE);
+    return count;
+  };
+
   if (span_w == 1 && rows == 1) {
     if (!header && (!state.valid || state.has_current_temperature)) {
       append(ClimateTileSlotKind::CURRENT_TEMPERATURE);
@@ -436,7 +443,7 @@ uint8_t build_automatic_slot_kinds(
       // expose a real adjustable target.
       append_primary_target();
     }
-    return count;
+    return never_empty();
   }
 
   if (span_w >= 2 && rows == 1) {
@@ -444,7 +451,7 @@ uint8_t build_automatic_slot_kinds(
       append(ClimateTileSlotKind::CURRENT_TEMPERATURE);
     }
     append_primary_target();
-    return count;
+    return never_empty();
   }
 
   if (span_w == 1) {
@@ -452,13 +459,13 @@ uint8_t build_automatic_slot_kinds(
       append(ClimateTileSlotKind::CURRENT_TEMPERATURE);
     }
     append_primary_target();
-    if (rows <= 3) return count;
+    if (rows <= 3) return never_empty();
     if (state.has_target_humidity &&
         (state.has_target_range ||
          state.has_target_temperature)) {
       append(ClimateTileSlotKind::TARGET_HUMIDITY);
     }
-    return count;
+    return never_empty();
   }
 
   if (!header && (!state.valid || state.has_current_temperature)) {

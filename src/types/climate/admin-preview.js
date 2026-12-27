@@ -260,6 +260,10 @@
         addAutomatic(CLIMATE_TILE_CONTENT.HVAC_MODE);
       }
     }
+    // Neither a temperature nor a target: the mode, not an empty tile.
+    if (!automatic.length && !header && state.mode) {
+      addAutomatic(CLIMATE_TILE_CONTENT.HVAC_MODE);
+    }
 
     const slotForKind = (kind) => {
       switch (kind) {

@@ -44,14 +44,19 @@ const webState = {valid: true, available: true, unit: '°C', mode: 'cool', actio
   current: '20.5', currentHumidity: '45', target: '23.5', targetLow: null,
   targetHigh: null, targetHumidity: '50', supportedFeatures: 1 | 4};
 
+// A thermostat that tells only its mode, no temperature and no target: its
+// tile was empty (user 2026-12-27, a radiator valve on the Guition S3).
+const modeOnly = {...webState, current: '--', currentHumidity: null, target: null,
+  targetHumidity: null, mode: 'heat'};
+
 // Placed items as "kind col row spanW spanH", sorted.
-function webPlacement({spanW, spanH, slots, geometry}) {
+function webPlacement({spanW, spanH, slots, geometry, bare, header}) {
   const html = context.climatePreviewSlots(
-    webState, spanW, spanH, slots, [0, 0, 0, 0, 0, 0], geometry);
+    bare ? modeOnly : webState, spanW, spanH, slots, [0, 0, 0, 0, 0, 0], geometry, Boolean(header));
   return [...html.matchAll(
     /data-climate-preview-item="(\d)" style="grid-column:(\d+) \/ span (\d+);grid-row:(\d+) \/ span (\d+)/g)]
     .map(([, item, col, spanCols, row, spanRows]) =>
-      [slots[item], col - 1, row - 1, spanCols, spanRows].join(' '))
+      [bare ? CONTENT.HVAC_MODE : slots[item], col - 1, row - 1, spanCols, spanRows].join(' '))
     .sort();
 }
 
@@ -85,6 +90,20 @@ for (let index = 0; index < 400; ++index) {
   });
 }
 
+// Automatic fields in every size: one field, the mode; none where the header
+// names it already.
+const automatic = {slots: [0, 0, 0, 0, 0, 0], geometry: '', bare: true};
+for (const spanW of [1, 2, 3]) {
+  for (const spanH of heights) {
+    cases.push({spanW, spanH, ...automatic});
+    assert.equal(webPlacement(cases.at(-1)).length, 1, `${spanW}x${spanH} is not empty`);
+    if (spanW === 1 || spanH === 1) {
+      cases.push({spanW, spanH, ...automatic, header: true});
+      assert.equal(webPlacement(cases.at(-1)).length, 0, `${spanW}x${spanH} says the mode once`);
+    }
+  }
+}
+
 assert.deepEqual(webPlacement(reported), ['2 0 0 1 1', '4 1 0 1 1'],
   'Web Admin keeps Current and the target on top at 2x1');
 
@@ -102,9 +121,9 @@ const rendererFn = name => {
 };
 const slotKindEnum = renderer.match(/enum class ClimateTileSlotKind : uint8_t \{[\s\S]*?\};/)[0];
 
-const caseLines = cases.map(({spanW, spanH, slots, geometry}) => {
+const caseLines = cases.map(({spanW, spanH, slots, geometry, bare, header}) => {
   const packed = slots.reduce((sum, value, index) => sum | (value << (index * 4)), 0) >>> 0;
-  return `  {${spanW}, ${spanH.toFixed(1)}f, ${packed}u, "${geometry}"},`;
+  return `  {${spanW}, ${spanH.toFixed(1)}f, ${packed}u, "${geometry}", ${Boolean(bare)}, ${Boolean(header)}},`;
 }).join('\n');
 
 const source = String.raw`
@@ -170,7 +189,7 @@ ${rendererFn('build_slot_kinds')}
 
 static const uint8_t kKindToContent[] = {0, 2, 3, 4, 5, 6, 7, 8};
 
-struct Case { int span_w; float span_h; uint32_t slots; const char* geometry; };
+struct Case { int span_w; float span_h; uint32_t slots; const char* geometry; bool bare; bool header; };
 static const Case kCases[] = {
 ${caseLines}
 };
@@ -183,6 +202,12 @@ int main() {
     tile.sensor_gauge_min = static_cast<int32_t>(test.slots);
     tile.scene_alias = String(test.geometry);
     ClimateState state;
+    if (test.bare) {
+      state.has_current_temperature = state.has_current_humidity = false;
+      state.has_target_temperature = state.has_target_humidity = false;
+      std::snprintf(state.hvac_mode, sizeof(state.hvac_mode), "heat");
+    }
+    tile.sensor_display_mode = test.header ? 1 : 0;
     ClimateTileSlotKind kinds[CLIMATE_TILE_MAX_CONTENT_SLOTS] = {};
     ClimateTileTargetLayout layouts[CLIMATE_TILE_MAX_CONTENT_SLOTS] = {};
     ClimateTileItemGeometry geometry[CLIMATE_TILE_MAX_CONTENT_SLOTS] = {};

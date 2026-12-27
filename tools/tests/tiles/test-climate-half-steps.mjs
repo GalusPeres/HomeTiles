@@ -34,7 +34,7 @@ assert.match(automatic, /const uint8_t span_w = climateTileGridColumns\(tile\);\
 assert.doesNotMatch(automatic, /span_h/, 'Automatic content follows mini-grid rows, not whole cells');
 assert.match(automatic, /if \(span_w == 1 && rows == 1\)/);
 assert.match(automatic, /if \(span_w >= 2 && rows == 1\)/);
-assert.match(automatic, /if \(rows <= 3\) return count;/);
+assert.match(automatic, /if \(rows <= 3\) return never_empty\(\);/);
 
 // ---- Device and preview: the mini-grid starts below the header disc -------
 const layout = code(read('src/types/climate/layout.h'));

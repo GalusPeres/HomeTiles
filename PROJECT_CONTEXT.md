@@ -20,7 +20,7 @@ Last reviewed: 2026-12-27
 
 ## Active work
 
-- Setup from HA/Claude (`docs-dev/dashboard-remote.md`), screenshot without SD: branch `feature/dashboard-remote`, both repos; PC ok, HW and real HA pending.
+- Setup from HA/Claude (`docs-dev/dashboard-remote.md`), screenshot without SD: branch `feature/dashboard-remote`, both repos; S3 b4 + real HA ok, rest open.
 - v0.9.13, HW pending where not named: Camera tile video (V2/S3/4B ok), night mode #75 (`night_mode.h`, Bridge branch `feature/night-mode`), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it; P4 v3.x (#193): `p4_work_pages.h`, WS 5 ok. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). #204: Guition S3 relays 40/2/1, owner ok.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other clocks: `5c48ffcd`, out.

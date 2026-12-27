@@ -159,6 +159,7 @@ private:
     return !released && (way == page_slide::Pull::Way::Left || way == page_slide::Pull::Way::Right);
   }
   void runSwipeAction(uint8_t action);
+  uint16_t oneBack() const;
   void turnPage(int step);
   // Move the page with the finger (page_slide.h): the next or the one before,
   // or the place an edge's swipe goes to (Home, one back) from that edge; a

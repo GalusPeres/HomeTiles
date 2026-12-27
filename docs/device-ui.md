@@ -20,7 +20,7 @@ screen-home | | Home page of a 10-inch panel with numbers on its parts
 | Tap a tile | Opens its [popup](#popups) or switches it |
 | Hold a tile | Does the other one, if the tile can do both |
 | Swipe sideways | Turns the page. In a folder, a swipe to the right goes back |
-| Swipe up from the bottom edge | Goes Home. On Home it opens the [screensaver](screensaver.md) |
+| Swipe up from the bottom edge | Goes one level up, like on a phone: a popup or Settings closes, a folder leads back to its page, a page to Home. On Home it opens the [screensaver](screensaver.md) |
 | Swipe down from the head bar | Left half: the overview of all pages. Right half: the [status card](#status-card) |
 | Swipe a popup to the right | Closes it |
 

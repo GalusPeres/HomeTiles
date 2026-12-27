@@ -16,10 +16,13 @@ inline constexpr uint8_t kActionCount = 5;
 inline constexpr uint8_t kEdgeCount = 4;
 // The edge of an action that has none.
 inline constexpr uint8_t kEdgeOff = 4;
-// New panels (user 2026-10-11): Settings from the top, Home from the bottom,
-// Back and the screensaver off.
+// New panels: Settings from the top, Back from the bottom (user 2026-12-27: up
+// goes one level up, as on a phone: a popup closes, a folder gives way to its
+// page, a page to Home, Home to the screensaver), the others off.
 inline constexpr uint8_t kDefaultSettingsEdge = 2;
-inline constexpr uint8_t kDefaultHomeEdge = 3;
+inline constexpr uint8_t kDefaultBackEdge = 3;
+// Before that it was Home: a panel that never stored its edges keeps it.
+inline constexpr uint8_t kFormerHomeEdge = 3;
 
 inline uint8_t valid_edge(uint8_t edge) { return edge < kEdgeCount ? edge : kEdgeOff; }
 

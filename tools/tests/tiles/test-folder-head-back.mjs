@@ -112,11 +112,12 @@ const pull = slice(manager, 'void UIManager::processHeadPullMotion(', '\n}\n');
 assert.match(pull, /dy < kSettingsGestureThreshold \|\| dy <= abs_dx/, 'Down only, and more down than sideways');
 // The same pull over the open card closes it again (user 2026-12-09).
 assert.match(pull, /if \(access_gesture_start\.x < grid_layout::screen_w\(\) \/ 2\) \{[\s\S]*?if \(page_preview::is_open\(\)\) page_preview::close\(\);\s*else if \(configManager\.getConfig\(\)\.head_overview\) page_preview::open\(nullptr\);\s*\} else \{[\s\S]*?if \(status_menu::is_open\(\)\) status_menu::close\(\);\s*else status_menu::open\(status_menu::Tab::Status\);/);
-// Over the status card only the head's pull counts: no edge action, no
-// page turn, nothing below the head.
+// Over the status card only the head's pull counts, and from the bottom edge
+// the swipe that goes one back: no other edge action, no page turn, nothing
+// else below the head.
 assert.match(manager, /const bool over_status = tab == 0 && status_menu::contains\(pressed_object\);\s*if \(!started_on_home && !over_preview && !over_status\) return;/);
-assert.match(manager, /if \(over_status && !home_bar::in_head\(point\.y\)\) return;/);
-assert.match(manager, /if \(over_status \|\| head_stack::contains\(pressed_object\)\) edge = swipe_gestures::kEdgeOff;/);
+assert.match(manager, /if \(over_status && !closes_status && !home_bar::in_head\(point\.y\)\) return;/);
+assert.match(manager, /if \(over_status \|\| head_stack::contains\(pressed_object\)\) edge = closes_status \? kBottom : swipe_gestures::kEdgeOff;/);
 assert.match(pull, /if \(!released\) lv_indev_wait_release\(input\);/, 'No tap on what it started on');
 console.log('head pull: ok');
 

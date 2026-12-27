@@ -307,12 +307,12 @@ ConfigManager::ConfigManager() {
   config.settings_pin_enabled = false;
   config.settings_tile_hidden = false;
   config.settings_parked = 0;
-  // New panels (user 2026-10-11): Settings from the top, Home from the
-  // bottom (swipe_gestures.h).
+  // New panels: Settings from the top, one level up from the bottom
+  // (swipe_gestures.h).
   config.settings_swipe_enabled = true;
   config.settings_reveal_edge = swipe_gestures::kDefaultSettingsEdge;
-  config.home_swipe_edge = swipe_gestures::kDefaultHomeEdge;
-  config.back_swipe_edge = swipe_gestures::kEdgeOff;
+  config.home_swipe_edge = swipe_gestures::kEdgeOff;
+  config.back_swipe_edge = swipe_gestures::kDefaultBackEdge;
   config.screensaver_swipe_edge = swipe_gestures::kEdgeOff;
   clear_settings_tile_snapshot(config);
 }
@@ -582,8 +582,8 @@ bool ConfigManager::load() {
   }
 
   // The other edge swipes; one action per edge, Settings keeps its edge.
-  config.home_swipe_edge = prefs.getUChar("sw_home", swipe_gestures::kDefaultHomeEdge);
-  config.back_swipe_edge = prefs.getUChar("sw_back", swipe_gestures::kEdgeOff);
+  config.home_swipe_edge = prefs.getUChar("sw_home", config.configured ? swipe_gestures::kFormerHomeEdge : swipe_gestures::kEdgeOff);
+  config.back_swipe_edge = prefs.getUChar("sw_back", config.configured ? swipe_gestures::kEdgeOff : swipe_gestures::kDefaultBackEdge);
   config.screensaver_swipe_edge = prefs.getUChar("sw_saver", swipe_gestures::kEdgeOff);
   swipe_gestures::normalize(config);
 
@@ -1382,12 +1382,12 @@ void ConfigManager::clear() {
   config.settings_pin_enabled = false;
   config.settings_tile_hidden = false;
   config.settings_parked = 0;
-  // New panels (user 2026-10-11): Settings from the top, Home from the
-  // bottom (swipe_gestures.h).
+  // New panels: Settings from the top, one level up from the bottom
+  // (swipe_gestures.h).
   config.settings_swipe_enabled = true;
   config.settings_reveal_edge = swipe_gestures::kDefaultSettingsEdge;
-  config.home_swipe_edge = swipe_gestures::kDefaultHomeEdge;
-  config.back_swipe_edge = swipe_gestures::kEdgeOff;
+  config.home_swipe_edge = swipe_gestures::kEdgeOff;
+  config.back_swipe_edge = swipe_gestures::kDefaultBackEdge;
   config.screensaver_swipe_edge = swipe_gestures::kEdgeOff;
   pin_access::clearCredential(config.settings_pin_salt,
                               config.settings_pin_hash);

@@ -27,12 +27,13 @@ const turn = slice(manager, 'void UIManager::turnPage(int step) {', '\n}\n');
 assert.doesNotMatch(turn, /screensaver\(/);
 assert.match(turn, /if \(page >= 0\) \{\s*showPage\(page \+ step\);\s*return;\s*\}/);
 assert.match(slice(manager, 'void UIManager::showPage(int number) {', '\n}\n'), /if \(number < 0 \|\| number > count \|\| number == current\) return;/);
-// The way in: Home's edge swipe while Home alone stood on the screen as the
+// The way in: Home's edge swipe, or the one from the bottom edge that goes one
+// level up (test-swipe-one-up.mjs), while Home alone stood on the screen as the
 // finger came down, so neither the end of a swipe to Home nor one over a popup,
 // the overview or a card. Like the edge swipe of its own it opens the
 // screensaver also when it never starts on its own.
 const edge = slice(manager, 'void UIManager::processSettingsGestureMotion(', '\n}\n');
-assert.match(edge, /lv_indev_reset\(input, nullptr\);[\s\S]*?if \(access_gesture_action == swipe_gestures::kHome && home_stood && !access_over_popup\) \{\s*Serial\.println\("\[Swipe\] Home again -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}[\s\S]*?page_preview::close\(\);\s*runSwipeAction\(access_gesture_action\);/);
+assert.match(edge, /lv_indev_reset\(input, nullptr\);[\s\S]*?if \(\(access_gesture_action == swipe_gestures::kHome \|\| up\) && home_stood && !access_over_popup\) \{\s*Serial\.println\("\[Swipe\] Home again -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}[\s\S]*?page_preview::close\(\);[\s\S]*?\n  runSwipeAction\(access_gesture_action\);/);
 assert.match(manager, /self->home_stood = self->active_tab_index == 0 && tileConfig\.getActiveFolderId\(\) == tileConfig\.rootFolderId\(\) &&\s*!tiles_folder_switch_pending\(\) && !page_slide::active\(\) && !page_preview::is_open\(\) &&\s*!status_menu::is_open\(\) && !popup_shell_active\(\);/);
 assert.ok(manager.indexOf('self->home_stood =') < manager.indexOf('self->armPopupGesture(input, pressed_object);'));
 assert.doesNotMatch(edge, /auto_screensaver/);

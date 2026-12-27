@@ -95,7 +95,7 @@ Last reviewed: 2026-12-27
 - Light theme: `ui_theme` roles + `SurfaceScope`; popups take the opener's surface. Screensaver Dark/Light: own screen (`tile_screen.h`), fills/popups like pages; b655 HW pending. LVGL objects clear on delete.
 - Settings: 4 pages, Display with a Sound group on speaker boards; setup in the popup card.
 - Lights (#130, b554): HA colors in both themes; Fill fills while on (white grey); Switch tiles off unfilled.
-- Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; popup close time (b8, Bridge b16); HW pending.
+- Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; close time; up = one level (`oneBack`, new panels).
 - Units (b551): a step smaller after the number, digit tops level (`value_unit.h`, `.tile-unit`, `unitTextHtml`): tiles, state lines, popups; two units in one line keep one size.
 
 ## Tiles and Bridge contracts

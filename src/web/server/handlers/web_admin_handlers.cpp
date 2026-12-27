@@ -52,12 +52,12 @@ void WebAdminServer::handleSaveMQTT() {
     strncpy(cfg.mqtt_base_topic, "hometiles", CONFIG_MQTT_BASE_MAX - 1);
     strncpy(cfg.ha_prefix, "ha/statestream", CONFIG_HA_PREFIX_MAX - 1);
     cfg.tile_borders = true;
-    // The swipes of a new panel (swipe_gestures.h): Settings from the top,
-    // Home from the bottom.
+    // The swipes of a new panel (swipe_gestures.h): Settings from the top, one
+    // level up from the bottom.
     cfg.settings_swipe_enabled = true;
     cfg.settings_reveal_edge = swipe_gestures::kDefaultSettingsEdge;
-    cfg.home_swipe_edge = swipe_gestures::kDefaultHomeEdge;
-    cfg.back_swipe_edge = swipe_gestures::kEdgeOff;
+    cfg.home_swipe_edge = swipe_gestures::kEdgeOff;
+    cfg.back_swipe_edge = swipe_gestures::kDefaultBackEdge;
     cfg.screensaver_swipe_edge = swipe_gestures::kEdgeOff;
   }
   const DeviceConfig previous_cfg = cfg;

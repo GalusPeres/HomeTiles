@@ -23,8 +23,8 @@ struct Config {
   bool settings_swipe_enabled = true;
   uint8_t settings_reveal_edge = kDefaultSettingsEdge;
   bool settings_tile_hidden = false;
-  uint8_t home_swipe_edge = kDefaultHomeEdge;
-  uint8_t back_swipe_edge = kEdgeOff;
+  uint8_t home_swipe_edge = kEdgeOff;
+  uint8_t back_swipe_edge = kDefaultBackEdge;
   uint8_t screensaver_swipe_edge = kEdgeOff;
 };
 static void show(const char* name, const Config& c) {
@@ -81,21 +81,21 @@ int main() {
 if (output !== null) {
   const value = name => output.split('\n').find(line => line.startsWith(name + '=')).slice(name.length + 1).trim();
   // Actions per edge: left, right, top, bottom (0 off, 1 Settings, 2 Home, 3 Back, 4 screensaver).
-  assert.equal(value('fresh'), '0012 s12', 'Settings from the top, Home from the bottom');
+  assert.equal(value('fresh'), '0013 s12', 'Settings from the top, one level up from the bottom');
   assert.equal(value('swapped'), '0021 s13', 'the swap moves Settings to the bottom');
   assert.equal(value('off'), '3402 s02', 'Settings off without its tile hidden');
   assert.equal(value('hidden'), '0012 s12', 'a hidden tile keeps Settings on its edge');
   assert.equal(value('twice'), '2010 s12', 'an action chosen twice keeps its first edge');
   assert.equal(value('shared'), '4001 s13', 'Settings keeps a shared edge');
   assert.equal(value('edges'), '440', 'Home and Back lose their edges, the screensaver keeps the left one');
-  assert.equal(value('forced'), '0010 s12', 'a hidden tile turns the Settings swipe on; Home gives way');
+  assert.equal(value('forced'), '0013 s12', 'a hidden tile turns the Settings swipe on; Home gives way, Back keeps its edge');
 }
 
 // --- The panel ------------------------------------------------------------------------------------
 const config = read('src/core/config/config_manager.cpp');
 for (const marker of [
-  'config.home_swipe_edge = prefs.getUChar("sw_home", swipe_gestures::kDefaultHomeEdge);',
-  'config.back_swipe_edge = prefs.getUChar("sw_back", swipe_gestures::kEdgeOff);',
+  'config.home_swipe_edge = prefs.getUChar("sw_home", config.configured ? swipe_gestures::kFormerHomeEdge : swipe_gestures::kEdgeOff);',
+  'config.back_swipe_edge = prefs.getUChar("sw_back", config.configured ? swipe_gestures::kEdgeOff : swipe_gestures::kDefaultBackEdge);',
   'config.screensaver_swipe_edge = prefs.getUChar("sw_saver", swipe_gestures::kEdgeOff);',
   'prefs.putUChar("sw_home", normalized.home_swipe_edge);',
   'prefs.putUChar("sw_back", normalized.back_swipe_edge);',
@@ -103,6 +103,10 @@ for (const marker of [
   'swipe_gestures::normalize(normalized);',
   'a.screensaver_swipe_edge == b.screensaver_swipe_edge &&',
 ]) assert.ok(config.includes(marker), `config: ${marker}`);
+assert.equal((config.match(/config\.home_swipe_edge = swipe_gestures::kEdgeOff;\s*config\.back_swipe_edge = swipe_gestures::kDefaultBackEdge;/g) || []).length, 2,
+  'and with one level up from the bottom');
+assert.ok(config.indexOf('config.configured = prefs.getBool("configured", false);') < config.indexOf('prefs.getUChar("sw_home"'),
+  'a panel in use without stored edges keeps Home there');
 assert.equal((config.match(/config\.settings_reveal_edge = swipe_gestures::kDefaultSettingsEdge;/g) || []).length, 2,
   'new panels and a reset start with Settings from the top');
 assert.ok(config.includes('config.settings_swipe_enabled = stored_access ? config.settings_tile_hidden : true;'),
@@ -112,7 +116,7 @@ const run = ui.slice(ui.indexOf('void UIManager::runSwipeAction(uint8_t action) 
 for (const marker of [
   'case swipe_gestures::kSettings:\n      requestSettingsAccess();',
   'case swipe_gestures::kHome:\n      if (folder != root) switchToFolder(root);',
-  'case swipe_gestures::kBack:\n      if (folder != root) switchToFolder(tileConfig.getFolderParent(folder));',
+  'case swipe_gestures::kBack:\n      if (folder != root) switchToFolder(oneBack());',
   'case swipe_gestures::kScreensaver:\n      show_image_screensaver();',
 ]) assert.ok(run.includes(marker), `runSwipeAction: ${marker}`);
 assert.ok(ui.includes('if (actions[candidate] != swipe_gestures::kOff && distance[candidate] < nearest) {'),

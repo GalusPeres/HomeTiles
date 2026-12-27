@@ -65,7 +65,7 @@ assert.ok(stack.includes('const float to = head_stack_math::rest_dragged(g_drag_
 // pile, a taken touch lets it rest, and a turning pile shows no press.
 {
   const manager = read('src/ui/ui_manager.cpp');
-  assert.ok(manager.includes('if (over_status || head_stack::contains(pressed_object)) edge = swipe_gestures::kEdgeOff;'));
+  assert.ok(manager.includes('if (over_status || head_stack::contains(pressed_object)) edge = closes_status ? kBottom : swipe_gestures::kEdgeOff;'));
   assert.match(bar, /void cancel_press\(\) \{\n  if \(g_press_dots\) release_press\(g_press_dots\);\n  head_stack::cancel_touch\(\);\n\}/);
   assert.match(stack, /void cancel_touch\(\) \{\n  if \(!g_dragging\) return;[\s\S]*?let_go\(g_live\);\n\}/);
   assert.match(stack, /if \(g_count < 2 \|\| g_drag_moved < turn_start\(\)\) return;\n[\s\S]{0,200}show_press\(pile, false\);\n    if \(g_live != pile\) \{/);

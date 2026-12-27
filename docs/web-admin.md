@@ -161,7 +161,7 @@ The **Global** tab applies to the whole panel:
 - **Tile borders:** a thin line around the tiles.
 - **Layout:** landscape, portrait or classic, see [Layouts](#layouts).
 - **Theme:** **Dark**, **Light** or **Automatic** (light by day, dark at night), also for the Web Admin.
-- **Edge swipes:** what a swipe from each edge does: **Settings**, **Home**, **Back**, the **Screensaver** or nothing. On a new panel the bottom edge goes Home. The top edge counts only in the classic layout; the head bar has [its own swipes](device-ui.md#gestures) there.
+- **Edge swipes:** what a swipe from each edge does: **Settings**, **Home**, **Back**, the **Screensaver** or nothing. On a new panel the bottom edge goes **Back**, one level up at a time; on Home the same swipe opens the screensaver. Panels set up before v0.9.14 have **Home** there, which leads to the first page at once. The top edge counts only in the classic layout; the head bar has [its own swipes](device-ui.md#gestures) there.
 ::: end
 
 ## Layouts { #layouts }

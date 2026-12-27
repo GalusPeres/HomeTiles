@@ -9,9 +9,10 @@
 // told how. A board has nothing of its own for it: the P4's shared display
 // layer registers itself for all of its boards (p4_dsi_slide_engine.h). Until
 // something did, or where a panel cannot, the pages turn at once.
-// It is off from the start and switched on in Settings > Display. Until then
-// a driver only offers it: nothing is allocated, and no panel goes through the
-// trial a P4 needs once (p4_slide_tests.h).
+// A driver offers it and is asked for it at the start: what it needs is
+// allocated then, and a P4 goes through its trial once (p4_slide_tests.h). It
+// moves the lists, too (list_glide.h); whether the pages go with the finger is
+// a switch in Settings > Display.
 // The loop's task only.
 namespace display_slide {
 
@@ -95,10 +96,9 @@ inline void use(const Engine& engine) { detail::g_engine = engine; }
 inline bool available() { return detail::g_engine.ready != nullptr; }
 // Not known to be impossible: the setting is there.
 inline bool offered() { return detail::g_start || available(); }
-// The setting, at the start and once per loop pass.
-inline void want(bool on) {
-  if (!on || !detail::g_start) return;
-  if (detail::g_start()) detail::g_start = nullptr;
+// At the start and once per loop pass, until the driver had time for it.
+inline void want() {
+  if (detail::g_start && detail::g_start()) detail::g_start = nullptr;
 }
 // A trial that cannot keep the picture on show, or a panel that did not keep up
 // with one: `hide` turns the light off and on again.

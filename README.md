@@ -82,7 +82,7 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
 
 - **Live video on tiles:** a Camera tile can play its camera right on the page.
 - **Faster on every panel:** pages, popups, sliders and camera pictures.
-- **Swipe animation:** the page follows your finger, if you switch it on. With v0.9.13 on panels with ESP32-P4 v3.x too.
+- **Swipe animation:** the page follows your finger. You can switch it off in Settings.
 - **Night mode:** dimmer or off between two times.
 - **Buttons, rotary encoders, DHT sensors and LED strips** on panels with free pins.
 - **Import** also fits a dashboard to a smaller panel.

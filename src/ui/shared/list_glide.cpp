@@ -32,7 +32,6 @@ constexpr int32_t kPixelsBeside = 2048;  // less is written faster than started 
 
 lv_display_t* g_display = nullptr;
 lv_indev_t* g_input = nullptr;
-bool g_allowed = false;
 
 State g_state = State::Off;
 lv_obj_t* g_list = nullptr;
@@ -501,7 +500,7 @@ void on_refresh(lv_event_t*) {
   g_frame_us = micros();
   if (g_state == State::Off) {
     lv_obj_t* const list = scrolled();
-    if (!list || !g_allowed || !display_slide::lists()) return;
+    if (!list || !display_slide::lists()) return;
     start(list);
     if (g_state == State::Off) return;
   } else if (g_state != State::Leaving) {
@@ -515,7 +514,7 @@ void on_refresh(lv_event_t*) {
     lv_obj_update_layout(lv_display_get_layer_top(g_display));
     lv_area_t seen;
     const bool there = g_list && visible_part(g_list, seen) && lv_area_is_equal(&seen, &g_seen);
-    if (!there || !g_allowed || (!lv_obj_is_scrolling(g_list) && lv_tick_elaps(g_moved_ms) >= kRestMs)) leave();
+    if (!there || (!lv_obj_is_scrolling(g_list) && lv_tick_elaps(g_moved_ms) >= kRestMs)) leave();
   }
   if (g_state == State::Gliding) hold_back();
   if (g_state == State::Filling || g_state == State::Gliding) part_areas();
@@ -573,8 +572,6 @@ void init(lv_display_t* display, lv_indev_t* input) {
   lv_display_add_event_cb(display, on_ready, LV_EVENT_REFR_READY, nullptr);
   display_slide::let_go_with(let_go);
 }
-
-void allow(bool on) { g_allowed = on; }
 
 bool active() { return g_state != State::Off; }
 

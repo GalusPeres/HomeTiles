@@ -57,7 +57,6 @@ uint32_t millis(); uint32_t micros(); inline void delay(uint32_t) {}
   'src/core/display/display_manager.h': '#pragma once\n#include <cstdint>\nstruct DisplayManager { static bool readTouch(int16_t&, int16_t&) { return false; } };\n',
   'src/tiles/config/grid_layout.h': '#pragma once\n#define GRID_PAD_TOP 128\nnamespace grid_layout { inline bool head_bar() { return true; } inline int screen_w() { return 1280; } inline int screen_h() { return 800; } }\n',
   'src/tiles/config/tile_config.h': '#pragma once\n#include <cstdint>\nstruct TileConfig { uint16_t getActiveFolderId() const { return 7; } };\ninline TileConfig tileConfig;\n',
-  'src/ui/shared/list_glide.h': '#pragma once\nnamespace list_glide { inline void allow(bool) {} }\n',
   'src/ui/shared/touch_rules.h': '#pragma once\nnamespace touch_rules { constexpr int kSwipeDistance = 96; }\n',
   'src/ui/shared/ui_surface_style.h': '#pragma once\n#include <lvgl.h>\nnamespace ui_surface_style { inline lv_color_t frame_line_for(lv_color_t c) { return c; } }\n',
   'src/ui/shared/ui_theme.h': '#pragma once\n#include <lvgl.h>\nnamespace ui_theme { inline lv_color_t card() { return lv_color_hex(0x1A1A1A); } }\n',

@@ -1,6 +1,7 @@
 #include "src/core/hardware/touch_sample.h"
 #include "src/ui/shared/drag_frames.h"
 #include "src/ui/shared/area_join.h"
+#include "src/ui/shared/glide_stop.h"
 #include "src/ui/shared/list_glide.h"
 #include "src/devices/hidden_ui_frame.h"
 #include "src/core/display/display_manager.h"
@@ -998,6 +999,7 @@ void IRAM_ATTR DisplayManager::touch_cb(lv_indev_t* indev_drv, lv_indev_data_t *
     }
     data->point.x = mapped_x;
     data->point.y = mapped_y;
+    if (data->state == LV_INDEV_STATE_PRESSED) glide_stop::touched(indev_drv);
     g_touch_held = true;
 
     // Reset the activity timer and wake the power manager.
@@ -1121,6 +1123,7 @@ bool DisplayManager::init() {
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touch_cb);
   lv_indev_set_display(indev, disp);
+  glide_stop::attach(indev);
   list_glide::init(disp, indev);
   area_join::attach(disp);
   drag_frames::init(disp);

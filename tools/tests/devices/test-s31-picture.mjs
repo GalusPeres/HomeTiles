@@ -450,13 +450,12 @@ int main() {
     draw(1); delay(60);
     if (!all(1)) return fail("the first page");
     if (turn == 0) {
-      // Off: one picture, the camera takes a second one and gives it back.
-      display_slide::want(false);
+      // Not started yet: one picture, the camera takes a second one and gives it back.
       if (g_pictures_taken != 1 || display_slide::available()) return fail("not off", g_pictures_taken);
     }
-    // The camera's full screen, with the setting off and then on.
+    // The camera's full screen, before the slides started and after.
     for (int with_slides = turn == 0 ? 0 : 1; with_slides < 2; ++with_slides) {
-      if (with_slides) { display_slide::want(true); if (!display_slide::available() || g_pictures_taken != 2) return fail("on", g_pictures_taken); }
+      if (with_slides) { display_slide::want(); if (!display_slide::available() || g_pictures_taken != 2) return fail("on", g_pictures_taken); }
       using namespace DeviceGuitionJC1060F570C;
       uint16_t width = 0, height = 0, turned = 9;
       if (!displayFullFrameInfo(width, height, turned) || width != W || height != 592 || turned != (turn ? 180 : 0)) return fail("frame info", height);

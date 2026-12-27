@@ -76,10 +76,12 @@ for (const {name, code} of boards) assert.doesNotMatch(code, /DEVICE_PAGE_SLIDE/
 for (const file of ['p4_dsi_slide_engine.cpp', 'rgb_sliding_display.h']) {
   assert.match(read(`src/devices/common/${file}`), /display_slide::offer\(\[\]/, `${file} offers it, nothing more`);
 }
-assert.match(read('src/core/config/config_manager.h'), /bool page_slide = false;/);
+assert.match(read('src/core/config/config_manager.h'), /bool page_slide = true;/);
 const slideUi = read('src/ui/navigation/page_slide.cpp');
-assert.match(slideUi, /void prepare\(\) \{ display_slide::want\(configManager\.getConfig\(\)\.page_slide\); \}/);
-assert.match(slideUi, /void service\(\) \{[\s\S]*?if \(wanted_ms && millis\(\) - wanted_ms >= kSwitchArrivesMs\) prepare\(\);\n  display_slide::service\(\);/, 'switched on in Settings it works as soon as the switch stands');
+// Whatever the switch says: the lists scroll on the same engine.
+assert.match(slideUi, /void prepare\(\) \{ display_slide::want\(\); \}/);
+assert.match(slideUi, /void service\(\) \{[\s\S]*?\n  prepare\(\);\n  display_slide::service\(\);/, 'a driver that had no time at the start is asked again');
+assert.doesNotMatch(slideUi, /getConfig\(\)\.page_slide/);
 assert.match(read('src/core/display/display_manager.cpp'), /void DisplayManager::applyShownScreen\(\) \{\n  if \(!disp\) return;\n  page_slide::prepare\(\);/,
   'at the start before the light goes on');
 const offered = compileAndRun({
@@ -100,22 +102,21 @@ bool start() {
 int main() {
   using namespace display_slide;
   if (offered() || available()) return 1;
-  want(true);  // no driver has it
+  want();  // no driver has it
   offer(start);
   if (!offered() || available()) return 2;
-  for (int i = 0; i < 5; ++i) want(false);
-  if (g_starts || available() || ready(PageWay::FromLeft)) return 3;  // off: the panel is left alone
-  want(true);
+  if (g_starts || available() || ready(PageWay::FromLeft)) return 3;  // not asked yet: the panel is left alone
+  want();
   if (g_starts || !offered()) return 4;  // not at this moment
   g_busy = false;
   hide_trials([](bool on) { g_lights += on ? 1 : 100; });
-  for (int i = 0; i < 5; ++i) want(true);
+  for (int i = 0; i < 5; ++i) want();
   if (g_starts != 1 || g_lights != 101 || !available() || !offered() || !ready(PageWay::FromLeft)) return 5;
   // A panel that cannot: tried once, then the setting goes.
   use({});
   g_can = false;
   offer(start);
-  for (int i = 0; i < 5; ++i) want(true);
+  for (int i = 0; i < 5; ++i) want();
   if (g_starts != 2 || available() || offered()) return 6;
   std::puts("ok");
 }

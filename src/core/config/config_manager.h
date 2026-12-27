@@ -147,10 +147,10 @@ struct DeviceConfig {
   uint16_t popup_close_seconds;  // Seconds without a touch (5-3600)
   // Dimmer or off at night (#75, night_mode.h). Off from the start.
   night_mode::Settings night;
-  // Pages go with the finger (display_slide.h). Off from the start on every
-  // device (user 2026-12-24): a swipe shows the new page at once, which is
-  // quicker; who likes the other one switches it on (Settings > Display).
-  bool page_slide = false;
+  // Pages go with the finger (display_slide.h). On from the start on every
+  // device (user 2026-12-27); switched off in Settings > Display a swipe shows
+  // the new page at once.
+  bool page_slide = true;
   // Home Assistant may change the dashboard (web_admin_remote.h).
   bool ha_setup = false;
   bool auto_sleep_battery_enabled;     // Auto-sleep enabled on battery power?

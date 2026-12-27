@@ -24,8 +24,11 @@ assert.ok(flush.indexOf('display_flush_gate::settle();') < flush.indexOf('list_g
   flush.indexOf('list_glide::flush(') < flush.indexOf('if (g_reverse_flush'), 'a copy under way ends first, then the list takes its own');
 // The marked area goes through LVGL's shortcut (lvgl_fast_paths.cpp) as well.
 assert.match(read('src/core/display/lvgl_fast_paths.cpp'), /if \(code == LV_EVENT_INVALIDATE_AREA\) \{\s*area_hook::marking\(param\);\s*return LV_RESULT_OK;/);
-// It comes with the switch of the pages that go with the finger.
-assert.match(read('src/ui/navigation/page_slide.cpp'), /list_glide::allow\(configManager\.getConfig\(\)\.page_slide\);/);
+// The switch of the pages that go with the finger has nothing to do with it
+// (user 2026-12-27).
+for (const file of ['src/ui/shared/list_glide.h', 'src/ui/shared/list_glide.cpp', 'src/ui/navigation/page_slide.cpp']) {
+  assert.doesNotMatch(read(file), /configManager\.getConfig\(\)\.page_slide|void allow\(/, file);
+}
 
 const host = await lvglHost(root);
 if (!host) {

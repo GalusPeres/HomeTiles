@@ -271,7 +271,6 @@ int main() {
   engine.active = [] { return g_on; };
   engine.lists = true;
   display_slide::use(engine);
-  list_glide::allow(true);
 
   drag(300, 330, -200, 20, 16);
   run(600);

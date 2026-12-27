@@ -14,7 +14,6 @@
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/ui/navigation/page_slide_motion.h"
-#include "src/ui/shared/list_glide.h"
 #include "src/ui/shared/touch_rules.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/ui_theme.h"
@@ -29,7 +28,6 @@ namespace {
 constexpr int32_t kStrip = 160;
 constexpr uint32_t kPollMs = 9;
 constexpr uint32_t kRecentUs = 60000;
-constexpr uint32_t kSwitchArrivesMs = 400;
 // At the end of the pages the last one gives way by less than the strip. After
 // a flick it goes on for a moment before it springs back.
 constexpr int32_t kGivesWay = 150;
@@ -326,24 +324,19 @@ void drawn() {
   settle_if_ready();
 }
 
-void prepare() { display_slide::want(configManager.getConfig().page_slide); }
+void prepare() { display_slide::want(); }
 
 void service() {
-  // Switched on in Settings: a panel that has to try it out first keeps its
-  // picture meanwhile, or goes dark for that moment where it does not keep up.
-  // At the start it is dark anyway (prepare()).
+  // A panel that has to try it out first does so at the start, while it is dark
+  // anyway (prepare()). One that had no time then keeps its picture meanwhile,
+  // or goes dark for that moment where it does not keep up.
   display_slide::hide_trials([](bool on) {
     static uint8_t brightness = 0;
     if (on) brightness = BoardHAL::getBrightness();
     BoardHAL::setBrightness(on ? 0 : brightness);
     if (on) delay(20);
   });
-  // The panel stands still while it tries: the switch arrives first.
-  static uint32_t wanted_ms = 0;
-  list_glide::allow(configManager.getConfig().page_slide);
-  if (!configManager.getConfig().page_slide) wanted_ms = 0;
-  else if (!wanted_ms) wanted_ms = millis() | 1U;
-  if (wanted_ms && millis() - wanted_ms >= kSwitchArrivesMs) prepare();
+  prepare();
   display_slide::service();
   hold_drawing(g_slide.active && g_slide.drawn && !g_slide.pulled && display_slide::active() && display_slide::still());
   if (!g_slide.active) return;

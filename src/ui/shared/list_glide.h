@@ -17,8 +17,8 @@
 // Every list that goes up and down has this by itself, wherever it lies: in
 // Settings, in a popup, in a menu. One where something lies over it, or whose
 // background is a picture or a gradient, is drawn as before: plain() says so.
-// It uses the engine of the pages that go with the finger and comes with its
-// switch (Settings > Display).
+// It uses the engine of the pages that go with the finger, but not their switch
+// (Settings > Display): a list scrolls like this on every panel that can.
 //
 // The loop's task only.
 namespace list_glide {
@@ -26,9 +26,6 @@ namespace list_glide {
 // Once, with the display's other callbacks; before those that look at a frame's
 // areas (area_join.h).
 void init(lv_display_t* display, lv_indev_t* input);
-
-// The switch. Off, a list on its way arrives first.
-void allow(bool on);
 
 // A list is on the panel's way.
 bool active();

@@ -296,7 +296,7 @@ ConfigManager::ConfigManager() {
   config.popup_close_enabled = false;
   config.popup_close_seconds = 60;
   config.night = night_mode::kDefaults;
-  config.page_slide = false;
+  config.page_slide = true;
   config.ha_setup = false;
   config.auto_sleep_battery_enabled = config.auto_sleep_enabled;
   config.auto_sleep_battery_seconds = config.auto_sleep_seconds;
@@ -495,7 +495,7 @@ bool ConfigManager::load() {
   config.night.touch_pct = prefs.getUChar("night_touch", night_mode::kDefaults.touch_pct);
   config.night.after_seconds = prefs.getUShort("night_after", night_mode::kDefaults.after_seconds);
   config.night = normalized_night(config.night);
-  config.page_slide = prefs.getBool("page_follow", false);
+  config.page_slide = prefs.getBool("page_follow", true);
   config.ha_setup = prefs.getBool("ha_setup", false);
   config.auto_sleep_battery_enabled = prefs.isKey("sleep_bat_en")
                                       ? prefs.getBool("sleep_bat_en", config.auto_sleep_enabled)
@@ -1368,7 +1368,7 @@ void ConfigManager::clear() {
   config.head_timers = true;
   config.head_mic_dot = true;
   config.night = night_mode::kDefaults;
-  config.page_slide = false;
+  config.page_slide = true;
   config.ha_setup = false;
   config.theme = 0;
   config.theme_auto_last = 0;

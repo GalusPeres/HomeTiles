@@ -161,7 +161,6 @@ int main() {
   engine.active = [] { return g_on; };
   engine.lists = true;
   display_slide::use(engine);
-  list_glide::allow(true);
   const Board boards[] = {{"V2", 14564, 2200, 18, 300}, {"S3", 23655, 3500, 42, 6500}};
   std::printf("{");
   for (const Board& board : boards) {

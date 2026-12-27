@@ -162,6 +162,13 @@ for (const busy of ['atomic_pending_', 'storage_transition_', 'stream_stopped_',
 }
 // The start anew: at the beginning of a blanking, then told to the check.
 assert.match(check, /wait_for_frame\(frames_ended_, seen\);\s*delayMicroseconds\(rgb_place::kFromUs\);\s*const bool started = reviveStream\(\);\s*place_\.started_anew\(millis\(\)\);/);
+// Whoever asks for a test build has to know that it is one (b17 had the looks
+// and no log of them).
+for (const file of ['src/devices/common/rgb_sliding_display.h', 'src/devices/common/rgb_page_slide.cpp', 'src/devices/common/rgb_list_ring.cpp']) {
+  const source = read(file);
+  const include = source.indexOf('#include "src/core/firmware/firmware_version.h"');
+  assert.ok(include > 0 && include < source.indexOf('HOMETILES_BETA_BUILD'), `${file} includes firmware_version.h`);
+}
 // While a page or a list moves, every picture is looked at, and the log tells
 // where the number changed.
 const slide = read('src/devices/common/rgb_page_slide.cpp');

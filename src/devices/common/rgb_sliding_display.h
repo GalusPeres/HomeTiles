@@ -14,6 +14,7 @@
 #include <rom/cache.h>
 
 #include "src/core/diagnostics/crash_log.h"
+#include "src/core/firmware/firmware_version.h"
 #include "src/devices/common/display_slide.h"
 #include "src/devices/common/rgb_list_ring.h"
 #include "src/devices/common/rgb_page_slide.h"

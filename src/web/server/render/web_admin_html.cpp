@@ -2546,11 +2546,11 @@ autocomplete="new-password" value=")html";
   // that needs the direct link.
   if (link) {
     html += R"html(
-<label class="settings-checkbox"><input type="checkbox" id="ha_setup" onchange="saveHaSetup(this)")html";
-    if (cfg.ha_setup) html += " checked";
-    html += "><span>";
+<label class="settings-state-row settings-switch-row"><i class="mdi mdi-home-assistant settings-state-icon"></i><span class="settings-state-text"><span class="settings-state-title">)html";
     appendHtmlEscaped(html, tr.ha_setup_allowed);
-    html += "</span></label>";
+    html += R"html(</span></span><input type="checkbox" id="ha_setup" onchange="saveHaSetup(this)")html";
+    if (cfg.ha_setup) html += " checked";
+    html += "></label>";
   }
   html += R"html(
 </div>

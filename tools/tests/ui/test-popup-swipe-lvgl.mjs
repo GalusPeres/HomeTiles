@@ -46,7 +46,7 @@ const coverSource = read('src/ui/shared/card_cover.cpp');
 assert.match(coverSource, /bool take_card_area\(lv_area_t\* out\) \{\s*if \(lv_obj_t\* card = shown_card\(\)\) \{\s*\*out = outer_area\(card\);\s*return true;\s*\}\s*if \(!g_gone\) return false;\s*g_gone = false;/);
 assert.match(coverSource, /void gone\(lv_obj_t\* card\) \{[\s\S]*?g_gone_area = outer_area\(card\);\s*g_gone = true;/);
 assert.match(read('src/ui/popups/popup_shell.cpp'), /const bool card = card_cover::take_card_area\(&card_area\);[\s\S]*?if \(card && area\.x1 >= card_area\.x1 && area\.y1 >= card_area\.y1 && area\.x2 <= card_area\.x2 &&\s*area\.y2 <= card_area\.y2\) \{[\s\S]*?outside\[out\+\+\] = area;\s*continue;/);
-assert.match(arm, /const bool close_swipe = !owned\.sideways;/);
+assert.match(arm, /const bool close_swipe =\s*!owned\.sideways && !touch_drag::missed_control\(point, popup_shell_root\(\), settings_gesture_pressed_object_event_cb,\s*kSettingsGestureCaptureWidth\);/);
 assert.match(arm, /if \(edge == swipe_gestures::kEdgeOff && !close_swipe && !head_pull\) return;/);
 assert.match(arm, /access_over_popup = true;\s*access_page_swipe = close_swipe;/);
 assert.match(arm, /touch_drag::owned\(pressed_object, popup_shell_root\(\), settings_gesture_pressed_object_event_cb\)/);
@@ -58,7 +58,8 @@ assert.ok(turn.indexOf('if (access_over_popup) {') > 0 && turn.indexOf('if (acce
 const close = slice(manager, 'void UIManager::processPopupSwipeMotion(', '\n}\n');
 // Only to the right, further sideways than up or down; the touch is let go
 // of first (no tap on the card), then the popup's own X handler closes it.
-assert.match(close, /if \(gone \|\| dx < kSettingsGestureThreshold \|\| dx <= abs_dy\) \{/);
+assert.match(close, /if \(gone \|\| dx < kPopupCloseDistance \|\| dx <= abs_dy\) \{/);
+assert.match(manager, /kPopupCloseDistance = std::max<int>\(kSettingsGestureThreshold, popup_layout::kCardWidth \/ 8\);/);
 assert.doesNotMatch(close, /abs_dx|-dx/);
 assert.match(close, /lv_indev_reset\(input, nullptr\);\s*Serial\.println\("\[Swipe\] popup -> closed"\);\s*popup_shell_request_close\(\);/);
 assert.doesNotMatch(close, /turnPage|switchToFolder|runSwipeAction/);
@@ -169,6 +170,32 @@ int main() {
   lv_obj_add_event_cb(lv_screen_active(), follows, LV_EVENT_PRESSING, nullptr);
   lv_obj_add_event_cb(root, follows, LV_EVENT_PRESSING, nullptr);
   OWNS(label, false, false);
+
+  // A slider missed by a little: no gesture of the screen, whatever object
+  // lies under the finger. Further away it is one.
+  lv_obj_t* popup = box(root, 700, 400);
+  lv_obj_t* level = box(popup, 300, 40);
+  lv_obj_set_pos(level, 100, 200);
+  lv_obj_remove_flag(level, LV_OBJ_FLAG_GESTURE_BUBBLE);
+  lv_obj_t* thin = lv_slider_create(popup);
+  lv_obj_set_size(thin, 200, 4);
+  lv_obj_set_pos(thin, 450, 60);
+  lv_obj_t* tap = box(popup, 80, 80);
+  lv_obj_set_pos(tap, 600, 300);
+  lv_obj_add_event_cb(tap, tapped, LV_EVENT_CLICKED, nullptr);
+  lv_obj_update_layout(root);
+  auto missed = [&](int x, int y) { return touch_drag::missed_control(lv_point_t{x, y}, popup, watcher, 56); };
+  if (!missed(200, 195) || !missed(200, 245) || !missed(200, 161) || !missed(410, 210)) return 2;
+  if (missed(200, 155) || missed(200, 285) || missed(450, 220) || missed(20, 20)) return 3;
+  if (!missed(500, 80) || missed(500, 130)) return 4;  // A thin one: half a finger at least.
+  if (missed(610, 290) || missed(640, 340)) return 5;  // A button is only tapped.
+  lv_obj_add_flag(level, LV_OBJ_FLAG_HIDDEN);
+  if (missed(200, 195)) return 6;
+  lv_obj_remove_flag(level, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(popup, LV_OBJ_FLAG_HIDDEN);
+  if (touch_drag::missed_control(lv_point_t{200, 195}, root, watcher, 56) &&
+      !touch_drag::missed_control(lv_point_t{200, 195}, card, watcher, 56)) return 7;
+  if (touch_drag::missed_control(lv_point_t{200, 195}, nullptr, watcher, 56)) return 8;
   std::printf("OK\n");
   return 0;
 }

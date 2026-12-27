@@ -2,6 +2,8 @@
 #include "src/ui/navigation/page_slide.h"
 #include "src/ui/ui_manager.h"
 
+#include <algorithm>
+
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/ui/tabs/tiles/page_preview.h"
@@ -562,6 +564,9 @@ void UIManager::showTilesAfterFolderSwitch() {
 static constexpr uint8_t kSettingsTab = 3;
 static constexpr int kSettingsGestureCaptureWidth = popup_layout::scale(56);
 static constexpr int kSettingsGestureThreshold = touch_rules::kSwipeDistance;
+// A swipe closes a popup only this far: on the Tab5 a finger that slipped off a
+// button by 4 mm did (user 2026-12-24).
+static constexpr int kPopupCloseDistance = std::max<int>(kSettingsGestureThreshold, popup_layout::kCardWidth / 8);
 // An armed swipe inside the screen that turns the page (no edge action).
 static constexpr uint8_t kPageSwipe = 0xFE;
 // An armed swipe over the screensaver that goes back to Home.
@@ -811,7 +816,8 @@ void UIManager::processPageSwipeMotion(lv_indev_t* input, bool released) {
 // (runSwipeAction). The head's pull opens its cards over the popup, which
 // stays open under them. A control that follows the finger itself keeps its
 // gesture (touch_drag.h): a slider, the color field, a list that scrolls
-// that way. Over the screensaver a popup has only its swipe to the right.
+// that way, and so does a finger that missed it by a little. Over the
+// screensaver a popup has only its swipe to the right.
 void UIManager::armPopupGesture(lv_indev_t* input, lv_obj_t* pressed_object) {
   lv_point_t point{};
   lv_indev_get_point(input, &point);
@@ -837,7 +843,9 @@ void UIManager::armPopupGesture(lv_indev_t* input, lv_obj_t* pressed_object) {
   // The head's rows are the head's on a popup too, whatever lies there
   // (V2 2026-12-16: the pages' overview did not open over a popup).
   const bool head_pull = !over_saver && home_bar::in_head(point.y);
-  const bool close_swipe = !owned.sideways;
+  const bool close_swipe =
+      !owned.sideways && !touch_drag::missed_control(point, popup_shell_root(), settings_gesture_pressed_object_event_cb,
+                                                     kSettingsGestureCaptureWidth);
   if (head_pull) {
     Serial.printf("[Swipe] popup head press x=%d y=%d own=%d/%d edge=%u\n", static_cast<int>(point.x),
                   static_cast<int>(point.y), owned.sideways ? 1 : 0, owned.upright ? 1 : 0,
@@ -866,7 +874,7 @@ void UIManager::processPopupSwipeMotion(lv_indev_t* input, bool released) {
   const int32_t dy = current.y - access_gesture_start.y;
   const int32_t abs_dy = dy < 0 ? -dy : dy;
   const bool gone = active_tab_index != access_gesture_tab || !popup_shell_active();
-  if (gone || dx < kSettingsGestureThreshold || dx <= abs_dy) {
+  if (gone || dx < kPopupCloseDistance || dx <= abs_dy) {
     if (released || gone) {
       access_gesture_eligible = false;
       detachSettingsGesturePressedObject();

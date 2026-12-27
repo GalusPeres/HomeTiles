@@ -63,4 +63,35 @@ inline Owned owned(lv_obj_t* pressed, lv_obj_t* root, lv_event_cb_t watcher) {
   return result;
 }
 
+// Whether a control that follows the finger lies right beside `point`: as far
+// as it is high, at most `most`. A finger that comes down there meant the
+// control and slides on beside it, which is no gesture of the screen (user
+// 2026-12-24: a slider missed by a little closed the popup).
+inline bool missed_control(const lv_point_t& point, lv_obj_t* root, lv_event_cb_t watcher, int32_t most) {
+  struct Search {
+    lv_point_t point;
+    lv_obj_t* root;
+    lv_event_cb_t watcher;
+    int32_t most;
+    bool found;
+  } search{point, root, watcher, most, false};
+  if (!root) return false;
+  lv_obj_tree_walk(root, [](lv_obj_t* object, void* data) {
+    Search& s = *static_cast<Search*>(data);
+    if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN)) return LV_OBJ_TREE_WALK_SKIP_CHILDREN;
+    if (object == s.root || !lv_obj_has_flag(object, LV_OBJ_FLAG_CLICKABLE) ||
+        (lv_obj_has_flag(object, LV_OBJ_FLAG_GESTURE_BUBBLE) && !is_drag_widget(object) &&
+         !follows_finger(object, s.watcher))) {
+      return LV_OBJ_TREE_WALK_NEXT;
+    }
+    lv_area_t area;
+    lv_obj_get_click_area(object, &area);
+    const int32_t thin = LV_MIN(lv_area_get_width(&area), lv_area_get_height(&area));
+    lv_area_increase(&area, LV_CLAMP(s.most / 2, thin, s.most), LV_CLAMP(s.most / 2, thin, s.most));
+    s.found = lv_area_is_point_on(&area, &s.point, 0);
+    return s.found ? LV_OBJ_TREE_WALK_END : LV_OBJ_TREE_WALK_NEXT;
+  }, &search);
+  return search.found;
+}
+
 }  // namespace touch_drag

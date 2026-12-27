@@ -147,7 +147,9 @@ const exported = (screen = {screen_width: 800, screen_height: 480}) => ({
   assert.match(source, /if \(loaded && classic_places\) markClassicStorage\(folder_id, grid\);/);
   assert.match(source, /if \(grid_loaded && classic_places\) markClassicStorage\(folder_id, \*grid\);/);
   assert.match(source, /tile\.layout_hidden = page_tile \|\| \(\(classic_places \|\| screensaver_classic\) && tile\.type != TILE_EMPTY &&\s*server\.arg\("layout_hidden"\) == "1"\);/);
-  assert.match(source, /if \(!tile\.layout_hidden && placementOverlaps\(\*grid, index, rect\)\)/);
+  assert.match(source, /if \(!g_together && !tile\.layout_hidden && placementOverlaps\(\*grid, index, rect\)\)/);
+  // Several tiles with one save are looked at together, by the same rule.
+  assert.match(source, /tile\.layout_hidden \|\| !getTileRect\(tile, rect\)\) continue;\s*if \(placementOverlaps\(\*grid, slots\[i\], rect\)\)/);
   assert.match(source, /tile_layouts::set\(grid_layout::Layout::kClassic, folder_id, tile\.view_id, storage_spot\);/);
   assert.match(source, /tile_layouts::set_classic_hidden\(folder_id, tile\.view_id, tile\.layout_hidden\);/);
 }

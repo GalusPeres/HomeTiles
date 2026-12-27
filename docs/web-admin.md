@@ -240,6 +240,8 @@ The password is never sent as plain text, and the panel stores only a key made f
 
 <a id="settings-tile-and-access"></a>
 
+**Allow setup from Home Assistant** below it lets [Claude or your automations](home-assistant.md#assistant) change pages and tiles. It is off from the start.
+
 ### PIN for Settings { #settings-access }
 
 Children should not change the settings? Click the **Settings** tile or field and switch on **PIN protection**. The panel then asks for 4 to 8 digits before it opens Settings.

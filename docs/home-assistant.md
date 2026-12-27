@@ -18,6 +18,7 @@ Every panel is a device in Home Assistant, with its own entities. Use them in au
 | **Screensaver Brightness** | `light` | The brightness while the screensaver shows |
 | **Screensaver After**, **Display Standby After** | `select` | The time without a touch until then. **Never** switches it off. |
 | **Back to Home After**, **Close Popup After** | `select` | The time without a touch until the panel goes Home or closes a popup |
+| **Take screenshot**, **Screenshot** | `button`, `image` | Takes a picture of what the panel shows, and keeps the last one |
 
 Panels with a camera, a speaker, a microphone or wired [hardware](hardware-io.md) have more; they are described below.
 
@@ -135,6 +136,31 @@ Replace the entities with your own.
         target:
           entity_id: switch.hall_panel_display_standby
     ```
+
+## Let Claude build your pages { #assistant }
+
+Claude, ChatGPT and other assistants can read and change the panel's pages through Home Assistant. Say "Make a page for the living room with the lights, the heating and the Sonos", and the panel shows it at once. "A bit wider", "move the lamp to Lights" and "take that back" work too.
+
+1. In the panel's Web Admin, open **Settings > System** and switch on **Allow setup from Home Assistant** under **Security**. It is off from the start.
+2. In Home Assistant, add the integration [Model Context Protocol](https://www.home-assistant.io/integrations/mcp_server/) and connect your assistant as described there. **HomeTiles** is one of its sets of AI tools.
+
+??? example "Claude Code in your home network"
+    Home Assistant does not have to be reachable from outside for this. Create a long-lived access token in your Home Assistant profile under **Security**, then:
+
+    ```bash
+    claude mcp add --transport http hometiles http://homeassistant.local:8123/api/mcp/hometiles --header "Authorization: Bearer YOUR_TOKEN"
+    ```
+
+The assistant knows every tile type, its sizes and options, sees which places are free, and gets a few rules for a tidy page. It does not see the panel. It cannot reach passwords, the network, files or updates, and only an administrator of Home Assistant can use it. The panel needs the direct connection to the Bridge.
+
+The same is there as actions for your automations and scripts:
+
+| Action | What it does |
+| --- | --- |
+| **Read the dashboard** | The pages, or one page with its tiles and free places |
+| **Add or change a tile**, **Move a tile**, **Delete a tile** | One tile at a time; the other pages stay as they are |
+| **Undo the last change** | Step by step, up to 20 changes back |
+| **Export the dashboard**, **Import a dashboard** | The same file as the [backup](web-admin.md#import-export) in the Web Admin, for a panel with the same screen |
 
 ## Voice assistant { #voice-assistant }
 

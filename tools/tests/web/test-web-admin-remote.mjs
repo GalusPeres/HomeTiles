@@ -19,15 +19,24 @@ const routes = [...table.matchAll(/\{"([^"]+)", HTTP_(GET|POST), ([^,]+), (true|
   .map(([, url, method, run, changes]) => ({url, method, run, changes: changes === 'true'}));
 assert.deepEqual(routes.map(({url, method}) => `${method} ${url}`).sort(), [
   'GET /api/dashboard', 'GET /api/folders', 'GET /api/layouts', 'GET /api/screensaver', 'GET /api/tiles',
-  'POST /api/layouts', 'POST /api/screensaver', 'POST /api/screenshot', 'POST /api/tiles', 'POST /api/tiles/move'],
+  'POST /api/dashboard/show', 'POST /api/layouts', 'POST /api/screensaver', 'POST /api/screenshot', 'POST /api/tiles',
+  'POST /api/tiles/move', 'POST /api/tiles/together'],
   'a new entry needs a thought: never passwords, the network, files, updates or the pairing');
 for (const {url, method, run, changes} of routes) {
   assert.equal(changes, method === 'POST' && url !== '/api/screenshot', `${method} ${url} needs the switch when it changes something`);
-  if (changes) assert.match(run, /^store</, `${url} writes flash: the camera waits like in the browser's way`);
+  // Bringing a page up writes nothing, but it is the user's display: the switch.
+  if (changes && url !== '/api/dashboard/show') {
+    assert.match(run, /^store</, `${url} writes flash: the camera waits like in the browser's way`);
+  }
 }
 // The browser's routes to the same handlers hold the camera off too.
 const server = read('src/web/server/web_admin.cpp');
-for (const {run} of routes.filter(route => route.changes)) {
+for (const {run} of routes.filter(route => route.run.startsWith('store<'))) {
+  // Several tiles with one save: only Home Assistant asks for it.
+  if (run.includes('::handleSaveTilesTogether>')) {
+    assert.doesNotMatch(server, /handleSaveTilesTogether/);
+    continue;
+  }
   const handler = run.match(/::(handle\w+)/)[1];
   assert.match(server, new RegExp(`guarded\\(withStorageHold\\(\\[this\\]\\(\\) \\{ this->${handler}\\(\\); \\}\\)\\)`), `${handler} in the browser`);
 }
@@ -195,6 +204,27 @@ int main() {
     server.browserAsks({{"Host", "panel"}, {"Accept-Encoding", "gzip"}});
     assert(server.header("Accept-Encoding") == "gzip" && server.header("Cookie").empty());
   }
+  // Several forms with one request: each through the handler of a single one,
+  // whose answer stays inside; the request's own answer is the only one out.
+  out.reset();
+  server.answer(HTTP_POST, "/api/tiles/together", "folder=3", out, [&]() {
+    std::string inside;
+    for (const char* form : {"index=1&type=9", "index=2"}) {
+      PsramBytes said;
+      const int status = server.part(form, said, [&]() {
+        assert(server.remote() && server.arg("folder").empty() && server.client().fd() < 0);
+        const bool whole = server.arg("type").size() > 0;
+        server.send(whole ? 200 : 400, "application/json", "tile " + server.arg("index"));
+      });
+      inside += std::to_string(status) + "/" + std::string((const char*)said.data(), said.size()) + ";";
+    }
+    assert(inside == "200/200 application/json\\ntile 1;400/400 application/json\\ntile 2;");
+    server.arguments("filled=1&folder=3");
+    assert(server.arg("filled") == "1" && server.arg("index").empty());
+    server.send(200, "application/json", "[]");
+  });
+  assert(std::string((const char*)out.data(), out.size()) == "200 application/json\\n[]");
+  assert(!server.remote() && server.arg("filled").empty() && server.browser().got.empty());
   // In pieces, of a length nobody said: no chunk marks in between.
   out.reset();
   server.answer(HTTP_GET, "/api/screenshot", "", out, [&]() {

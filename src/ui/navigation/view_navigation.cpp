@@ -678,6 +678,19 @@ bool viewNavigationOpenTarget(const char* target, uint16_t close_s) {
   return true;
 }
 
+bool viewNavigationPageShown(uint16_t folder) {
+  return !pending.active && !tiles_folder_switch_pending() && strcmp(displayedView().mode, "folder") == 0 &&
+         tileConfig.getActiveFolderId() == folder;
+}
+
+// Not while one is under way; a saved tile ends that and it begins anew.
+void viewNavigationBringPage(uint16_t folder) {
+  if (pending.active || tiles_folder_switch_pending()) return;
+  // The folders are listed at once after a change; only the tiles' names for
+  // Home Assistant come page by page, and no page has to wait for those.
+  if (catalog_revision == tileConfig.viewRevision()) openTarget(folderTarget(folder));
+}
+
 bool viewNavigationPopupOpen() { return popupShown(); }
 
 bool viewNavigationTargetsReady() { return catalog_complete; }

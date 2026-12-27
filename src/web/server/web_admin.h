@@ -59,6 +59,9 @@ public:
   void handleLinkInfo();
   void handleGetTiles();
   void handleSaveTiles();
+  // Several tiles of one page with one save, for Home Assistant
+  // (web_admin_remote.cpp): all of them or none.
+  void handleSaveTilesTogether();
   void handleReorderTiles();
   // POST /api/tiles/move: a tile to another place, also on another page.
   void handleMoveTile();

@@ -40,6 +40,24 @@ class AdminHttpServer : public WebServer {
     _currentUri = String();
     out_ = nullptr;
   }
+  // One of several forms that came with the request running now, through the
+  // handler of a single one. Its status; `said` gets what it would answer.
+  template <typename Handler>
+  int part(const String& form, PsramBytes& said, Handler handler) {
+    PsramBytes* const whole = out_;
+    out_ = &said;
+    head_ = true;
+    _parseArguments(form);
+    handler();
+    const int status = responseCode();
+    _clearResponseHeaders();
+    _contentLength = CONTENT_LENGTH_NOT_SET;
+    out_ = whole;
+    head_ = true;
+    return status;
+  }
+  // Other arguments for the rest of the request running now.
+  void arguments(const String& form) { _parseArguments(form); }
   // The request running now came from Home Assistant.
   bool remote() const { return out_ != nullptr; }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Arduino.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -9,6 +10,7 @@ class WebAdminServer;
 // and change pages and tiles, take a screenshot (Bridge dashboard_link.py).
 //
 // - {base}/cmnd/dashboard: {"v":1,"id":"<16 hex>","m":"GET","p":"/api/tiles","q":"folder=0"}
+//   with "t":"index=0&...\nindex=1&..." for several tiles of a page with one save
 // - {base}/stat/dashboard/<id>: "<status> <content type>\n" and the answer
 //
 // Only what the table in web_admin_remote.cpp lists, never passwords, the
@@ -20,6 +22,8 @@ namespace web_admin_remote {
 const char* commandTopic();
 // Loop task. True: the topic is this one's (the request waits for service()).
 bool handleMqttMessage(const char* topic, const uint8_t* payload, size_t length);
+// The forms of the tiles that came with the request running now, a line each.
+const String& tileForms();
 // One request or one step of its answer; from WebAdminServer::handle(), awake
 // and asleep.
 void service(WebAdminServer& admin);

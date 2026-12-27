@@ -16,6 +16,10 @@ void viewNavigationClosePopups();
 // again after that long without a touch and the folder before it comes back.
 // False while the catalog is not ready or has no such target.
 bool viewNavigationOpenTarget(const char* target, uint16_t close_s);
+// The page shows, nothing over it, and no change of page is under way.
+bool viewNavigationPageShown(uint16_t folder);
+// One step on the way there; asked again until it shows (web_admin_remote.cpp).
+void viewNavigationBringPage(uint16_t folder);
 // A tile's popup shows (the camera's full screen counts).
 bool viewNavigationPopupOpen();
 // Every target with its name, pages first, then the popups, then the

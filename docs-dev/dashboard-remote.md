@@ -75,4 +75,6 @@ The places go to the panel in one `POST /api/layouts` for the layout it shows: o
 
 One tile by itself costs six to ten requests and a save of the whole page (0.1 to 0.8 s). `dashboard_fill.py` works out the whole page first (what goes, what is new, who steps aside), so the usual page is three questions and one `POST /api/tiles/together`. Only when a folder tile has to move, the places go first, all at once. All of it is one step back; what goes wrong half way takes the first half back.
 
+The save itself is one file: tiles and their texts (long titles and entity ids, colors, weather sensors, power flow nodes, picture addresses) lie together in `/_tile_grids/fNNNNN_v7.bin` (`src/tiles/config/page_texts.h`). Until v0.9.13 every text was a file of its own, half a second each on the Guition S3, 19 s for a page of 18 tiles. Those files are still read until the page's next save, and stay for the way back to an older firmware.
+
 The test bench on the PC is built without `assert` (Release): an assert of the core stays silent there. v0.9.14b2 and b3 restarted the panels that way (`WebServer::_collectHeader`).

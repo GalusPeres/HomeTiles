@@ -126,8 +126,8 @@ inline bool compose_list(RowFrame& frame, const ListShape& shape, const void* sc
 
 // The same for whoever copies the pieces instead of sending them: a panel that
 // takes a few large ones (p4_work_pages.h) and one behind bounce buffers
-// (rgb_bounce_slide.h). A piece may begin at any pixel there, so `memory` alone
-// is enough and the list stands exactly at `top`; none goes on in the next row.
+// (rgb_bounce_slide.h). A piece may begin at any pixel there, so the one
+// memory is enough and the list stands exactly at `top`; none goes on in the next row.
 inline void compose_list_exactly(RowFrame& frame, const ListShape& shape, const void* screen, const void* memory, int32_t top) {
   const Panel& panel = shape.panel;
   const uintptr_t row_bytes = static_cast<uintptr_t>(panel.width) * kPixelBytes;

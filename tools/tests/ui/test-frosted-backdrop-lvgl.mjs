@@ -308,7 +308,7 @@ int main() {
   display_flush_gate::set_backend({copy_begin, copy_done, copy_finish});
   display_flush_gate::install_dispatch();
   copy_until = display_flush_gate::clock_us() + 3000;
-  display_flush_gate::g_pending = true;
+  if (!display_flush_gate::begin_on({[](int32_t, int32_t, int32_t, int32_t, const uint16_t*) { return true; }, copy_done, copy_finish}, 0, 0, 1, 1, nullptr)) return 1;
   lv_obj_invalidate(card);
   lv_refr_now(d);
   std::printf("band %d %.1f\n", display_flush_gate::g_dispatch_gated, spread(100, 70, 16));

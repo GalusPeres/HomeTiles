@@ -35,7 +35,7 @@ bool g_ran = false;  // since the last report
 portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 int32_t g_top = 0;        // wanted
 bool g_wanted = false;    // and not composed yet
-bool g_shown = false;
+bool g_list_shown = false;
 
 bool on() { return g_memory && rgb_bounce_slide::active(); }
 
@@ -69,11 +69,11 @@ bool compose(RowFrame& next) {
 
 void show(int32_t top) {
   // What changed in it lies in the memory the rows are copied from.
-  if (g_shown && g_top == top) return;
+  if (g_list_shown && g_top == top) return;
   portENTER_CRITICAL(&g_lock);
   g_top = top;
   g_wanted = true;
-  g_shown = true;
+  g_list_shown = true;
   portEXIT_CRITICAL(&g_lock);
 }
 
@@ -131,7 +131,7 @@ bool begin(const Place& place, const display_slide::ListWindow& wanted) {
   g_shape = shape;
   g_screen = place.screen;
   g_top = 0;
-  g_wanted = g_shown = false;
+  g_wanted = g_list_shown = false;
   RowFrame screen;
   compose_whole(screen, shape.panel, place.screen);
   if (!rgb_bounce_slide::begin_list(screen, compose)) return false;

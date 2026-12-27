@@ -121,7 +121,7 @@ for (const reset of ['memset(g_rest, 0, sizeof(RestTime) * kRestObjects);', 'g_c
 assert.ok(probe.indexOf('log_tasks(frame_us);') < probe.indexOf('log_walk(frame_us);') &&
   probe.indexOf('log_walk(frame_us);') < probe.indexOf('log_rest();'), 'logged after the tasks line');
 const gate = read('src/core/display/display_flush_gate.h');
-assert.match(gate, /if \(!g_backend\.done\(\)\) \{\s*if \(!g_wait_since_us\) g_wait_since_us = clock_us\(\) \| 1U;\s*return false;\s*\}\s*if \(g_wait_since_us\) \{\s*g_wait_us \+= clock_us\(\) - g_wait_since_us;/,
+assert.match(gate, /if \(!g_running\.done\(\)\) \{\s*if \(!g_wait_since_us\) g_wait_since_us = clock_us\(\) \| 1U;\s*return false;\s*\}\s*if \(g_wait_since_us\) \{\s*g_wait_us \+= clock_us\(\) - g_wait_since_us;/,
   'the gate times its wait from the first refusal to the finished copy');
 // Its tables are made once, with the first watched tile, in LVGL's heap
 // (test-draw-band-internal-ram.mjs); nothing else allocates.

@@ -56,7 +56,7 @@ uint16_t* g_memory[kStep] = {nullptr, nullptr, nullptr, nullptr};
 size_t g_bytes = 0;               // each of them
 int32_t g_height = 0;             // rows of the panel's width in one
 uint32_t g_over_ms = 0;
-bool g_shown = false;
+bool g_list_shown = false;
 
 // Between the loop and the copier's task.
 SemaphoreHandle_t g_lock = nullptr;
@@ -197,13 +197,13 @@ void finish() {
 // With the lock held: the list at its place, or as near as the copies allow.
 void stand() {
   const int32_t at = nearest_top(g_shape, g_phases, g_top, g_drawn);
-  if (at == INT32_MIN || (g_shown && at == g_stands)) return;
+  if (at == INT32_MIN || (g_list_shown && at == g_stands)) return;
   const uintptr_t bases[kStep] = {reinterpret_cast<uintptr_t>(g_memory[0]), reinterpret_cast<uintptr_t>(g_memory[1]),
                                   reinterpret_cast<uintptr_t>(g_memory[2]), reinterpret_cast<uintptr_t>(g_memory[3])};
   if (!compose_list(g_picture, g_shape, g_place.screen, bases, at)) return;
   p4_dsi_page_slide::show_list(g_picture);
   g_stands = at;
-  g_shown = true;
+  g_list_shown = true;
 }
 
 void show(int32_t top) {
@@ -212,8 +212,8 @@ void show(int32_t top) {
     {
       Locked locked;
       g_top = top + g_base;
-      if (!g_shown) g_stands = g_top;
-      g_shown = true;
+      if (!g_list_shown) g_stands = g_top;
+      g_list_shown = true;
     }
     p4_dsi_page_slide::copy_list();
     return;
@@ -221,7 +221,7 @@ void show(int32_t top) {
   {
     Locked locked;
     // Where it stands already only the copies have to follow.
-    if (!g_shown || g_top != top + g_base || g_stands != g_top) {
+    if (!g_list_shown || g_top != top + g_base || g_stands != g_top) {
       g_top = top + g_base;
       g_drawn.show(g_top, g_shape.window(), g_shape.length);
       stand();
@@ -235,7 +235,7 @@ void show(int32_t top) {
 bool compose(p4_work_slide::Next& next) {
   if (!on()) return false;
   Locked locked;
-  if (!g_shown) return false;
+  if (!g_list_shown) return false;
   g_rests = g_top == g_asked ? g_rests + 1 : 0;
   g_asked = g_top;
   int32_t at = g_top;
@@ -316,7 +316,7 @@ void task(void*) {
       ListPhases::Stretch stretch;
       {
         Locked locked;
-        if (!g_shown || !g_phases.next(g_shape, g_top, kMostAlong, stretch)) break;
+        if (!g_list_shown || !g_phases.next(g_shape, g_top, kMostAlong, stretch)) break;
         g_copying = true;
       }
       const bool well = copy(stretch);
@@ -437,7 +437,7 @@ bool begin(const Place& place, const display_slide::ListWindow& wanted) {
     while (!place.lies && phase_of(shape, g_base)) ++g_base;
     g_drawn = {g_base, g_base};
     g_top = g_stands = g_base;
-    g_shown = false;
+    g_list_shown = false;
     g_copied = copied;
     g_changed_count = 0;
     g_changed_all = g_composed = false;

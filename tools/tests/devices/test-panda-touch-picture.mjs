@@ -26,6 +26,7 @@ const out = compileAndRun({
 #include <cstring>
 #include <cstdlib>
 #include <vector>
+#include "src/core/display/frame_pace.h"
 #include "src/devices/common/frame_pair.h"
 #include "src/devices/common/turned_copy.h"
 using esp_err_t = int;
@@ -62,6 +63,7 @@ uint32_t g_now = 0, g_picture_ms = 0;
 int g_reads = 0, g_next = 0;
 bool g_stopped = false;
 uint32_t millis() { return g_now; }
+int64_t esp_timer_get_time() { return static_cast<int64_t>(g_now) * 1000; }
 void delay(uint32_t ms) {
   for (; ms; --ms) {
     ++g_now;
@@ -130,6 +132,20 @@ int main() {
     displayFillScreen(7); displayWaitDisplay(); delay(60);
     for (size_t i = 0; i < kPixels; ++i) if (memory[g_reads][i] != 7) return fail("the filled screen is not shown", turned);
   }
+  // A frame that keeps step with the panel (panel_clock.h) counts until the
+  // panel is told: LVGL starts the next one that much before a picture ends.
+  frame_pace::g_active = true;
+  for (int i = 0; i < 60; ++i) {
+    delay(40);
+    frame_pace::g_lead.started(static_cast<uint32_t>(esp_timer_get_time()));
+    uint16_t one[1] = {3};
+    displayPushPixels(5, 5, 1, 1, one);
+    delay(7);
+    displayWaitDisplay();
+  }
+  frame_pace::g_active = false;
+  if (frame_pace::g_lead.us() != 7000) return fail("the time until the switch", static_cast<int>(frame_pace::g_lead.us()));
+  delay(60);
   // A panel that no longer reports its pictures holds nothing up for long.
   uint16_t dot[1] = {9};
   displayPushPixels(0, 0, 1, 1, dot); displayWaitDisplay(); g_stopped = true;
@@ -145,5 +161,9 @@ int main() {
 `,
 });
 if (out !== null) assert.equal(out.trim(), 'ok');
+
+// Its interrupt tells when a picture ends, and how long one takes is known.
+assert.match(driver, /g_pictures_taken = g_pictures_taken \+ 1;\s*rgb_readout::noteFrameEnd\(static_cast<uint32_t>\(esp_timer_get_time\(\)\)\);/);
+assert.match(driver, /rgb_readout::setPanel\(rgb_readout::bounce_lines\(kLines, kScreenHeight, 20\), kPeriodUs\);/);
 
 console.log('Panda Touch: whole pictures in both positions, only what changed is copied.');

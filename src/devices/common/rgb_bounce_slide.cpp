@@ -13,6 +13,7 @@
 #include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/p4_dsi_slide_rows.h"
 #include "src/devices/common/rgb_bounce_driver.h"
+#include "src/devices/common/rgb_bounce_list.h"
 #include "src/devices/common/slide_start.h"
 #include "src/ui/navigation/page_slide_motion.h"
 
@@ -45,6 +46,7 @@ DRAM_ATTR volatile uint8_t g_in_use = 0;
 DRAM_ATTR volatile bool g_fresh = false;
 DRAM_ATTR volatile bool g_active = false;
 DRAM_ATTR volatile bool g_giving_back = false;
+DRAM_ATTR bool (*g_list)(p4_dsi_slide::RowFrame& next) = nullptr;  // a list instead of a page
 DRAM_ATTR volatile uint32_t* g_count = nullptr;
 DRAM_ATTR TaskHandle_t g_task = nullptr;
 DRAM_ATTR uint32_t g_width = 0;
@@ -66,6 +68,12 @@ void task(void*) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     if (!g_active || g_fresh) continue;
+    if (g_list) {
+      if (!g_list(g_frames[g_in_use ^ 1U])) continue;
+      __sync_synchronize();
+      g_fresh = true;
+      continue;
+    }
     portENTER_CRITICAL(&g_lock);
     const int32_t place = g_motion.next(now_us());
     portEXIT_CRITICAL(&g_lock);
@@ -112,8 +120,43 @@ bool init(const Config& config) {
 
 bool ready() { return g_ready && !g_active; }
 
+namespace {
+void run() {
+  g_pictures = 0;
+  g_longest_us = 0;
+  g_late = 0;
+  g_giving_back = false;
+  g_fresh = false;
+  __sync_synchronize();
+  g_active = true;
+  *g_count = 0;
+}
+}  // namespace
+
+bool begin_list(const p4_dsi_slide::RowFrame& first, bool (*compose)(p4_dsi_slide::RowFrame& next)) {
+  if (!ready() || !compose || !first.count) return false;
+  g_list = compose;
+  g_opened = false;
+  g_forward = false;
+  g_frames[g_in_use] = first;
+  run();
+  return true;
+}
+bool list_taken() { return !g_fresh; }
+bool active() { return g_active; }
+
 bool begin(const Start& start) {
   if (!ready()) return false;
+  if (const display_slide::ListWindow* window = display_slide::list_window()) {
+    rgb_bounce_list::Place place;
+    place.screen = g_config.framebuffers[start.from & 1U];
+    place.width = g_config.width;
+    place.rows = g_config.height;
+    place.lies = start.lies;
+    place.flipped = start.flipped;
+    return rgb_bounce_list::begin(place, *window);
+  }
+  g_list = nullptr;
   g_panel = p4_dsi_slide::Panel();
   g_panel.width = g_config.width;
   g_panel.rows = g_config.height;
@@ -137,16 +180,9 @@ bool begin(const Start& start) {
   portENTER_CRITICAL(&g_lock);
   g_motion.begin(g_length, start.strip, page_slide::kAtTheFinger);
   portEXIT_CRITICAL(&g_lock);
-  g_pictures = 0;
-  g_longest_us = 0;
-  g_late = 0;
-  g_giving_back = false;
   // The rest of the picture under way is the old page, wherever it is.
   compose(g_frames[g_in_use], 0);
-  g_fresh = false;
-  __sync_synchronize();
-  g_active = true;
-  *g_count = 0;
+  run();
   return true;
 }
 
@@ -201,7 +237,7 @@ bool IRAM_ATTR fill(void* buffer, int first_pixel, int bytes) {
       g_in_use = g_in_use ^ 1U;
       __sync_synchronize();
       g_fresh = false;
-    } else if (g_pictures > 1) {
+    } else if (g_pictures > 1 && !g_list) {  // a list may well stand still
       g_late = g_late + 1;
     }
   }
@@ -243,7 +279,7 @@ bool IRAM_ATTR frame_done() {
 display_slide::Engine engine(bool (*ready)(PageWay),
                              bool (*begin)(PageWay, int32_t head, int32_t strip, uint16_t background, uint16_t edge),
                              void (*end)(bool forward), bool (*active)()) {
-  return {ready, begin, follow, open, settle, settled, end, active, report, nullptr};
+  return {ready, begin, follow, open, settle, settled, end, active, report, rgb_bounce_list::service, nullptr, true};
 }
 
 }  // namespace rgb_bounce_slide

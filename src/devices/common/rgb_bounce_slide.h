@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "src/devices/common/display_slide.h"
+#include "src/devices/common/p4_dsi_slide_rows.h"
 #include "src/ui/navigation/page_way.h"
 
 // Two pages on an RGB panel whose picture goes through bounce buffers: the CPU
@@ -49,6 +50,13 @@ struct Start {
   uint16_t edge = 0;
 };
 bool begin(const Start& start);
+// A list that is scrolled (rgb_bounce_list.h): `compose` puts the next picture
+// together, in the task that is woken at the end of each; false: the same once
+// more. The first one is at hand already. end() as with a page.
+bool begin_list(const p4_dsi_slide::RowFrame& first, bool (*compose)(p4_dsi_slide::RowFrame& next));
+// The panel gets rows of the last picture that was composed.
+bool list_taken();
+bool active();
 void open();
 void follow(int32_t distance, uint32_t us, bool alone);
 void settle(bool forward, int32_t speed);

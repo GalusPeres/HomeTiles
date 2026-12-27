@@ -1,7 +1,8 @@
 // The panels' own side of a list that scrolls without a tear
 // (src/ui/shared/list_glide.h): the real p4_list_ring.cpp with its copies made
-// in a task of their own, and the real rgb_list_ring.cpp, under real LVGL. What
-// the panel's DMA would read is put together here piece by piece, for a panel
+// in a task of their own, and the real rgb_list_ring.cpp and rgb_bounce_list.cpp,
+// under real LVGL. What the panel's DMA would read, or the CPU for one behind
+// bounce buffers, is put together here piece by piece, for a panel
 // that stands upright inside and one that lies, also turned by 180 degrees, and
 // has to be the picture LVGL draws.
 import assert from 'node:assert/strict';
@@ -18,9 +19,10 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\
 assert.match(read('src/devices/common/p4_dsi_slide_engine.cpp'), /if \(const display_slide::ListWindow\* window = display_slide::list_window\(\)\) \{[\s\S]*?return p4_list_ring::begin\(place, \*window\);/);
 assert.match(read('src/devices/common/rgb_sliding_display.h'), /if \(const display_slide::ListWindow\* window = display_slide::list_window\(\)\) \{\s*sliding_ = rgb_list_ring::begin\(/);
 assert.match(read('src/devices/guition_jc1060f570c/device_guition_jc1060f570c.cpp'), /g_sliding = rgb_list_ring::begin\(/);
-// The panels with bounce buffers do not offer lists: the engine says so.
-assert.match(read('src/devices/common/rgb_bounce_slide.cpp'), /return \{ready, begin, follow, open, settle, settled, end, active, report, nullptr\};/);
-assert.match(read('src/devices/common/display_slide.h'), /bool lists = false;/);
+assert.match(read('src/devices/common/rgb_bounce_slide.cpp'), /if \(const display_slide::ListWindow\* window = display_slide::list_window\(\)\) \{[\s\S]*?return rgb_bounce_list::begin\(place, \*window\);/);
+// Each of these engines says so, and gives the memory back once per loop pass.
+assert.match(read('src/devices/common/display_slide.h'), /void \(\*service\)\(\) = nullptr;[\s\S]*?bool \(\*still\)\(\) = nullptr;[\s\S]*?bool lists = false;/);
+assert.match(read('src/devices/common/rgb_bounce_slide.cpp'), /return \{ready, begin, follow, open, settle, settled, end, active, report, rgb_bounce_list::service, nullptr, true\};/);
 // The interrupt shows a picture that was put together before, without a call
 // that could lie in the flash.
 const slide = read('src/devices/common/p4_dsi_page_slide.cpp');
@@ -33,6 +35,7 @@ assert.match(ring, /if \(!g_ppa_ready \|\| h < kPpaRows \|\|/);
 // No memory is given back that the panel or a copy still has.
 assert.match(ring, /if \(!p4_dsi_page_slide::idle\(\) \|\| g_copying \|\| g_broken\) \{/);
 assert.match(read('src/devices/common/rgb_list_ring.cpp'), /if \(rgb_page_slide::active\(\) \|\| !rgb_page_slide::left\(\)\) \{/);
+assert.match(read('src/devices/common/rgb_bounce_list.cpp'), /if \(rgb_bounce_slide::active\(\)\) \{/);
 
 const host = await lvglHost(root);
 if (!host) {
@@ -433,6 +436,87 @@ std::vector<uint16_t> on_glass() {
 }
 `.replace('#include "src/devices/common/rgb_list_ring.h"', '#include "esp_heap_caps.h"\n#include "src/devices/common/rgb_list_ring.h"');
 
+// Behind bounce buffers the CPU copies the pieces (rgb_bounce_slide.cpp, whose
+// own way with the buffers is in test-rgb-bounce-slide.mjs).
+const bounceFiles = {
+  'sdkconfig.h': '#pragma once\n#define CONFIG_IDF_TARGET_ESP32S3 1\n',
+  'src/devices/page_slide_select.h': '#pragma once\n#define DEVICE_PAGE_SLIDE\n',
+  'esp_heap_caps.h': heap,
+  'freertos/FreeRTOS.h': `#pragma once
+struct portMUX_TYPE {};
+#define portMUX_INITIALIZER_UNLOCKED {}
+#define portENTER_CRITICAL(lock) (void)(lock)
+#define portEXIT_CRITICAL(lock) (void)(lock)
+`,
+  'src/devices/common/rgb_bounce_slide.h': `#pragma once
+#include "src/devices/common/p4_dsi_slide_rows.h"
+namespace rgb_bounce_slide {
+bool begin_list(const p4_dsi_slide::RowFrame& first, bool (*compose)(p4_dsi_slide::RowFrame& next));
+bool list_taken();
+bool active();
+}
+`,
+};
+const bounceEngine = String.raw`
+#include "esp_heap_caps.h"
+#include "src/devices/common/rgb_bounce_list.h"
+#include "src/devices/common/rgb_bounce_slide.h"
+constexpr int PW = PANEL_LIES ? W : H, PH = PANEL_LIES ? H : W;
+std::vector<uint16_t> g_panel(W * H);
+p4_dsi_slide::RowFrame g_frames[2];
+int g_in_use = 0;
+bool (*g_compose)(p4_dsi_slide::RowFrame&) = nullptr;
+size_t on_panel(int x, int y) {
+#if PANEL_LIES
+  return PANEL_FLIPPED ? size_t(PH - 1 - y) * PW + (PW - 1 - x) : size_t(y) * PW + x;
+#else
+  return PANEL_FLIPPED ? size_t(PH - 1 - x) * PW + y : size_t(x) * PW + (PW - 1 - y);
+#endif
+}
+namespace rgb_bounce_slide {
+bool begin_list(const p4_dsi_slide::RowFrame& first, bool (*compose)(p4_dsi_slide::RowFrame&)) {
+  g_frames[g_in_use] = first; g_compose = compose; g_on = true; g_shown = false;
+  return true;
+}
+bool list_taken() { return true; }
+bool active() { return g_on; }
+}
+${counted}
+bool engine_begin(PageWay, int32_t, int32_t, uint16_t, uint16_t) {
+  const display_slide::ListWindow* window = display_slide::list_window();
+  if (!window || g_on || g_refuse) return false;
+  // The last scene has hardly any memory left: fewer rows.
+  if (g_ring_rows && PANEL_LIES) g_heap_free = 1024 * 1024 + size_t(W) * 2 * 420;
+  rgb_bounce_list::Place place;
+  place.screen = g_panel.data(); place.width = PW; place.rows = PH; place.lies = PANEL_LIES; place.flipped = PANEL_FLIPPED;
+  if (!rgb_bounce_list::begin(place, *window)) return false;
+  return take_over(*window);
+}
+std::vector<uint16_t> on_glass() {
+  rgb_bounce_list::service();
+  if (!g_on) return g_screen;
+  // The next picture, unless nothing moved: then the one before once more, with
+  // what changed in its memory.
+  if (g_compose(g_frames[g_in_use ^ 1])) { g_in_use ^= 1; g_shown = true; }
+  for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) g_panel[on_panel(x, y)] = g_screen[size_t(y) * W + x];
+  const p4_dsi_slide::RowFrame& frame = g_frames[g_in_use];
+  std::vector<uint16_t> read;
+  read.reserve(W * H);
+  uint32_t band = 0;
+  for (int row = 0; row < PH; ++row) {
+    while (band + 1 < frame.count && frame.bands[band].end <= row) ++band;
+    for (uint32_t i = 0; i < frame.bands[band].count; ++i) {
+      const auto* from = reinterpret_cast<const uint16_t*>(frame.bands[band].pieces[i].base + uintptr_t(row) * PW * 2);
+      read.insert(read.end(), from, from + frame.bands[band].pieces[i].bytes / 2);
+    }
+  }
+  std::vector<uint16_t> glass(W * H);
+  if (read.size() != glass.size()) return glass;
+  for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) glass[size_t(y) * W + x] = read[on_panel(x, y)];
+  return glass;
+}
+`;
+
 let frames = 0;
 for (const flipped of [0, 1]) {
   for (const [lies, copies] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
@@ -446,5 +530,11 @@ for (const flipped of [0, 1]) {
     sources: ['src/devices/common/rgb_list_ring.cpp'], defines: [`PANEL_FLIPPED=${flipped}`]});
   assert.equal(all.wide_window, 480);
   frames += framesOf(all);
+  for (const lies of [0, 1]) {
+    const all = runListGlide(root, host, {name: `bounce-${lies ? 'lies' : 'stands'}${flipped ? '-flipped' : ''}`, engine: bounceEngine, files: bounceFiles,
+      sources: ['src/devices/common/rgb_bounce_list.cpp'], defines: [`PANEL_LIES=${lies}`, `PANEL_FLIPPED=${flipped}`]});
+    assert.equal(all.wide_window, lies ? 480 : 464);
+    frames += framesOf(all);
+  }
 }
 console.log(`PASS: ${frames} frames through the drivers' memory, pixel by pixel`);

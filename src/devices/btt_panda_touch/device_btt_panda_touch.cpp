@@ -10,12 +10,15 @@
 #include <esp_heap_caps.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
+#include <esp_timer.h>
 
 #include <cstring>
 
+#include "src/core/display/frame_pace.h"
 #include "src/devices/common/frame_pair.h"
 #include "src/devices/common/rgb_bounce_slide.h"
 #include "src/devices/common/rgb_pause.h"
+#include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/rgb_stream_start.h"
 #include "src/devices/common/touch_direct_log.h"
 #include "src/devices/common/turned_copy.h"
@@ -287,6 +290,7 @@ bool IRAM_ATTR onBounceEmpty(esp_lcd_panel_handle_t, void* buffer, int first_pix
 
 bool IRAM_ATTR onFrameComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t*, void*) {
   g_pictures_taken = g_pictures_taken + 1;
+  rgb_readout::noteFrameEnd(static_cast<uint32_t>(esp_timer_get_time()));
   return rgb_bounce_slide::frame_done();
 }
 
@@ -441,9 +445,13 @@ bool initDisplay() {
     constexpr uint32_t kLineClocks = kScreenWidth + 4 + 8 + 8;
     constexpr uint32_t kLines = kScreenHeight + 4 + 16 + 16;
     constexpr uint32_t kMhz = kPanelPclkHz / 1000000U;
+    constexpr uint32_t kPeriodUs = kLineClocks * kLines / kMhz;
+    // What a finger drags or scrolls keeps step with the panel (panel_clock.h).
+    rgb_readout::setPanel(rgb_readout::bounce_lines(kLines, kScreenHeight, 20), kPeriodUs);
     rgb_pause::Panel panel;
     panel.frames = &g_pictures_taken;
-    panel.period_us = kLineClocks * kLines / kMhz;
+    panel.stood = rgb_readout::stood;
+    panel.period_us = kPeriodUs;
     panel.settle_us = 42U * kLineClocks / kMhz;
     panel.ready = [] {
       endSlide(true);
@@ -559,6 +567,8 @@ void displayWaitDisplay() {
                   esp_err_to_name(err));
     return;
   }
+  // A frame that keeps step with the panel has to be here before a picture ends.
+  if (frame_pace::g_active) frame_pace::g_lead.wrote(static_cast<uint32_t>(esp_timer_get_time()));
   // Counted after the switch: a picture that ended in between was the old one.
   g_taken_at_switch = g_pictures_taken;
   g_switching = true;

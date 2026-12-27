@@ -1137,10 +1137,12 @@ void WebAdminServer::handleSaveTilesTogether() {
     sendJsonError(server, 500, "Out of memory");
     return;
   }
+  const uint32_t begun_ms = millis();
   if (!tileConfig.loadFolderGrid(folder_id, *grid)) {
     sendJsonError(server, 500, "Folder load failed");
     return;
   }
+  const uint32_t loaded_ms = millis();
   auto refuse = [&](int status, const char* error, size_t number) {
     String json = "{\"success\":false,\"error\":\"";
     appendJsonEscaped(json, error);
@@ -1183,13 +1185,12 @@ void WebAdminServer::handleSaveTilesTogether() {
       return;
     }
   }
-  const uint32_t started_ms = millis();
+  const uint32_t checked_ms = millis();
   if (!tileConfig.saveFolderGrid(folder_id, *grid)) {
     sendJsonError(server, 500, "Save failed");
     return;
   }
-  Serial.printf("[WebAdmin] %u tiles in folder %u saved together, save=%lu ms\n", static_cast<unsigned>(slots.size()),
-                static_cast<unsigned>(folder_id), static_cast<unsigned long>(millis() - started_ms));
+  const uint32_t saved_ms = millis();
   // As after a single one (handleSaveTiles).
   if (together.routes_changed) mqttRequestDynamicSlotsReload(5000);
   entity_search::scheduleTilesReport();
@@ -1198,8 +1199,16 @@ void WebAdminServer::handleSaveTilesTogether() {
     tiles_request_reload_if_loaded(GridType::TAB0);
   }
   grid.reset();
+  const uint32_t shown_ms = millis();
   server.arguments("filled=1&folder=" + String(folder_id));
   handleGetTiles();
+  char took[112];
+  snprintf(took, sizeof(took), "%u tiles: read=%lu apply=%lu save=%lu show=%lu answer=%lu ms",
+           static_cast<unsigned>(slots.size()), static_cast<unsigned long>(loaded_ms - begun_ms),
+           static_cast<unsigned long>(checked_ms - loaded_ms), static_cast<unsigned long>(saved_ms - checked_ms),
+           static_cast<unsigned long>(shown_ms - saved_ms), static_cast<unsigned long>(millis() - shown_ms));
+  Serial.printf("[WebAdmin] Folder %u: %s\n", static_cast<unsigned>(folder_id), took);
+  web_admin_remote::noteTimes(took);
 }
 
 

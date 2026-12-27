@@ -14,13 +14,13 @@ Last reviewed: 2026-12-27
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b6` on (`firmware_version.h`); exFAT HW pending.
+- Test builds: `v0.9.14b7` on (`firmware_version.h`); exFAT HW pending.
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- Setup from HA/Claude (`docs-dev/dashboard-remote.md`), screenshot without SD: branch `feature/dashboard-remote`, both repos; S3 b5 ok, b6 (speed) open.
+- Setup from HA/Claude (`docs-dev/dashboard-remote.md`), screenshot without SD: branch `feature/dashboard-remote`, both repos; S3 b6 ok, b7 (resend) open.
 - v0.9.13, HW pending where not named: Camera tile video (V2/S3/4B ok), night mode #75 (`night_mode.h`; JC8012 V3 ok), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it; P4 v3.x (#193): `p4_work_pages.h`, WS 5, JC8012 V3 ok. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). #204: Guition S3 relays 40/2/1, owner ok.
 - Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other clocks: `5c48ffcd`, out.

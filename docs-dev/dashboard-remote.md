@@ -32,6 +32,12 @@ capability `dashboard`.
 The panel answers one request after the other from `WebAdminServer::handle()`,
 awake and asleep; up to four wait, a fifth gets 503.
 
+A message can get lost inside the panel (full queues after a start or a save).
+Without an answer the Bridge sends the same text again every 3 s, 20 s in all.
+The panel knows the `id`: one that waits stays one, the last answer goes out
+again for 30 s, and no change is done twice (`resend` in `/api/dashboard`; to an
+older panel only reading goes again).
+
 ## What is allowed
 
 The table `kRoutes` is the allow-list; everything else is 404. Reading and the

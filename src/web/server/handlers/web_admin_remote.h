@@ -24,6 +24,8 @@ const char* commandTopic();
 bool handleMqttMessage(const char* topic, const uint8_t* payload, size_t length);
 // The forms of the tiles that came with the request running now, a line each.
 const String& tileForms();
+// What a change took; test builds tell it with GET /api/dashboard.
+void noteTimes(const char* what);
 // One request or one step of its answer; from WebAdminServer::handle(), awake
 // and asleep.
 void service(WebAdminServer& admin);

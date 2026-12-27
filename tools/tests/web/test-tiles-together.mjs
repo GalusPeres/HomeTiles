@@ -119,7 +119,7 @@ static void tiles_invalidate_folder_only(uint16_t) { ++dropped; }
 static bool tiles_show_active_layout_now() { return shows_live; }
 static void tiles_request_reload_if_loaded(GridType) { ++reloads; }
 struct { bool isInSleep() const { return asleep; } } powerManager;
-namespace web_admin_remote { static String g_forms; const String& tileForms() { return g_forms; } }
+namespace web_admin_remote { static String g_forms; const String& tileForms() { return g_forms; } static void noteTimes(const char*) {} }
 ${struct}
 struct WebAdminServer { Server server; void handleSaveTiles(); void handleSaveTilesTogether(); void handleGetTiles() {
   server.send(200, "application/json", "[" + server.arg("folder") + "/" + server.arg("filled") + "]"); } };

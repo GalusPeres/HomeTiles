@@ -30,6 +30,9 @@ constexpr uint8_t kWaiting = 4;
 // Up to here an answer goes out like any state; a longer one as a stream.
 constexpr size_t kShortAnswer = 4096;
 constexpr uint32_t kSendWithinMs = 15000;
+// A finished answer stays this long: a question may come again when its answer
+// got lost, and is answered again then, not done again.
+constexpr uint32_t kKeepAnswerMs = 30000;
 // A page that shall show: until it is there, and then until its graphs and
 // pictures are drawn too, for a screenshot.
 constexpr uint32_t kShowWithinMs = 10000;
@@ -88,14 +91,20 @@ struct Request {
 
 // The requests that wait, oldest first.
 Request* g_waiting[kWaiting] = {};
-// The answer on its way: the network worker reads these bytes until it is done.
+// The last answer, on its way or kept: the network worker reads these bytes
+// until it is done.
 PsramBytes g_answer;
-String g_answer_topic;
+char g_answer_id[kIdChars + 1] = "";
+bool g_answering = false;
 bool g_sending = false;
 uint32_t g_answer_ms = 0;
 uint32_t g_log_ms = 0;
 // The tiles of the request running now.
 const String* g_tiles = nullptr;
+#ifdef HOMETILES_BETA_BUILD
+// What the last change took, for whoever measures over Home Assistant.
+String g_last;
+#endif
 
 bool log_due() {
   const uint32_t now = millis();
@@ -116,6 +125,11 @@ void info(WebAdminServer& admin) {
   doc["changes"] = configManager.getConfig().ha_setup;
   // Several tiles of a page with one save, and a page brought up on request.
   doc["together"] = true;
+  // The same id again is the same question (kKeepAnswerMs).
+  doc["resend"] = true;
+#ifdef HOMETILES_BETA_BUILD
+  if (g_last.length()) doc["last"] = g_last;
+#endif
   JsonArray screen = doc["screen"].to<JsonArray>();
   screen.add(Device::kScreenWidth);
   screen.add(Device::kScreenHeight);
@@ -200,36 +214,62 @@ bool valid_id(const char* id) {
   return true;
 }
 
-// An answer is out, or never will be.
 void forget_answer() {
   g_answer.reset();
-  g_answer_topic = String();
-  g_sending = false;
+  g_answer_id[0] = '\0';
+  g_answering = false;
 }
 
-// The answer to the network worker: once, and then until it has read it.
+// The answer to the network worker, until it is out: a full queue, another
+// stream or a connection that ended under it only cost time.
 void send_step() {
   using Result = HomeTilesNetworkManager::StreamPublishResult;
   if (g_sending) {
-    if (networkManager.mqttStreamPublishWait(0, false) == Result::Pending) return;
-    forget_answer();
-    return;
+    const Result result = networkManager.mqttStreamPublishWait(0, false);
+    if (result == Result::Pending) return;
+    g_sending = false;
+    g_answering = result != Result::Sent;
+  } else {
+    const String topic = mqttTopics.deviceBase() + "/stat/dashboard/" + g_answer_id;
+    if (g_answer.size() <= kShortAnswer) {
+      g_answering = !networkManager.mqttEnqueuePublish(topic.c_str(), g_answer.data(), g_answer.size(), false);
+    } else {
+      // The built-in camera's still picture uses the same way, one at a time.
+      g_sending = networkManager.mqttStreamPublishSubmit(topic.c_str(), g_answer.data(), g_answer.size(),
+                                                         millis() + kSendWithinMs);
+      if (g_sending) return;
+    }
   }
-  if (g_answer.size() <= kShortAnswer) {
-    networkManager.mqttEnqueuePublish(g_answer_topic.c_str(), g_answer.data(), g_answer.size(), false);
-    forget_answer();
-    return;
-  }
-  // The built-in camera's still picture uses the same way, one at a time.
-  g_sending = networkManager.mqttStreamPublishSubmit(g_answer_topic.c_str(), g_answer.data(), g_answer.size(),
-                                                     millis() + kSendWithinMs);
-  if (!g_sending && millis() - g_answer_ms >= kSendWithinMs) {
+  if (g_answering && millis() - g_answer_ms >= kSendWithinMs) {
     Serial.printf("%s Answer of %u bytes not sent\n", kLogPrefix, static_cast<unsigned>(g_answer.size()));
-    forget_answer();
+    g_answering = false;
   }
 }
 
+// The same question came before: its answer is still to come, or goes out
+// once more. Never the change itself: that was done.
+bool asked_before(const char* id) {
+  for (const Request* request : g_waiting) {
+    if (request && strcmp(request->id, id) == 0) return true;
+  }
+  if (strcmp(g_answer_id, id) != 0) return false;
+  if (!g_answering) {
+    Serial.printf("%s Asked again, the answer goes out again\n", kLogPrefix);
+    g_answering = true;
+    g_answer_ms = millis();
+  }
+  return true;
+}
+
 }  // namespace
+
+void noteTimes(const char* what) {
+#ifdef HOMETILES_BETA_BUILD
+  g_last = what;
+#else
+  (void)what;
+#endif
+}
 
 const String& tileForms() {
   static const String none;
@@ -258,6 +298,7 @@ bool handleMqttMessage(const char* topic, const uint8_t* payload, size_t length)
     return true;
   }
   const char* id = doc["id"].as<const char*>();
+  if (asked_before(id)) return true;
   const char* path = doc["p"] | "";
   const HTTPMethod method = strcmp(doc["m"] | "GET", "POST") == 0 ? HTTP_POST : HTTP_GET;
   const Route* route = nullptr;
@@ -287,10 +328,11 @@ bool handleMqttMessage(const char* topic, const uint8_t* payload, size_t length)
 }
 
 void service(WebAdminServer& admin) {
-  if (g_answer_topic.length()) {
+  if (g_answering) {
     send_step();
     return;
   }
+  if (g_answer.size() && millis() - g_answer_ms >= kKeepAnswerMs) forget_answer();
   Request* request = g_waiting[0];
   if (!request) return;
   if (request->route->run == show_page && !show_page_done(*request)) return;
@@ -298,6 +340,8 @@ void service(WebAdminServer& admin) {
   g_waiting[kWaiting - 1] = nullptr;
 
   const uint32_t started_ms = millis();
+  g_answer.reset();
+  memcpy(g_answer_id, request->id, sizeof(g_answer_id));
   g_tiles = &request->tiles;
   admin.server.answer(request->route->method, request->route->path, request->form, g_answer,
                       [&]() { request->route->run(admin); });
@@ -312,7 +356,7 @@ void service(WebAdminServer& admin) {
     refuse(request->id, 500, g_answer.failed() ? "Out of memory" : "No answer");
     forget_answer();
   } else {
-    g_answer_topic = mqttTopics.deviceBase() + "/stat/dashboard/" + request->id;
+    g_answering = true;
     send_step();
   }
   delete request;

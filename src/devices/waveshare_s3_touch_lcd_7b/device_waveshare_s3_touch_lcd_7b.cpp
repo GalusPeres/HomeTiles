@@ -3,6 +3,7 @@
 #include "src/devices/common/rgb_bounce_slide.h"
 #include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_readout.h"
+#include "src/devices/common/rgb_stream_start.h"
 #include "src/devices/common/touch_direct_log.h"
 #include "src/devices/common/turned_copy.h"
 
@@ -638,6 +639,12 @@ namespace DeviceWaveshareS3TouchLCD7B {
           return true;
         };
         panel.stood = rgb_readout::stood;
+        // Behind bounce buffers the VSYNC interrupt stays on, as at boot.
+        panel.revive = [] {
+          if (display->storage_transition_) return false;
+          display->endSlide(true);
+          return rgb_stream::start_anew(display->panel_handle_) == ESP_OK;
+        };
         rgb_pause::offer(panel);
       }
 

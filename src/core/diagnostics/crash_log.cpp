@@ -2,17 +2,19 @@
 
 #include <LittleFS.h>
 #include <esp_core_dump.h>
+#include <esp_partition.h>
 #include <esp_system.h>
 #include <stdlib.h>
 
+#include "src/core/diagnostics/crash_log_rules.h"
 #include "src/core/firmware/firmware_version.h"
 #include "src/devices/device.h"
 
 namespace {
 
 constexpr const char* kLogOldPath = "/crashlog.old.txt";
-// Remember the last logged dump fingerprint so normal reboots do not
-// append the same dump repeatedly.
+// Two lines: the fingerprint of the last logged dump, so later starts do not
+// append it again, and the firmware that ran last.
 constexpr const char* kStatePath = "/crashlog.state";
 constexpr size_t kLogRotateBytes = 24 * 1024;
 
@@ -35,18 +37,21 @@ const char* resetReasonName(esp_reset_reason_t reason) {
   }
 }
 
-bool isCrashReset(esp_reset_reason_t reason) {
+crash_log_rules::Reset resetKind(esp_reset_reason_t reason) {
+  using crash_log_rules::Reset;
   switch (reason) {
     case ESP_RST_PANIC:
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
-    case ESP_RST_WDT:
+    case ESP_RST_CPU_LOCKUP:
+      return Reset::Crash;
     case ESP_RST_BROWNOUT:
     case ESP_RST_PWR_GLITCH:
-    case ESP_RST_CPU_LOCKUP:
-      return true;
+      return Reset::Power;
+    case ESP_RST_WDT:
+      return Reset::Watchdog;
     default:
-      return false;
+      return Reset::Normal;
   }
 }
 
@@ -79,19 +84,28 @@ String dumpFingerprint(const esp_core_dump_summary_t& s) {
   return String(buf);
 }
 
-String readStoredFingerprint() {
+struct State {
+  String fingerprint;
+  String firmware;
+};
+
+State readState() {
+  State state;
   File f = LittleFS.open(kStatePath, FILE_READ);
-  if (!f) return String();
-  String value = f.readStringUntil('\n');
+  if (!f) return state;
+  state.fingerprint = f.readStringUntil('\n');
+  state.firmware = f.readStringUntil('\n');
   f.close();
-  value.trim();
-  return value;
+  state.fingerprint.trim();
+  state.firmware.trim();
+  return state;
 }
 
-void storeFingerprint(const String& fp) {
+void storeState(const State& state) {
   File f = LittleFS.open(kStatePath, FILE_WRITE);
   if (!f) return;
-  f.println(fp);
+  f.println(state.fingerprint);
+  f.println(state.firmware);
   f.close();
 }
 
@@ -165,6 +179,28 @@ void coreDumpErased() {
   g_stored_dump_line = String();
 }
 
+// ESP-IDF's own call erases the whole partition with a single command of the
+// flash. Until that is through, some tenths of a second, both cores wait and an
+// ESP32-S3's panel gets no picture; a Guition S3 stayed black after it
+// (2026-12-27). Sector by sector the panel keeps its picture, as with a tile
+// that is saved.
+esp_err_t eraseCoreDump() {
+  const esp_partition_t* part =
+      esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr);
+  if (!part) return ESP_ERR_NOT_FOUND;
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
+  // The first one holds the size: without it there is no dump any more.
+  for (size_t at = 0; at < part->size; at += part->erase_size) {
+    const esp_err_t err = esp_partition_erase_range(part, at, part->erase_size);
+    if (err != ESP_OK) return err;
+    if (at == 0) coreDumpErased();
+    delay(1);
+  }
+  // "No dump" also in an encrypted flash, where erased does not read as 0xFF.
+  const uint32_t none[4] = {0xFFFFFFFF};
+  return esp_partition_write(part, 0, none, sizeof(none));
+}
+
 String coreDumpSummaryLine() {
   if (!hasCoreDump()) return String();
   if (g_stored_dump_line.length()) return g_stored_dump_line;
@@ -194,7 +230,6 @@ String coreDumpSummaryLine() {
 
 void logBootDiagnostics() {
   const esp_reset_reason_t reason = esp_reset_reason();
-  const bool crash_reset = isCrashReset(reason);
 
   auto* summary = static_cast<esp_core_dump_summary_t*>(
       calloc(1, sizeof(esp_core_dump_summary_t)));
@@ -204,22 +239,24 @@ void logBootDiagnostics() {
   Serial.printf("[CrashLog] Reset reason: %s%s\n", resetReasonName(reason),
                 dump_valid ? " | Core dump present in flash" : "");
 
-  // Normal boot without a new dump: nothing to log. A known fingerprint
-  // prevents appending an already recorded dump again.
-  bool log_dump = false;
-  String fingerprint;
-  if (dump_valid) {
-    fingerprint = dumpFingerprint(*summary);
-    log_dump = crash_reset || fingerprint != readStoredFingerprint();
-  }
-  if (!crash_reset && !log_dump) {
+  State state = readState();
+  const bool first_start = state.firmware != FW_VERSION;
+  const String fingerprint = dump_valid ? dumpFingerprint(*summary) : String();
+  const crash_log_rules::Entry entry = crash_log_rules::entry(
+      {resetKind(reason), first_start, dump_valid, fingerprint == state.fingerprint});
+  if (!entry.write && !first_start) {
     free(summary);
     return;
   }
 
-#if defined(DEVICE_ESP32_S3_RGB_480)
   Device::ScopedStorageWrite storage_write;
-#endif
+  state.firmware = FW_VERSION;
+  if (entry.dump) state.fingerprint = fingerprint;
+  if (first_start || entry.dump) storeState(state);
+  if (!entry.write) {
+    free(summary);
+    return;
+  }
   rotateLogIfNeeded();
   File f = LittleFS.open(kLogPath, FILE_APPEND);
   if (!f) {
@@ -229,13 +266,12 @@ void logBootDiagnostics() {
   }
 
   f.printf("=== Boot after abnormal reset | firmware %s (%s) ===\n",
-           FW_VERSION, crash_reset ? resetReasonName(reason) : "earlier crash");
-  if (log_dump) {
-    if (!crash_reset) {
-      f.print("Found a stored core dump from an earlier crash:\n");
-    }
+           FW_VERSION, entry.earlier ? "earlier crash" : resetReasonName(reason));
+  if (entry.dump) {
+    if (entry.earlier) f.print("Found a stored core dump from an earlier crash:\n");
     appendSummary(f, *summary);
-    storeFingerprint(fingerprint);
+  } else if (dump_valid) {
+    f.print("No new core dump; the stored one is from an earlier crash\n");
   } else {
     f.print("No core dump stored (brownout/power loss does not write one)\n");
   }
@@ -247,9 +283,7 @@ void logBootDiagnostics() {
 
 void appendOtaFailureReport(const char* target_tag, const String& error,
                             const String& detail) {
-#if defined(DEVICE_ESP32_S3_RGB_480)
   Device::ScopedStorageWrite storage_write;
-#endif
   rotateLogIfNeeded();
   File f = LittleFS.open(kLogPath, FILE_APPEND);
   if (!f) {
@@ -270,9 +304,7 @@ void appendOtaFailureReport(const char* target_tag, const String& error,
 }
 
 void appendNetworkWedgeReport(const String& detail) {
-#if defined(DEVICE_ESP32_S3_RGB_480)
   Device::ScopedStorageWrite storage_write;
-#endif
   rotateLogIfNeeded();
   File f = LittleFS.open(kLogPath, FILE_APPEND);
   if (!f) {
@@ -289,9 +321,7 @@ void appendNetworkWedgeReport(const String& detail) {
 }
 
 void appendDisplayPipelineTimeoutReport(const String& detail) {
-#if defined(DEVICE_ESP32_S3_RGB_480)
   Device::ScopedStorageWrite storage_write;
-#endif
   rotateLogIfNeeded();
   File f = LittleFS.open(kLogPath, FILE_APPEND);
   if (!f) {
@@ -308,6 +338,15 @@ void appendDisplayPipelineTimeoutReport(const String& detail) {
   f.close();
   Serial.printf("[CrashLog] Display pipeline timeout report written -> %s\n",
                 kLogPath);
+}
+
+void appendPanelStreamReport(const char* detail) {
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles);
+  rotateLogIfNeeded();
+  File f = LittleFS.open(kLogPath, FILE_APPEND);
+  if (!f) return;
+  f.printf("=== The panel's picture stopped | firmware %s ===\n%s\n\n", FW_VERSION, detail);
+  f.close();
 }
 
 }  // namespace CrashLog

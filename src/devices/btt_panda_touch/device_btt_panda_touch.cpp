@@ -16,6 +16,7 @@
 #include "src/devices/common/frame_pair.h"
 #include "src/devices/common/rgb_bounce_slide.h"
 #include "src/devices/common/rgb_pause.h"
+#include "src/devices/common/rgb_stream_start.h"
 #include "src/devices/common/touch_direct_log.h"
 #include "src/devices/common/turned_copy.h"
 
@@ -447,6 +448,11 @@ bool initDisplay() {
     panel.ready = [] {
       endSlide(true);
       return true;
+    };
+    panel.revive = [] {
+      if (g_storage_write_depth) return false;
+      endSlide(true);
+      return rgb_stream::start_anew(g_panel) == ESP_OK;
     };
     rgb_pause::offer(panel);
   }

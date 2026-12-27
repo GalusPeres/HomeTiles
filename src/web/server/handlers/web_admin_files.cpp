@@ -492,8 +492,9 @@ void WebAdminServer::handleFileManagerDelete() {
 
   const bool internal = fs_key == "internal";
   // LittleFS writes need the S3 display guard; the open icon file is closed
-  // first, the font then shows the built-in icons until the restart.
-  Device::ScopedStorageWrite storage_write(internal);
+  // first, the font then shows the built-in icons until the restart. Deleting
+  // writes little: the screen stays on.
+  Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles, internal);
   const bool icon_file = internal && path == mdi_icon_store::file_path();
   if (icon_file) mdi_icon_store::release_file();
 

@@ -43,6 +43,11 @@ struct Panel {
   // The clock stood still for so long: for whoever reckons with frame times.
   // Called before it goes on.
   void (*stood)(uint32_t us) = nullptr;
+  // For whoever looks whether the panel still gets its picture
+  // (rgb_stream_check.h). unsure: the driver stopped the stream and nobody saw
+  // it start again. revive: starts it anew; false: not now.
+  bool (*unsure)() = nullptr;
+  bool (*revive)() = nullptr;
 };
 
 inline Panel g_panel;
@@ -56,7 +61,16 @@ inline uint32_t g_ended_us = 0;
 
 inline uint32_t now_us() { return static_cast<uint32_t>(esp_timer_get_time()); }
 
-inline void offer(const Panel& panel) { g_panel = panel; }
+inline void offer(const Panel& panel) {
+  g_panel = panel;
+  if (!g_standing) g_clock_source = LCD_CAM.lcd_clock.lcd_clk_sel;
+}
+
+// Whoever held the clock: it runs.
+inline void let_go() {
+  if (LCD_CAM.lcd_clock.lcd_clk_sel == 0) LCD_CAM.lcd_clock.lcd_clk_sel = g_clock_source;
+  g_standing = false;
+}
 
 // Until the restart: this panel does not take it.
 inline void give_up() { g_off = true; }

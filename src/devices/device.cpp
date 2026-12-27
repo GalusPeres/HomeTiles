@@ -12,7 +12,9 @@
 
 #if defined(DEVICE_ESP32_S3_RGB_480) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
 #define S3_STORAGE_GUARD 1
+#include "src/core/diagnostics/crash_log.h"
 #include "src/devices/common/rgb_pause.h"
+#include "src/devices/common/rgb_stream_check.h"
 #include "src/devices/common/storage_guard.h"
 #else
 #define S3_STORAGE_GUARD 0
@@ -56,8 +58,43 @@ bool init() {
   return DeviceImpl::init();
 }
 
+#if S3_STORAGE_GUARD
+namespace {
+
+RgbStreamCheck g_stream_check;
+
+// Once per loop pass: a panel that gets no picture any more gets it started
+// anew (rgb_stream_check.h).
+void service_panel_stream() {
+  const rgb_pause::Panel& panel = rgb_pause::g_panel;
+  if (!panel.frames || !panel.revive) return;
+  const uint32_t frames = *panel.frames;
+  const bool unsure = panel.unsure && panel.unsure();
+  if (!g_stream_check.lost(frames, unsure, millis())) return;
+  const uint32_t clock = LCD_CAM.lcd_clock.lcd_clk_sel;
+  const bool started = panel.revive();
+  char line[160];
+  snprintf(line, sizeof(line), "%s for %lu ms after %lu frames, clock source %lu; started anew, try %u: %s",
+           unsure ? "Nobody saw the picture start again" : "The panel got no picture",
+           static_cast<unsigned long>(g_stream_check.still_ms()), static_cast<unsigned long>(frames),
+           static_cast<unsigned long>(clock), static_cast<unsigned>(g_stream_check.tries()), started ? "ok" : "failed");
+  Serial.printf("[Display/S3] %s\n", line);
+  // For a panel nobody listens to. Once per run is enough.
+  static bool reported = false;
+  if (!reported) {
+    reported = true;
+    CrashLog::appendPanelStreamReport(line);
+  }
+}
+
+}  // namespace
+#endif
+
 void update() {
   DeviceImpl::update();
+#if S3_STORAGE_GUARD
+  service_panel_stream();
+#endif
 }
 
 void displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,

@@ -306,6 +306,31 @@ int main() {
     run(500000);
     CHECK(in_place() && !g_darkened);
   }
+  // The stored crash dump, sector by sector (crash_log.cpp): the picture stays.
+  // Erased at once, as ESP-IDF does it, the clock would stand for all of it.
+  fresh();
+  {
+    Guard guard;
+    guard.begin(kPaced);
+    for (int sector = 0; sector < 16; ++sector) {
+      change(0xFF0000 + sector * 4096, 4096, 45000);
+      vTaskDelay(1);
+    }
+    change(0xFF0000, 16, 300);
+    guard.end();
+    CHECK(g_paced.pauses == 17 && g_paced.longest_us < 45000 + 2500 && !g_darkened && !sim.held_row_us);
+    run(500000);
+    CHECK(in_place() && !sim.watch.slipped());
+    guard.begin(kPaced);
+    change(0xFF0000, 65536, 300000);
+    guard.end();
+    CHECK(g_paced.longest_us >= 300000);
+  }
+  // A clock somebody left standing goes again.
+  fresh();
+  LCD_CAM.lcd_clock.lcd_clk_sel = 0;
+  rgb_pause::let_go();
+  CHECK(LCD_CAM.lcd_clock.lcd_clk_sel == 3);
   // The driver's own refusal stays, and nobody else's writes are held up.
   fresh();
   {
@@ -388,7 +413,8 @@ for (const [file, count] of [
 }
 for (const [file, small] of [['src/tiles/config/tile_config.cpp', 2], ['src/tiles/config/tile_layouts.cpp', 1],
   ['src/ui/status/message_settings.cpp', 1], ['src/ui/screensaver/screensaver_config.cpp', 4], ['src/io/hardware_io.cpp', 2],
-  ['src/web/server/handlers/web_admin_handlers.cpp', 1], ['src/tiles/icons/mdi_icon_store.cpp', 0], ['HomeTiles.ino', 0]]) {
+  ['src/web/server/handlers/web_admin_handlers.cpp', 1], ['src/web/server/handlers/web_admin_files.cpp', 1],
+  ['src/core/diagnostics/crash_log.cpp', 2], ['src/tiles/icons/mdi_icon_store.cpp', 0], ['HomeTiles.ino', 0]]) {
   assert.equal([...read(file).matchAll(/Device::StorageWrite::SmallFiles/g)].length, small, file);
 }
 // A slip found right after a pause ends the pauses.

@@ -2,6 +2,7 @@
 #define CRASH_LOG_H
 
 #include <Arduino.h>
+#include <esp_err.h>
 
 // Makes crashes visible. On every panic (exception, task or interrupt
 // watchdog, abort) the IDF panic handler already writes an ELF core dump into
@@ -22,13 +23,14 @@ constexpr const char* kLogPath = "/crashlog.txt";
 
 // Call at boot, directly after the LittleFS mount. Writes an entry only when
 // the reset was a crash or when flash holds a core dump that has not been
-// logged yet, for example from a crash before this firmware revision.
+// logged yet, for example from a crash before this firmware revision. The first
+// start after an update is none (crash_log_rules.h).
 void logBootDiagnostics();
 
 // True when the coredump partition holds a valid core dump. Read once per run.
 bool hasCoreDump();
-// The Web Admin erased it.
-void coreDumpErased();
+// The Web Admin's button.
+esp_err_t eraseCoreDump();
 
 // One-liner for the Web UI, for example "task=loopTask pc=0x4ff12345 ...".
 // Empty when no dump is present.
@@ -51,6 +53,10 @@ void appendNetworkWedgeReport(const String& detail);
 // framebuffer switch did not confirm completion. The normal software reset
 // has no core dump, so this report is the persistent diagnostic evidence.
 void appendDisplayPipelineTimeoutReport(const String& detail);
+
+// An ESP32-S3's panel got no picture any more and had it started anew
+// (rgb_stream_check.h). No restart, no core dump: one line of what was seen.
+void appendPanelStreamReport(const char* detail);
 
 }  // namespace CrashLog
 

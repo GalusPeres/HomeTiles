@@ -8,7 +8,9 @@
 #include <Arduino_GFX_Library.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
+#include <esp_private/periph_ctrl.h>
 #include <esp_timer.h>
+#include <hal/lcd_ll.h>
 #include <rom/cache.h>
 
 #include "src/devices/common/display_slide.h"
@@ -16,6 +18,7 @@
 #include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/rgb_scanout_watch.h"
+#include "src/devices/common/rgb_stream_start.h"
 #include "src/devices/common/turned_copy.h"
 
 // What every ESP32-S3 RGB panel with two framebuffers in PSRAM has in common:
@@ -160,12 +163,14 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   void stopStream() {
     endSlide(true);
     watch_.stop();
+    stream_stopped_ = true;
   }
 
   // The stream started again, in step with the panel.
   void streamRestarted() {
     watch_.restart(stream_.line_clocks * stream_.lines, stream_.line_clocks * (stream_.lines - static_cast<uint32_t>(_fb_height)),
                    stream_.pclk_hz / 1000000U);
+    stream_stopped_ = false;
   }
 
   // Once per loop pass.
@@ -193,6 +198,8 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
         display->watch_.stood(us);
         rgb_readout::stood(us);
       };
+      panel.unsure = [] { return display->stream_stopped_ && !display->storage_transition_; };
+      panel.revive = [] { return display->reviveStream(); };
       rgb_pause::offer(panel);
     }
     straightenPicture();
@@ -228,6 +235,23 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     slide.height = _fb_height;
     slide.period_us = periodUs();
     if (rgb_page_slide::init(slide, active_index_)) useSlides();
+    return true;
+  }
+
+  // The panel gets no picture any more. The VSYNC interrupt stays off
+  // afterwards, as at boot: it would start the stream from framebuffer 0 in
+  // every blanking.
+  bool reviveStream() {
+    if (!panel_handle_ || storage_transition_) return false;
+    endSlide(true);
+    watch_.stop();
+    const esp_err_t err = rgb_stream::start_anew(panel_handle_);
+    PERIPH_RCC_ATOMIC() {
+      lcd_ll_enable_interrupt(&LCD_CAM, LCD_LL_EVENT_RGB, false);
+      lcd_ll_clear_interrupt_status(&LCD_CAM, LCD_LL_EVENT_RGB);
+    }
+    if (err != ESP_OK) return false;
+    streamRestarted();
     return true;
   }
 
@@ -281,8 +305,8 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
 #if defined(HOMETILES_TEST_BUILD) || defined(HOMETILES_TEST_BETA)
     if (now - watch_logged_ms_ >= 60000U) {
       watch_logged_ms_ = now;
-      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks\n",
-                    static_cast<long>(watch_.take_spread()));
+      Serial.printf("[Display/S3] Picture in step, frame ends within %ld pixel clocks, %lu frames so far\n",
+                    static_cast<long>(watch_.take_spread()), static_cast<unsigned long>(frames_ended_));
     }
 #endif
   }
@@ -293,6 +317,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   uint32_t straightened_ms_ = 0;
   bool sliding_ = false;
   bool stream_known_ = false;
+  bool stream_stopped_ = false;  // for a flash write, and not seen starting again
   bool slide_off_ = false;
   uint8_t slide_slips_ = 0;
   uint32_t slide_ended_ms_ = 0;

@@ -90,15 +90,11 @@ void WebAdminServer::handleCoreDumpDownload() {
 
 void WebAdminServer::handleCoreDumpErase() {
   webAdminMarkActivity();
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  Device::ScopedStorageWrite storage_write;
-#endif
-  const esp_err_t err = esp_core_dump_image_erase();
+  const esp_err_t err = CrashLog::eraseCoreDump();
   if (err != ESP_OK) {
     sendJsonError(server, 500, String("Erase failed: ") + esp_err_to_name(err));
     return;
   }
-  CrashLog::coreDumpErased();
   server.send(200, "application/json", "{\"success\":true}");
 }
 

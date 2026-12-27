@@ -40,7 +40,7 @@ assert.match(body('handleFileManagerUpload'), /fs_key == "internal"[\s\S]*?g_fil
 
 // Deleting the icon file closes it first, under the storage write guard.
 const remove = body('handleFileManagerDelete');
-const scoped = remove.indexOf('Device::ScopedStorageWrite storage_write(internal)');
+const scoped = remove.indexOf('Device::ScopedStorageWrite storage_write(Device::StorageWrite::SmallFiles, internal)');
 const release = remove.indexOf('mdi_icon_store::release_file()');
 const removal = remove.indexOf('removeFileManagerPathRecursive(');
 assert.ok(scoped >= 0 && release > scoped && removal > release,

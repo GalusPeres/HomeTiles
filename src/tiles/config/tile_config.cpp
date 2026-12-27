@@ -3226,15 +3226,16 @@ void TileConfig::invalidateFolderEntityCache() {
 
 // IDs are reserved durably before a grid write. A failed save may leave a gap,
 // but deletion, restart and slot reuse can never redirect an old target.
-static uint16_t reserveNavigationId(const char* key, uint16_t minimum = 1) {
+// `count` of them in a row with one write; the first is returned.
+static uint16_t reserveNavigationId(const char* key, uint16_t minimum = 1, uint16_t count = 1) {
   static SemaphoreHandle_t mutex = xSemaphoreCreateMutex();
   if (!mutex || xSemaphoreTake(mutex, pdMS_TO_TICKS(2000)) != pdTRUE) return 0;
   ScopedStorageWriteDisplayGuard guard;
   Preferences prefs;
   if (!prefs.begin("ht_view_ids", false)) { xSemaphoreGive(mutex); return 0; }
   const uint32_t next = std::max(prefs.getUInt(key, 1), uint32_t(minimum));
-  const bool valid = next < TileConfig::kScreensaverGridStorageId;
-  const bool saved = valid && prefs.putUInt(key, next + 1) == sizeof(uint32_t);
+  const bool valid = count > 0 && next + count <= TileConfig::kScreensaverGridStorageId;
+  const bool saved = valid && prefs.putUInt(key, next + count) == sizeof(uint32_t);
   prefs.end();
   xSemaphoreGive(mutex);
   if (!saved) Serial.println("[View] Cannot reserve a persistent navigation ID");
@@ -3242,16 +3243,24 @@ static uint16_t reserveNavigationId(const char* key, uint16_t minimum = 1) {
 }
 
 static bool ensureNavigationIds(TileGridConfig& grid, bool& changed) {
+  uint16_t missing = 0;
   for (auto& tile : grid.tiles) {
     if (tile.type == TILE_EMPTY) {
       if (tile.view_id) changed = true;
       tile.view_id = 0;
     } else if (!tile.view_id) {
-      tile.view_id = reserveNavigationId("tile_next");
-      if (!tile.view_id) return false;
-      changed = true;
+      ++missing;
     }
   }
+  if (!missing) return true;
+  // All of a page's new tiles at once: one by one each was a write of its own,
+  // 1.3 s for 18 of them on the Guition S3 (measured 2026-12-27).
+  uint16_t id = reserveNavigationId("tile_next", 1, missing);
+  if (!id) return false;
+  for (auto& tile : grid.tiles) {
+    if (tile.type != TILE_EMPTY && !tile.view_id) tile.view_id = id++;
+  }
+  changed = true;
   return true;
 }
 

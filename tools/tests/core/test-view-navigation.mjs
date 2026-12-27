@@ -32,6 +32,7 @@ const harness = String.raw`
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include "src/ui/navigation/view_protocol.h"
@@ -159,10 +160,11 @@ int pdMS_TO_TICKS(int value){return value;}
 struct {void println(const char*){}} Serial;
 std::map<std::string,uint32_t> counters;
 bool write_ok=true;
+int id_writes=0;
 struct Preferences {
   bool begin(const char*,bool){return true;}
   uint32_t getUInt(const char* key,uint32_t fallback){return counters.count(key)?counters[key]:fallback;}
-  size_t putUInt(const char* key,uint32_t value){if(!write_ok)return 0;counters[key]=value;return 4;}
+  size_t putUInt(const char* key,uint32_t value){if(!write_ok)return 0;++id_writes;counters[key]=value;return 4;}
   void end(){}
 };
 ` + definition(navigation, 'struct Pending') + ' pending;\n' + definition(navigation, 'bool popupSupported(')
@@ -217,6 +219,24 @@ int main(){
   write_ok=false;assert(reserveNavigationId("tile_next")==0);write_ok=true;
   assert(reserveNavigationId("folder_next",3)==3);
   assert(reserveNavigationId("folder_next",1)==4);
+  // A page of new tiles: a number for each, none twice, one write for all of
+  // them (each was one of its own: 1.3 s for 18, Guition S3 2026-12-27).
+  {
+    TileGridConfig many;
+    many.tiles[0].type=TILE_CAMERA;many.tiles[0].view_id=1;
+    size_t made=0;
+    for(auto& tile:many.tiles)if(&tile!=&many.tiles[0]){tile.type=TILE_CAMERA;++made;}
+    const int before=id_writes;changed=false;
+    assert(made>1&&ensureNavigationIds(many,changed)&&changed&&id_writes==before+1);
+    std::set<uint16_t> seen;for(auto& tile:many.tiles)assert(tile.view_id&&seen.insert(tile.view_id).second);
+    const uint16_t next=reserveNavigationId("tile_next");assert(next>*seen.rbegin()&&next==*seen.rbegin()+1);
+    // Nothing is given out when it cannot be kept.
+    for(auto& tile:many.tiles)tile.view_id=0;
+    write_ok=false;assert(!ensureNavigationIds(many,changed));write_ok=true;
+    for(auto& tile:many.tiles)assert(!tile.view_id);
+    // Not past the last number.
+    assert(!reserveNavigationId("full",0xFFFE,3));assert(!reserveNavigationId("none",1,0));
+  }
   assert(folderLabel(2)=="Home / Room / Room");
   assert(folderLabel(999).empty());
   assert(boundedLabel("A\xc3\xbcZ", 2) == "A");

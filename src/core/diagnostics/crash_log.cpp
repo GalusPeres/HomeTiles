@@ -345,7 +345,7 @@ void appendPanelStreamReport(const char* detail) {
   rotateLogIfNeeded();
   File f = LittleFS.open(kLogPath, FILE_APPEND);
   if (!f) return;
-  f.printf("=== The panel's picture stopped | firmware %s ===\n%s\n\n", FW_VERSION, detail);
+  f.printf("=== The panel's picture | firmware %s ===\n%s\n\n", FW_VERSION, detail);
   f.close();
 }
 

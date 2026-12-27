@@ -1,0 +1,149 @@
+// The Guition S3's picture stood one pixel beside its place (user 2026-12-23
+// and 2026-12-27) and nothing noticed: rgb_scanout_watch.h goes by time and
+// needs about 100 pixels. rgb_place.h counts the bytes that wait for the panel
+// between two pictures. Here a display engine takes pixels from a DMA that
+// fetches the picture in bursts, pixels are lost and sent twice, and the real
+// check has to see each of them, start anew once and never without a reason.
+import assert from 'node:assert/strict';
+import {compileAndRun} from '../../lib/cpp-host.mjs';
+import {readRepoFile} from '../../lib/admin-source.mjs';
+
+const ran = compileAndRun({
+  label: 'RGB picture place',
+  harness: String.raw`
+#include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
+#include <random>
+#include "src/devices/common/rgb_place.h"
+#define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+using rgb_place::Check;
+using Found = Check::Found;
+
+constexpr int64_t kFrame = 480 * 480 * 2;
+// Bytes since the start: what the DMA fetched, what the engine has. In a
+// blanking the engine holds the picture taken so far and its own full FIFO.
+struct Panel {
+  int64_t burst, room, engine;   // the engine's FIFO in bytes
+  int64_t first = 0;             // where in the picture the stream began
+  int64_t missing = 0;           // bytes the glass shows too late (lost: too early)
+  int64_t pictures = 0;
+  uint32_t waiting() const {
+    // Taken by the engine at the end of this picture.
+    const int64_t taken = pictures * kFrame - missing + engine;
+    // Whole bursts from the first pixel of every picture on, while there is room.
+    int64_t fetched = taken / burst * burst;
+    while (fetched + burst - taken <= room) fetched += burst;
+    while (fetched - taken > room) fetched -= burst;
+    return static_cast<uint32_t>(fetched - taken < 0 ? 0 : fetched - taken);
+  }
+  void start() { missing = 0; }
+};
+
+int main() {
+  // Whatever the bursts and FIFOs really are: a pixel changes the number.
+  for (const int64_t burst : {16, 32, 64}) {
+    for (const int64_t room : {128, 144, 152, 160}) {
+      for (const int64_t engine : {32, 34}) {
+        for (const int moved : {-7, -3, -2, -1, 1, 2, 3, 5, 7}) {
+          Panel panel{burst, room, engine};
+          Check check;
+          for (int i = 0; i < 4; ++i) { panel.pictures += i & 1; check.look(panel.waiting()); }
+          CHECK(check.known());
+          // Hours in its place.
+          for (int i = 0; i < 40000; ++i) { ++panel.pictures; const Found found = check.look(panel.waiting()); CHECK(found == Found::Nothing || found == Found::Right); }
+          panel.missing = 2 * moved;
+          int looks = 0;
+          Found found = Found::Nothing;
+          while (found == Found::Nothing || found == Found::Right) { ++panel.pictures; found = check.look(panel.waiting()); CHECK(++looks <= 2 * Check::kSame); }
+          CHECK(found == Found::Moved);
+          panel.start();
+          check.started_anew();
+          do { ++panel.pictures; found = check.look(panel.waiting()); } while (found == Found::Nothing);
+          CHECK(found == Found::Back);
+          for (int i = 0; i < 1000; ++i) { ++panel.pictures; found = check.look(panel.waiting()); CHECK(found == Found::Nothing || found == Found::Right); }
+        }
+      }
+    }
+  }
+  // A start that does not help is the only one.
+  {
+    Check check;
+    for (int i = 0; i < 4; ++i) check.look(94);
+    int starts = 0, not_cured = 0;
+    for (int i = 0; i < 5000; ++i) {
+      const Found found = check.look(96);
+      if (found == Found::Moved) { ++starts; check.started_anew(); }
+      if (found == Found::NotCured) ++not_cured;
+    }
+    CHECK(starts == 1 && not_cured == 1 && !check.on());
+  }
+  // One that helps for a moment, again and again: five of them.
+  {
+    Check check;
+    for (int i = 0; i < 4; ++i) check.look(94);
+    int starts = 0, ended = 0;
+    uint32_t bytes = 96;
+    for (int i = 0; i < 5000; ++i) {
+      const Found found = check.look(bytes);
+      if (found == Found::Moved) { ++starts; check.started_anew(); bytes = 94; }
+      if (found == Found::Back) bytes = 92;
+      if (found == Found::TooOften) ++ended;
+    }
+    CHECK(starts == Check::kMostStarts && ended == 1 && !check.on());
+  }
+  // A single look that says something else is nothing.
+  {
+    Check check;
+    for (int i = 0; i < 4; ++i) check.look(94);
+    std::mt19937 random(7);
+    for (int i = 0; i < 200000; ++i) {
+      const Found found = check.look(random() % 9 ? 94 : 90 + random() % 8);
+      CHECK(found == Found::Nothing || found == Found::Right);
+    }
+    CHECK(check.on());
+  }
+  // A board where it changes all the time: once said, then silent, no start.
+  {
+    Check check;
+    for (int i = 0; i < 4; ++i) check.look(94);
+    std::mt19937 random(9);
+    int unsteady = 0;
+    for (int i = 0; i < 100000; ++i) {
+      const Found found = check.look(static_cast<uint32_t>(i % 3 * 2 + 90));
+      CHECK(found == Found::Nothing || found == Found::Unsteady);
+      unsteady += found == Found::Unsteady;
+    }
+    CHECK(unsteady == 1 && !check.on());
+  }
+  // The looks: only while the panel takes nothing, with time left for a start.
+  CHECK(!rgb_place::looks_now(0, 1735) && !rgb_place::looks_now(199, 1735) && rgb_place::looks_now(200, 1735));
+  CHECK(rgb_place::looks_now(1235, 1735) && !rgb_place::looks_now(1236, 1735) && !rgb_place::looks_now(24000, 1735));
+  CHECK(!rgb_place::looks_now(300, 700) && !rgb_place::looks_now(0xFFFFFFF0u, 1735));
+  std::puts("RGB picture place OK");
+  return 0;
+}
+`,
+});
+assert.match(String(ran?.stdout ?? ran), /RGB picture place OK/);
+
+const read = file => readRepoFile(file).replace(/\r\n/g, '\n');
+const display = read('src/devices/common/rgb_sliding_display.h');
+// Learnt right behind the start, before the driver's restart can move it.
+assert.match(display, /void streamIs\(const Stream& stream\) \{\s*stream_ = stream;\s*learnPlace\(\);/);
+for (const board of ['guition_esp32_4848s040', 'golden_security_gs_t3e_v2', 'golden_security_gs_t3e_v24', 'panlee_zx3d95ce01s',
+  'waveshare_s3_touch_lcd_4', 'waveshare_s3_touch_lcd_4b']) {
+  const code = read(`src/devices/${board}/device_${board}.cpp`);
+  const start = code.indexOf('esp_lcd_panel_init(panel_handle_)');
+  const mask = code.indexOf('maskVsyncInterrupt();', start);
+  const known = code.indexOf('streamIs({', start);
+  assert.ok(start > 0 && mask > start && known > mask, `${board} learns the place behind the masked start`);
+}
+const check = display.slice(display.indexOf('void checkPlace() {'), display.indexOf('static constexpr uint32_t kStraightenPauseMs'));
+// Never while something else has the stream or the framebuffers.
+for (const busy of ['atomic_pending_', 'storage_transition_', 'stream_stopped_', 'sliding_', 'rgb_pause::g_standing', '!rgb_page_slide::left()']) {
+  assert.ok(check.slice(0, check.indexOf('return;')).includes(busy), busy);
+}
+// The start anew: at the beginning of a blanking, then told to the check.
+assert.match(check, /wait_for_frame\(frames_ended_, seen\);\s*delayMicroseconds\(rgb_place::kFromUs\);\s*const bool started = reviveStream\(\);\s*place_\.started_anew\(\);/);
+console.log('RGB picture place: every shift from one pixel on is seen, one start each, none without a reason');

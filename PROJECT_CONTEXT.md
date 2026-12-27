@@ -14,7 +14,7 @@ Last reviewed: 2026-12-27
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b15` on (`firmware_version.h`).
+- Test builds: `v0.9.14b16` on (`firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -65,11 +65,11 @@ Last reviewed: 2026-12-27
 
 ## Memory, flash, performance
 
-- Speed (b8, V2/S3 HW ok): one object walk per frame, drawn by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
+- Speed (b8, HW ok): one object walk per frame, by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
 - b60, HW pending: `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram` (S3 20, P4 10 KB); unused draw formats dropped.
 - LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; other tables in PSRAM.
-- S3 flash writes: pixel clock stopped (`rgb_pause.*`; b66 ok); rest dark; a stopped picture restarts (`rgb_stream_check.h`, HW pending).
+- S3 flash writes: pixel clock stopped (`rgb_pause.*`; b66 ok); rest dark; stopped or shifted pictures restart (`rgb_stream_check.h`, `rgb_place.h`, HW pending).
 - S3 mallocs > 32 B: PSRAM.
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; glyphs unpacked once (`glyph_cache.c`); a missing file downloads once from its release.
 - `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).

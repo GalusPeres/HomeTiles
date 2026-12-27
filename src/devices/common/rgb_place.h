@@ -1,0 +1,114 @@
+#pragma once
+
+#include <stdint.h>
+
+// Notices an RGB picture that stands a single pixel beside its place. The S3
+// sends it from PSRAM without a pause and nothing lines it up again: a pixel
+// too few or too many on the way to the glass, and the picture stays shifted
+// until the stream starts anew (Guition S3, user 2026-12-27: "wieder um 1 px
+// verschoben"). rgb_scanout_watch.h goes by the time of an interrupt and sees
+// it from about 100 pixels on only; a finer clock saw the interrupt's own delay
+// (2026-12-23, ten pixels for a picture in its place).
+//
+// This one counts instead. Between two pictures the display engine takes
+// nothing, and the DMA has filled its FIFOs as far as they go, always in the
+// same pieces from the picture's first pixel on. So the bytes that wait there
+// are the same in every blanking, to the byte, whenever one looks; a pixel that
+// was lost or sent twice changes them by two. What is right is learnt behind
+// the start of engine, FIFO and DMA together, the only one that is sure to
+// begin with the first pixel.
+//
+// Such a start also puts the picture right (rgb_stream_start.h). When it does
+// not bring the right number back, the number says something else than the
+// place on that board: nothing is started for it any more.
+//
+// Pure, so a host test can run it.
+namespace rgb_place {
+
+class Check {
+ public:
+  enum class Found : uint8_t {
+    Nothing,   // not enough looks yet, or switched off
+    Right,
+    Moved,     // start it anew, and say so with started_anew()
+    Back,      // right again after that
+    NotCured,  // off from here on
+    TooOften,  // off from here on
+    Unsteady,  // off from here on
+  };
+
+  // So many looks in a row have to agree.
+  static constexpr uint8_t kSame = 4;
+  static constexpr uint16_t kMostLooks = 200;
+  static constexpr uint8_t kMostStarts = 5;
+
+  Found look(uint32_t bytes) {
+    if (off_) return Found::Nothing;
+    if (same_ && bytes == bytes_) {
+      ++same_;
+    } else {
+      bytes_ = bytes;
+      same_ = 1;
+    }
+    if (same_ < kSame) {
+      if (++looks_ < kMostLooks) return Found::Nothing;
+      off_ = true;
+      return Found::Unsteady;
+    }
+    same_ = 0;
+    looks_ = 0;
+    if (!known_) {
+      known_ = true;
+      right_ = bytes;
+      return Found::Right;
+    }
+    if (bytes == right_) {
+      const bool back = started_;
+      started_ = false;
+      return back ? Found::Back : Found::Right;
+    }
+    if (!started_ && starts_ < kMostStarts) return Found::Moved;
+    off_ = true;
+    return started_ ? Found::NotCured : Found::TooOften;
+  }
+
+  void started_anew() {
+    started_ = true;
+    ++starts_;
+    same_ = 0;
+    looks_ = 0;
+  }
+
+  // Something else had the stream: looks from before it do not count.
+  void forget_looks() {
+    same_ = 0;
+    looks_ = 0;
+  }
+
+  void switch_off() { off_ = true; }
+  bool on() const { return !off_; }
+  bool known() const { return known_; }
+  uint32_t right() const { return right_; }
+  uint32_t last() const { return bytes_; }
+
+ private:
+  bool off_ = false;
+  bool known_ = false;
+  bool started_ = false;  // anew, and not seen right since
+  uint8_t starts_ = 0;
+  uint8_t same_ = 0;
+  uint16_t looks_ = 0;
+  uint32_t bytes_ = 0;
+  uint32_t right_ = 0;
+};
+
+// From when on, and until when, one can look in a blanking of that length: the
+// panel's last pixels are out and the FIFOs full, and a start anew is over
+// before the next picture. 0: too short.
+constexpr uint32_t kFromUs = 200;
+constexpr uint32_t kBeforeUs = 500;
+constexpr bool looks_now(uint32_t since_end_us, uint32_t blank_us) {
+  return blank_us > kFromUs + kBeforeUs && since_end_us >= kFromUs && since_end_us <= blank_us - kBeforeUs;
+}
+
+}  // namespace rgb_place

@@ -54,8 +54,9 @@ void appendNetworkWedgeReport(const String& detail);
 // has no core dump, so this report is the persistent diagnostic evidence.
 void appendDisplayPipelineTimeoutReport(const String& detail);
 
-// An ESP32-S3's panel got no picture any more and had it started anew
-// (rgb_stream_check.h). No restart, no core dump: one line of what was seen.
+// An ESP32-S3's panel got no picture any more (rgb_stream_check.h), or showed
+// it beside its place (rgb_place.h), and had it started anew. No restart, no
+// core dump: one line of what was seen.
 void appendPanelStreamReport(const char* detail);
 
 }  // namespace CrashLog

@@ -28,6 +28,11 @@ inline bool writes_back(int channel) { return GDMA.channel[channel].out.conf0.ou
 inline uint32_t descriptor(int channel) { return GDMA.channel[channel].out.dscr; }
 inline void forget_dry(int channel) { GDMA.channel[channel].out.int_clr.outfifo_udf_l3 = 1; }
 inline bool ran_dry(int channel) { return GDMA.channel[channel].out.int_raw.outfifo_udf_l3; }
+// Bytes in its three FIFOs, on the way to the panel (rgb_place.h).
+inline uint32_t waiting(int channel) {
+  const auto& fifo = GDMA.channel[channel].out.outfifo_status;
+  return fifo.outfifo_cnt_l1 + fifo.outfifo_cnt_l2 + fifo.outfifo_cnt_l3;
+}
 
 #else
 

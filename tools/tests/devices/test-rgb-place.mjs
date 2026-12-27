@@ -40,6 +40,7 @@ struct Panel {
   void start() { missing = 0; }
 };
 
+uint32_t now_ms = 0xFFFFF000u;   // millis() wraps
 int main() {
   // Whatever the bursts and FIFOs really are: a pixel changes the number.
   for (const int64_t burst : {16, 32, 64}) {
@@ -48,20 +49,20 @@ int main() {
         for (const int moved : {-7, -3, -2, -1, 1, 2, 3, 5, 7}) {
           Panel panel{burst, room, engine};
           Check check;
-          for (int i = 0; i < 4; ++i) { panel.pictures += i & 1; check.look(panel.waiting()); }
+          for (int i = 0; i < 4; ++i) { panel.pictures += i & 1; check.look(panel.waiting(), now_ms += 100); }
           CHECK(check.known());
           // Hours in its place.
-          for (int i = 0; i < 40000; ++i) { ++panel.pictures; const Found found = check.look(panel.waiting()); CHECK(found == Found::Nothing || found == Found::Right); }
+          for (int i = 0; i < 40000; ++i) { ++panel.pictures; const Found found = check.look(panel.waiting(), now_ms += 100); CHECK(found == Found::Nothing || found == Found::Right); }
           panel.missing = 2 * moved;
           int looks = 0;
           Found found = Found::Nothing;
-          while (found == Found::Nothing || found == Found::Right) { ++panel.pictures; found = check.look(panel.waiting()); CHECK(++looks <= 2 * Check::kSame); }
+          while (found == Found::Nothing || found == Found::Right) { ++panel.pictures; found = check.look(panel.waiting(), now_ms += 100); CHECK(++looks <= 2 * Check::kSame); }
           CHECK(found == Found::Moved);
           panel.start();
-          check.started_anew();
-          do { ++panel.pictures; found = check.look(panel.waiting()); } while (found == Found::Nothing);
+          check.started_anew(now_ms);
+          do { ++panel.pictures; found = check.look(panel.waiting(), now_ms += 100); } while (found == Found::Nothing);
           CHECK(found == Found::Back);
-          for (int i = 0; i < 1000; ++i) { ++panel.pictures; found = check.look(panel.waiting()); CHECK(found == Found::Nothing || found == Found::Right); }
+          for (int i = 0; i < 1000; ++i) { ++panel.pictures; found = check.look(panel.waiting(), now_ms += 100); CHECK(found == Found::Nothing || found == Found::Right); }
         }
       }
     }
@@ -69,36 +70,51 @@ int main() {
   // A start that does not help is the only one.
   {
     Check check;
-    for (int i = 0; i < 4; ++i) check.look(94);
+    for (int i = 0; i < 4; ++i) check.look(94, now_ms += 100);
     int starts = 0, not_cured = 0;
     for (int i = 0; i < 5000; ++i) {
-      const Found found = check.look(96);
-      if (found == Found::Moved) { ++starts; check.started_anew(); }
+      const Found found = check.look(96, now_ms += 100);
+      if (found == Found::Moved) { ++starts; check.started_anew(now_ms); }
       if (found == Found::NotCured) ++not_cured;
     }
     CHECK(starts == 1 && not_cured == 1 && !check.on());
   }
-  // One that helps for a moment, again and again: five of them.
+  // One that helps, until the next list moves the picture again: every time,
+  // but not at once.
   {
     Check check;
-    for (int i = 0; i < 4; ++i) check.look(94);
-    int starts = 0, ended = 0;
-    uint32_t bytes = 96;
+    for (int i = 0; i < 4; ++i) check.look(94, now_ms += 100);
+    int starts = 0, back = 0;
+    uint32_t bytes = 96, last_ms = 0;
     for (int i = 0; i < 5000; ++i) {
-      const Found found = check.look(bytes);
-      if (found == Found::Moved) { ++starts; check.started_anew(); bytes = 94; }
-      if (found == Found::Back) bytes = 92;
-      if (found == Found::TooOften) ++ended;
+      const Found found = check.look(bytes, now_ms += 100);
+      CHECK(found != Found::NotCured && found != Found::Unsteady);
+      if (found == Found::Moved) {
+        CHECK(!starts || now_ms - last_ms >= Check::kPauseMs);
+        ++starts;
+        last_ms = now_ms;
+        check.started_anew(now_ms);
+        bytes = 94;
+      }
+      if (found == Found::Back) { ++back; bytes = 96; }
     }
-    CHECK(starts == Check::kMostStarts && ended == 1 && !check.on());
+    CHECK(starts > 100 && back >= starts - 1 && check.on());
+  }
+  // The log of a run: where it changed, and no more than it holds.
+  {
+    rgb_place::Trace trace;
+    for (uint32_t i = 1; i <= 50; ++i) trace.add(i, i < 12 ? 94 : 96);
+    CHECK(trace.pictures == 50 && trace.changes == 2 && trace.picture[0] == 1 && trace.bytes[0] == 94 && trace.picture[1] == 12 && trace.bytes[1] == 96);
+    for (uint32_t i = 0; i < 70000; ++i) trace.add(i, i % 2 ? 90 : 92);
+    CHECK(trace.changes == rgb_place::Trace::kPlaces + 1);
   }
   // A single look that says something else is nothing.
   {
     Check check;
-    for (int i = 0; i < 4; ++i) check.look(94);
+    for (int i = 0; i < 4; ++i) check.look(94, now_ms += 100);
     std::mt19937 random(7);
     for (int i = 0; i < 200000; ++i) {
-      const Found found = check.look(random() % 9 ? 94 : 90 + random() % 8);
+      const Found found = check.look(random() % 9 ? 94 : 90 + random() % 8, now_ms += 100);
       CHECK(found == Found::Nothing || found == Found::Right);
     }
     CHECK(check.on());
@@ -106,11 +122,11 @@ int main() {
   // A board where it changes all the time: once said, then silent, no start.
   {
     Check check;
-    for (int i = 0; i < 4; ++i) check.look(94);
+    for (int i = 0; i < 4; ++i) check.look(94, now_ms += 100);
     std::mt19937 random(9);
     int unsteady = 0;
     for (int i = 0; i < 100000; ++i) {
-      const Found found = check.look(static_cast<uint32_t>(i % 3 * 2 + 90));
+      const Found found = check.look(static_cast<uint32_t>(i % 3 * 2 + 90), now_ms += 100);
       CHECK(found == Found::Nothing || found == Found::Unsteady);
       unsteady += found == Found::Unsteady;
     }
@@ -145,5 +161,11 @@ for (const busy of ['atomic_pending_', 'storage_transition_', 'stream_stopped_',
   assert.ok(check.slice(0, check.indexOf('return;')).includes(busy), busy);
 }
 // The start anew: at the beginning of a blanking, then told to the check.
-assert.match(check, /wait_for_frame\(frames_ended_, seen\);\s*delayMicroseconds\(rgb_place::kFromUs\);\s*const bool started = reviveStream\(\);\s*place_\.started_anew\(\);/);
+assert.match(check, /wait_for_frame\(frames_ended_, seen\);\s*delayMicroseconds\(rgb_place::kFromUs\);\s*const bool started = reviveStream\(\);\s*place_\.started_anew\(millis\(\)\);/);
+// While a page or a list moves, every picture is looked at, and the log tells
+// where the number changed.
+const slide = read('src/devices/common/rgb_page_slide.cpp');
+assert.match(slide, /ulTaskNotifyTake\(pdTRUE, portMAX_DELAY\);\s*look\(\);/);
+assert.equal(slide.match(/g_trace = rgb_place::Trace\(\);/g).length, 2, 'a page and a list each begin their own');
+assert.match(display, /rgb_page_slide::end\(forward\);\s*#if defined\(HOMETILES_BETA_BUILD\) \|\| defined\(HOMETILES_TEST_BUILD\)\s*logTrace\(\);/);
 console.log('RGB picture place: every shift from one pixel on is seen, one start each, none without a reason');

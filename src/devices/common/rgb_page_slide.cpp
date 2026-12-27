@@ -11,6 +11,7 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
+#include "src/core/firmware/firmware_version.h"
 #include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/rgb_panel_dma.h"
 #include "src/devices/common/rgb_slide_lists.h"
@@ -44,6 +45,7 @@ bool g_opened = false;
 bool g_forward = false;
 card_grow::Card g_card;
 card_grow::Run g_run;
+rgb_place::Trace g_trace;
 rgb_slide::List g_list;            // wanted
 bool g_list_new = false;           // no picture was put together of it yet
 bool g_list_shown = false;         // since begin_list()
@@ -123,9 +125,21 @@ void prepare() {
   g_fresh = true;
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && (defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD))
+// Behind every picture, once the panel has its last pixels.
+void look() {
+  while (since_us(g_frame_us) < rgb_place::kFromUs) delayMicroseconds(10);
+  const uint32_t bytes = rgb_panel_dma::waiting(g_channel);
+  if (g_active && since_us(g_frame_us) < 2 * rgb_place::kFromUs) g_trace.add(g_pictures, bytes);
+}
+#else
+void look() {}
+#endif
+
 void task(void*) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    look();
     const uint32_t wait_us = g_config.period_us - kPrepareBeforeEndUs;
     const uint32_t gone_us = since_us(g_frame_us);
     if (gone_us < wait_us) vTaskDelay(pdMS_TO_TICKS((wait_us - gone_us) / 1000U));
@@ -234,6 +248,7 @@ bool begin(const Start& start) {
   if (!start.is_card) g_motion.begin(rgb_slide::way_length(g_panel, start.way), start.strip, page_slide::kAtTheFinger);
   portEXIT_CRITICAL(&g_lock);
   g_pictures = 0;
+  g_trace = rgb_place::Trace();
   g_longest_us = 0;
   g_late = 0;
   g_fresh = true;
@@ -278,6 +293,7 @@ bool begin_list(const ListStart& start) {
   g_opened = false;
   g_forward = false;
   g_pictures = 0;
+  g_trace = rgb_place::Trace();
   g_longest_us = 0;
   g_late = 0;
   g_fresh = true;
@@ -375,6 +391,7 @@ bool IRAM_ATTR frame_done() {
 }
 
 Report report() { return {g_pictures, g_longest_us, g_late}; }
+const rgb_place::Trace& trace() { return g_trace; }
 
 }  // namespace rgb_page_slide
 

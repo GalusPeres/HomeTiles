@@ -125,6 +125,9 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       }
     }
     rgb_page_slide::end(forward);
+#if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
+    logTrace();
+#endif
     if (forward) active_index_ = pending_index_;
     canonical_fb0_valid_ = active_index_ == 0;
     _framebuffer = framebuffers_[active_index_];
@@ -275,6 +278,22 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     return true;
   }
 
+#if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
+  // While a page or a list moved: "0:94 12:96" is 94 bytes from the first
+  // picture on and 96 from number 12 on.
+  void logTrace() {
+    const rgb_place::Trace& trace = rgb_page_slide::trace();
+    char line[96];
+    int at = 0;
+    for (int i = 0; i < trace.changes && i < rgb_place::Trace::kPlaces && at < static_cast<int>(sizeof(line)); ++i) {
+      at += snprintf(line + at, sizeof(line) - at, " %u:%u", trace.picture[i], trace.bytes[i]);
+    }
+    line[at < static_cast<int>(sizeof(line)) ? at : static_cast<int>(sizeof(line)) - 1] = 0;
+    Serial.printf("[Display/S3] Bytes waiting while it moved, %u pictures:%s%s, right are %lu\n", trace.pictures, line,
+                  trace.changes > rgb_place::Trace::kPlaces ? " ..." : "", static_cast<unsigned long>(place_.right()));
+  }
+#endif
+
   uint32_t blankUs() const {
     return stream_.line_clocks * (stream_.lines - static_cast<uint32_t>(_fb_height)) / (stream_.pclk_hz / 1000000U);
   }
@@ -292,7 +311,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       if (!picture) continue;
       delayMicroseconds(rgb_place::kFromUs);
       for (int i = 0; i < rgb_place::Check::kSame / 2; ++i) {
-        place_.look(rgb_panel_dma::waiting(dma));
+        place_.look(rgb_panel_dma::waiting(dma), millis());
         delayMicroseconds(20);
       }
     }
@@ -317,7 +336,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
     // Held up on the way here: the panel may take pixels again.
     if (bytes != rgb_panel_dma::waiting(dma) || !rgb_place::looks_now(since_us(rgb_readout::g_frame_end_us), blank_us)) return;
     const char* said = nullptr;
-    switch (place_.look(bytes)) {
+    switch (place_.look(bytes, millis())) {
       case rgb_place::Check::Found::Nothing: return;
       case rgb_place::Check::Found::Right: since_right_ = SinceRight(); return;
       case rgb_place::Check::Found::Moved: {
@@ -327,7 +346,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
         rgb_pause::wait_for_frame(frames_ended_, seen);
         delayMicroseconds(rgb_place::kFromUs);
         const bool started = reviveStream();
-        place_.started_anew();
+        place_.started_anew(millis());
         char line[176];
         snprintf(line, sizeof(line), "Picture beside its place: %lu bytes wait for the panel, not %lu; since it was right %u pauses of the pixel clock, %u restarts, %u pages, %u lists. Started anew: %s",
                  static_cast<unsigned long>(bytes), static_cast<unsigned long>(place_.right()), since.pauses, since.restarts, since.pages, since.lists, started ? "ok" : "failed");
@@ -339,7 +358,6 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       }
       case rgb_place::Check::Found::Back: said = "The picture is in its place again"; break;
       case rgb_place::Check::Found::NotCured: said = "The start anew changed nothing, no more of them"; break;
-      case rgb_place::Check::Found::TooOften: said = "The picture leaves its place too often, no more starts"; break;
       case rgb_place::Check::Found::Unsteady: said = "What waits for the panel changes all the time, the picture's place cannot be told"; break;
     }
     since_right_ = SinceRight();

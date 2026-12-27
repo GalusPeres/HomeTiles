@@ -33,16 +33,16 @@ class Check {
     Moved,     // start it anew, and say so with started_anew()
     Back,      // right again after that
     NotCured,  // off from here on
-    TooOften,  // off from here on
     Unsteady,  // off from here on
   };
 
   // So many looks in a row have to agree.
   static constexpr uint8_t kSame = 4;
   static constexpr uint16_t kMostLooks = 200;
-  static constexpr uint8_t kMostStarts = 5;
+  // Between two starts.
+  static constexpr uint32_t kPauseMs = 3000;
 
-  Found look(uint32_t bytes) {
+  Found look(uint32_t bytes, uint32_t now_ms) {
     if (off_) return Found::Nothing;
     if (same_ && bytes == bytes_) {
       ++same_;
@@ -67,14 +67,18 @@ class Check {
       started_ = false;
       return back ? Found::Back : Found::Right;
     }
-    if (!started_ && starts_ < kMostStarts) return Found::Moved;
-    off_ = true;
-    return started_ ? Found::NotCured : Found::TooOften;
+    if (started_) {
+      off_ = true;
+      return Found::NotCured;
+    }
+    if (ever_started_ && now_ms - started_ms_ < kPauseMs) return Found::Nothing;
+    return Found::Moved;
   }
 
-  void started_anew() {
+  void started_anew(uint32_t now_ms) {
     started_ = true;
-    ++starts_;
+    ever_started_ = true;
+    started_ms_ = now_ms;
     same_ = 0;
     looks_ = 0;
   }
@@ -95,7 +99,8 @@ class Check {
   bool off_ = false;
   bool known_ = false;
   bool started_ = false;  // anew, and not seen right since
-  uint8_t starts_ = 0;
+  bool ever_started_ = false;
+  uint32_t started_ms_ = 0;
   uint8_t same_ = 0;
   uint16_t looks_ = 0;
   uint32_t bytes_ = 0;
@@ -110,5 +115,25 @@ constexpr uint32_t kBeforeUs = 500;
 constexpr bool looks_now(uint32_t since_end_us, uint32_t blank_us) {
   return blank_us > kFromUs + kBeforeUs && since_end_us >= kFromUs && since_end_us <= blank_us - kBeforeUs;
 }
+
+// The numbers of a run of pictures, for a test build's log: with which picture
+// they changed.
+struct Trace {
+  static constexpr int kPlaces = 6;
+  uint16_t pictures = 0;
+  uint8_t changes = 0;           // kept: the first kPlaces of them
+  uint16_t picture[kPlaces] = {};
+  uint16_t bytes[kPlaces] = {};
+
+  void add(uint32_t number, uint32_t waiting) {
+    ++pictures;
+    if (changes && changes <= kPlaces && bytes[changes - 1] == waiting) return;
+    if (changes < kPlaces) {
+      picture[changes] = static_cast<uint16_t>(number);
+      bytes[changes] = static_cast<uint16_t>(waiting);
+    }
+    if (changes <= kPlaces) ++changes;
+  }
+};
 
 }  // namespace rgb_place

@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 
+#include "src/devices/common/rgb_place.h"
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
@@ -91,6 +92,8 @@ struct Report {
   uint32_t late;
 };
 Report report();
+// What waited for the panel behind each of them (test builds on the S3).
+const rgb_place::Trace& trace();
 
 }  // namespace rgb_page_slide
 

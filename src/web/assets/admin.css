@@ -1534,15 +1534,11 @@
     }
     .panel-global .global-settings-grid > .inline-checkbox,
     .panel-options .global-settings-grid > .inline-checkbox { grid-column:1 / -1; }
-    /* Its captions like the tile settings' (Farbe, Erweitert; user
-       2026-10-13). */
-    .panel-global .global-settings-grid .tile-settings-group { grid-column:1 / -1; margin:6px 0 -4px; }
     /* The head bar tab: Home's title and icon, its options one under the
        other below them. */
     .panel-head .head-bar-toggles { display:flex; flex-direction:column; align-items:flex-start; gap:10px; margin-top:16px; }
     .panel-global .global-settings-field,
-    .panel-options .global-settings-field,
-    .panel-global .gesture-settings { display:contents; }
+    .panel-options .global-settings-field { display:contents; }
     .panel-global .global-settings-field > label,
     .panel-options .global-settings-field > label { margin:0; }
     .panel-global .global-settings-field > :not(label),
@@ -1550,7 +1546,6 @@
     /* Every field 32 px high: lists, the layout button and the segmented
        design choice (without its usual gap below); a list's text in its
        middle (user 2026-10-13: it sat high). */
-    .panel-global .global-settings-grid select,
     .panel-options .global-settings-grid select { height:32px; margin:0; padding-top:0; padding-bottom:0; line-height:30px; }
     .panel-global .global-settings-grid .icon-color-segmented,
     .panel-options .global-settings-grid .icon-color-segmented { height:32px; margin:0; }

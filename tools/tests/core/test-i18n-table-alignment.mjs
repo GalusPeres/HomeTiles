@@ -95,12 +95,9 @@ const expected = {
   head_bar_home_title: ['"Home-Titel"', '"Home title"', `"Titre de l'accueil"`, '"Tytuł strony głównej"'],
   head_bar_home_auto_hint: ['"Name in der Sprache des Panels"', `"Name in the panel's language"`, '"Nom dans la langue du panneau"',
     '"Nazwa w języku panelu"'],
-  edge_left: ['"Links"', '"Left"', null, '"Lewo"'],
-  edge_bottom: ['"Unten"', '"Bottom"', null, '"Dół"'],
   factory_pin_label: [null, '"Factory PIN"', null, '"PIN fabryczny"'],
   local_camera_status_error: [null, '"Camera error"', null, '"Błąd kamery"'],
   local_camera_stream_mode: [null, '"Mode"', null, '"Tryb"'],
-  swipe_gestures_heading: ['"Wischen vom Rand"', '"Edge swipes"', '"Balayages depuis le bord"', '"Przesunięcia od krawędzi"'],
   screensaver_no_sd: ['"Keine microSD-Karte eingesteckt."', '"No microSD card inserted."', '"Aucune carte microSD insérée."', '"Brak karty microSD."'],
   tile_fill: ['"Ausfüllen"', '"Fill"', '"Remplir"', '"Wypełnij"'],
 };

@@ -274,10 +274,6 @@ bool WebAdminServer::start() {
               guarded(withStorageHold([this]() { this->handleSaveTileBorders(); })));
     server.on("/api/home-assistant/setup", HTTP_POST,
               guarded(withStorageHold([this]() { this->handleSaveHaSetup(); })));
-    server.on("/api/display/gestures", HTTP_GET,
-              guarded([this]() { this->handleGestures(); }));
-    server.on("/api/display/gestures", HTTP_POST,
-              guarded(withStorageHold([this]() { this->handleGestures(); })));
     server.on("/api/display/head-gear", HTTP_POST,
               guarded(withStorageHold([this]() { this->handleSaveHeadGear(); })));
     server.on("/api/display/head", HTTP_POST,

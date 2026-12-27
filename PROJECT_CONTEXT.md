@@ -14,7 +14,7 @@ Last reviewed: 2026-12-27
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b14` on (`firmware_version.h`).
+- Test builds: `v0.9.14b15` on (`firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -95,7 +95,7 @@ Last reviewed: 2026-12-27
 - Light theme: `ui_theme` roles + `SurfaceScope`; popups take the opener's surface. Screensaver Dark/Light: own screen (`tile_screen.h`), fills/popups like pages; b655 HW pending. LVGL objects clear on delete.
 - Settings: 4 pages, Display with a Sound group on speaker boards; setup in the popup card.
 - Lights (#130, b554): HA colors in both themes; Fill fills while on (white grey); Switch tiles off unfilled.
-- Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; close time; up = one level (`oneBack`, new panels).
+- Popup swipe (b7, touch_drag.h): right closes, edges close first, head cards on top; close time; swipes fixed, no menu; up = one level.
 - Units (b551): a step smaller after the number, digit tops level (`value_unit.h`, `.tile-unit`, `unitTextHtml`): tiles, state lines, popups; two units in one line keep one size.
 
 ## Tiles and Bridge contracts

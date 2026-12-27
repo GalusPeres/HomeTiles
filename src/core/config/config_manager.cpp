@@ -96,9 +96,6 @@ static bool persisted_config_equal(const DeviceConfig& a,
          a.settings_parked == b.settings_parked &&
          a.settings_swipe_enabled == b.settings_swipe_enabled &&
          a.settings_reveal_edge == b.settings_reveal_edge &&
-         a.home_swipe_edge == b.home_swipe_edge &&
-         a.back_swipe_edge == b.back_swipe_edge &&
-         a.screensaver_swipe_edge == b.screensaver_swipe_edge &&
          memcmp(a.settings_pin_salt, b.settings_pin_salt,
                 sizeof(a.settings_pin_salt)) == 0 &&
          memcmp(a.settings_pin_hash, b.settings_pin_hash,
@@ -307,13 +304,8 @@ ConfigManager::ConfigManager() {
   config.settings_pin_enabled = false;
   config.settings_tile_hidden = false;
   config.settings_parked = 0;
-  // New panels: Settings from the top, one level up from the bottom
-  // (swipe_gestures.h).
   config.settings_swipe_enabled = true;
   config.settings_reveal_edge = swipe_gestures::kDefaultSettingsEdge;
-  config.home_swipe_edge = swipe_gestures::kEdgeOff;
-  config.back_swipe_edge = swipe_gestures::kDefaultBackEdge;
-  config.screensaver_swipe_edge = swipe_gestures::kEdgeOff;
   clear_settings_tile_snapshot(config);
 }
 
@@ -581,11 +573,7 @@ bool ConfigManager::load() {
     }
   }
 
-  // The other edge swipes; one action per edge, Settings keeps its edge.
-  config.home_swipe_edge = prefs.getUChar("sw_home", config.configured ? swipe_gestures::kFormerHomeEdge : swipe_gestures::kEdgeOff);
-  config.back_swipe_edge = prefs.getUChar("sw_back", config.configured ? swipe_gestures::kEdgeOff : swipe_gestures::kDefaultBackEdge);
-  config.screensaver_swipe_edge = prefs.getUChar("sw_saver", swipe_gestures::kEdgeOff);
-  swipe_gestures::normalize(config);
+  if (config.settings_tile_hidden) config.settings_swipe_enabled = true;
 
   // Keep the access record binary compatible; long titles use an optional key.
   auto& stored_snapshot = config.settings_tile_snapshot;
@@ -683,7 +671,6 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
   if (normalized.settings_tile_hidden) {
     normalized.settings_swipe_enabled = true;
   }
-  swipe_gestures::normalize(normalized);
   if (!normalized.settings_pin_enabled ||
       !pin_access::credentialIsSet(normalized.settings_pin_salt,
                                    normalized.settings_pin_hash)) {
@@ -822,9 +809,6 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
       prefs.putBytes(SETTINGS_ACCESS_KEY, &settings_access,
                      sizeof(settings_access)) == sizeof(settings_access);
   pin_access::secureClear(&settings_access, sizeof(settings_access));
-  prefs.putUChar("sw_home", normalized.home_swipe_edge);
-  prefs.putUChar("sw_back", normalized.back_swipe_edge);
-  prefs.putUChar("sw_saver", normalized.screensaver_swipe_edge);
 
   const char* snapshot_title = normalized.settings_tile_snapshot.valid &&
       strlen(normalized.settings_tile_snapshot.title) >= 32
@@ -1073,9 +1057,7 @@ static bool saveHeadSwitch(bool& field, const char* key, bool enabled) {
 
 void ConfigManager::applySettingsParking(uint8_t layout) {
   config.settings_tile_hidden = layout < 3 && ((config.settings_parked >> layout) & 1);
-  // Parked: the swipe reaches Settings (swipe_gestures.h).
   if (config.settings_tile_hidden) config.settings_swipe_enabled = true;
-  swipe_gestures::normalize(config);
 }
 
 bool ConfigManager::saveHeadGear(bool enabled) { return saveHeadSwitch(config.head_gear, "head_gear", enabled); }
@@ -1382,13 +1364,8 @@ void ConfigManager::clear() {
   config.settings_pin_enabled = false;
   config.settings_tile_hidden = false;
   config.settings_parked = 0;
-  // New panels: Settings from the top, one level up from the bottom
-  // (swipe_gestures.h).
   config.settings_swipe_enabled = true;
   config.settings_reveal_edge = swipe_gestures::kDefaultSettingsEdge;
-  config.home_swipe_edge = swipe_gestures::kEdgeOff;
-  config.back_swipe_edge = swipe_gestures::kDefaultBackEdge;
-  config.screensaver_swipe_edge = swipe_gestures::kEdgeOff;
   pin_access::clearCredential(config.settings_pin_salt,
                               config.settings_pin_hash);
   clear_settings_tile_snapshot(config);

@@ -51,8 +51,8 @@ const pinFieldsPosition = settingsHtml.indexOf('settings-pin-fields');
 if (togglesPosition < 0 || pinFieldsPosition < togglesPosition) {
   throw new Error('Settings access controls must render as top toggles, then PIN');
 }
-// The swipe is set in the gesture menu (swipe_gestures.h, Global tab): the
-// tile keeps hidden fields so access saves carry the current swipe.
+// The swipes are fixed (swipe_gestures.h): the tile keeps hidden fields so access
+// saves carry what the stored record has.
 if (settingsHtml.includes('settings-edge-fields') || settingsHtml.includes('tr.settings_reveal_edge') ||
     !settingsHtml.includes('<input type=\\"checkbox\\" hidden id=\\"" + prefix + "settings_swipe_enabled\\"') ||
     !settingsHtml.includes('<input type=\\"hidden\\" id=\\"" + prefix + "settings_reveal_edge\\" value=\\"')) {

@@ -19,14 +19,16 @@ screen-home | | Home page of a 10-inch panel with numbers on its parts
 | --- | --- |
 | Tap a tile | Opens its [popup](#popups) or switches it |
 | Hold a tile | Does the other one, if the tile can do both |
-| Swipe sideways | Turns the page. In a folder, a swipe to the right goes back |
+| Swipe sideways | Turns the page. In a folder and in Settings, a swipe to the right goes back |
 | Swipe up from the bottom edge | Goes one level up, like on a phone: a popup or Settings closes, a folder leads back to its page, a page to Home. On Home it opens the [screensaver](screensaver.md) |
 | Swipe down from the head bar | Left half: the overview of all pages. Right half: the [status card](#status-card) |
 | Swipe a popup to the right | Closes it |
 
 <a id="edge-swipes"></a>
 
-Whether a tap or a long press opens the popup, you choose for every tile in the Web Admin under **Open popup**. The left, right and bottom edge can do something else, too: see [Global](web-admin.md#global-settings).
+In the classic layout, which has no head bar, a swipe from the top edge opens Settings and one from the left edge goes back.
+
+Whether a tap or a long press opens the popup, you choose for every tile in the Web Admin under **Open popup**.
 
 <a id="head-bar-and-pages"></a>
 

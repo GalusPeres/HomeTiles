@@ -88,7 +88,6 @@ public:
   void handleSaveHeadGear();
   void handleSaveHeadSwitch();
   void handleSaveHomeHead();
-  void handleGestures();
   // POST /api/home-assistant/setup: whether Home Assistant may change the
   // dashboard (handlers/web_admin_remote.h).
   void handleSaveHaSetup();

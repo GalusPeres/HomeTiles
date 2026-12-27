@@ -17,7 +17,7 @@ const read = (name) => {
 };
 const owners = {
   'web_admin_handlers.cpp': ['SaveMQTT', 'SaveBridge', 'BridgeRefresh', 'Status', 'Language',
-    'Restart', 'LinkSetup', 'LinkInfo', 'SaveTileBorders', 'SaveHeadGear', 'SaveHeadSwitch', 'SaveHomeHead', 'SaveTheme', 'Gestures', 'SaveHaSetup'],
+    'Restart', 'LinkSetup', 'LinkInfo', 'SaveTileBorders', 'SaveHeadGear', 'SaveHeadSwitch', 'SaveHomeHead', 'SaveTheme', 'SaveHaSetup'],
   'web_admin_tiles.cpp': ['GetTiles', 'SaveTiles', 'SaveTilesTogether', 'ReorderTiles', 'MoveTile', 'GetSensorValues',
     'GetEntityOptions', 'GetMdiIcons', 'StartEntitySearch', 'GetEntitySearch', 'GetCameraSources', 'SaveRadarSource', 'GetFolders', 'GetFolderTab', 'SaveFolderAccess', 'DeleteFolder',
     'GetLayouts', 'SaveLayouts', 'SwitchLayout', 'SavePages'],

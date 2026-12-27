@@ -358,7 +358,6 @@ struct Strings {
   const char* tile_fractional_type_hint;
   const char* screensaver_tile_border;
   // The gesture menu in the Global tab (swipe_gestures.h).
-  const char* swipe_gestures_heading;
   // The theme field (ui_theme.h) and its choices; a tile's own Design field
   // offers the same three.
   const char* theme_label;
@@ -651,10 +650,6 @@ struct Strings {
   // the panel's language).
   const char* head_bar_home_title;
   const char* head_bar_home_auto_hint;
-  const char* edge_left;
-  const char* edge_right;
-  const char* edge_top;
-  const char* edge_bottom;
   const char* factory_pin_label;
   const char* factory_pin_note;
   const char* settings_home_full;

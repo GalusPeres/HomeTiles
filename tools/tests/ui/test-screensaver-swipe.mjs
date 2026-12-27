@@ -27,18 +27,16 @@ const turn = slice(manager, 'void UIManager::turnPage(int step) {', '\n}\n');
 assert.doesNotMatch(turn, /screensaver\(/);
 assert.match(turn, /if \(page >= 0\) \{\s*showPage\(page \+ step\);\s*return;\s*\}/);
 assert.match(slice(manager, 'void UIManager::showPage(int number) {', '\n}\n'), /if \(number < 0 \|\| number > count \|\| number == current\) return;/);
-// The way in: Home's edge swipe, or the one from the bottom edge that goes one
-// level up (test-swipe-one-up.mjs), while Home alone stood on the screen as the
-// finger came down, so neither the end of a swipe to Home nor one over a popup,
-// the overview or a card. Like the edge swipe of its own it opens the
+// The way in: the swipe up from the bottom edge (test-swipe-one-up.mjs) while Home
+// alone stood on the screen as the finger came down, so neither the end of a
+// swipe to Home nor one over a popup, the overview or a card. It opens the
 // screensaver also when it never starts on its own.
 const edge = slice(manager, 'void UIManager::processSettingsGestureMotion(', '\n}\n');
-assert.match(edge, /lv_indev_reset\(input, nullptr\);[\s\S]*?if \(\(access_gesture_action == swipe_gestures::kHome \|\| up\) && home_stood && !access_over_popup\) \{\s*Serial\.println\("\[Swipe\] Home again -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}[\s\S]*?page_preview::close\(\);[\s\S]*?\n  runSwipeAction\(access_gesture_action\);/);
+assert.match(edge, /lv_indev_reset\(input, nullptr\);[\s\S]*?if \(access_gesture_edge == swipe_gestures::kBottomEdge && home_stood && !access_over_popup\) \{\s*Serial\.println\("\[Swipe\] up on Home -> screensaver"\);\s*show_image_screensaver\(\);\s*return;\s*\}[\s\S]*?page_preview::close\(\);[\s\S]*?\n  runSwipeAction\(access_gesture_action\);/);
 assert.match(manager, /self->home_stood = self->active_tab_index == 0 && tileConfig\.getActiveFolderId\(\) == tileConfig\.rootFolderId\(\) &&\s*!tiles_folder_switch_pending\(\) && !page_slide::active\(\) && !page_preview::is_open\(\) &&\s*!status_menu::is_open\(\) && !popup_shell_active\(\);/);
 assert.ok(manager.indexOf('self->home_stood =') < manager.indexOf('self->armPopupGesture(input, pressed_object);'));
 assert.doesNotMatch(edge, /auto_screensaver/);
 const action = slice(manager, 'void UIManager::runSwipeAction(uint8_t action) {', '\n}\n');
-assert.match(action, /case swipe_gestures::kScreensaver:\s*show_image_screensaver\(\);/);
 
 // The overlay is known while it is shown.
 assert.match(read('src/ui/screensaver/image_screensaver.h'), /lv_obj_t\* image_screensaver_overlay\(\);/);
@@ -67,7 +65,7 @@ assert.match(motion, /if \(access_gesture_action == kScreensaverSwipe\) \{\s*pro
 // let go of first (no tap on a tile or the background), then the
 // screensaver closes and Home shows (from Settings too).
 const back = slice(manager, 'void UIManager::processScreensaverSwipeMotion(lv_indev_t* input, bool released) {', '\n}\n');
-assert.match(back, /if \(!swipe_gestures::leaves_screensaver\(configManager\.getConfig\(\)\.home_swipe_edge, dx, dy, kSettingsGestureThreshold\) \|\|\s*!is_image_screensaver_visible\(\)\) \{\s*if \(released\) \{\s*access_gesture_eligible = false;\s*detachSettingsGesturePressedObject\(\);\s*\}\s*return;\s*\}/);
+assert.match(back, /if \(!swipe_gestures::leaves_screensaver\(dx, dy, kSettingsGestureThreshold\) \|\|\s*!is_image_screensaver_visible\(\)\) \{\s*if \(released\) \{\s*access_gesture_eligible = false;\s*detachSettingsGesturePressedObject\(\);\s*\}\s*return;\s*\}/);
 assert.match(back, /if \(!released\) lv_indev_wait_release\(input\);\s*lv_indev_reset\(input, nullptr\);\s*Serial\.println\("\[Swipe\] screensaver -> Home"\);\s*hide_image_screensaver\(\);\s*runSwipeAction\(swipe_gestures::kHome\);/);
 assert.match(action, /if \(active_tab_index == kSettingsTab && \(action == swipe_gestures::kHome \|\| action == swipe_gestures::kBack\)\) \{\s*settings_screen::close_overlays\(\);\s*if \(action == swipe_gestures::kHome\) switchToFolder\(root\);/);
 // Leaving the screensaver runs this one too: it must not open it again.
@@ -87,17 +85,11 @@ using swipe_gestures::leaves_screensaver;
 #define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\\n", __LINE__, #x); return 1; } } while (0)
 int main() {
   constexpr int32_t least = 48;
-  // Home from the bottom edge, or none: down goes out, up stays.
-  for (uint8_t home : {uint8_t(3), uint8_t(4)}) {
-    CHECK(leaves_screensaver(home, 10, 60, least) && !leaves_screensaver(home, 10, -60, least) && !leaves_screensaver(home, 60, 10, least));
-  }
-  CHECK(leaves_screensaver(2, 0, -60, least) && !leaves_screensaver(2, 0, 60, least));
-  CHECK(leaves_screensaver(1, 60, 0, least) && leaves_screensaver(1, 0, 60, least) && !leaves_screensaver(0, 60, 0, least));
-  // From right to left always, never short of the distance nor aslant.
-  for (uint8_t home = 0; home < 5; ++home) {
-    CHECK(leaves_screensaver(home, -60, 20, least));
-    CHECK(!leaves_screensaver(home, -47, 0, least) && !leaves_screensaver(home, 0, 47, least) && !leaves_screensaver(home, 0, 0, least) && !leaves_screensaver(home, 60, 60, least));
-  }
+  // Down, against the way in, or from right to left; up and to the right stay.
+  CHECK(leaves_screensaver(10, 60, least) && !leaves_screensaver(10, -60, least) && !leaves_screensaver(60, 10, least));
+  CHECK(leaves_screensaver(-60, 20, least));
+  // Never short of the distance nor aslant.
+  CHECK(!leaves_screensaver(-47, 0, least) && !leaves_screensaver(0, 47, least) && !leaves_screensaver(0, 0, least) && !leaves_screensaver(60, 60, least));
   std::puts("ok");
   return 0;
 }

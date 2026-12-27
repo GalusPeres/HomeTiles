@@ -91,12 +91,6 @@ for (const marker of [
   // The design as a segmented choice like Tile | Global (user 2026-10-11).
   'global_panel += "<button type=\\"button\\" data-theme=\\"" + String(theme) + "\\" onclick=\\"saveTheme(\'" +',
   '"<input id=\\"screensaverTileBorder\\" type=\\"checkbox\\"> ";',
-  // The gesture menu (swipe_gestures.h): one select per edge, top first, in
-  // the same grid as the fields above so every label lines up.
-  'global_panel += "<div class=\\"gesture-settings\\"><div class=\\"tile-settings-group\\">";',
-  'appendHtmlEscaped(global_panel, tr.swipe_gestures_heading);',
-  'const uint8_t order[swipe_gestures::kEdgeCount] = {2, 3, 0, 1};',
-  '"\\" onchange=\\"saveGestureEdge(this)\\">";',
 ]) assert.ok(html.includes(marker), `global panel HTML: ${marker}`);
 assert.doesNotMatch(html, /global-icon-disc-toggle|global-tile-radius|global-icon-glow|global-tile-color|icon-discs-off|saveIconGlow|saveTileRadius|saveIconDiscs|saveDefaultTileColor/,
   'No removed global field');

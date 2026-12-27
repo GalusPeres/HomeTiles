@@ -826,7 +826,7 @@ void UIManager::armPopupGesture(lv_indev_t* input, lv_obj_t* pressed_object) {
   const bool over_saver = popup_shell_over_screensaver();
 
   uint8_t actions[swipe_gestures::kEdgeCount];
-  swipe_gestures::actions(configManager.getConfig(), actions);
+  swipe_gestures::actions(grid_layout::head_bar(), actions);
   // The left edge's swipe goes to the right: the popup's own.
   actions[static_cast<uint8_t>(SettingsRevealEdge::Left)] = swipe_gestures::kOff;
   const int32_t distance[swipe_gestures::kEdgeCount] = {
@@ -948,7 +948,7 @@ void UIManager::processScreensaverSwipeMotion(lv_indev_t* input, bool released) 
   lv_indev_get_point(input, &current);
   const int32_t dx = current.x - access_gesture_start.x;
   const int32_t dy = current.y - access_gesture_start.y;
-  if (!swipe_gestures::leaves_screensaver(configManager.getConfig().home_swipe_edge, dx, dy, kSettingsGestureThreshold) ||
+  if (!swipe_gestures::leaves_screensaver(dx, dy, kSettingsGestureThreshold) ||
       !is_image_screensaver_visible()) {
     if (released) {
       access_gesture_eligible = false;
@@ -1002,10 +1002,10 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
     return;
   }
 
-  // The armed edge must still open its action (the menu may have changed)
+  // The armed edge must still open its action (the layout may have changed)
   // on the tab it started on.
   uint8_t actions[swipe_gestures::kEdgeCount];
-  swipe_gestures::actions(configManager.getConfig(), actions);
+  swipe_gestures::actions(grid_layout::head_bar(), actions);
   if (active_tab_index != access_gesture_tab || access_gesture_edge >= swipe_gestures::kEdgeCount ||
       actions[access_gesture_edge] != access_gesture_action) {
     access_gesture_eligible = false;
@@ -1014,7 +1014,6 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
   }
 
 #if defined(DEVICE_PAGE_SLIDE)
-  if (access_gesture_action == swipe_gestures::kHome && slideFromEdge(input, tileConfig.rootFolderId(), released)) return;
   if (access_gesture_action == swipe_gestures::kBack && !status_menu::is_open() && slideFromEdge(input, oneBack(), released)) return;
 #endif
 
@@ -1065,15 +1064,11 @@ void UIManager::processSettingsGestureMotion(lv_indev_t* input,
   // swipe cannot turn into a click on the newly opened popup.
   if (!released) lv_indev_wait_release(input);
   lv_indev_reset(input, nullptr);
-  // Home's swipe once more, on Home itself, opens the screensaver (user
-  // 2026-12-23: paging back one too many ended in it), and so does the one up
-  // that led there level by level (user 2026-12-27). Only here: leaving the
-  // screensaver runs Home's action too. A quick second swipe while Home still
-  // comes in is no second one (home_stood).
-  const bool up = access_gesture_action == swipe_gestures::kBack &&
-                  access_gesture_edge == static_cast<uint8_t>(SettingsRevealEdge::Bottom);
-  if ((access_gesture_action == swipe_gestures::kHome || up) && home_stood && !access_over_popup) {
-    Serial.println("[Swipe] Home again -> screensaver");
+  // Up once more, on Home itself, opens the screensaver (user 2026-12-23:
+  // paging back one too many ended in it). A quick second swipe while Home
+  // still comes in is no second one (home_stood).
+  if (access_gesture_edge == swipe_gestures::kBottomEdge && home_stood && !access_over_popup) {
+    Serial.println("[Swipe] up on Home -> screensaver");
     show_image_screensaver();
     return;
   }
@@ -1097,9 +1092,9 @@ uint16_t UIManager::oneBack() const {
   return tile_layouts::page_number(folder) >= 0 ? tileConfig.rootFolderId() : tileConfig.getFolderParent(folder);
 }
 
-// What an edge swipe opens (swipe_gestures.h): Settings (through its PIN),
-// Home, one back or the screensaver. In Settings Home leaves it for Home and
-// Back closes it (user 2026-10-11).
+// What a swipe does (swipe_gestures.h): Settings (through its PIN), one back,
+// or Home for the one that leaves the screensaver. In Settings Home leaves it
+// for Home and Back closes it (user 2026-10-11).
 void UIManager::runSwipeAction(uint8_t action) {
   // Started over a popup: it closes first, like by its X. Back is that
   // alone; a popup that stays (a PIN that refuses, a step back inside it)
@@ -1130,9 +1125,6 @@ void UIManager::runSwipeAction(uint8_t action) {
       break;
     case swipe_gestures::kBack:
       if (folder != root) switchToFolder(oneBack());
-      break;
-    case swipe_gestures::kScreensaver:
-      show_image_screensaver();
       break;
     default:
       return;
@@ -1605,14 +1597,12 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
 
     lv_point_t point{};
     lv_indev_get_point(input, &point);
-    constexpr uint8_t kBottom = static_cast<uint8_t>(SettingsRevealEdge::Bottom);
-    const bool closes_status = over_status && configManager.getConfig().back_swipe_edge == kBottom &&
-                               grid_layout::screen_h() - 1 - point.y < kSettingsGestureCaptureWidth;
+    const bool closes_status = over_status && grid_layout::screen_h() - 1 - point.y < kSettingsGestureCaptureWidth;
     if (over_status && !closes_status && !home_bar::in_head(point.y)) return;
     // The nearest edge with an action within the capture zone
     // (swipe_gestures.h: one action per edge).
     uint8_t actions[swipe_gestures::kEdgeCount];
-    swipe_gestures::actions(configManager.getConfig(), actions);
+    swipe_gestures::actions(grid_layout::head_bar(), actions);
     // Settings does not open itself again.
     if (tab == kSettingsTab) {
       for (uint8_t& action : actions) {
@@ -1632,7 +1622,7 @@ void UIManager::settings_gesture_indev_event_cb(lv_event_t* event) {
     // No edge's own action from over the status card, nor from a head pile,
     // which lies in the top edge's zone and turns up and down itself (user
     // 2026-12-10, b776: turning it opened Settings and left it half turned).
-    if (over_status || head_stack::contains(pressed_object)) edge = closes_status ? kBottom : swipe_gestures::kEdgeOff;
+    if (over_status || head_stack::contains(pressed_object)) edge = closes_status ? swipe_gestures::kBottomEdge : swipe_gestures::kEdgeOff;
     // A control that drags itself keeps its gestures and its taps (the level
     // bar of a dimmer or a cover: level_bar.h). Up to the tab, or the top
     // layer under the overview (a root has no gesture bubbling of its own).

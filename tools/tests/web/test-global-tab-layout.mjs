@@ -15,7 +15,6 @@ const html = readRepoFile('src/web/server/render/web_admin_html.cpp');
 // The markup below mirrors these server lines.
 for (const marker of [
   '<div class=\\"icon-color-segmented choice-row global-theme\\" id=\\"" + theme_id +',
-  'global_panel += "<div class=\\"gesture-settings\\"><div class=\\"tile-settings-group\\">";',
   // The head bar tab (user 2026-10-13): Title and Icon as in a tile's
   // head, then its options one under the other.
   'head_panel += "</h3><div class=\\"tile-head-row\\"><div><div class=\\"tile-title-label\\"><label for=\\"" + head_id +',
@@ -29,12 +28,11 @@ const fit = extractFunction('fitChoiceRow', readAdminDeliverySource());
 
 const L = {
   de: {layout: 'Layout', bar: 'Kopfleiste quer · 6 × 4', design: 'Design', d: 'Dunkel', l: 'Hell', a: 'Automatisch',
-    sw: 'Wischen vom Rand', op: 'Kachel-Deckkraft', edges: ['Oben', 'Unten', 'Links', 'Rechts'], off: 'Aus',
+    op: 'Kachel-Deckkraft',
     head: 'Kopfleiste', toggles: ['Zahnrad für Settings', 'Uhr', 'Seitenübersicht'],
     tabs: ['Kachel', 'Kopfleiste', 'Global'], homeTitle: 'Home-Titel', home: 'Home', icon: 'Icon'},
   fr: {layout: 'Disposition', bar: 'Barre d’en-tête paysage · 6 × 4', design: 'Thème', d: 'Sombre', l: 'Clair',
-    a: 'Automatique', sw: 'Balayages depuis le bord', op: 'Opacité des tuiles', edges: ['Haut', 'Bas', 'Gauche', 'Droite'],
-    off: 'Désactivé', head: 'Barre d’en-tête', toggles: ['Engrenage pour les réglages', 'Horloge', 'Aperçu des pages'],
+    a: 'Automatique', op: 'Opacité des tuiles', head: 'Barre d’en-tête', toggles: ['Engrenage pour les réglages', 'Horloge', 'Aperçu des pages'],
     tabs: ['Tuile', 'Barre d’en-tête', 'Global'], homeTitle: 'Titre de l’accueil', home: 'Accueil', icon: 'Icône'},
 };
 const theme = (cls, t) => `<div class="global-settings-field"><label>${t.design}</label>` +
@@ -45,9 +43,7 @@ const tilePanel = (width, t) => `<div class="tile-settings" data-pane="global" s
   '<label class="inline-checkbox"><input type="checkbox" checked> Border</label>' +
   `<div class="global-settings-field"><label>${t.layout}</label><button type="button" class="layout-choice">` +
   `<span class="layout-current">${t.bar}</span><i class="mdi">e</i></button></div>${theme('global-theme', t)}` +
-  `<div class="gesture-settings"><div class="tile-settings-group">${t.sw}</div>` +
-  t.edges.map(edge => `<div class="global-settings-field"><label>${edge}</label><select class="gesture-edge">` +
-    `<option>${t.off}</option></select></div>`).join('') + '</div></div></section></div></div>';
+  '</div></section></div></div>';
 const headPanel = (width, t) => `<div class="tile-settings" data-pane="head" style="--settings-panel-width:${width}px">` +
   '<div class="icon-color-segmented choice-row panel-tabs" role="tablist">' +
   `<button data-pane="tile">${t.tabs[0]}</button><button data-pane="head">${t.tabs[1]}</button><button data-pane="global">${t.tabs[2]}</button></div>` +
@@ -123,11 +119,6 @@ try {
     }
     for (const button of panel.querySelectorAll('.choice-row button')) {
       check(button.scrollWidth <= button.clientWidth + 0.5, name + ': "' + button.textContent + '" is cut');
-    }
-    for (const caption of panel.querySelectorAll('.global-settings-grid .tile-settings-group')) {
-      check(near(caption.getBoundingClientRect().right, right + 1) || caption.getBoundingClientRect().width > right - left,
-            name + ': caption "' + caption.textContent + '" not across the panel');
-      check(getComputedStyle(caption).textTransform === 'uppercase', name + ': caption unlike the tile settings captions');
     }
     // A list's text in its middle (user 2026-10-13: it sat high).
     for (const select of panel.querySelectorAll('.global-settings-grid select')) {

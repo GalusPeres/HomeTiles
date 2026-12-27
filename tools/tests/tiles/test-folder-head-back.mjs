@@ -117,7 +117,7 @@ assert.match(pull, /if \(access_gesture_start\.x < grid_layout::screen_w\(\) \/ 
 // else below the head.
 assert.match(manager, /const bool over_status = tab == 0 && status_menu::contains\(pressed_object\);\s*if \(!started_on_home && !over_preview && !over_status\) return;/);
 assert.match(manager, /if \(over_status && !closes_status && !home_bar::in_head\(point\.y\)\) return;/);
-assert.match(manager, /if \(over_status \|\| head_stack::contains\(pressed_object\)\) edge = closes_status \? kBottom : swipe_gestures::kEdgeOff;/);
+assert.match(manager, /if \(over_status \|\| head_stack::contains\(pressed_object\)\) edge = closes_status \? swipe_gestures::kBottomEdge : swipe_gestures::kEdgeOff;/);
 assert.match(pull, /if \(!released\) lv_indev_wait_release\(input\);/, 'No tap on what it started on');
 console.log('head pull: ok');
 

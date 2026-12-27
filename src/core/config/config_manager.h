@@ -172,12 +172,10 @@ struct DeviceConfig {
   // Where Settings is parked (user 2026-10-13: each layout decides), bit n
   // for layout n (kSettingsParkedAll).
   uint8_t settings_parked;
+  // Parts of the stored access record; the swipes themselves are the same on
+  // every panel (swipe_gestures.h).
   bool settings_swipe_enabled;
   uint8_t settings_reveal_edge;
-  // The other edge swipes (swipe_gestures.h): an edge 0..3 or kEdgeOff.
-  uint8_t home_swipe_edge;
-  uint8_t back_swipe_edge;
-  uint8_t screensaver_swipe_edge;
   uint8_t settings_pin_salt[pin_access::kSaltSize];
   uint8_t settings_pin_hash[pin_access::kHashSize];
   char settings_pin_value[pin_access::kUserPinMaxDigits + 1];

@@ -35,7 +35,6 @@
 #include "src/tiles/icons/mdi_icon_store.h"
 #include "src/tiles/runtime/tile_icon_disc.h"
 #include "src/ui/screensaver/screensaver_config.h"
-#include "src/core/config/swipe_gestures.h"
 #include "src/ui/tabs/settings/settings_model.h"
 #include "src/ui/tabs/tiles/home_bar.h"
 #include "src/audio/speaker.h"
@@ -1089,40 +1088,6 @@ static void appendTileTabHTML(
       global_panel += "</button>";
     }
     global_panel += "</div></div>";
-    // The gesture menu (swipe_gestures.h, user 2026-10-11): one action per
-    // edge, each action once (tiles/gestures.js swaps on a second use).
-    {
-      uint8_t actions[swipe_gestures::kEdgeCount];
-      swipe_gestures::actions(display, actions);
-      const char* edge_labels[swipe_gestures::kEdgeCount] = {tr.edge_left, tr.edge_right, tr.edge_top, tr.edge_bottom};
-      const char* action_labels[swipe_gestures::kActionCount] = {tr.icon_disc_off, tr.tile_type_settings, tr.home,
-                                                                tr.tile_type_back, tr.panel_tab_screensaver};
-      // Top, bottom, left, right: the usual order of a phone's gestures.
-      const uint8_t order[swipe_gestures::kEdgeCount] = {2, 3, 0, 1};
-      // In the same grid, so every label and field lines up (user
-      // 2026-10-11).
-      // Its caption like the tile settings' (Farbe, Erweitert; user
-      // 2026-10-13).
-      global_panel += "<div class=\"gesture-settings\"><div class=\"tile-settings-group\">";
-      appendHtmlEscaped(global_panel, tr.swipe_gestures_heading);
-      global_panel += "</div>";
-      for (const uint8_t edge : order) {
-        const String id = tab_id + "_gesture_" + String(edge);
-        global_panel += "<div class=\"global-settings-field\"><label for=\"" + id + "\">";
-        appendHtmlEscaped(global_panel, edge_labels[edge]);
-        global_panel += "</label><select class=\"gesture-edge\" id=\"" + id + "\" data-edge=\"" + String(edge) +
-                        "\" data-action=\"" + String(actions[edge]) + "\" onchange=\"saveGestureEdge(this)\">";
-        for (uint8_t action = 0; action < swipe_gestures::kActionCount; ++action) {
-          global_panel += "<option value=\"" + String(action) + "\"";
-          if (actions[edge] == action) global_panel += " selected";
-          global_panel += ">";
-          appendHtmlEscaped(global_panel, action_labels[action]);
-          global_panel += "</option>";
-        }
-        global_panel += "</select></div>";
-      }
-      global_panel += "</div>";
-    }
     global_panel += "</div></section>\n";
   }
   // The head bar's own tab (user 2026-10-13, mockup build/design-mockups/

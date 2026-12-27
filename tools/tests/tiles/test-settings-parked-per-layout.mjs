@@ -23,7 +23,7 @@ assert.match(config, /prefs\.putUChar\("set_parked", normalized\.settings_parked
 assert.match(config, /a\.settings_parked == b\.settings_parked &&/);
 assert.match(config, /a\.settings_tile_snapshot\.view_id == b\.settings_tile_snapshot\.view_id;/);
 assert.equal(config.match(/config\.settings_tile_hidden = false;\s*config\.settings_parked = 0;/g)?.length, 2, 'Both defaults');
-assert.match(config, /void ConfigManager::applySettingsParking\(uint8_t layout\) \{\s*config\.settings_tile_hidden = layout < 3 && \(\(config\.settings_parked >> layout\) & 1\);\s*\/\/[^\n]*\n\s*if \(config\.settings_tile_hidden\) config\.settings_swipe_enabled = true;/);
+assert.match(config, /void ConfigManager::applySettingsParking\(uint8_t layout\) \{\s*config\.settings_tile_hidden = layout < 3 && \(\(config\.settings_parked >> layout\) & 1\);\s*if \(config\.settings_tile_hidden\) config\.settings_swipe_enabled = true;/);
 // Before the tiles load, after the layout of this boot is known.
 assert.match(readRepoFile('HomeTiles.ino'),
   /grid_layout::apply\(configManager\.getConfig\(\)\.layout\);[\s\S]{0,300}configManager\.applySettingsParking\(static_cast<uint8_t>\(grid_layout::active\(\)\)\);[\s\S]*?tileConfig\.load\(\);/);

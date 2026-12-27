@@ -227,9 +227,12 @@ assert.match(read('src/devices/common/rgb_page_slide.h'), /#include <sdkconfig\.
 // reads where a list leads.
 assert.match(body(slide, 'bool init(const Config& config, uint8_t shown) {'), /heap_caps_aligned_alloc\(alignof\(rgb_slide::Item\), places \* sizeof\(rgb_slide::Item\), MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\)/);
 assert.match(body(slide, 'void task(void*) {'), /if \(g_active && since_us\(g_frame_us\) < g_config\.period_us - kHandsOffUs\) prepare\(\);/);
-const begin = body(slide, 'bool begin(const Start& start) {');
-const past = begin.indexOf('if (since_us(g_frame_us) < g_config.period_us - kHandsOffUs) break;');
-assert.ok(past > 0 && past < begin.indexOf('find_loop(current()'), 'past the end it is clear where the DMA is');
+assert.ok(body(slide, 'void wait_past_the_end() {').includes('if (since_us(g_frame_us) < g_config.period_us - kHandsOffUs) break;'));
+for (const start of ['bool begin(const Start& start) {', 'bool begin_list(const ListStart& start) {']) {
+  const begin = body(slide, start);
+  const past = begin.indexOf('wait_past_the_end();');
+  assert.ok(past > 0 && past < begin.indexOf('find_loop(current()'), 'past the end it is clear where the DMA is');
+}
 assert.doesNotMatch(body(slide, 'bool IRAM_ATTR frame_done() {'), /Serial|heap_caps|xSemaphore|g_lists/);
 const device = read('src/devices/common/rgb_sliding_display.h');
 const end = device.slice(device.indexOf('void endSlide(bool forward) {'), device.indexOf('bool sliding() const', device.indexOf('void endSlide(bool forward) {')));

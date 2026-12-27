@@ -10,6 +10,7 @@
 #include "src/devices/common/p4_dsi_page_slide.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_rows.h"
+#include "src/devices/common/p4_list_ring.h"
 #include "src/devices/common/slide_start.h"
 #include "src/devices/page_slide_select.h"
 
@@ -56,6 +57,16 @@ bool ready(PageWay way, Turn turn) { return p4_dsi_page_slide::ready(way, turn.l
 
 bool begin(const Surface& surface, Turn turn, PageWay way, int32_t wanted_head, int32_t strip, uint16_t background, uint16_t edge,
            uint16_t* incoming, uint16_t* shown) {
+  // A list instead of a page: the second framebuffer is not needed.
+  if (const display_slide::ListWindow* window = display_slide::list_window()) {
+    p4_list_ring::Place place;
+    place.screen = shown;
+    place.width = surface.width;
+    place.rows = surface.height;
+    place.lies = turn.lies;
+    place.flipped = turn.flipped;
+    return p4_list_ring::begin(place, *window);
+  }
   p4_dsi_slide::Panel panel;
   panel.width = surface.width;
   panel.rows = surface.height;
@@ -87,7 +98,12 @@ display_slide::Engine engine(bool (*ready)(PageWay),
                              bool (*begin)(PageWay, int32_t head, int32_t strip, uint16_t background, uint16_t edge),
                              void (*end)(bool forward), bool (*active)()) {
   return {ready, begin, p4_dsi_page_slide::follow, p4_dsi_page_slide::open, p4_dsi_page_slide::settle,
-          p4_dsi_page_slide::settled, end, active, report, p4_dsi_page_slide::service, p4_dsi_page_slide::still};
+          p4_dsi_page_slide::settled, end, active, report,
+          [] {
+            p4_dsi_page_slide::service();
+            p4_list_ring::service();
+          },
+          p4_dsi_page_slide::still, p4_dsi_page_slide::lists_ready(false) || p4_dsi_page_slide::lists_ready(true)};
 }
 
 void start(p4_dsi_camera_presenter::Presenter& presenter, Turn (*turn)()) {

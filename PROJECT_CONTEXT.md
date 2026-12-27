@@ -14,19 +14,19 @@ Last reviewed: 2026-12-27
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b9` on (`firmware_version.h`); exFAT HW pending.
+- Test builds: `v0.9.14b10` on (`firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
 - Setup from HA/Claude (`docs-dev/dashboard-remote.md`), screenshot without SD: branch `feature/dashboard-remote`, both repos; S3 b8 ok (page 1.1-2 s), P4 open.
-- v0.9.13, HW pending where not named: Camera tile video (V2/S3/4B ok), night mode #75 (`night_mode.h`; JC8012 V3 ok), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it; P4 v3.x (#193): `p4_work_pages.h`, WS 5, JC8012 V3 ok. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). #204: Guition S3 relays 40/2/1, owner ok.
-- Vacuum tile 29 (#50, `src/types/vacuum/`), Bridge level 6; V2 HW ok, others pending.
+- v0.9.13, HW pending where not named: Camera tile video (V2/S3/4B ok), night mode #75 (`night_mode.h`; JC8012 V3 ok), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, off, all; engine starts with it; P4 v3.x (#193): `p4_work_pages.h`, WS 5, JC8012 V3 ok. Lists on the same switch (`list_glide.h`, b10 HW pending): panel moves them, LVGL draws new rows; not P4 v3.x, bounce S3. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). #204: Guition S3 relays 40/2/1, owner ok.
+- Vacuum tile 29 (#50), Bridge level 6; V2 HW ok.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other clocks: `5c48ffcd`, out.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
-- Power flow tile 28 (`src/types/power_flow/`): nodes in `flow_entities` (lines 6/7: second sensor, HW pending), options in key_code; V2 HW ok.
-- Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code` (`tile_extras.*`, #159).
+- Power flow tile 28: nodes in `flow_entities` (lines 6/7: second sensor, HW pending), options in key_code; V2 HW ok.
+- Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code`.
 - #119 (Guition V1): Helix (`src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
 - Audio page: 4 switches/speaker, limit #182, timer sound + boost 100-200 %. Wake sounds `timer_chime` 5-7 (mic shut 0.57 s). Card text needs Bridge >= b7; V2 card ok; HA STT often empty. HA 2025.10+ beeps for same-area devices.
 - Voice: mic/wake word off on a new panel (b500), on = listens (b852). Mic button: mockup first.

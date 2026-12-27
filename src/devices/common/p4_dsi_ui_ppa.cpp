@@ -164,15 +164,15 @@ Result Client::rotateBegin(p4_dsi_camera_presenter::Presenter& presenter,
 Result Client::rotateBeginInto(uint16_t* framebuffer,
                                int32_t panel_width, int32_t panel_height,
                                int32_t x, int32_t y, int32_t w, int32_t h,
-                               const uint16_t* data, uint8_t rotation, bool upright) {
+                               const uint16_t* data, uint8_t rotation, bool upright, bool swap_bytes) {
   // One rotation at a time: the caller completes a started one first.
   if (pending_.active) return Result::CpuFallback;
-  return submit(framebuffer, panel_width, panel_height, x, y, w, h, data, rotation, upright);
+  return submit(framebuffer, panel_width, panel_height, x, y, w, h, data, rotation, upright, swap_bytes);
 }
 
 Result Client::submit(uint16_t* framebuffer, int32_t panel_width, int32_t panel_height,
                       int32_t x, int32_t y, int32_t w, int32_t h,
-                      const uint16_t* data, uint8_t rotation, bool upright) {
+                      const uint16_t* data, uint8_t rotation, bool upright, bool swap_bytes) {
   if (reinit_at_ms_ && static_cast<int32_t>(millis() - reinit_at_ms_) >= 0) {
     reinit_at_ms_ = 0;
     reset();
@@ -229,6 +229,7 @@ Result Client::submit(uint16_t* framebuffer, int32_t panel_width, int32_t panel_
   }
   oper.scale_x = 1.0f;
   oper.scale_y = 1.0f;
+  oper.byte_swap = swap_bytes;
   oper.mode = PPA_TRANS_MODE_NON_BLOCKING;
   oper.user_data = done_;
 

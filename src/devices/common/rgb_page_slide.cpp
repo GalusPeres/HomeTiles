@@ -44,6 +44,9 @@ bool g_opened = false;
 bool g_forward = false;
 card_grow::Card g_card;
 card_grow::Run g_run;
+rgb_slide::List g_list;            // wanted
+bool g_list_new = false;           // no picture was put together of it yet
+bool g_list_shown = false;         // since begin_list()
 portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 SemaphoreHandle_t g_list_lock = nullptr;
 
@@ -92,6 +95,17 @@ void set_card(int32_t picture) {
 
 // With g_list_lock held.
 void prepare() {
+  if (g_picture.is_list) {
+    portENTER_CRITICAL(&g_lock);
+    const bool fresh = g_list_new;
+    g_list_new = false;
+    if (fresh) g_picture.list = g_list;
+    portEXIT_CRITICAL(&g_lock);
+    // Without a new place the picture goes out again by itself.
+    if (fresh) g_lists.prepare(current(), g_panel, g_picture);
+    g_fresh = true;
+    return;
+  }
   portENTER_CRITICAL(&g_lock);
   const int32_t place = g_picture.is_card ? g_run.next() : g_motion.next(now_us());
   portEXIT_CRITICAL(&g_lock);
@@ -126,7 +140,18 @@ bool refuse(const char* what) {
   return false;
 }
 
+// With g_list_lock held: past the end of a picture, where it is clear which of
+// the lists the DMA goes on with.
+void wait_past_the_end() {
+  for (const uint32_t started = now_us(); now_us() - started < 2 * kHandsOffUs;) {
+    if (since_us(g_frame_us) < g_config.period_us - kHandsOffUs) break;
+    delayMicroseconds(50);
+  }
+}
+
 }  // namespace
+
+const uint32_t kPreparedUs = kPrepareBeforeEndUs;
 
 bool init(const Config& config, uint8_t shown) {
   g_config = config;
@@ -170,16 +195,14 @@ bool init(const Config& config, uint8_t shown) {
 }
 
 bool ready() { return g_ready && !g_active; }
+bool active() { return g_active; }
 
 bool begin(const Start& start) {
   if (!ready() || start.head < 0 || start.head >= g_config.height) return false;
   xSemaphoreTake(g_list_lock, portMAX_DELAY);
   // Near a picture's end the DMA may already hold the way into the list that
-  // would be written: past the end it is clear where it is.
-  for (const uint32_t started = now_us(); now_us() - started < 2 * kHandsOffUs;) {
-    if (since_us(g_frame_us) < g_config.period_us - kHandsOffUs) break;
-    delayMicroseconds(50);
-  }
+  // would be written.
+  wait_past_the_end();
   rgb_slide::Loop loop;
   if (!rgb_slide::find_loop(current(), frame(start.from), g_frame_bytes, valid, loop)) {
     g_ready = false;
@@ -197,6 +220,7 @@ bool begin(const Start& start) {
   g_picture.to = frame(closing ? start.from : start.from ^ 1U);
   g_picture.head = g_picture.from;
   g_picture.is_card = start.is_card;
+  g_picture.is_list = false;
   g_card = start.card;
   // The next picture already uncovers a part of the card.
   if (start.is_card) {
@@ -218,6 +242,69 @@ bool begin(const Start& start) {
   g_active = true;
   xSemaphoreGive(g_list_lock);
   return true;
+}
+
+bool begin_list(const ListStart& start) {
+  // Two pieces in a row at most, and one more in the window's first.
+  if (!ready() || !start.memory || start.length < start.h || start.x < 0 || start.y < 0 || start.w <= 0 || start.h <= 0 ||
+      start.x + start.w > g_config.width || start.y + start.h > g_config.height || start.x % rgb_slide::kStep || start.w % rgb_slide::kStep ||
+      (start.w < g_config.width && start.h > g_config.height - 4)) {
+    return false;
+  }
+  xSemaphoreTake(g_list_lock, portMAX_DELAY);
+  wait_past_the_end();
+  rgb_slide::Loop loop;
+  if (!rgb_slide::find_loop(current(), frame(start.from), g_frame_bytes, valid, loop)) {
+    g_ready = false;
+    xSemaphoreGive(g_list_lock);
+    return refuse("the driver's list was not found again");
+  }
+  g_panel = rgb_slide::Panel();
+  g_panel.width = g_config.width;
+  g_panel.rows = g_config.height;
+  g_panel.flipped = start.flipped;
+  g_picture = rgb_slide::Picture();
+  g_picture.from = g_picture.to = g_picture.head = frame(start.from);
+  g_picture.is_list = true;
+  g_list = rgb_slide::List();
+  g_list.memory = start.memory;
+  g_list.length = start.length;
+  g_list.x = start.x;
+  g_list.y = start.y;
+  g_list.w = start.w;
+  g_list.h = start.h;
+  g_list_new = false;
+  g_list_shown = false;
+  g_opened = false;
+  g_forward = false;
+  g_pictures = 0;
+  g_longest_us = 0;
+  g_late = 0;
+  g_fresh = true;
+  rgb_panel_dma::forget_dry(g_channel);
+  // Without rows of the list yet: the screen as it is.
+  g_lists.begin(loop, current(), g_panel, g_picture);
+  g_active = true;
+  xSemaphoreGive(g_list_lock);
+  return true;
+}
+
+void show_list(int32_t top) {
+  // What changed in it lies in the memory the panel reads.
+  if (g_list_shown && g_list.top == top) return;
+  portENTER_CRITICAL(&g_lock);
+  g_list.top = top;
+  g_list_new = true;
+  g_list_shown = true;
+  portEXIT_CRITICAL(&g_lock);
+}
+
+bool list_taken() {
+  if (!g_active || g_list_new) return !g_active;
+  xSemaphoreTake(g_list_lock, portMAX_DELAY);
+  const bool there = !g_list_new && g_lists.index_of(current()) == g_lists.newest();
+  xSemaphoreGive(g_list_lock);
+  return there;
 }
 
 void open() {

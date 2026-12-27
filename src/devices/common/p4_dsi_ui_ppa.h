@@ -42,11 +42,12 @@ class Client {
   // The same two halves for a board that keeps its framebuffer itself
   // (Waveshare 4B, Arduino_GFX's): the rotation goes into `framebuffer`, and
   // `written` gets the panel rectangle the engine filled while the DMA2D
-  // lease is still held, to drop the CPU cache's lines for it.
+  // lease is still held, to drop the CPU cache's lines for it. `swap_bytes`
+  // for a UI in RGB565_SWAPPED (Tab5).
   Result rotateBeginInto(uint16_t* framebuffer,
                          int32_t panel_width, int32_t panel_height,
                          int32_t x, int32_t y, int32_t w, int32_t h,
-                         const uint16_t* data, uint8_t rotation, bool upright);
+                         const uint16_t* data, uint8_t rotation, bool upright, bool swap_bytes = false);
   Result rotateFinishInto(bool (*written)(int32_t x, int32_t y, int32_t w, int32_t h));
 
   // Where rotate() puts a UI area in the panel's framebuffer.
@@ -60,7 +61,7 @@ class Client {
   void scheduleReinit();
   Result submit(uint16_t* framebuffer, int32_t panel_width, int32_t panel_height,
                 int32_t x, int32_t y, int32_t w, int32_t h,
-                const uint16_t* data, uint8_t rotation, bool upright);
+                const uint16_t* data, uint8_t rotation, bool upright, bool swap_bytes = false);
 
   // The rotation rotateBegin() submitted and rotateFinish() completes.
   struct Pending {

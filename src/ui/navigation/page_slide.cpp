@@ -14,6 +14,7 @@
 #include "src/tiles/config/grid_layout.h"
 #include "src/tiles/config/tile_config.h"
 #include "src/ui/navigation/page_slide_motion.h"
+#include "src/ui/shared/list_glide.h"
 #include "src/ui/shared/touch_rules.h"
 #include "src/ui/shared/ui_surface_style.h"
 #include "src/ui/shared/ui_theme.h"
@@ -339,6 +340,7 @@ void service() {
   });
   // The panel stands still while it tries: the switch arrives first.
   static uint32_t wanted_ms = 0;
+  list_glide::allow(configManager.getConfig().page_slide);
   if (!configManager.getConfig().page_slide) wanted_ms = 0;
   else if (!wanted_ms) wanted_ms = millis() | 1U;
   if (wanted_ms && millis() - wanted_ms >= kSwitchArrivesMs) prepare();

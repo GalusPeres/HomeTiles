@@ -20,6 +20,7 @@
 #include "src/devices/common/display_slide.h"
 #include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/interrupt_time.h"
+#include "src/devices/common/rgb_list_ring.h"
 #include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/slide_start.h"
@@ -187,6 +188,11 @@ bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, u
     delay(1);
   }
   const bool flipped = (g_rotation & 0x03) == 2;
+  // A list instead of a page: the second picture is not needed.
+  if (const display_slide::ListWindow* window = display_slide::list_window()) {
+    g_sliding = rgb_list_ring::begin({0, kPanelWidth, kPanelHeight, flipped}, *window);
+    return g_sliding;
+  }
   p4_dsi_slide::Panel panel;
   panel.width = kPanelWidth;
   panel.rows = kPanelHeight;
@@ -249,7 +255,7 @@ bool startSlides() {
                         longest_us = report.longest_us;
                         late = report.late;
                       },
-                      nullptr});
+                      rgb_list_ring::service, nullptr, true});
   return true;
 }
 

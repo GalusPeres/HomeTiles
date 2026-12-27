@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "src/devices/common/p4_dsi_slide_rows.h"
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
@@ -64,6 +65,7 @@ struct Start {
   // four.
   bool is_card = false;
   card_grow::Card card;
+  bool is_list = false;
 };
 // From the next picture on.
 bool begin(const Start& start);
@@ -81,6 +83,17 @@ bool cards_ready();
 // Opens or closes a card, one panel picture for each of its sizes; settled()
 // tells the end.
 bool begin_card(const Start& start);
+// A list that is scrolled (p4_list_ring.h): each of its pictures is put together
+// beforehand and shown until there is another one. Only on a panel that takes
+// its rows in pieces of whole steps. end() as with a page.
+bool lists_ready(bool lies);
+bool begin_list(const uint16_t* screen, bool lies, const p4_dsi_slide::RowFrame& picture);
+// From the next picture on.
+void show_list(const p4_dsi_slide::RowFrame& picture);
+// The panel reads that one.
+bool list_taken();
+// Nothing is read any more of what a slide or a list had, after end().
+bool idle();
 // Once per loop pass: copies of a page that are complete, and those that are
 // over.
 void service();

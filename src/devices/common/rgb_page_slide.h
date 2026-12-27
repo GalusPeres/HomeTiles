@@ -61,6 +61,25 @@ void end(bool forward);
 // one is free.
 bool left();
 
+// A list that is scrolled (rgb_list_ring.h) instead of a page, and end(false)
+// after it. Until the first show_list() the panel shows the screen.
+struct ListStart {
+  uint8_t from = 0;        // the framebuffer that is shown
+  bool flipped = false;
+  const uint8_t* memory = nullptr;
+  int32_t length = 0;      // rows of the list it holds
+  int32_t x = 0, y = 0, w = 0, h = 0;  // the window on the screen
+};
+bool begin_list(const ListStart& start);
+// With the next picture that is put together the window begins at that row.
+void show_list(int32_t top);
+// The panel reads that one, and nothing of the one before any more.
+bool list_taken();
+// A page, a card or a list is on the panel.
+bool active();
+// So long before a picture begins its list is made.
+extern const uint32_t kPreparedUs;
+
 // From the interrupt at the end of every picture. True: a task woke up.
 bool frame_done();
 

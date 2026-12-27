@@ -59,7 +59,10 @@ bool ready(PageWay, bool) { return true; }
 bool begin(const Start& start) { g_start = start; g_running = true; return true; }
 void open() {} void follow(int32_t, uint32_t, bool) {} void settle(bool, int32_t) {} bool settled() { return true; }
 void end() { g_running = false; } void service() {} bool still() { return false; } Report report() { return {}; }
+bool lists_ready(bool) { return true; }
 }
+// A list that scrolls has a test of its own (test-list-ring-lvgl.mjs).
+namespace p4_list_ring { struct Place; bool begin(const Place&, const display_slide::ListWindow&) { return false; } void service() {} }
 // The Waveshare 4B's driver.
 struct DsiDisplay {
   void* panel_ = this; uint16_t* framebuffers_[2] = {}; uint8_t shown_ = 0; bool hidden_ = false, swap_pending_ = false, sliding_ = false;

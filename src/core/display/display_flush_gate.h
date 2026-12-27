@@ -29,6 +29,8 @@ struct Backend {
 };
 
 inline Backend g_backend = {nullptr, nullptr, nullptr};
+// Whose copy runs: the board's, or that of a scrolled list's own memory.
+inline Backend g_running = {nullptr, nullptr, nullptr};
 // Set once the draw dispatch goes through ready() (install_dispatch()).
 inline bool g_dispatch_gated = false;
 inline bool g_pending = false;
@@ -40,10 +42,14 @@ inline bool armed() {
 }
 
 // For the flush: starts the band's copy in the background when the board can.
-inline bool begin(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
-  if (!armed() || g_pending || !g_backend.begin(x, y, w, h, data)) return false;
+inline bool begin_on(const Backend& backend, int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
+  if (!armed() || g_pending || !backend.begin(x, y, w, h, data)) return false;
+  g_running = backend;
   g_pending = true;
   return true;
+}
+inline bool begin(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
+  return begin_on(g_backend, x, y, w, h, data);
 }
 
 // How long the draw dispatch waited for copies, summed (tile_frame_probe
@@ -64,7 +70,7 @@ inline uint32_t clock_us() {
 // draw buffer; a finished copy is completed here.
 inline bool ready() {
   if (!g_pending) return true;
-  if (!g_backend.done()) {
+  if (!g_running.done()) {
     if (!g_wait_since_us) g_wait_since_us = clock_us() | 1U;
     return false;
   }
@@ -72,7 +78,7 @@ inline bool ready() {
     g_wait_us += clock_us() - g_wait_since_us;
     g_wait_since_us = 0;
   }
-  g_backend.finish();
+  g_running.finish();
   g_pending = false;
   return true;
 }
@@ -81,7 +87,7 @@ inline bool ready() {
 inline void settle() {
   g_wait_since_us = 0;
   if (!g_pending) return;
-  g_backend.finish();
+  g_running.finish();
   g_pending = false;
 }
 

@@ -1,6 +1,7 @@
 #include "src/core/hardware/touch_sample.h"
 #include "src/ui/shared/drag_frames.h"
 #include "src/ui/shared/area_join.h"
+#include "src/ui/shared/list_glide.h"
 #include "src/devices/hidden_ui_frame.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/display/display_flush_gate.h"
@@ -713,6 +714,12 @@ void IRAM_ATTR DisplayManager::flush_cb(lv_display_t *lv_disp, const lv_area_t *
   // The previous band's background copy (display_flush_gate.h) completes
   // before anything else reaches the panel.
   display_flush_gate::settle();
+  // A list the panel moves has a memory of its own.
+  if (list_glide::flush(*area, px_map, is_last_flush)) {
+    commit_display_if_last(lv_disp);
+    lv_display_flush_ready(lv_disp);
+    return;
+  }
   static constexpr uint32_t kMinPixelsForDma = 2048;  // avoid DMA overhead on tiny dirty areas
   static constexpr uint32_t kReverseMinPixels = (SCREEN_WIDTH * SCREEN_HEIGHT) / 8;  // trigger only on large image updates
 #if defined(DEVICE_M5STACKS_TAB5)
@@ -1114,6 +1121,7 @@ bool DisplayManager::init() {
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touch_cb);
   lv_indev_set_display(indev, disp);
+  list_glide::init(disp, indev);
   area_join::attach(disp);
   drag_frames::init(disp);
 #if defined(HOMETILES_POPUP_TIMING)

@@ -9,8 +9,8 @@
 // panel (frame_pace.h) and LVGL gets one place for each of them, which goes
 // with the finger at a speed of its own (drag_point.h). One way for all: no
 // device, chip or panel has a rule of its own here (user 2026-12-23: "wenn wir
-// jetzt jedes einzelne Geraet anpassen muessen"). Taps, lists and swipes keep
-// LVGL's own points.
+// jetzt jedes einzelne Geraet anpassen muessen"). Taps and swipes keep LVGL's
+// own points, and so does a list, unless the panel moves it (list_glide.h).
 namespace drag_frames {
 
 // The display whose frames are paced; once, when it is set up.
@@ -26,5 +26,11 @@ bool touched(int32_t& x, int32_t& y);
 // seen a moment ago; the chip may only have nothing new yet.
 bool may_be_down();
 void released();
+
+// A list the panel moves takes the finger over from here on; its frames keep
+// their own time.
+void list_begins();
+// The next reading is the one for a frame that takes a picture of so long.
+void list_frame(uint32_t period_us);
 
 }  // namespace drag_frames

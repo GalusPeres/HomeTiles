@@ -14,6 +14,7 @@
 #include <rom/cache.h>
 
 #include "src/devices/common/display_slide.h"
+#include "src/devices/common/rgb_list_ring.h"
 #include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_readout.h"
@@ -41,6 +42,11 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   // A page that is pushed off the new one gets a line of `edge` at its rim.
   bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
     if (!slideReady() || strip < 0 || head < 0 || strip > _fb_width || strip + head > _fb_height) return false;
+    // A list instead of a page: the second framebuffer is not needed.
+    if (const display_slide::ListWindow* window = display_slide::list_window()) {
+      sliding_ = rgb_list_ring::begin({active_index_, _fb_width, _fb_height, _rotation == 2}, *window);
+      return sliding_;
+    }
     int32_t x = 0, y = head, w = _fb_width, h = _fb_height - head;
     switch (way) {
       case PageWay::FromRight:
@@ -191,7 +197,8 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       panel.direct = true;
       panel.ready = [] {
         if (display->storage_transition_) return false;
-        display->endSlide(true);
+        // A list goes on where it stands: only its next picture waits.
+        if (!display_slide::list()) display->endSlide(true);
         return true;
       };
       panel.stood = [](uint32_t us) {
@@ -274,7 +281,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
                           longest_us = report.longest_us;
                           late = report.late;
                         },
-                        nullptr});
+                        rgb_list_ring::service, nullptr, true});
   }
 
   // A picture that slipped (rgb_scanout_watch.h) stays shifted until the

@@ -34,10 +34,11 @@ assert.ok(read('.github/workflows/firmware.yml').includes(`\n          for lvgl_
 assert.ok(new RegExp(`\\$elfFlags = \\$buildProfile\\.elfFlags\\n(?:#[^\\n]*\\n)+foreach \\(\\$lvglFunction in @\\('${linked.join("',\\s*'")}'\\)\\) \\{\\n` +
   ' {4}\\$elfFlags = \\("\\$elfFlags -Wl,--wrap=\\$lvglFunction"\\)\\.Trim\\(\\)\\n').test(read('tools/build-firmware-local.ps1')));
 
-// Nothing in the firmware waits for the two events.
+// Nothing in the firmware waits for the two events. The one that wants to know
+// of an area is asked by name (area_hook.h).
 const walk = dir => fs.readdirSync(path.join(root, dir), {withFileTypes: true}).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]);
-const listeners = [...walk('src'), 'HomeTiles.ino'].filter(f => /\.(cpp|h|c|ino)$/.test(f) && !f.endsWith('lvgl_fast_paths.cpp') &&
+const listeners = [...walk('src'), 'HomeTiles.ino'].filter(f => /\.(cpp|h|c|ino)$/.test(f) && !f.endsWith('lvgl_fast_paths.cpp') && !f.endsWith('area_hook.h') &&
   /LV_EVENT_(REFR_REQUEST|INVALIDATE_AREA)/.test(read(f)));
 assert.deepEqual(listeners, [], 'a callback for one of the two events would never be called');
 
@@ -55,6 +56,7 @@ assert.match(display, /static void disp_event_cb\(lv_event_t \* e\)\n\{[\s\S]{0,
 const cpp = String.raw`
 #include <lvgl.h>
 #include <lvgl_private.h>
+#include "src/core/display/area_hook.h"
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -99,6 +101,11 @@ int main() {
   lv_area_t a = {1, 2, 3, 4};
   const int kept = __wrap_lv_display_send_event(d, LV_EVENT_INVALIDATE_AREA, &a) == LV_RESULT_OK &&
                    a.x1 == 1 && a.y1 == 2 && a.x2 == 3 && a.y2 == 4;
+  // A list that scrolls makes it smaller.
+  area_hook::g_narrow = [](lv_area_t* area) { area->x2 = 2; };
+  __wrap_lv_display_send_event(d, LV_EVENT_INVALIDATE_AREA, &a);
+  area_hook::g_narrow = nullptr;
+  if (a.x2 != 2) return 7;
   __wrap_lv_display_send_event(d, LV_EVENT_REFR_READY, nullptr);
   const int requests = g_requests, readies = g_ready;
 

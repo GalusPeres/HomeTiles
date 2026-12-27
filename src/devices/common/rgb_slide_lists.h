@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "src/devices/common/list_ring.h"
 #include "src/ui/navigation/card_grow.h"
 #include "src/ui/navigation/page_way.h"
 
@@ -58,6 +59,15 @@ constexpr int32_t way_length(const Panel& panel, PageWay way) {
 // Two pieces in every row at most.
 constexpr uint32_t most_items(int32_t rows) { return static_cast<uint32_t>(rows) * 2U; }
 
+// A scrolled list (list_ring.h): the window's pixels come out of the list's own
+// memory, as wide as the panel and with the panel's way round.
+struct List {
+  const uint8_t* memory = nullptr;
+  int32_t length = 0;               // rows it holds
+  int32_t x = 0, y = 0, w = 0, h = 0;  // the window on the screen, x and w in kStep
+  int32_t top = 0;                  // the list's row at its upper edge
+};
+
 struct Picture {
   PageWay way = PageWay::FromRight;
   int32_t moved = 0;                // of way_length() pixels
@@ -70,6 +80,9 @@ struct Picture {
   card_grow::Rect at;
   card_grow::Rounding rounding;
   card_grow::From grow = card_grow::From::Middle;
+  // A list instead of a page: `from` holds the screen.
+  bool is_list = false;
+  List list;
 };
 
 // A row of a card's picture. Beside the card both screens are the same, so the
@@ -103,6 +116,25 @@ void card_row(const Panel& panel, const Picture& picture, int32_t row, uint32_t 
   add(picture.from + offset + end, row_bytes - end);
 }
 
+// A row of a list's picture: beside the window the screen, in it the list.
+template <typename Add>
+void list_row(const Panel& panel, const Picture& picture, int32_t row, uint32_t row_bytes, Add add) {
+  const List& list = picture.list;
+  const uint32_t offset = static_cast<uint32_t>(row) * row_bytes;
+  const int32_t line = (panel.flipped ? panel.rows - 1 - row : row) - list.y;
+  if (line < 0 || line >= list.h) {
+    add(picture.from + offset, row_bytes);
+    return;
+  }
+  const int32_t at = list_ring::place(list.top + line, list.length);
+  const uint32_t source = static_cast<uint32_t>(panel.flipped ? list.length - 1 - at : at) * row_bytes;
+  const uint32_t first = static_cast<uint32_t>((panel.flipped ? panel.width - list.x - list.w : list.x) * kPixelBytes);
+  const uint32_t bytes = static_cast<uint32_t>(list.w * kPixelBytes);
+  add(picture.from + offset, first);
+  add(list.memory + source + first, bytes);
+  add(picture.from + offset + first + bytes, row_bytes - first - bytes);
+}
+
 // The picture's pieces in the order the panel wants them; neighbours in memory
 // become one piece.
 template <typename Emit>
@@ -122,6 +154,11 @@ void pieces(const Panel& panel, const Picture& picture, Emit emit) {
   };
   if (picture.is_card) {
     for (int32_t row = 0; row < panel.rows; ++row) card_row(panel, picture, row, row_bytes, add);
+    if (run) emit(run, run_bytes);
+    return;
+  }
+  if (picture.is_list) {
+    for (int32_t row = 0; row < panel.rows; ++row) list_row(panel, picture, row, row_bytes, add);
     if (run) emit(run, run_bytes);
     return;
   }

@@ -68,8 +68,16 @@ uint32_t millis(); uint32_t micros(); void delay(uint32_t ms); void delayMicrose
 #define MALLOC_CAP_SPIRAM 4
 #define MALLOC_CAP_8BIT 8
 void* heap_caps_aligned_alloc(size_t align, size_t bytes, int caps);
+inline size_t heap_caps_get_free_size(int) { return 8 * 1024 * 1024; }
 void* heap_caps_aligned_calloc(size_t align, size_t n, size_t bytes, int caps);
 void heap_caps_free(void* p);
+`,
+    'esp_cache.h': `#pragma once
+#include <cstddef>
+#define ESP_OK 0
+#define ESP_CACHE_MSYNC_FLAG_DIR_C2M 1
+#define ESP_CACHE_MSYNC_FLAG_UNALIGNED 2
+int esp_cache_msync(void* at, size_t bytes, int flags);
 `,
     'freertos/FreeRTOS.h': `#pragma once
 #include <cstdint>
@@ -92,7 +100,7 @@ void vTaskDelay(uint32_t ms); uint32_t ulTaskNotifyTake(int, uint32_t); void vTa
 int xTaskCreatePinnedToCore(void (*f)(void*), const char*, uint32_t, void*, unsigned, void** task, int);
 `,
   },
-  sources: ['src/devices/common/rgb_page_slide.cpp'],
+  sources: ['src/devices/common/rgb_page_slide.cpp', 'src/devices/common/rgb_list_ring.cpp'],
   harness: String.raw`
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -108,16 +116,14 @@ int xTaskCreatePinnedToCore(void (*f)(void*), const char*, uint32_t, void*, unsi
 #include "src/devices/common/display_slide.h"
 #include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/interrupt_time.h"
+#include "src/devices/common/rgb_list_ring.h"
 #include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_slide_lists.h"
 #include "src/devices/common/slide_start.h"
 #include "src/devices/common/turned_copy.h"
 using esp_lcd_panel_handle_t = void*;
 struct esp_lcd_rgb_panel_event_data_t {};
-#define ESP_OK 0
-#define ESP_CACHE_MSYNC_FLAG_DIR_C2M 1
-#define ESP_CACHE_MSYNC_FLAG_UNALIGNED 2
-int esp_cache_msync(void* at, size_t bytes, int flags);
+#include "esp_cache.h"
 void esp_lcd_panel_draw_bitmap(void*, int x0, int y0, int x1, int y1, const uint16_t* data);
 namespace rgb_readout { inline void beforeWrite(int32_t, int32_t, int32_t) {} inline void afterWrite(int32_t, uint32_t) {} }
 Log Serial;
@@ -126,7 +132,12 @@ Log Serial;
 std::map<const uint8_t*, std::vector<uint8_t>> g_memory;
 int g_pictures_taken = 0;
 bool g_no_memory = false;
-void* heap_caps_aligned_alloc(size_t, size_t bytes, int) { return std::malloc(bytes); }
+void* heap_caps_aligned_alloc(size_t, size_t bytes, int caps) {
+  auto* p = static_cast<uint8_t*>(std::malloc(bytes));
+  // In PSRAM the DMA reads what was written back, here too.
+  if (caps & MALLOC_CAP_SPIRAM) { g_memory[p] = std::vector<uint8_t>(bytes, 0xE7); ++g_pictures_taken; }
+  return p;
+}
 void heap_caps_free(void* p) { if (p && g_memory.erase(static_cast<uint8_t*>(p))) --g_pictures_taken; std::free(p); }
 void* heap_caps_aligned_calloc(size_t align, size_t n, size_t bytes, int caps) {
   if (g_no_memory || align % 64 || caps != (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) return nullptr;
@@ -350,6 +361,82 @@ int slide(bool right, bool forward, bool pulled, int from, int to, int pause_ms)
   return 0;
 }
 
+// A list that scrolls (list_glide.h) through the same stream: every picture
+// shows the window at one of its places, whole, and beside it the page.
+constexpr int kTops = 8;  // a picture was put together up to 25 ms before its end
+int g_tops[kTops]; int g_top_count = 0, g_list_seen = 0; bool g_list_exact = true;
+display_slide::ListWindow g_window;
+uint16_t listed(int x, int row) { return static_cast<uint16_t>(0x4000 | ((row * 53 + x) & 0x1FFF)); }
+void look_at_list() {
+  const auto stands = [&](int top) {
+    for (int y = 0; y < g_window.h; ++y) for (int x = 0; x < g_window.w; x += y % 8 ? 11 : 1)
+      if (pixel(g_window.x + x, g_window.y + y) != (top == INT32_MIN ? mark(1, g_window.x + x, g_window.y + y) : listed(x, top + y))) return false;
+    return true;
+  };
+  for (int y = 0; y < H; ++y) for (int x = 0; x < W; x += 5) {
+    const bool in = x >= g_window.x && x < g_window.x + g_window.w && y >= g_window.y && y < g_window.y + g_window.h;
+    if (!in && pixel(x, y) != mark(1, x, y)) { g_bad = "beside the list"; return; }
+  }
+  for (int i = 0; i < std::min(g_top_count, kTops); ++i) if (stands(g_tops[i])) { ++g_list_seen; return; }
+  if (!g_list_seen && stands(INT32_MIN)) return;  // the page, until the list's first picture
+  g_bad = "the list in two places";
+}
+int scroll(bool alone) {
+  g_look = nullptr;
+  draw(1); delay(60);
+  g_window = {alone ? 0 : 120, 140, alone ? W : 600, 400, alone};
+  g_top_count = g_list_seen = 0;
+  if (!display_slide::begin_list(g_window)) return fail("no list");
+  const display_slide::ListRing* ring = display_slide::list();
+  if (!ring || !display_slide::active() || ring->window.w != g_window.w || ring->rows < g_window.h + 100) return fail("its memory");
+  g_look = look_at_list;
+  const auto write = [&](int row, int rows) {
+    std::vector<uint16_t> band;
+    for (int done = 0; done < rows; done += 30) {
+      const int here = std::min(30, rows - done);
+      band.resize(static_cast<size_t>(g_window.w) * here);
+      for (int r = 0; r < here; ++r) for (int x = 0; x < g_window.w; ++x) band[static_cast<size_t>(r) * g_window.w + x] = listed(x, row + done + r);
+      if (!ring->write(0, row + done, g_window.w, here, band.data())) return false;
+    }
+    return true;
+  };
+  const auto show = [&](int top) { g_tops[g_top_count++ % kTops] = top; ring->show(top); };
+  int top = 0, sent = 0, before = 0;
+  if (!write(0, g_window.h)) return fail("write");
+  show(0);
+  for (int step = 0; step < 220 && !g_bad; ++step) {
+    const int by = step % 60 < 30 ? std::rand() % 40 : -(std::rand() % 40);
+    top += by;
+    // As list_glide.cpp's hold_back(): nothing the panel still reads is written over.
+    if (std::abs(top - before) > ring->rows - g_window.h - 4) for (int i = 0; i < 60 && !ring->taken(); ++i) delay(1);
+    if (ring->taken()) before = sent;
+    if (by > 0 && !write(top + g_window.h - by, by)) return fail("write");
+    if (by < 0 && !write(top, -by)) return fail("write");
+    show(top);
+    sent = top;
+    delay(static_cast<uint32_t>(6 + std::rand() % 20));
+    // The page under the list is drawn for later, out of sight.
+    if (step % 40 == 7) draw(1, g_window.x + 8, g_window.y + 8, 64, 40);
+  }
+  delay(60);
+  if (g_bad) return fail("scrolling");
+  if (!ring->taken() || !g_list_seen) return fail("not there", g_list_seen);
+  const int seen = g_list_seen;
+  g_top_count = 1; g_tops[0] = top;  // at rest: nothing but its last place
+  delay(80);
+  if (g_bad || g_list_seen <= seen) return fail("at rest");
+  g_look = nullptr;
+  display_slide::end_list();
+  if (display_slide::active() || display_slide::list()) return fail("still active");
+  delay(60);
+  if (!all(1)) return fail("the page after the list");
+  // Its memory goes back a while later.
+  const int taken = g_pictures_taken;
+  for (int i = 0; i < 80; ++i) { display_slide::service(); delay(50); }
+  if (g_pictures_taken != taken - 1) return fail("its memory stays", g_pictures_taken);
+  return 0;
+}
+
 int main() {
   g_framebuffer = newPicture();
   std::memset(g_framebuffer, 0, kFrameBytes);
@@ -446,6 +533,7 @@ int main() {
       ++slides;
     }
     draw(1); delay(60);
+    for (bool alone : {true, false, true}) if (const int bad = scroll(alone)) return bad;
   }
   std::printf("%ld %ld %ld\n", slides, full, g_count);
 }

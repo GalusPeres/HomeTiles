@@ -161,6 +161,7 @@ namespace p4_dsi_camera_presenter { class Presenter { public:
 #include "src/devices/common/p4_dsi_page_slide.h"
 #include "src/devices/common/p4_dsi_slide_engine.h"
 #include "src/devices/common/p4_dsi_slide_rows.h"
+#include "src/devices/common/p4_list_ring.h"
 constexpr uint16_t kOldMark = 0xDEAD, kGround = 0x1111, kEdge = 0x2222;
 p4_dsi_page_slide::Start g_start;
 std::vector<uint16_t> shown, incoming, shown_synced, incoming_synced;
@@ -180,7 +181,10 @@ bool ready(PageWay, bool) { return true; }
 bool begin(const Start& start) { g_start = start; return true; }
 void open() {} void follow(int32_t, uint32_t, bool) {} void settle(bool, int32_t) {} bool settled() { return true; }
 void end() {} void service() {} bool still() { return false; } Report report() { return {}; }
+bool lists_ready(bool) { return true; }
 }
+// A list that scrolls has a test of its own (test-list-ring-lvgl.mjs).
+namespace p4_list_ring { bool begin(const Place&, const display_slide::ListWindow&) { return false; } void service() {} }
 int main() {
   long pictures = 0;
   constexpr int32_t kWidth = 80, kRows = 128, kStrip = 24;

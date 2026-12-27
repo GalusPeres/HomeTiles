@@ -28,6 +28,10 @@ uint32_t g_next_us = 0;   // the start of the next picture's frame
 uint32_t g_placed_us = 0; // the last one the control got its place for
 bool g_down = false;
 bool g_control = false;   // the finger is on a control that is dragged
+bool g_list = false;      // the finger scrolls a list the panel moves
+uint32_t g_list_frame_us = 0;  // its next frame's picture, until it was read
+DragFollower::Place g_raw;     // the finger as LVGL would see it
+DragFollower::Place g_apart;   // from the place that follows it to there, as the list took over
 bool g_noted = false;     // the driver notes the chip's own points (touch_sample.h)
 DragFollower::Place g_place;
 uint32_t g_sample_us = 0;
@@ -156,7 +160,7 @@ bool touched(int32_t& x, int32_t& y) {
   g_seen_us = now_us;
   if (!g_down) {
     g_down = true;
-    g_control = false;
+    g_control = g_list = false;
     // An upright layout turns only LVGL's point.
     g_noted = noted && LV_ABS(sample.x - x) <= kSamePlace && LV_ABS(sample.y - y) <= kSamePlace;
     g_place = {x, y};
@@ -178,12 +182,37 @@ bool touched(int32_t& x, int32_t& y) {
 #endif
     }
   }
-  if (!g_control) return false;
+  g_raw = {x, y};
+  if (g_list) {
+    if (g_list_frame_us) g_place = g_follower.follow(now_us, g_list_frame_us);
+    g_list_frame_us = 0;
+    x = g_place.x + g_apart.x;
+    y = g_place.y + g_apart.y;
+    return true;
+  }
+  if (!g_control) {
+    // It goes along all the time: a list may take over in the middle.
+    if (now_us - g_placed_us >= kUsualPictureUs) {
+      g_placed_us = now_us;
+      g_place = g_follower.follow(now_us, kUsualPictureUs);
+    }
+    return false;
+  }
   step(now_us);
   x = g_place.x;
   y = g_place.y;
   return true;
 }
+
+void list_begins() {
+  if (!g_down || g_control || g_list) return;
+  // From where LVGL has the finger, so the list does not jump.
+  g_list = true;
+  g_list_frame_us = 0;
+  g_apart = {g_raw.x - g_place.x, g_raw.y - g_place.y};
+}
+
+void list_frame(uint32_t period_us) { g_list_frame_us = period_us; }
 
 bool may_be_down() {
   return g_control && micros() - g_seen_us < kLiftedUs;
@@ -195,7 +224,7 @@ void released() {
   if (g_control) report_drag();
 #endif
   g_down = false;
-  g_control = false;
+  g_control = g_list = false;
   if (g_reading) lv_timer_set_period(g_reading, g_reading_ms);
   g_reading = nullptr;
   if (!g_usual_ms) return;

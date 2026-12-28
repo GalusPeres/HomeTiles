@@ -23,7 +23,9 @@ timings and the tile grid (6x4, as on the other 1024x600 boards) changed.
 
 In `src/video/camera_stream.cpp` this board holds two popup frames instead of
 three: with three, about 70 KB of PSRAM were left and the 256 KB JPEG input
-buffer could not be allocated (`input-memory-failed`).
+buffer could not be allocated (`input-memory-failed`). Opened from a full
+page, free PSRAM is also fragmented, so the JPEG input buffer is 128 KB here
+instead of 256 KB.
 
 ## Verification status
 
@@ -33,7 +35,7 @@ Built on macOS with arduino-cli 1.6.1 and arduino-esp32 4.0.0, with the
 patches and flags of `.github/workflows/firmware.yml`. Not built by CI yet.
 
 * `HomeTiles.ino.bin`: 5337072 bytes, SHA256
-  `f8f65fa38ea36a4a99943e6668ad9e7d2db2fc62828ecaefdf73709bf8f161d6`
+  `fa84c01e8c7522becea845af18f861a5e3102dff4213886421e484aea744b889`
 
 ### On the board (USB flash of the app image, Bridge v0.9.13)
 

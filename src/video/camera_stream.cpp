@@ -77,7 +77,13 @@ namespace {
 
 constexpr uint16_t kWidth = camera_geometry::kWidth;
 constexpr uint16_t kHeight = camera_geometry::kHeight;
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B)
+// Opened from a full page, no free PSRAM block holds 256 KB beside the popup
+// frames. Frames of this panel are far below 128 KB (popup about 15 KB).
+constexpr size_t kMaxJpegBytes = 128U * 1024U;
+#else
 constexpr size_t kMaxJpegBytes = 256U * 1024U;
+#endif
 // One buffer remains the protected LVGL fallback while PPA presents a second.
 // A third buffer lets the decoder reserve the next frame instead of silently
 // dropping it during that ~25 ms presentation window.

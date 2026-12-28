@@ -41,6 +41,8 @@ assert.match(read(`${dir}/hardware_io_profile.h`), /kHardwareIoProfile\{\}/);
 const stream = read('src/video/camera_stream.cpp');
 assert.match(stream,
   /#if defined\(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B\)\n(?:\/\/[^\n]*\n)*constexpr uint8_t kFrameBufferCount = 2;\n#else\nconstexpr uint8_t kFrameBufferCount = 3;/);
+assert.match(stream,
+  /#if defined\(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B\)\n(?:\/\/[^\n]*\n)*constexpr size_t kMaxJpegBytes = 128U \* 1024U;\n#else\nconstexpr size_t kMaxJpegBytes = 256U \* 1024U;/);
 // With two, a Ready frame stays until the UI loop has shown it.
 assert.match(stream, /if \(selected < 0 && kFrameBufferCount > 2\) \{/);
 

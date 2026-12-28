@@ -20,7 +20,7 @@ for (const name of fs.readdirSync(path.join(repoRoot, 'src/devices')).sort()) {
   assert.ok(start && Number(start[1]) > 0, `${name}: the start picture needs a brightness`);
   if (/esp_lcd_panel_rgb\.h|esp_panel|Arduino_GFX_Library/.test(text) && /void \w*:*applyBrightness\(|void applyBacklight\(/.test(text)) drivers.push({name, text, start: start[1]});
 }
-assert.equal(drivers.length, 10, drivers.map((driver) => driver.name).join(', '));
+assert.equal(drivers.length, 11, drivers.map((driver) => driver.name).join(', '));
 
 const take = (text, name) => {
   const at = text.search(new RegExp(`^ *(?:static )?(?:void|uint8_t) (?:\\w+::)?${name}\\(`, 'm'));

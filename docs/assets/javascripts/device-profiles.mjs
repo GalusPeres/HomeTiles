@@ -338,6 +338,15 @@ export const DEVICE_PROFILES = Object.freeze([
     "hardwareCheck": "The board is ESP32-S3-Touch-LCD-4 revision 4.0 with the CH32V003 helper MCU. Earlier revisions and LCD-4B use different hardware."
   }),
   Object.freeze({
+    "key": "waveshare_s3_touch_lcd_5b",
+    "buildProfile": "waveshare_s3_touch_lcd_5b",
+    "label": "Waveshare ESP32-S3 Touch LCD 5B (experimental)",
+    "chipFamily": "ESP32-S3",
+    "flashSize": 16777216,
+    "status": "validation-pending",
+    "hardwareCheck": "The board is the Waveshare ESP32-S3-Touch-LCD-5B with a 5 inch 1024x600 RGB display and a GT911 touch controller (not the 800x480 ESP32-S3-Touch-LCD-5)."
+  }),
+  Object.freeze({
     "key": "waveshare_s3_touch_lcd_7",
     "buildProfile": "waveshare_s3_touch_lcd_7",
     "label": "Waveshare ESP32-S3 Touch LCD 7 (experimental)",

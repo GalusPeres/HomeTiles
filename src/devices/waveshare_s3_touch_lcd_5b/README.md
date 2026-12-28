@@ -41,6 +41,7 @@ Checked:
 
 * Boots; web admin reports this board; pages and tiles of the previous
   firmware are kept; Wi-Fi and the Bridge link connect
+* Touch: tapping tiles and closing a popup (owner)
 * Views switched from Home Assistant; display standby on and off (by entity
   state, not watched)
 * Camera popup (552x310): 3.4 to 3.9 frames per second shown, also through a
@@ -49,7 +50,6 @@ Checked:
 
 Not checked with this build:
 
-* Touch
 * Full screen camera, upright layouts, page slides
 * Update through the web admin, factory image / web installer
 * microSD (not supported)

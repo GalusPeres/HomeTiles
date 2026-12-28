@@ -427,7 +427,11 @@ static inline String normalizeFlowUse(const String& value) {
     if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') || icon.length() >= kFlowIconMax) return entity;
     icon += c;
   }
-  return icon.length() ? entity + "\t" + icon : entity;
+  if (icon.length()) {
+    entity += '\t';
+    entity += icon;
+  }
+  return entity;
 }
 
 static inline void normalizeFlowEntities(Tile& tile) {

@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 40 px
  * Bpp: 4
- * Opts: --bpp 4 --format lvgl --lv-include lvgl.h --size 40 --font C:\Users\seb_w\AppData\Local\Temp\Inter-4.1\extras\ttf\Inter-Regular.ttf --no-compress -r 0x20-0x7E -r 0xA0-0xFF -r 0x0100-0x017F -r 0x2000-0x206F -r 0x20AC --lv-font-name ui_font_40 -o C:\Users\seb_w\AppData\Local\Temp\hometiles-inter-test\lvgl\ui_font_40.c
+ * Opts: --bpp 4 --format lvgl --lv-include lvgl.h --size 40 --font Inter-Regular.ttf --no-compress -r 0x20-0x7E -r 0xA0-0xFF -r 0x0100-0x017F -r 0x2000-0x206F -r 0x20AC --lv-font-name ui_font_40 -o ui_font_40.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

@@ -31,5 +31,9 @@ ruy), BSD-3-Clause (kissfft); texts in `licenses/`.
 
 ## SHA-256
 
-- `lib/esp32p4/libhometiles_tflm.a`: `10c9be2b5ef77131e19a2ed763fa13457ab85da8eafeb147309353644a82afea`
-- `lib/esp32p4_es/libhometiles_tflm.a`: `21c488ad47de197cdfd77a256b4f23ee029f9de16434b8e34462d75375f4b325`
+- `lib/esp32p4/libhometiles_tflm.a`: `7cf31b8b5bcb07f704be3ef570011dfb3a93bf4aec79aeef26714fe57c408635`
+- `lib/esp32p4_es/libhometiles_tflm.a`: `da9807a744486c93de1aa85cc9999fc39d438b658ee561df389d1fc459c7d290`
+
+The objects carry neutral paths (`C:/build/____/...`) in place of the folders
+they were compiled in: run `node tools/neutral-build-paths.mjs` after building
+one anew, then write its new SHA-256 here.

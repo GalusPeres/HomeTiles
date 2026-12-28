@@ -81,19 +81,23 @@ build without warnings with `-Wall -Wextra`.
 
 Patch hashes are taken over LF text.
 
-- `esp32p4-libs/port_esp_hosted_host_os.c.obj`: `091070684d14180c2c44ced519c1e01e786e49f9a66a83634b06dc3ac655178b`
-- `esp32p4-libs/rpc_core.c.obj`: `377215a4d4338211e86aab8ec1385022a59092f2089c6f1cbe35bc05fc473a5f`
-- `esp32p4-libs/rpc_slave_if.c.obj`: `2fc0faa096e5130b0cc129506362fc6116e870aafaf98874711915ee2df9f245`
-- `esp32p4-libs/rpc_wrap.c.obj`: `1c5ab5a4f7f1e6f45196ffbd4cdaa2997370663b700df6e5f1bb1c9ba114ed81`
-- `esp32p4-libs/sdio_drv.c.obj`: `d41f2a8f7c271c03a6f9cad821b4864b4c2f4ff6bffea31ddf4e55b241b16783`
-- `esp32p4_es-libs/port_esp_hosted_host_os.c.obj`: `77c188821f525b2b533ce96f3e44da0d4f4aa58360bb822e5c97849c566d5316`
-- `esp32p4_es-libs/rpc_core.c.obj`: `4167d16f5a92195c62cd049b3e2aa8185e646ee7be6b64d4fa2799e693abef9c`
-- `esp32p4_es-libs/rpc_slave_if.c.obj`: `d3b383a87aef8f0e40fd5853de417298e08cc1f66a141a618f2b2ec784c035a2`
-- `esp32p4_es-libs/rpc_wrap.c.obj`: `88f721f59c4b6a210314a3f73bc69ef0a45e85b2a6e2b358f609918342191adf`
-- `esp32p4_es-libs/sdio_drv.c.obj`: `48dcd9c744e8a97a63c32d7c38ec2b69d4735c66b57d72711b36815ab29084b7`
+- `esp32p4-libs/port_esp_hosted_host_os.c.obj`: `26268d40ccc96bdc37f62ee1976027b2063d6df7d00f5d6461ad3867ca60eeea`
+- `esp32p4-libs/rpc_core.c.obj`: `0156f59588101a32f6c52e0a6ea02991332fc7af20e8a8762dcf80c586f33ad3`
+- `esp32p4-libs/rpc_slave_if.c.obj`: `755286f3c874428f79d9e5fbcd1f4cdfa25d7074db86209cfaf1ac00336c9113`
+- `esp32p4-libs/rpc_wrap.c.obj`: `c1e939d7f028805d74089e4bf9baf17b99558afa48c63cd2d30a9f4bf4527ebe`
+- `esp32p4-libs/sdio_drv.c.obj`: `27069ef11ddc1e6096e199ec698251d829a6dba5f326c5118c0da3219df14915`
+- `esp32p4_es-libs/port_esp_hosted_host_os.c.obj`: `2b15311c577b90735b23c8e36296bfa85f3d346fbd7661218a64c688451fcfbe`
+- `esp32p4_es-libs/rpc_core.c.obj`: `0252a930670c659636d152b51b64dd335af62858197703b8843354d9f707124f`
+- `esp32p4_es-libs/rpc_slave_if.c.obj`: `f2a70f11f4491b074fbf54513dc1ca93626648bb0717c96b1210a08d1dbd58b5`
+- `esp32p4_es-libs/rpc_wrap.c.obj`: `088906b434bed511e9b0e15e3fdbe3afba1d02280f471793af4c8974b613afe7`
+- `esp32p4_es-libs/sdio_drv.c.obj`: `d1b97367d95e89063582622c4230463f459a16ea5fe42c6c5627e2d3fd757af0`
 - `guition-jc8012-rx-single-block.patch`: `2f574ce565a85cf798f446af9c9b32438bd249f9bb370cabb5921c46b596507c`
-- `guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj`: `e53d364ae383cd8422dac2f44fe986ab8edeea09bba75ede61dc1c265bef200b`
+- `guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj`: `0a1278a55ddb5c2ecbe2ec13882f91fb0c0d5ac36a354cf27f981fb4baa0ff3f`
 - `hometiles-rx-rpc-2.13.1.patch`: `005244c0777d3aa00befcbdc119b82907c27b60756d7162ec87728bea3633337`
 - `issue-167-sdio-workarounds-2.13.1.patch`: `ecca126ec1d7dfd7d1af3dd71d1d0831bfc451f9b93c7123c32b55f45e53e3d6`
 - `rpc-sync-serialization-2.13.1.patch`: `f03eff3c326191656ddb06c90c6aa2fef95afb452b4d5cd3a28184e381b0181a`
 - `stock/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj`: `58ee1c379d6e2de1424ee5bbe5b7d3dbaf62718e2d0f98a4e7bbfca8f28728c8`
+
+The objects carry neutral paths (`C:/build/____/...`) in place of the folders
+they were compiled in: run `node tools/neutral-build-paths.mjs` after building
+one anew, then write its new SHA-256 here.

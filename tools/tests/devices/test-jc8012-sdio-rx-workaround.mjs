@@ -82,7 +82,7 @@ assert.equal(
   sha256(
     'tools/esp-hosted-4.0.0-fixes/guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj',
   ),
-  'e53d364ae383cd8422dac2f44fe986ab8edeea09bba75ede61dc1c265bef200b',
+  '0a1278a55ddb5c2ecbe2ec13882f91fb0c0d5ac36a354cf27f981fb4baa0ff3f',
 );
 assert.ok(fs.readFileSync(path.join(root,
   'tools/esp-hosted-4.0.0-fixes/guition-jc8012-rx-single-block/esp32p4_es-libs/port_esp_hosted_host_sdio.c.obj'))

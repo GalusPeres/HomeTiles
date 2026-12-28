@@ -71,19 +71,23 @@ build and the firmware workflow check it.
 
 ## SHA-256
 
-- `esp32p4-libs/diskio.c.obj`: `63d530bf28e4516a7a700a19b67085b1cf8816d8eb8e1cde1192513a30dcd820`
-- `esp32p4-libs/ff.c.obj`: `ec55e753052c9f4bd449f2ab86ddf1de6f70f071c605cfebbd478512af117a6e`
-- `esp32p4-libs/vfs_fat.c.obj`: `af4e8dbd18c4517e7c3105c3446c04a73c76cef80a4adb7f8b844c97cd07c5e9`
-- `esp32p4-libs/vfs_fat_sdmmc.c.obj`: `e6c631a34cc5c53e7c1f426b0b191fe27c238ee72ee68abd3e61c75a9eadbb50`
-- `esp32p4_es-libs/diskio.c.obj`: `6f7e7ebcf083fba7f20b3beb1363157e85a670e722dbdab7a3cfff9c27f85aeb`
-- `esp32p4_es-libs/ff.c.obj`: `9aaa4a93f1f96bb16967edb2bfa51d0538aa31a51f618b155fb12743e7a7a2eb`
-- `esp32p4_es-libs/vfs_fat.c.obj`: `ad403a3d62189e9c3465d59bfd6bce07dd63882a02992bb3009b81000953b31d`
-- `esp32p4_es-libs/vfs_fat_sdmmc.c.obj`: `a4f14fdf334e0d4536e08c7a5e3ab6ba2aff1126cad713990347bbf6e6c741a3`
-- `esp32s3-libs/diskio.c.obj`: `ee30526b86c8f456a864294456db53d424fd80929564919ef10bc7dce0a427ff`
-- `esp32s3-libs/ff.c.obj`: `02ee644ca13b55d6fa0f821e66b629f5be6c633d10d9f5ef2b927a0bf2476a0f`
-- `esp32s3-libs/vfs_fat.c.obj`: `cfb8a5326e1d85962b29f587ea70ee4c0213177109dafcc1bfc19dc64afacada`
-- `esp32s3-libs/vfs_fat_sdmmc.c.obj`: `ab8dd9566b6f0a92de0b2bb252068e7119491b1e87860dd2863befc953d74dec`
-- `esp32s31-libs/diskio.c.obj`: `8acf0646dc4eba94fdb1cd257dba2f35e67e4cad7d6d01f3e69d7bcdb1db0ad7`
-- `esp32s31-libs/ff.c.obj`: `31025c9d2881cdfa399e64703839d8b77cb6d2f6b58a1a6de0e3a29900114077`
-- `esp32s31-libs/vfs_fat.c.obj`: `23544176f59fd7cdae90766e50dd3c2a07a539c5d54015e6815b74da7b76bac2`
-- `esp32s31-libs/vfs_fat_sdmmc.c.obj`: `fd0cb2dc758016af498a24ce94d50919d1eb8459511368f1aadf8b4ba4192b8e`
+- `esp32p4-libs/diskio.c.obj`: `9799976d252236b8e5a6cbd0207a6b244185dee6d1dc383b2f646c1d14e3c7fa`
+- `esp32p4-libs/ff.c.obj`: `97572af3b612103aa72b36d7d5076bfd1b7b78889665e126135cced432f26d3c`
+- `esp32p4-libs/vfs_fat.c.obj`: `60bf4500a9fcc2d9ef55cdbe510052be146a25e0d6d5f22c6f173ee13e1b8633`
+- `esp32p4-libs/vfs_fat_sdmmc.c.obj`: `940aedea414778ed2441a2b0b0c7cd3685e1f9b6141d2ae9b1b60d300c6a2965`
+- `esp32p4_es-libs/diskio.c.obj`: `527a2de292f0d2151b57602a66ec57091f27c2054d572cf01df02ebdbe72073c`
+- `esp32p4_es-libs/ff.c.obj`: `c0a1d304cdd1afb5191ff3675d519e13dce29034ff498493e560a6649376e395`
+- `esp32p4_es-libs/vfs_fat.c.obj`: `f3c344b8e7c74976a1c083b4e552cbc501184c2c95e7e28cccc6c82a50ce65a0`
+- `esp32p4_es-libs/vfs_fat_sdmmc.c.obj`: `926beb803bd696489367fdcd17dabee137fe05bfb4f22bc4e929ea50bcb9cbd2`
+- `esp32s3-libs/diskio.c.obj`: `ddc679e0cb02d7577c2e093ef3dc754c6ef009fc881f09d00e3adba88197ec72`
+- `esp32s3-libs/ff.c.obj`: `54d57ee19df10cf9d5c50a5199c4fe4a113f9ef23cb2f3d2892aaa8a615ec3d9`
+- `esp32s3-libs/vfs_fat.c.obj`: `e7ded6b8a33cc53a843340fa3b1f6883ec717019f733472d0e49cd58ec62441f`
+- `esp32s3-libs/vfs_fat_sdmmc.c.obj`: `974c962db3c7e078b47aff17a7106815e0dad6751b0c140358c225703aa9ea46`
+- `esp32s31-libs/diskio.c.obj`: `d163850c0f5d4503ad5dadf3bffa15483df214d9eaaead2f929075fe383ea671`
+- `esp32s31-libs/ff.c.obj`: `b5f55a8daafa04924b7fe2c99df4b2b08fa2209e0c2e14410c7871685a2c4501`
+- `esp32s31-libs/vfs_fat.c.obj`: `608ad227dbf0cfc00c565263f19863a93f984685c94fe75c5c8639d5c678a2fc`
+- `esp32s31-libs/vfs_fat_sdmmc.c.obj`: `c684ee4677f51020cddb8c98d77389548b739c431fa73ef524e0a1b4d67c2000`
+
+The objects carry neutral paths (`C:/build/____/...`) in place of the folders
+they were compiled in: run `node tools/neutral-build-paths.mjs` after building
+one anew, then write its new SHA-256 here.

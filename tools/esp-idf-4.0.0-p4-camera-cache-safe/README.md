@@ -31,7 +31,11 @@ RAM only, as before.
 ## SHA-256
 
 - `dw_gdma-config-transfer-iram.patch`: `d69e3838a6b1ae93acc640abada926909cf170040310aec9a4a6c79f659030fc`
-- `esp32p4-libs/dw_gdma.c.obj`: `466884f697472c0007aacae8f72b5283529aff89628c681eed195fed383c82d8`
-- `esp32p4-libs/esp_cam_ctlr_csi.c.obj`: `fb7fecdcc21dfb254d9cb3b115d08137b46ab3d537d4a88c42959773d29ae9c0`
-- `esp32p4_es-libs/dw_gdma.c.obj`: `c921e61e7455452034cfb795e1c67d9acb284a597e2c39acdd8a2867e0f54c78`
-- `esp32p4_es-libs/esp_cam_ctlr_csi.c.obj`: `7ec2b0832dbb0d7d27643a135a39c4c0e372d893bd777ecfa24d0c42c5f16634`
+- `esp32p4-libs/dw_gdma.c.obj`: `128a9208c4ba296c0e30e64f226f3c2ac18a13edb6f0416aff63ffc093fd9689`
+- `esp32p4-libs/esp_cam_ctlr_csi.c.obj`: `0c5692b3fb2ff66824af34269390747fc933dcdbc3391732e5c005ae30a34de3`
+- `esp32p4_es-libs/dw_gdma.c.obj`: `3f12e4179629f520504a7d234be7e349a4c2c64ba1053dfc82d3214e16bdabcd`
+- `esp32p4_es-libs/esp_cam_ctlr_csi.c.obj`: `c2404f8a34643825f4f55a0ef2aefd87410a303227bb6196ff944c96eeb8de1b`
+
+The objects carry neutral paths (`C:/build/____/...`) in place of the folders
+they were compiled in: run `node tools/neutral-build-paths.mjs` after building
+one anew, then write its new SHA-256 here.

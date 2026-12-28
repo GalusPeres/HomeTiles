@@ -4110,6 +4110,11 @@ select.setup-from:hover { background-color:#333333; }
 .flow-sensor-options .inline-checkbox { margin:0; }
 .flow-second-sensor { display:contents; }
 .flow-second-sensor > label { margin:0; }
+/* A consumer: its sensor and, as high beside it, the icon button. */
+.flow-uses { display:grid; gap:8px; }
+.flow-uses:empty { display:none; }
+.flow-use { align-items:stretch; }
+.flow-use .tile-icon-picker { height:100%; }
 
 /* Calendar (types/calendar/calendar_tile.cpp): the Sensor header above the
    content the tile's size allows; the content box starts below the disc row

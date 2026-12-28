@@ -400,13 +400,34 @@ static inline void applyWeatherSensorsRecord(Tile& tile, const String& record) {
 
 // Power flow node entities (Tile::flow_entities): at most this many lines,
 // each a Home Assistant id like a weather sensor or empty (a node without an
-// entity). Trailing empty lines are dropped, so "" means none at all.
+// entity). Trailing empty lines are dropped, so "" means none at all. From
+// line kFlowUseFirstLine on they are consumers (power_flow::kUseMax): a line
+// may name an icon of its own after a tab.
 static constexpr size_t kFlowEntityLinesMax = 12;
+static constexpr size_t kFlowUseFirstLine = 7;
+static constexpr size_t kFlowIconMax = 48;
 
 // The types that keep Tile::flow_entities. A Camera tile's record is its list
 // of entries (types/camera/camera_entries.h).
 static constexpr bool tileKeepsFlowEntities(int type) {
   return type == TILE_POWER_FLOW || type == TILE_VACUUM || type == TILE_CAMERA;
+}
+
+// A consumer's line: its entity and, after a tab, a plain icon name; "" when
+// the entity is none.
+static inline String normalizeFlowUse(const String& value) {
+  const char* text = value.c_str();
+  String entity;
+  while (*text && *text != '\t') entity += *text++;
+  entity = normalizeWeatherSensorEntity(entity);
+  if (!entity.length() || !*text) return entity;
+  String icon;
+  for (++text; *text && *text != '\r'; ++text) {
+    const char c = *text;
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') || icon.length() >= kFlowIconMax) return entity;
+    icon += c;
+  }
+  return icon.length() ? entity + "\t" + icon : entity;
 }
 
 static inline void normalizeFlowEntities(Tile& tile) {
@@ -437,7 +458,7 @@ static inline void normalizeFlowEntities(Tile& tile) {
     }
     if (lines < kFlowEntityLinesMax) {
       if (lines) record += '\n';
-      const String entity = normalizeWeatherSensorEntity(line);
+      const String entity = lines < kFlowUseFirstLine ? normalizeWeatherSensorEntity(line) : normalizeFlowUse(line);
       record += entity;
       if (entity.length()) kept = record;
       ++lines;
@@ -448,8 +469,8 @@ static inline void normalizeFlowEntities(Tile& tile) {
   tile.flow_entities = kept;
 }
 
-// One line of the record ("" when absent).
-static inline String flowEntityAt(const String& record, size_t role) {
+// One line of the record ("" when absent), a consumer's with its icon.
+static inline String flowLineAt(const String& record, size_t role) {
   size_t line = 0;
   String entity;
   for (const char* c = record.c_str();; ++c) {
@@ -460,6 +481,20 @@ static inline String flowEntityAt(const String& record, size_t role) {
     if (line == role || !*c) return line == role ? entity : String();
     ++line;
   }
+}
+
+// The entity of a line and a consumer's own icon ("" for none).
+static inline String flowEntityAt(const String& record, size_t role) {
+  const String line = flowLineAt(record, role);
+  String entity;
+  for (const char* c = line.c_str(); *c && *c != '\t'; ++c) entity += *c;
+  return entity;
+}
+static inline String flowIconAt(const String& record, size_t role) {
+  const String line = flowLineAt(record, role);
+  const char* c = line.c_str();
+  while (*c && *c != '\t') ++c;
+  return *c ? String(c + 1) : String();
 }
 
 // Power flow options in key_code, which the type does not use otherwise

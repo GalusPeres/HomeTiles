@@ -88,6 +88,15 @@ void append_power_flow_fields_html(String& html, const String& tab_id) {
     appendEntityPickerField(html, tab_id, node.second, i18n::power_flow_label(language, node.second_label), "sensors");
     html += "</div>\n";
   }
+  // The consumers behind the home: one row each, a sensor and its icon
+  // (admin.js renderPowerFlowUses), the button for the next one under them.
+  html += "                <label id=\"" + tab_id + "_flow_uses_label\" class=\"hidden\">";
+  appendHtmlEscaped(html, i18n::power_flow_label(language, PowerFlowLabel::Consumers));
+  html += "</label>\n                <div id=\"" + tab_id + "_flow_uses\" class=\"flow-uses\" data-tab=\"" + tab_id +
+          "\"></div>\n                <button type=\"button\" class=\"camera-entry-add\" id=\"" + tab_id +
+          "_flow_use_add\" data-flow-use-add=\"" + tab_id + "\">";
+  appendHtmlEscaped(html, i18n::power_flow_label(language, PowerFlowLabel::AddConsumer));
+  html += "</button>\n";
   close_place(html);
   open_place(html, "color");
   append_checkbox(html, tab_id, "flow_card", i18n::power_flow_label(language, PowerFlowLabel::ShowCard), true);

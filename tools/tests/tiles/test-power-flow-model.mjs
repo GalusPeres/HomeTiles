@@ -206,7 +206,7 @@ assert.deepEqual(device.units, [[true, 1], [true, 1000], [true, 1000], [true, 1e
 
 // The Web Admin preview runs the same numbers (admin.js, line for line).
 const admin = fs.readFileSync(path.join(root, 'src/types/power_flow/admin.js'), 'utf8');
-const context = vm.createContext({Math, Number, String, Object, Array});
+const context = vm.createContext({Math, Number, String, Object, Array, document: {addEventListener() {}}});
 vm.runInContext(admin + '\nthis.api = {powerFlowLayout, powerFlowCompute, powerFlowPointAt, powerFlowUnitFactor, ' +
   'powerFlowRecordFromInputs, powerFlowOptionBits, powerFlowFromSigned, powerFlowFromTwo, powerFlowGives, powerFlowTakes, ' +
   'powerFlowBothWays};', context);

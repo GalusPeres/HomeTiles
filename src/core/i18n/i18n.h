@@ -1223,7 +1223,7 @@ struct LocaleProfile {
   // unavailable, unknown.
   const char* vacuum_states[8];
   // The Power flow tile (types/power_flow), PowerFlowLabel order.
-  const char* power_flow_labels[14];
+  const char* power_flow_labels[16];
 
   // Shared Web Admin entity picker (tiles/entity-picker.js). Order: choose,
   // search, no match ({query}), load failed, try again, clear, none available,
@@ -1310,9 +1310,12 @@ enum class PowerFlowLabel : uint8_t {
   GridExport,
   DischargePower,
   ChargePower,
+  // The devices behind the home.
+  Consumers,
+  AddConsumer,
   Count,
 };
-static_assert(static_cast<int>(PowerFlowLabel::Count) == 14, "LocaleProfile::power_flow_labels size");
+static_assert(static_cast<int>(PowerFlowLabel::Count) == 16, "LocaleProfile::power_flow_labels size");
 // Index into LocaleProfile::calendar_labels.
 enum class CalendarLabel : uint8_t {
   TypeCalendar,

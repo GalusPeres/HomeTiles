@@ -71,6 +71,10 @@ constexpr uint32_t kMotionLogMs = 10000;
 // what the last frame without a move saw and whether a state woke them.
 constexpr uint32_t kStillLogMs = 500;
 constexpr size_t kMaxFlowTiles = 32;
+// The consumers' colors by their place, the first two Home Assistant's own
+// for individual devices, none of them a source's (user 2026-12-28).
+constexpr uint32_t kUseColor[kUseMax] = {0xD0CC5B, 0x964CB5, 0xEF5350, 0x66BB6A, 0x29B6F6};
+constexpr const char* kUseIcon = "power-plug";
 
 struct NodeWidgets {
   lv_obj_t* ring = nullptr;
@@ -82,8 +86,9 @@ struct NodeWidgets {
   // shown while both directions flow (show_two_way).
   lv_obj_t* second = nullptr;
   lv_obj_t* second_unit = nullptr;
+  lv_obj_t* name = nullptr;  // over the value, in a wide tile with consumers
   bool both = false;
-  uint8_t role = kRoleCount;  // the sensor of the direction the node shows
+  uint8_t role = kRoleNone;  // the sensor of the direction the node shows
   uint32_t color = 0xFFFFFFFFu;
   bool shown = false;
 };
@@ -97,7 +102,8 @@ struct FlowTileState {
   // once (grid_feed_picture), shown instead of the icon label.
   lv_obj_t* grid_feed = nullptr;
   lv_draw_buf_t* grid_feed_buf = nullptr;
-  String entities[kRoleCount];
+  String entities[kRoleTotal];
+  String use_icon[kUseMax];  // a consumer's own icon, else its entity's
   bool grid_invert = false;
   bool battery_invert = false;
   uint32_t card_color = 0;
@@ -105,21 +111,21 @@ struct FlowTileState {
   int line_width = 4;
   int dot_radius = 5;
   Layout layout;
-  lv_area_t line_box[kLineCount] = {};
-  NodeWidgets node[kNodeCount];
-  bool line_shown[kLineCount] = {};
-  bool line_live[kLineCount] = {};
-  bool reverse[kLineCount] = {};
-  uint32_t line_color[kLineCount] = {};
-  float step[kLineCount] = {};  // px per display frame (dot_speed)
-  float phase[kLineCount] = {};  // distance along the line
-  lv_point_t dot[kLineCount] = {};  // in quarter pixels (kDotSteps)
+  lv_area_t line_box[kLineTotal] = {};
+  NodeWidgets node[kNodeTotal];
+  bool line_shown[kLineTotal] = {};
+  bool line_live[kLineTotal] = {};
+  bool reverse[kLineTotal] = {};
+  uint32_t line_color[kLineTotal] = {};
+  float step[kLineTotal] = {};  // px per display frame (dot_speed)
+  float phase[kLineTotal] = {};  // distance along the line
+  lv_point_t dot[kLineTotal] = {};  // in quarter pixels (kDotSteps)
   // Each line's whole stroke as one picture of coverages over its
   // line_box (render_stroke), drawn in the line's color now: computed once
   // with the layout, a color change keeps it. In the LVGL heap, freed with
   // the tile.
-  uint8_t* stroke_pixels[kLineCount] = {};
-  lv_image_dsc_t stroke[kLineCount] = {};
+  uint8_t* stroke_pixels[kLineTotal] = {};
+  lv_image_dsc_t stroke[kLineTotal] = {};
   bool dirty = false;
 };
 
@@ -451,7 +457,7 @@ uint32_t step_dots(bool& waiting, const char*& still) {
     still = kStillWaiting;
     lv_area_t canvas;
     lv_obj_get_coords(st->canvas, &canvas);
-    for (uint8_t line = 0; line < kLineCount; ++line) {
+    for (uint8_t line = 0; line < kLineTotal; ++line) {
       if (!st->line_live[line]) continue;
       const float length = polyline_length(st->layout.line[line]);
       if (length <= 0.0f) continue;
@@ -876,7 +882,7 @@ void set_mask(lv_image_dsc_t& image, const uint8_t* pixels, int32_t width, int32
 bool dot_pictures(int radius);
 void render_strokes(FlowTileState& st) {
   dot_pictures(st.dot_radius);
-  for (uint8_t line = 0; line < kLineCount; ++line) {
+  for (uint8_t line = 0; line < kLineTotal; ++line) {
     const lv_area_t& box = st.line_box[line];
     const int32_t width = lv_area_get_width(&box), height = lv_area_get_height(&box);
     if (!st.line_shown[line] || st.layout.line[line].count < 2 || width <= 0 || height <= 0) continue;
@@ -1008,7 +1014,7 @@ void canvas_draw_cb(lv_event_t* e) {
   // The idle lines first, the flows over them, then their dots. A line's
   // picture holds its whole stroke; LVGL draws only the part being drawn.
   for (int pass = 0; pass < 2; ++pass) {
-    for (uint8_t line = 0; line < kLineCount; ++line) {
+    for (uint8_t line = 0; line < kLineTotal; ++line) {
       if (!st->line_shown[line] || st->line_live[line] != (pass == 1)) continue;
       lv_area_t box = st->line_box[line];
       lv_area_move(&box, canvas.x1, canvas.y1);
@@ -1043,7 +1049,7 @@ void canvas_draw_cb(lv_event_t* e) {
   lv_draw_rect_dsc_init(&dot_dsc);
   dot_dsc.radius = LV_RADIUS_CIRCLE;
   dot_dsc.bg_opa = LV_OPA_COVER;
-  for (uint8_t line = 0; line < kLineCount; ++line) {
+  for (uint8_t line = 0; line < kLineTotal; ++line) {
     if (!st->line_live[line]) continue;
     const lv_point_t q = st->dot[line];
     const lv_area_t area = dot_area(*st, canvas, q);
@@ -1094,7 +1100,13 @@ void invalidate_line(const FlowTileState& st, uint8_t line) {
   }
   for (uint8_t i = 0; i < path.bend_first; ++i) invalidate(i, i + 1);
   invalidate(path.bend_first, path.bend_last);
-  for (uint8_t i = path.bend_last; i + 1 < path.count; ++i) invalidate(i, i + 1);
+  uint8_t from = path.bend_last;
+  if (path.bend2.present) {
+    for (uint8_t i = from; i < path.bend2_first; ++i) invalidate(i, i + 1);
+    invalidate(path.bend2_first, path.bend2_last);
+    from = path.bend2_last;
+  }
+  for (uint8_t i = from; i + 1 < path.count; ++i) invalidate(i, i + 1);
 }
 
 // How far the upper of two lines sits above the place of one value: beside
@@ -1163,17 +1175,37 @@ void refresh(FlowTileState& st) {
   color_node(st, st.node[kNodeHome],
              flows.home_source == kNodeCount ? node_color(kNodeGrid, in) : source_color(flows.home_source));
 
-  const float strongest = strongest_flow(flows);
-  for (uint8_t line = 0; line < kLineCount; ++line) {
-    const bool live = st.line_shown[line] && flows.watts[line] > 0.0f;
-    const uint32_t color = live ? source_color(line_source(static_cast<Line>(line), flows)) : st.idle_color;
+  // The consumers, each what its own sensor counts; their dots move in
+  // proportion to the flows between the nodes.
+  float watts[kLineTotal] = {};
+  for (uint8_t line = 0; line < kLineCount; ++line) watts[line] = flows.watts[line];
+  float strongest = strongest_flow(flows);
+  for (uint8_t i = 0; i < st.layout.uses.count; ++i) {
+    NodeWidgets& w = st.node[kNodeCount + i];
+    const String& entity = st.entities[kRoleCount + i];
+    float used = 0.0f;
+    const bool known = cached_watts(entity, used);
+    used = fabsf(used);
+    show_power(w.value, w.unit, known, used);
+    set_icon(w.icon, st.use_icon[i].length() ? st.use_icon[i] : haBridgeConfig.findEntityIcon(entity), kUseIcon);
+    if (w.name) set_text(w.name, haBridgeConfig.findSensorName(entity));
+    watts[kLineCount + i] = known && used >= kIdleWatts ? used : 0.0f;
+    strongest = LV_MAX(strongest, watts[kLineCount + i]);
+  }
+
+  for (uint8_t line = 0; line < kLineTotal; ++line) {
+    const bool live = st.line_shown[line] && watts[line] > 0.0f;
+    const uint32_t color = !live ? st.idle_color
+                           : line >= kLineCount
+                               ? tone_color::readable_icon(kUseColor[line - kLineCount])
+                               : source_color(line_source(static_cast<Line>(line), flows));
     const bool reverse = line == kLineBatteryGrid && flows.grid_to_battery;
     const bool changed = live != st.line_live[line] || color != st.line_color[line] || reverse != st.reverse[line];
     if (changed && live && (!st.line_live[line] || reverse != st.reverse[line])) st.phase[line] = 0.0f;
     st.line_live[line] = live;
     st.line_color[line] = color;
     st.reverse[line] = reverse;
-    st.step[line] = dot_speed(flows.watts[line], strongest);
+    st.step[line] = dot_speed(watts[line], strongest);
     if (live) st.dot[line] = dot_point(st, line);
     if (changed && st.line_shown[line]) invalidate_line(st, line);
   }
@@ -1209,8 +1241,9 @@ void open_node_popup(lv_event_t* e, FlowTileState& st, uint8_t role, uint8_t nod
   init.title = haBridgeConfig.findSensorName(entity);
   if (!init.title.length()) init.title = entity;
   String icon = normalizeMdiIconName(haBridgeConfig.findEntityIcon(entity));
+  if (node >= kNodeCount && st.use_icon[node - kNodeCount].length()) icon = st.use_icon[node - kNodeCount];
   if (!icon.length()) icon = node == kNodePv ? "solar-power" : node == kNodeGrid ? "transmission-tower"
-                             : node == kNodeHome ? "home-lightning-bolt" : "battery";
+                             : node == kNodeHome ? "home-lightning-bolt" : node >= kNodeCount ? kUseIcon : "battery";
   init.icon_name = icon;
   init.unit = haBridgeConfig.findSensorUnit(entity);
   // Whole numbers in header, readout and axis, like the tile and Home
@@ -1230,13 +1263,13 @@ void open_node_popup(lv_event_t* e, FlowTileState& st, uint8_t role, uint8_t nod
   show_sensor_popup(init);
 }
 
-// The node a ring or a value belongs to, as user data: role * 8 + node. The
+// The node a ring or a value belongs to, as user data: role * 16 + node. The
 // grid and the battery open the sensor of the direction they show; while two
 // values show, each opens its own.
 uint8_t tapped_role(const FlowTileState& st, lv_obj_t* target, uint8_t& node) {
   const uintptr_t tag = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(target));
-  const uint8_t role = static_cast<uint8_t>(tag / 8);
-  node = static_cast<uint8_t>(tag % 8);
+  const uint8_t role = static_cast<uint8_t>(tag / 16);
+  node = static_cast<uint8_t>(tag % 16);
   if (role != kRoleGrid && role != kRoleBattery) return role;
   const NodeWidgets& w = st.node[node];
   return w.both && target == w.value ? role : w.role;
@@ -1249,7 +1282,7 @@ void node_click_cb(lv_event_t* e) {
   if (!st || !target) return;
   uint8_t node = 0;
   const uint8_t role = tapped_role(*st, target, node);
-  if (role < kRoleCount) open_node_popup(e, *st, role, node);
+  if (role < kRoleTotal) open_node_popup(e, *st, role, node);
 }
 
 // Whether a node has a sensor of its own to open: `role`, or the second one
@@ -1265,7 +1298,7 @@ void make_value_tappable(FlowTileState& st, lv_obj_t* label, uint8_t role, uint8
   if (!label || !has_sensor(st, role)) return;
   lv_obj_add_flag(label, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_ext_click_area(label, tile_layout::scale(10));
-  lv_obj_set_user_data(label, reinterpret_cast<void*>(static_cast<uintptr_t>(role * 8 + node)));
+  lv_obj_set_user_data(label, reinterpret_cast<void*>(static_cast<uintptr_t>(role * 16 + node)));
   lv_obj_add_event_cb(label, node_click_cb, LV_EVENT_SHORT_CLICKED, &st);
 }
 
@@ -1276,7 +1309,7 @@ void card_delete_cb(lv_event_t* e) {
   for (FlowTileState*& slot : g_tiles) {
     if (slot == st) slot = nullptr;
   }
-  for (uint8_t line = 0; line < kLineCount; ++line) {
+  for (uint8_t line = 0; line < kLineTotal; ++line) {
     if (!st->stroke_pixels[line]) continue;
     lv_image_cache_drop(&st->stroke[line]);
     lv_free(st->stroke_pixels[line]);
@@ -1347,7 +1380,7 @@ void create_node(FlowTileState& st, uint8_t node, uint8_t role, int pad_left, in
   if (frame_lines) ui_surface_style::apply_global_tile_border(w.ring);
   if (has_sensor(st, role)) {
     lv_obj_add_flag(w.ring, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_user_data(w.ring, reinterpret_cast<void*>(static_cast<uintptr_t>(role * 8 + node)));
+    lv_obj_set_user_data(w.ring, reinterpret_cast<void*>(static_cast<uintptr_t>(role * 16 + node)));
     lv_obj_add_event_cb(w.ring, node_click_cb, LV_EVENT_SHORT_CLICKED, &st);
   } else {
     lv_obj_remove_flag(w.ring, LV_OBJ_FLAG_CLICKABLE);
@@ -1419,6 +1452,15 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
   }
   st->card = card;
   for (uint8_t role = 0; role < kRoleCount; ++role) st->entities[role] = flowEntityAt(tile.flow_entities, role);
+  // The consumers move up over empty lines.
+  static_assert(kRoleCount == kFlowUseFirstLine && kRoleTotal == kFlowEntityLinesMax, "the record's lines");
+  uint8_t uses = 0;
+  for (uint8_t i = 0; i < kUseMax; ++i) {
+    const String entity = flowEntityAt(tile.flow_entities, kRoleCount + i);
+    if (!entity.length()) continue;
+    st->entities[kRoleCount + uses] = entity;
+    st->use_icon[uses++] = flowIconAt(tile.flow_entities, kRoleCount + i);
+  }
   st->grid_invert = powerFlowOption(tile, kFlowGridInvertBit);
   st->battery_invert = powerFlowOption(tile, kFlowBatteryInvertBit);
   const bool on_card = !powerFlowOption(tile, kFlowNoCardBit);
@@ -1432,7 +1474,8 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
   const float width = tile_geometry::extent(tile.col, tile.span_w, GRID_CELL_W, GRID_GAP);
   const float height = tile_geometry::extent(tile.row, tile.span_h, GRID_CELL_H, GRID_GAP);
   const Metrics metrics = device_metrics();
-  st->layout = layout(width, height, metrics, powerFlowOption(tile, kFlowHeaderBit) ? header_top(metrics) : 0.0f);
+  build_layout(st->layout, width, height, metrics, powerFlowOption(tile, kFlowHeaderBit) ? header_top(metrics) : 0.0f, uses);
+  uses = st->layout.uses.count;
   const int pad_left = lv_obj_get_style_pad_left(card, LV_PART_MAIN);
   const int pad_top = lv_obj_get_style_pad_top(card, LV_PART_MAIN);
 
@@ -1446,7 +1489,8 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
   st->line_shown[kLinePvGrid] = has_pv && has_grid;
   st->line_shown[kLineBatteryHome] = has_battery;
   st->line_shown[kLineBatteryGrid] = has_battery && has_grid;
-  for (uint8_t line = 0; line < kLineCount; ++line) {
+  for (uint8_t i = 0; i < uses; ++i) st->line_shown[kLineCount + i] = true;
+  for (uint8_t line = 0; line < kLineTotal; ++line) {
     const Polyline& path = st->layout.line[line];
     lv_area_t& box = st->line_box[line];
     // The points a line width and a pixel around: the stroke's smoothed
@@ -1475,7 +1519,7 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
   static const uint8_t kNodeRole[kNodeCount] = {kRolePv, kRoleGrid, kRoleHome, kRoleBattery};
   // The home joins with the first sensor: a tile without any shows no node
   // (user 2026-10-26).
-  const bool has_home = has_pv || has_grid || has_battery || st->entities[kRoleHome].length() > 0;
+  const bool has_home = has_pv || has_grid || has_battery || uses || st->entities[kRoleHome].length() > 0;
   const bool node_shown[kNodeCount] = {has_pv, has_grid, has_home, has_battery};
   const lv_font_t* font = value_font();
   const Layout& l = st->layout;
@@ -1486,8 +1530,8 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
     create_node(*st, node, kNodeRole[node], pad_left, pad_top, frame_lines);
     st->node[node].value = create_value(*st, font);
     make_value_tappable(*st, st->node[node].value, kNodeRole[node], node);
-    const uint8_t second_role = node == kNodeGrid ? kRoleGridExport : node == kNodeBattery ? kRoleBatteryCharging : kRoleCount;
-    if (second_role == kRoleCount || !st->entities[second_role].length() || !st->entities[kNodeRole[node]].length()) continue;
+    const uint8_t second_role = node == kNodeGrid ? kRoleGridExport : node == kNodeBattery ? kRoleBatteryCharging : kRoleNone;
+    if (second_role == kRoleNone || !st->entities[second_role].length() || !st->entities[kNodeRole[node]].length()) continue;
     st->node[node].second = create_value(*st, font);
     lv_obj_add_flag(st->node[node].second, LV_OBJ_FLAG_HIDDEN);
     const uint32_t color = node == kNodeGrid ? kGridReturnColor : kBatteryColor;
@@ -1512,9 +1556,13 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
     lv_obj_set_pos(n.second, lv_obj_get_style_x(n.value, LV_PART_MAIN),
                    lv_obj_get_style_y(n.value, LV_PART_MAIN) - lines_lift(node, lv_font_get_line_height(font)) - reach);
   };
+  // Beside consumers the values of solar and the battery end at the ring over
+  // and under the home, or before their column.
+  const int right = !uses ? round_px(width) - edge
+                          : round_px(l.node[l.uses.column ? kNodeCount : kNodeHome].x) - round_px(l.ring) - edge;
   if (NodeWidgets& n = st->node[kNodePv]; n.value) {
     const int x = round_px(l.node[kNodePv].x) + gap;
-    place_value(n.value, x, round_px(width) - edge - x, l.node[kNodePv].y, LV_TEXT_ALIGN_LEFT, pad_left, pad_top);
+    place_value(n.value, x, right - x, l.node[kNodePv].y, LV_TEXT_ALIGN_LEFT, pad_left, pad_top);
   }
   if (NodeWidgets& n = st->node[kNodeGrid]; n.value) {
     const int half = round_px(l.node[kNodeGrid].x) - edge;
@@ -1522,15 +1570,42 @@ lv_obj_t* render_power_flow_tile(lv_obj_t* parent, int col, int row, const Tile&
                 LV_TEXT_ALIGN_CENTER, pad_left, pad_top);
     place_second(kNodeGrid);
   }
+  // Right of its node a value alone or, in a wide tile, under its name.
+  auto place_beside = [&](uint8_t node, uint8_t role, const String& name) {
+    NodeWidgets& n = st->node[node];
+    const Point centre = l.node[node];
+    const int x = round_px(centre.x) + gap, room = round_px(width) - edge - x;
+    const float off = l.uses.named ? name_offset(static_cast<int>(line_h)) : 0.0f;
+    place_value(n.value, x, room, centre.y + off, LV_TEXT_ALIGN_LEFT, pad_left, pad_top);
+    if (!l.uses.named) return;
+    n.name = create_value(*st, font);
+    lv_label_set_long_mode(n.name, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(n.name, static_cast<int>(line_h));
+    set_text(n.name, name);
+    place_value(n.name, x, room, centre.y - off, LV_TEXT_ALIGN_LEFT, pad_left, pad_top);
+    make_value_tappable(*st, n.name, role, node);
+    lv_obj_set_ext_click_area(n.name, 0);
+  };
   if (NodeWidgets& n = st->node[kNodeHome]; n.value) {
-    const int half = round_px(width - l.node[kNodeHome].x) - edge;
-    place_value(n.value, round_px(l.node[kNodeHome].x) - half, 2 * half, l.node[kNodeHome].y + below,
-                LV_TEXT_ALIGN_CENTER, pad_left, pad_top);
+    if (uses && !l.uses.column) {
+      place_beside(kNodeHome, kRoleHome, i18n::power_flow_label(configManager.getConfig().language, i18n::PowerFlowLabel::HomePower));
+    } else {
+      const int half = uses ? round_px(l.node[kNodeGrid].x) - edge : round_px(width - l.node[kNodeHome].x) - edge;
+      place_value(n.value, round_px(l.node[kNodeHome].x) - half, 2 * half, l.node[kNodeHome].y + below,
+                  LV_TEXT_ALIGN_CENTER, pad_left, pad_top);
+    }
+  }
+  for (uint8_t i = 0; i < uses; ++i) {
+    const uint8_t node = kNodeCount + i, role = kRoleCount + i;
+    create_node(*st, node, role, pad_left, pad_top, frame_lines);
+    st->node[node].value = create_value(*st, font);
+    make_value_tappable(*st, st->node[node].value, role, node);
+    place_beside(node, role, haBridgeConfig.findSensorName(st->entities[role]));
+    color_node(*st, st->node[node], kUseColor[i]);
   }
   if (NodeWidgets& n = st->node[kNodeBattery]; n.value) {
     const int x = round_px(l.node[kNodeBattery].x) + gap;
-    place_value(n.value, x, round_px(width) - edge - x, l.node[kNodeBattery].y, LV_TEXT_ALIGN_LEFT, pad_left,
-                pad_top);
+    place_value(n.value, x, right - x, l.node[kNodeBattery].y, LV_TEXT_ALIGN_LEFT, pad_left, pad_top);
     place_second(kNodeBattery);
     const int charge_right = round_px(l.node[kNodeBattery].x) - gap;
     st->charge = create_value(*st, font);
@@ -1626,8 +1701,8 @@ void power_flow_touch_down(lv_obj_t* pressed) {
       if (!dsc || lv_event_dsc_get_cb(dsc) != node_click_cb) continue;
       const FlowTileState* st = static_cast<const FlowTileState*>(lv_event_dsc_get_user_data(dsc));
       uint8_t node = 0;
-      const uint8_t role = st ? tapped_role(*st, obj, node) : static_cast<uint8_t>(power_flow::kRoleCount);
-      if (!st || role >= power_flow::kRoleCount || !st->entities[role].length() ||
+      const uint8_t role = st ? tapped_role(*st, obj, node) : power_flow::kRoleNone;
+      if (!st || role >= power_flow::kRoleTotal || !st->entities[role].length() ||
           node_state_history(st->entities[role])) {
         return;
       }

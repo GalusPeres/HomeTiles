@@ -65,6 +65,7 @@ const records = [
   '\nsensor.import\n\n\n\nsensor.export',           // two grid sensors
   'sensor.pv\nsensor.grid',                         // with solar, as before
   'sensor.pv\n\nsensor.battery',                    // a gap in the middle
+  '\nsensor.grid\n\n\n\n\n\nsensor.wp\theat-pump\nsensor.ww',  // consumers, one with an icon
   ''                                                // no node at all
 ];
 const cases = [];
@@ -134,8 +135,8 @@ bool receive(Client& client, const String& boundary) {
 enum TileType { TILE_CAMERA = 18, TILE_POWER_FLOW = 28, TILE_VACUUM = 29 };
 struct Tile { TileType type = TILE_POWER_FLOW; String flow_entities; };
 static constexpr size_t kWeatherSensorEntityMax = 128;
-static constexpr size_t kFlowEntityLinesMax = 12;
-${['normalizeWeatherSensorEntity', 'tileKeepsFlowEntities', 'normalizeFlowEntities'].map(fn).join('\n')}
+static constexpr size_t kFlowEntityLinesMax = 12, kFlowUseFirstLine = 7, kFlowIconMax = 48;
+${['normalizeWeatherSensorEntity', 'tileKeepsFlowEntities', 'normalizeFlowUse', 'normalizeFlowEntities'].map(fn).join('\n')}
 int main() {
   const char* const cases[][2] = {
 ${cases.map(c => `    {${literal(c.boundary)}, ${literal(c.value)}},`).join('\n')}

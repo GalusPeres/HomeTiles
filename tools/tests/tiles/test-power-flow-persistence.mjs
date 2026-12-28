@@ -91,8 +91,8 @@ struct TileGridConfig{Tile tiles[TILES_PER_GRID];};
 static constexpr size_t kWeatherSensorEntityMax = 128;
 #include "${path.join(root, 'src/types/camera/camera_entries.h').replaceAll('\\', '/')}"
 ` + fnIn(header, 'normalizeWeatherSensorEntity') +
-  '\nstatic constexpr size_t kFlowEntityLinesMax = 12;\n' +
-  ['tileKeepsFlowEntities', 'normalizeFlowEntities', 'flowEntityAt'].map(name => fnIn(header, name)).join('\n') +
+  '\nstatic constexpr size_t kFlowEntityLinesMax = 12, kFlowUseFirstLine = 7, kFlowIconMax = 48;\n' +
+  ['tileKeepsFlowEntities', 'normalizeFlowUse', 'normalizeFlowEntities', 'flowLineAt', 'flowEntityAt'].map(name => fnIn(header, name)).join('\n') +
   '\nstatic constexpr uint8_t kFlowHeaderBit = 0x01;\nstatic constexpr uint8_t kFlowNoCardBit = 0x02;\n' +
   fnIn(header, 'powerFlowOption') +
   '\nstatic constexpr size_t kFlowEntityRecordMax = camera_entries::kMaxRecord;\n' + readTextFileOverFs + textsInOldFiles + ['removeIfThere','dirReady','sidecarKey','legacySidecarKey', 'sidecarKeyPresent', 'sidecarKeyAdd', 'sidecarTextCached', 'sidecarTextStore', 'sidecarTextForget', 'sidecarTextsFor',

@@ -8172,12 +8172,13 @@ async function saveHaSetup(box) {
   // then left; a new tile from its free slot. Null when it does not fit: the
   // type cannot be chosen there (a Media tile without a free 2x2 spot was
   // stretched over its neighbours and could not be moved, user 2026-10-31).
-  function grownTileLayout(tab, type) {
+  // `size`: a larger one than the type's smallest (a Power flow's consumers).
+  function grownTileLayout(tab, type, size = minimumTileSize(type)) {
     const spot = newTileSpot && newTileSpot.tab === tab && newTileSpot.index === currentTileIndex
       ? newTileSpot.layout : null;
     const base = spot || getTileElementLayout(tab, currentTileIndex);
     if (!base) return null;
-    const [minW, minH] = minimumTileSize(type);
+    const [minW, minH] = size;
     if (base.span_w >= minW && base.span_h >= minH) return base;
     const spanW = Math.max(base.span_w, minW), spanH = Math.max(base.span_h, minH);
     for (const [dx, dy] of [[0, 0], [0, base.span_h - spanH], [base.span_w - spanW, 0], [base.span_w - spanW, base.span_h - spanH]]) {
@@ -18922,9 +18923,10 @@ function maybeFillTitleFromEnergy(tab) {
     const valueYOffsetEl = document.getElementById(prefix + '_energy_value_y_offset');
     if (valueYOffsetEl) valueYOffsetEl.value = '';
   }
-  // Power flow tile (types/power_flow): the node sensors, the options and
-  // the previews. The record (Tile::flow_entities) holds one entity per line
-  // (flow_model.h Role); lines after the pickers are kept.
+  // Power flow tile (types/power_flow): the node sensors, the consumers, the
+  // options and the previews. The record (Tile::flow_entities) holds one
+  // entity per line (flow_model.h Role), after the nodes' lines the consumers
+  // (kUseMax), each with an icon of its own after a tab.
   const POWER_FLOW_TILE_TYPE = 28;
   const POWER_FLOW_FIELDS = Object.freeze(['flow_pv_entity', 'flow_grid_entity', 'flow_battery_entity',
     'flow_battery_charge_entity', 'flow_home_entity', 'flow_grid_export_entity', 'flow_battery_charging_entity']);
@@ -18950,13 +18952,13 @@ function maybeFillTitleFromEnergy(tab) {
   }
 
   function powerFlowRecordFromInputs(tab) {
-    const container = document.getElementById(tab + '_power_flow_fields');
-    const lines = powerFlowLines(container?.dataset.flowRecord || '');
+    const lines = [];
     const single = Object.entries(POWER_FLOW_TWO)
       .filter(([node]) => !document.getElementById(tab + '_' + node + '_two')?.checked).map(([, second]) => second);
     POWER_FLOW_FIELDS.forEach((field, i) => {
       lines[i] = single.includes(field) ? '' : String(document.getElementById(tab + '_' + field)?.value || '').trim();
     });
+    for (const use of powerFlowUses(tab)) if (use.entity) lines.push(use.entity + (use.icon ? '\t' + use.icon : ''));
     while (lines.length && !lines[lines.length - 1]) lines.pop();
     return lines.join('\n');
   }
@@ -18994,10 +18996,7 @@ function maybeFillTitleFromEnergy(tab) {
   }
 
   function loadPowerFlowFields(tab, data) {
-    const record = String(data?.flow_entities || '');
-    const container = document.getElementById(tab + '_power_flow_fields');
-    if (container) container.dataset.flowRecord = record;
-    const lines = powerFlowLines(record);
+    const lines = powerFlowLines(data?.flow_entities);
     POWER_FLOW_FIELDS.forEach((field, i) => {
       const input = document.getElementById(tab + '_' + field);
       if (input) input.value = lines[i] || '';
@@ -19007,6 +19006,7 @@ function maybeFillTitleFromEnergy(tab) {
       if (box) box.checked = !!lines[POWER_FLOW_FIELDS.indexOf(second)];
     }
     powerFlowSyncTwo(tab);
+    renderPowerFlowUses(tab, powerFlowUsesOf(lines));
     // Stored tiles carry key_code, copied form data (clipboard.js) the
     // option fields.
     powerFlowSetOptions(tab, data && Object.prototype.hasOwnProperty.call(data, 'flow_header')
@@ -19020,8 +19020,6 @@ function maybeFillTitleFromEnergy(tab) {
   }
 
   function resetPowerFlowFields(tab) {
-    const container = document.getElementById(tab + '_power_flow_fields');
-    if (container) delete container.dataset.flowRecord;
     for (const field of POWER_FLOW_FIELDS) {
       const input = document.getElementById(tab + '_' + field);
       if (input) input.value = '';
@@ -19031,8 +19029,119 @@ function maybeFillTitleFromEnergy(tab) {
       if (box) box.checked = false;
     }
     powerFlowSyncTwo(tab);
+    renderPowerFlowUses(tab, []);
     powerFlowSetOptions(tab, 0);
   }
+
+  // ----- Consumers ------------------------------------------------------------
+  const POWER_FLOW_USE_MAX = 5;
+  const POWER_FLOW_USE_ICON = 'power-plug';
+
+  // The consumers of a record's lines, empty lines left out.
+  function powerFlowUsesOf(lines) {
+    return lines.slice(POWER_FLOW_FIELDS.length, POWER_FLOW_FIELDS.length + POWER_FLOW_USE_MAX).map(line => {
+      const [entity, icon] = String(line || '').split('\t');
+      return { entity: entity.trim(), icon: String(icon || '').trim() };
+    }).filter(use => use.entity);
+  }
+
+  // What the editor's rows hold, a new one without its sensor included.
+  function powerFlowUses(tab) {
+    return Array.from(document.getElementById(tab + '_flow_uses')?.querySelectorAll?.('.flow-use') || []).map(row => ({
+      entity: String(row.querySelector('[data-flow-use-entity]')?.value || '').trim(),
+      icon: normalizeMdiIconName(row.querySelector('[data-flow-use-icon]')?.value || '')
+    }));
+  }
+
+  // Each row like a tile's head: the sensor and beside it the icon button of
+  // the shared picker (tile-head.js), Automatic being the entity's own icon.
+  function renderPowerFlowUses(tab, uses) {
+    const list = document.getElementById(tab + '_flow_uses');
+    if (!list) return;
+    list.innerHTML = uses.map((use, i) => {
+      const id = escapeHtml(tab + '_flow_use_' + i);
+      return '<div class="tile-head-row flow-use"><div><input type="hidden" id="' + id +
+        '" data-entity-picker="sensors" data-flow-use-entity value="' + escapeHtml(use.entity) + '"></div>' +
+        '<div><input type="hidden" id="' + id + '_icon" data-flow-use-icon value="' + escapeHtml(use.icon) +
+        '"><button type="button" class="tile-icon-picker" id="' + id + '_icon_button" data-icon-input="' + id +
+        '_icon" data-icon-entry="1" data-icon-always="1" aria-haspopup="listbox"></button></div></div>';
+    }).join('');
+    if (typeof setupEntityPickers === 'function') setupEntityPickers(list);
+    syncPowerFlowUseIcons(tab);
+    document.getElementById(tab + '_flow_uses_label')?.classList.toggle('hidden', !uses.length);
+    document.getElementById(tab + '_flow_use_add')?.classList.toggle('hidden',
+      uses.length >= POWER_FLOW_USE_MAX || uses.some(use => !use.entity));
+  }
+
+  function syncPowerFlowUseIcons(tab) {
+    document.getElementById(tab + '_flow_uses')?.querySelectorAll?.('.flow-use').forEach(row => {
+      const input = row.querySelector('[data-flow-use-entity]'), button = row.querySelector('.tile-icon-picker');
+      const entry = typeof entityPickerEntryFor === 'function' ? entityPickerEntryFor(input, input.value) : null;
+      const automatic = entry?.icon || POWER_FLOW_USE_ICON;
+      button.dataset.iconAuto = automatic;
+      button.innerHTML = '<i class="mdi mdi-' +
+        escapeHtml(normalizeMdiIconName(row.querySelector('[data-flow-use-icon]').value) || automatic) + '"></i>';
+    });
+  }
+
+  // Consumers need a wider tile than the four nodes: it grows to the smallest
+  // width that shows them all, or as many as its place allows. False: some
+  // have no room.
+  function powerFlowGrowForUses(tab) {
+    const base = getTileElementLayout(tab, currentTileIndex);
+    const wanted = powerFlowUses(tab).filter(use => use.entity).length;
+    if (!base || !wanted || typeof POWER_FLOW_LAYOUT === 'undefined') return true;
+    const el = document.getElementById(tab + '-tile-' + currentTileIndex);
+    const top = document.getElementById(tab + '_flow_header')?.checked ? powerFlowHeaderTop(POWER_FLOW_LAYOUT) : 0;
+    const shown = spanW => {
+      const size = powerFlowTileSize(el, spanW, base.span_h);
+      return powerFlowPlanUses(size.width, size.height, POWER_FLOW_LAYOUT, top, wanted).count;
+    };
+    const now = shown(base.span_w);
+    for (let count = wanted; count > now; count--) {
+      for (let spanW = base.span_w + 0.5; spanW <= placeCols(tab); spanW += 0.5) {
+        if (shown(spanW) < count) continue;
+        const grown = grownTileLayout(tab, 28, [spanW, base.span_h]);
+        if (!grown) break;
+        applyLayoutInputsFromLayout(tab, grown, false);
+        if (newTileSpot && newTileSpot.tab === tab && newTileSpot.index === currentTileIndex) newTileSpot.layout = grown;
+        setTileGridPosition(el, grown.col, grown.row, grown.span_w, grown.span_h);
+        updateLayoutFromInputs(tab);
+        return count === wanted;
+      }
+    }
+    return now === wanted;
+  }
+
+  function powerFlowUsesChanged(tab) {
+    updateTilePreview(tab); updateDraft(tab); scheduleAutoSave(tab);
+  }
+
+  // The rows come and go, so their events are caught on the document. An
+  // emptied sensor takes its row with it.
+  document.addEventListener('change', event => {
+    if (!event.target?.matches?.('[data-flow-use-entity]')) return;
+    const tab = event.target.closest('[data-tab]')?.dataset.tab;
+    if (!tab) return;
+    renderPowerFlowUses(tab, powerFlowUses(tab).filter(use => use.entity));
+    if (!powerFlowGrowForUses(tab) && event.target.value) showNotification(t('pasteNoSpace'), false);
+    powerFlowUsesChanged(tab);
+  });
+  document.addEventListener('input', event => {
+    if (!event.target?.matches?.('[data-flow-use-icon]')) return;
+    const tab = event.target.closest('[data-tab]')?.dataset.tab;
+    if (!tab) return;
+    syncPowerFlowUseIcons(tab);
+    powerFlowUsesChanged(tab);
+  });
+  document.addEventListener('click', event => {
+    const tab = event.target?.closest?.('[data-flow-use-add]')?.dataset.flowUseAdd;
+    if (!tab) return;
+    const uses = powerFlowUses(tab).filter(use => use.entity);
+    renderPowerFlowUses(tab, [...uses, { entity: '', icon: '' }]);
+    // After this click, which would close the new row's list again.
+    setTimeout(() => openEntityPicker(document.getElementById(tab + '_flow_use_' + uses.length)), 0);
+  });
 
   // "Show title and icon" with an empty title puts the type's name in, like
   // Auto (type-selection.js placeTileTypeParts names it).
@@ -19058,7 +19167,7 @@ function maybeFillTitleFromEnergy(tab) {
   const POWER_FLOW_BEND_SEGMENTS = 16;
 
   function powerFlowPolyline() {
-    return { p: [], along: [], bend: null, bendFirst: 0, bendLast: 0 };
+    return { p: [], along: [], bend: null, bendFirst: 0, bendLast: 0, bend2: null, bend2First: 0, bend2Last: 0 };
   }
 
   function powerFlowAdd(line, x, y) {
@@ -19106,12 +19215,75 @@ function maybeFillTitleFromEnergy(tab) {
     return line;
   }
 
-  // `top`: the header's room (flow_geometry.h header_top), the flow below it.
-  function powerFlowLayout(width, height, m, top = 0) {
-    const ox = width / 2, oy = (top + height) / 2;
-    const l = { width, height, ring: m.ring, disc: m.disc, node: {
+  function powerFlowBend(line, cx, cy, radius, fromAngle, toAngle) {
+    const first = line.p.length - 1;
+    for (let i = 1; radius > 0 && i <= POWER_FLOW_BEND_SEGMENTS; ++i) {
+      const angle = (fromAngle + (toAngle - fromAngle) * i / POWER_FLOW_BEND_SEGMENTS) * Math.PI / 180;
+      powerFlowAdd(line, cx + radius * Math.cos(angle), cy + radius * Math.sin(angle));
+    }
+    return { bend: radius > 0 ? { cx, cy, radius, fromAngle, toAngle } : null, first, last: line.p.length - 1 };
+  }
+
+  // How many consumers have room and where (plan_uses).
+  function powerFlowPlanUses(width, height, m, top, wanted) {
+    const none = { count: 0, column: false, named: false };
+    if (wanted <= 0) return none;
+    const half = (height - top) / 2 - m.insetY - m.ring, pitch = 2 * m.ring + m.useGap;
+    const part = width + m.insetX + m.ring, rows = Math.trunc(2 * half / pitch) + 1;
+    if (wanted > 2 && rows > 2 && part - m.useRight - m.useLink >= m.partColumn) {
+      return { count: Math.min(wanted, rows, POWER_FLOW_USE_MAX), column: true,
+        named: part - m.useRightNamed - m.useLinkNamed >= m.partColumn };
+    }
+    if (half < pitch || part - m.useRight < m.partStacked) return none;
+    return { count: Math.min(wanted, 2), column: false, named: part - m.useRightNamed >= m.partStackedNamed };
+  }
+
+  // The consumers' nodes and their lines from the home (build_uses).
+  function powerFlowBuildUses(l, spacing) {
+    const [hx, hy] = l.node.home, top = l.node.pv[1], bottom = l.node.battery[1], count = l.uses.count;
+    l.use = []; l.useLines = [];
+    for (let i = 0; i < count; ++i) {
+      const line = powerFlowPolyline();
+      l.useLines.push(line);
+      if (l.uses.column) { l.use.push([l.useX, top + (bottom - top) * i / (count - 1)]); continue; }
+      const dir = i ? 1 : -1;
+      l.use.push([hx, i ? bottom : top]);
+      powerFlowAdd(line, hx, hy + dir * l.disc);
+      powerFlowAdd(line, hx, l.use[i][1] - dir * l.disc);
+    }
+    if (!l.uses.column) return;
+    const x0 = hx + powerFlowCircleOffset(l.disc, spacing), x1 = l.useX - l.disc, mid = powerFlowRound((x0 + x1) / 2);
+    let radius = (x1 - x0) / 2;
+    for (const [, y] of l.use) if (Math.abs(y - hy) >= 1) radius = Math.min(radius, (Math.abs(y - hy) - spacing) / 2);
+    const r = Math.max(0, Math.trunc(radius));
+    l.use.forEach(([, y], i) => {
+      const line = l.useLines[i];
+      if (Math.abs(y - hy) < 1) { powerFlowAdd(line, hx + l.disc, hy); powerFlowAdd(line, x1, hy); return; }
+      const dir = y < hy ? -1 : 1, lane = powerFlowRound(hy + dir * spacing), row = powerFlowRound(y);
+      powerFlowAdd(line, x0, lane);
+      if (mid - r - x0 > 0.5) powerFlowAdd(line, mid - r, lane);
+      const one = powerFlowBend(line, mid - r, lane + dir * r, r, dir > 0 ? 270 : 90, dir > 0 ? 360 : 0);
+      if (Math.abs(row - lane) > 2 * r) powerFlowAdd(line, mid, row - dir * r);
+      const two = powerFlowBend(line, mid + r, row - dir * r, r, 180, dir > 0 ? 90 : 270);
+      if (x1 - (mid + r) > 0.5) powerFlowAdd(line, x1, row);
+      Object.assign(line, { bend: one.bend, bendFirst: one.first, bendLast: one.last,
+        bend2: two.bend, bend2First: two.first, bend2Last: two.last });
+    });
+  }
+
+  function powerFlowHeaderTop(m) { return 2 * m.ring - m.insetY; }
+
+  // `top`: the header's room (flow_geometry.h header_top), the flow below it;
+  // `wanted`: the consumers the tile has.
+  function powerFlowLayout(width, height, m, top = 0, wanted = 0) {
+    const uses = powerFlowPlanUses(width, height, m, top, wanted);
+    const useX = width - (uses.named ? m.useRightNamed : m.useRight);
+    const homeX = !uses.count ? width - m.insetX - m.ring
+      : uses.column ? useX - (uses.named ? m.useLinkNamed : m.useLink) : useX;
+    const ox = (homeX + m.insetX + m.ring) / 2, oy = (top + height) / 2;
+    const l = { width, height, ring: m.ring, disc: m.disc, uses, useX, node: {
       pv: [ox, top + m.insetY + m.ring], grid: [m.insetX + m.ring, oy],
-      home: [width - m.insetX - m.ring, oy], battery: [ox, height - m.insetY - m.ring] } };
+      home: [homeX, oy], battery: [ox, height - m.insetY - m.ring] } };
     const spacing = Math.min(m.spacing, m.disc * 0.8);
     const gridHome = powerFlowPolyline();
     powerFlowAdd(gridHome, l.node.grid[0] + m.disc, oy);
@@ -19126,6 +19298,7 @@ function maybeFillTitleFromEnergy(tab) {
       batHome: powerFlowLeg(l, 'battery', 1, 'home', oy + spacing, spacing),
       batGrid: powerFlowLeg(l, 'battery', -1, 'grid', oy + spacing, spacing),
     };
+    powerFlowBuildUses(l, spacing);
     return l;
   }
 
@@ -19231,6 +19404,8 @@ function maybeFillTitleFromEnergy(tab) {
   // ----- Preview --------------------------------------------------------------
   const POWER_FLOW_COLORS = Object.freeze({ pv: '#FF9800', grid: '#488FC2', gridReturn: '#8353D1', battery: '#F06292',
     batteryOut: '#4DB6AC', header: '#F29C06' });
+  // The consumers' colors by their place (renderer.cpp kUseColor).
+  const POWER_FLOW_USE_COLORS = Object.freeze(['#D0CC5B', '#964CB5', '#EF5350', '#66BB6A', '#29B6F6']);
 
   function powerFlowHexRgb(hex) {
     return [1, 3, 5].map(i => parseInt(String(hex).slice(i, i + 2), 16));
@@ -19250,6 +19425,17 @@ function maybeFillTitleFromEnergy(tab) {
     return toneHex(toneFill(card, rgb, true, glow, false).disc);
   }
 
+  // A tile's size in the panel's pixels from its preview.
+  function powerFlowTileSize(el, spanW, spanH) {
+    const rootStyle = getComputedStyle(el.isConnected ? el : document.documentElement);
+    const scale = parseFloat(rootStyle.getPropertyValue('--radius-preview-scale')) || 0.5;
+    const cellW = parseFloat(rootStyle.getPropertyValue('--preview-cell-w'));
+    const cellH = parseFloat(rootStyle.getPropertyValue('--preview-cell-h'));
+    const gap = parseFloat(rootStyle.getPropertyValue('--preview-gap')) || 0;
+    return { rootStyle, scale, width: (cellW > 0 ? spanW * (cellW + gap) - gap : el.offsetWidth) / scale,
+      height: (cellH > 0 ? spanH * (cellH + gap) - gap : el.offsetHeight) / scale };
+  }
+
   // Draws the tile like render_power_flow_tile() in display pixels, scaled
   // to the preview tile. `tile`: flow_entities, key_code, span_w, span_h,
   // title, icon_name.
@@ -19258,15 +19444,8 @@ function maybeFillTitleFromEnergy(tab) {
     const L = POWER_FLOW_LAYOUT;
     el.querySelectorAll(':scope > .tile-icon, :scope > .tile-title, :scope > .tile-value, :scope > .power-flow-preview')
       .forEach(node => node.remove());
-    const rootStyle = getComputedStyle(el.isConnected ? el : document.documentElement);
-    const scale = parseFloat(rootStyle.getPropertyValue('--radius-preview-scale')) || 0.5;
-    const spanW = Math.max(1, Number(tile?.span_w) || 1);
-    const spanH = Math.max(1, Number(tile?.span_h) || 1);
-    const cellW = parseFloat(rootStyle.getPropertyValue('--preview-cell-w'));
-    const cellH = parseFloat(rootStyle.getPropertyValue('--preview-cell-h'));
-    const previewGap = parseFloat(rootStyle.getPropertyValue('--preview-gap')) || 0;
-    const width = (cellW > 0 ? spanW * (cellW + previewGap) - previewGap : el.offsetWidth) / scale;
-    const height = (cellH > 0 ? spanH * (cellH + previewGap) - previewGap : el.offsetHeight) / scale;
+    const { rootStyle, scale, width, height } = powerFlowTileSize(el, Math.max(1, Number(tile?.span_w) || 1),
+      Math.max(1, Number(tile?.span_h) || 1));
     const bits = Number(tile?.key_code) || 0;
     const onCard = (bits & 2) === 0;
     el.classList.add('power-flow-tile');
@@ -19276,7 +19455,7 @@ function maybeFillTitleFromEnergy(tab) {
     const lines = powerFlowLines(tile?.flow_entities);
     const entity = { pv: lines[0] || '', grid: lines[1] || '', bat: lines[2] || '', charge: lines[3] || '', home: lines[4] || '',
       gridExport: lines[5] || '', batCharging: lines[6] || '' };
-    const values = meta?.values || {}, units = meta?.units || {}, icons = meta?.icons || {};
+    const values = meta?.values || {}, units = meta?.units || {}, icons = meta?.icons || {}, names = meta?.names || {};
     const watts = id => {
       if (!id) return null;
       const n = powerFlowNumber(values[id]);
@@ -19296,8 +19475,15 @@ function maybeFillTitleFromEnergy(tab) {
       pv: pv || 0, grid: grid || powerFlowFromTwo(0, 0), battery: bat || powerFlowFromTwo(0, 0), home: home || 0 };
     const flows = powerFlowCompute(input);
 
-    const l = powerFlowLayout(width, height, L, (bits & 1) ? 2 * L.ring - L.insetY : 0);
+    const wantedUses = powerFlowUsesOf(lines);
+    const l = powerFlowLayout(width, height, L, (bits & 1) ? powerFlowHeaderTop(L) : 0, wantedUses.length);
     const light = panelLight();
+    const readable = hex => light ? toneHex(toneReadableIcon(powerFlowHexRgb(hex))) : hex;
+    const uses = wantedUses.slice(0, l.uses.count).map((use, i) => {
+      const used = watts(use.entity);
+      return { ...use, watts: used === null ? null : Math.abs(used), color: POWER_FLOW_USE_COLORS[i], line: l.useLines[i],
+        at: l.use[i], name: names[use.entity] || '' };
+    });
     const cardHex = String(rootStyle.getPropertyValue('--tile-card') || '').trim() || (light ? '#FFFFFF' : '#1A1A1A');
     const cardRgb = /^#[0-9a-f]{6}$/i.test(cardHex) ? powerFlowHexRgb(cardHex) : (light ? [255, 255, 255] : [26, 26, 26]);
     const idle = !light ? '#3C3C3C' : onCard ? '#DCDEE2' : '#CDD0D5';
@@ -19306,7 +19492,7 @@ function maybeFillTitleFromEnergy(tab) {
     // (user 2026-10-26).
     const shown = { pv: !!entity.pv, grid: !!(entity.grid || entity.gridExport),
       battery: !!(entity.bat || entity.batCharging || entity.charge),
-      home: Object.values(entity).some(Boolean) };
+      home: uses.length > 0 || Object.values(entity).some(Boolean) };
     const lineShown = { gridHome: shown.grid, pvBattery: shown.pv && shown.battery, pvHome: shown.pv,
       pvGrid: shown.pv && shown.grid, batHome: shown.battery, batGrid: shown.battery && shown.grid };
     const source = { gridHome: 'grid', pvBattery: 'pv', pvHome: 'pv', pvGrid: 'pv', batHome: 'battery',
@@ -19322,15 +19508,13 @@ function maybeFillTitleFromEnergy(tab) {
     let svg = '';
     // Straight pieces and the bend as a true circle arc, like the panel.
     const path = line => {
-      const points = line.bend ? [...line.p.slice(0, line.bendFirst + 1), ...line.p.slice(line.bendLast)] : line.p;
+      const bends = [[line.bend, line.bendFirst, line.bendLast], [line.bend2, line.bend2First, line.bend2Last]].filter(b => b[0]);
       let d = '';
-      points.forEach((p, i) => {
-        if (line.bend && i === line.bendFirst + 1) {
-          const b = line.bend;
-          d += ' A' + b.radius + ' ' + b.radius + ' 0 0 ' + (b.toAngle > b.fromAngle ? 1 : 0) + ' ' + r(p[0]) + ' ' + r(p[1]);
-          return;
-        }
-        d += (i ? ' L' : 'M') + r(p[0]) + ' ' + r(p[1]);
+      line.p.forEach((p, i) => {
+        if (bends.some(([, first, last]) => i > first && i < last)) return;
+        const arc = bends.find(([, , last]) => i === last)?.[0];
+        d += arc ? ' A' + arc.radius + ' ' + arc.radius + ' 0 0 ' + (arc.toAngle > arc.fromAngle ? 1 : 0) + ' ' + r(p[0]) + ' ' + r(p[1])
+          : (i ? ' L' : 'M') + r(p[0]) + ' ' + r(p[1]);
       });
       return d;
     };
@@ -19342,14 +19526,19 @@ function maybeFillTitleFromEnergy(tab) {
         svg += '<path d="' + path(l.lines[name]) + '" fill="none" stroke="' + color + '" stroke-width="' + L.lineWidth +
           '" stroke-linecap="round" stroke-linejoin="round"/>';
       }
+      for (const use of uses) {
+        if ((use.watts !== null && use.watts >= POWER_FLOW_IDLE_WATTS) !== pass) continue;
+        svg += '<path d="' + path(use.line) + '" fill="none" stroke="' + (pass ? readable(use.color) : idle) +
+          '" stroke-width="' + L.lineWidth + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
     }
     // One dot halfway along every flow (the device moves it).
-    for (const name of Object.keys(l.lines)) {
-      if (!live(name)) continue;
-      const line = l.lines[name];
+    const dot = (line, color) => {
       const p = powerFlowPointAt(line, line.along[line.along.length - 1] / 2);
-      svg += '<circle cx="' + r(p[0]) + '" cy="' + r(p[1]) + '" r="' + L.dotRadius + '" fill="' + sourceColor[source[name]] + '"/>';
-    }
+      svg += '<circle cx="' + r(p[0]) + '" cy="' + r(p[1]) + '" r="' + L.dotRadius + '" fill="' + color + '"/>';
+    };
+    for (const name of Object.keys(l.lines)) if (live(name)) dot(l.lines[name], sourceColor[source[name]]);
+    for (const use of uses) if (use.watts !== null && use.watts >= POWER_FLOW_IDLE_WATTS) dot(use.line, readable(use.color));
     // The global frame line (display-borders.js marks the grid) on the rings
     // only without a card.
     const frame = !onCard && !!el.closest?.('.tile-grid')?.classList.contains('tiles-bordered');
@@ -19362,7 +19551,7 @@ function maybeFillTitleFromEnergy(tab) {
       return '<rect x="' + (r(cx) - half) + '" y="' + (r(cy) - half) + '" width="' + side + '" height="' + side +
         '" rx="' + Math.min(corner, half) + '" ' + attributes + '/>';
     };
-    const node = (cx, cy, hex, icon, mirrored = false) => {
+    const node = (cx, cy, hex, icon, mirrored = false, iconColor = hex) => {
       svg += square(cx, cy, L.ring, L.ringCorner, 'fill="' + toneHex(cardRgb) + '"');
       if (frame) {
         svg += square(cx, cy, L.ring - 0.5, L.ringCorner - 0.5, 'fill="none" stroke="' + frameColor + '" stroke-width="1"');
@@ -19370,7 +19559,7 @@ function maybeFillTitleFromEnergy(tab) {
       svg += square(cx, cy, L.disc, L.discCorner, 'fill="' + powerFlowDisc(cardRgb, hex) + '"');
       html += '<i class="mdi mdi-' + escapeHtml(icon) + '" style="position:absolute;left:' + r(cx - L.iconPx / 2) +
         'px;top:' + r(cy - L.iconPx / 2) + 'px;width:' + L.iconPx + 'px;height:' + L.iconPx + 'px;font-size:' + L.iconPx +
-        'px;line-height:' + L.iconPx + 'px;text-align:center;color:' + hex + (mirrored ? ';transform:scaleX(-1)' : '') +
+        'px;line-height:' + L.iconPx + 'px;text-align:center;color:' + iconColor + (mirrored ? ';transform:scaleX(-1)' : '') +
         '"></i>';
     };
     // `parts`: the amount and its unit ('' for none).
@@ -19389,7 +19578,6 @@ function maybeFillTitleFromEnergy(tab) {
         label(x, w, cy, power(known, Math.max(amount.out, amount.in)), align);
         return;
       }
-      const readable = hex => light ? toneHex(toneReadableIcon(powerFlowHexRgb(hex))) : hex;
       label(x, w, cy - up, powerFlowPower(amount.in), align, readable(inColor));
       label(x, w, cy - up + L.valueLine, powerFlowPower(amount.out), align, readable(outColor));
     };
@@ -19411,16 +19599,32 @@ function maybeFillTitleFromEnergy(tab) {
 
     const gap = r(l.ring) + L.valueGap;
     const below = gap + L.valueBelow - (L.valueLine - L.valueBase) + L.valueLine / 2;
-    if (shown.pv) label(r(l.node.pv[0]) + gap, width - L.edge - r(l.node.pv[0]) - gap, l.node.pv[1],
+    // Beside consumers the values of solar and the battery end at the ring
+    // over and under the home, or before their column.
+    const right = !uses.length ? width - L.edge : r(l.uses.column ? l.useX : l.node.home[0]) - r(l.ring) - L.edge;
+    if (shown.pv) label(r(l.node.pv[0]) + gap, right - r(l.node.pv[0]) - gap, l.node.pv[1],
       power(input.hasPv, pv), 'left');
     if (shown.grid) twoWayLabel(L.edge, 2 * (r(l.node.grid[0]) - L.edge), l.node.grid[1] + below, 0,
       input.hasGrid, input.grid, POWER_FLOW_COLORS.grid, POWER_FLOW_COLORS.gridReturn, 'center');
-    const homeHalf = r(width - l.node.home[0]) - L.edge;
+    // Right of its node a value alone or, in a wide tile, under its name.
+    const beside = ([cx, cy], name, parts) => {
+      const x = r(cx) + gap, room = width - L.edge - x, off = l.uses.named ? L.nameOffset : 0;
+      if (l.uses.named) label(x, room, cy - off, [name, ''], 'left;text-overflow:ellipsis');
+      label(x, room, cy + off, parts, 'left');
+    };
     const homeKnown = entity.home ? input.hasHome : flows.homeKnown;
-    if (shown.home) label(r(l.node.home[0]) - homeHalf, 2 * homeHalf, l.node.home[1] + below,
+    const homeHalf = (uses.length ? r(l.node.grid[0]) : r(width - l.node.home[0])) - L.edge;
+    if (shown.home && uses.length && !l.uses.column) {
+      beside(l.node.home, document.querySelector?.('label[for$="_flow_home_entity_picker"]')?.textContent || '',
+        power(homeKnown, flows.home));
+    } else if (shown.home) label(r(l.node.home[0]) - homeHalf, 2 * homeHalf, l.node.home[1] + below,
       power(homeKnown, flows.home), 'center');
+    for (const use of uses) {
+      node(use.at[0], use.at[1], use.color, use.icon || iconOf(use.entity) || POWER_FLOW_USE_ICON, false, readable(use.color));
+      beside(use.at, use.name, power(use.watts !== null, use.watts || 0));
+    }
     if (shown.battery) {
-      twoWayLabel(r(l.node.battery[0]) + gap, width - L.edge - r(l.node.battery[0]) - gap, l.node.battery[1], Math.floor(L.valueLine / 2),
+      twoWayLabel(r(l.node.battery[0]) + gap, right - r(l.node.battery[0]) - gap, l.node.battery[1], Math.floor(L.valueLine / 2),
         input.hasBattery, input.battery, POWER_FLOW_COLORS.batteryOut, POWER_FLOW_COLORS.battery, 'left');
       const charge = powerFlowNumber(values[entity.charge]);
       label(L.edge, r(l.node.battery[0]) - gap - L.edge, l.node.battery[1],

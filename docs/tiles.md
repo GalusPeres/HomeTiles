@@ -140,6 +140,7 @@ tile-power-flow | The sun supplies the home and charges the battery | Power flow
 - Choose a power sensor for each node. A node without a sensor stays hidden. A **Battery charge** sensor adds the percentage.
 - Grid and battery can take **one sensor** for both directions. It must be **positive** when you draw power from the grid and when the battery discharges. If yours counts the other way, switch on **Invert sign**.
 - If you have a sensor of its own for each direction, switch on **Two sensors** and choose both: **Grid import** and **Grid export**, **Discharge power** and **Charge power**.
+- **Add consumer** shows up to five devices behind the home, for example a heat pump or a wallbox. They are a part of the home's power, and what they don't measure stays in the home's value. The tile then needs to be at least 3 cells wide and grows by itself if there is room beside it. With 4 cells it also shows the names.
 - **Show title and icon** adds a head, **Show card** the card behind the nodes.
 
 ### Weather { #weather }

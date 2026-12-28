@@ -123,7 +123,7 @@ function loadPage(panel) {
     cameraDisplay: () => '0',
     t: key => ({layoutParkedTiles: '**{n} tiles** in the storage', layoutParkedTile: '**1 tile** in the storage', importConflict: 'CONFLICT {tile} | {folder}'}[key] || key),
     showNotification: (text, ok = true) => notifications.push({text, ok}), localStorage: {removeItem() {}}, location: {reload() {}},
-    document: {getElementById: () => null, querySelector: () => null}, fetch: panel.fetch,
+    document: {getElementById: () => null, querySelector: () => null, addEventListener() {}}, fetch: panel.fetch,
     readSettingsAccessState: () => ({}), saveSettingsAccess: async () => ({ok: true})
   });
   vm.runInContext(FIRST_ROW, context, {filename: 'navigation.js'});

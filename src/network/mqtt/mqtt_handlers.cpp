@@ -1656,12 +1656,14 @@ static void rebuildDynamicRoutes(std::vector<DynamicSensorRoute>& routes) {
       // Rules on another entity (tile_icon_colors.h).
       if (slot.rule_entity[0]) add_route(String(slot.rule_entity), -1, "state");
       // Weather temperature/humidity sensors, one entity per line (a
-      // Vacuum's chosen map comes as a picture, not as a state).
+      // Vacuum's chosen map comes as a picture, not as a state); a Power flow
+      // consumer's icon stands after a tab.
       // A Camera tile's record holds its entries, no states to follow.
       for (const char* extra = slot.type == TILE_VACUUM || slot.type == TILE_CAMERA ? "" : slot.extra_entities; *extra;) {
         const char* end = strchr(extra, '\n');
         const size_t length = end ? static_cast<size_t>(end - extra) : strlen(extra);
-        if (length) add_route(String(extra).substring(0, length), -1, "state");
+        const size_t entity_length = strcspn(extra, "\t\n");
+        if (length && entity_length) add_route(String(extra).substring(0, entity_length), -1, "state");
         if (!end) break;
         extra = end + 1;
       }

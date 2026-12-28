@@ -126,14 +126,18 @@ const char* listOfSource(const char* entity) {
 }
 
 // A tile's further state entities, one per line (the Weather tile's
-// temperature and humidity sensors): each in the list of its domain.
+// temperature and humidity sensors): each in the list of its domain. What
+// follows a tab is no entity (the icon of a Power flow consumer).
 void addEntityLines(entity_declaration::Declaration& declaration, const char* lines) {
   String entity;
+  bool named = false;
   for (const char* c = lines ? lines : "";; ++c) {
     if (*c && *c != '\n') {
-      entity += *c;
+      named = named || *c == '\t';
+      if (!named) entity += *c;
       continue;
     }
+    named = false;
     if (entity.length()) declaration.add(listOfSource(entity.c_str()), entity.c_str());
     entity = "";
     if (!*c) return;

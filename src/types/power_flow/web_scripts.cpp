@@ -39,17 +39,22 @@ void append_power_flow_scripts(String& html) {
   const int ring_corner = ui_surface_style::radius(tile_layout::scale_480(22));
   const int disc_corner =
       ui_surface_style::radius(tile_icon_disc::radius_baseline() - tile_icon_disc::corner_shrink());
-  char text[480];
+  char text[720];
   snprintf(text, sizeof(text),
            "  <script>\n  const POWER_FLOW_LAYOUT = Object.freeze({ring: %.1f, disc: %.1f, ringCorner: %d, "
            "discCorner: %d, insetX: %d, insetY: %d, "
            "spacing: %d, lineWidth: %d, dotRadius: %d, iconPx: %d, valuePx: %d, valueLine: %d, valueBase: %d, "
-           "valueGap: %d, valueBelow: %d, edge: %d, titleRight: %d, titleTop: %d});\n  </script>\n",
+           "valueGap: %d, valueBelow: %d, edge: %d, titleRight: %d, titleTop: %d, "
+           "useRight: %d, useRightNamed: %d, useLink: %d, useLinkNamed: %d, partStacked: %d, partStackedNamed: %d, "
+           "partColumn: %d, useGap: %d, nameOffset: %d});\n  </script>\n",
            static_cast<double>(m.ring), static_cast<double>(m.disc), ring_corner, disc_corner,
            static_cast<int>(m.inset_x),
            static_cast<int>(m.inset_y), static_cast<int>(m.spacing), power_flow::line_width(),
            power_flow::dot_radius(), icon_px, font_px(font), line, static_cast<int>(font->base_line),
            power_flow::value_gap(), power_flow::value_below(), power_flow::value_edge(),
-           power_flow::title_right(), power_flow::title_baseline() - (line - static_cast<int>(font->base_line)));
+           power_flow::title_right(), power_flow::title_baseline() - (line - static_cast<int>(font->base_line)),
+           static_cast<int>(m.use_right), static_cast<int>(m.use_right_named), static_cast<int>(m.use_link),
+           static_cast<int>(m.use_link_named), static_cast<int>(m.part_stacked), static_cast<int>(m.part_stacked_named),
+           static_cast<int>(m.part_column), static_cast<int>(m.use_gap), power_flow::name_offset(line));
   html += text;
 }

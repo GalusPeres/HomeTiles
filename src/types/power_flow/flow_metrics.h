@@ -32,6 +32,14 @@ inline Metrics device_metrics() {
   m.inset_x = tile_layout::scale(18);
   m.inset_y = tile_layout::scale(14);
   m.spacing = tile_layout::scale(18);
+  m.use_right = tile_layout::scale(122);
+  m.use_right_named = tile_layout::scale(216);
+  m.use_link = tile_layout::scale(142);
+  m.use_link_named = tile_layout::scale(184);
+  m.part_stacked = tile_layout::scale(412);
+  m.part_stacked_named = tile_layout::scale(520);
+  m.part_column = tile_layout::scale(336);
+  m.use_gap = tile_layout::scale(8);
   return m;
 }
 
@@ -45,6 +53,8 @@ inline int value_gap() { return tile_layout::scale(8); }
 inline int value_below() { return tile_layout::scale(15); }
 // The values' room ends this far from the tile's edge.
 inline int value_edge() { return tile_layout::scale(6); }
+// How far a consumer's name and value stand above and below its middle.
+inline int name_offset(int line_height) { return line_height / 2 + tile_layout::scale(1); }
 // The header title: its right end and its baseline (picture 66).
 inline int title_right() { return tile_layout::scale(17); }
 inline int title_baseline() { return tile_layout::scale(44); }

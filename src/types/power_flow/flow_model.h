@@ -11,9 +11,9 @@
 // what solar leaves comes from the battery or the grid, the rest goes home.
 namespace power_flow {
 
-// The fixed roles of Tile::flow_entities, one entity per line. Later lines
-// are kept for further consumers behind Usage (user 2026-10-24: keep it
-// open, not now).
+// The fixed roles of Tile::flow_entities, one entity per line. The lines
+// after them are the consumers behind the home (kUseMax, user 2026-12-28), a
+// line their sensor and, after a tab, an icon of their own.
 enum Role : uint8_t {
   kRolePv = 0,
   kRoleGrid = 1,
@@ -27,6 +27,14 @@ enum Role : uint8_t {
   kRoleCount = 7,
 };
 
+// The consumers: consumer i is line and role kRoleCount + i, node
+// kNodeCount + i and line kLineCount + i. They are a part of the home's
+// power, never added to it; what no consumer measures stays in the home's
+// value alone.
+constexpr uint8_t kUseMax = 5;
+constexpr uint8_t kRoleTotal = kRoleCount + kUseMax;
+constexpr uint8_t kRoleNone = 0xFF;
+
 // The six lines between the nodes, in drawing order.
 enum Line : uint8_t {
   kLineGridHome = 0,
@@ -37,6 +45,7 @@ enum Line : uint8_t {
   kLineBatteryGrid = 5,
   kLineCount = 6,
 };
+constexpr uint8_t kLineTotal = kLineCount + kUseMax;
 
 // The four nodes, by where they sit: solar on top, grid left, home right,
 // battery below (Home Assistant's energy distribution layout).
@@ -47,6 +56,7 @@ enum Node : uint8_t {
   kNodeBattery = 3,
   kNodeCount = 4,
 };
+constexpr uint8_t kNodeTotal = kNodeCount + kUseMax;
 
 // Flows below this count as idle (meter noise around zero).
 constexpr float kIdleWatts = 10.0f;

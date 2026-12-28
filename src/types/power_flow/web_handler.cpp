@@ -45,7 +45,7 @@ void apply_power_flow_fields_from_request(WebServer& server, Tile& tile) {
       if (role) record += '\n';
       record += role < power_flow::kRoleCount && server.hasArg(kNodeFields[role])
                     ? server.arg(kNodeFields[role])
-                    : flowEntityAt(before, role);
+                    : flowLineAt(before, role);
     }
     tile.flow_entities = record;
   }

@@ -88,9 +88,9 @@ function firmwareFixture(deviceKey, appOffset = 0, silicon = null) {
   return bytes;
 }
 
-assert.equal(DEVICE_PROFILES.length, 36, "Every explicit firmware choice needs an installer profile.");
-assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 36);
-assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S3").length, 9);
+assert.equal(DEVICE_PROFILES.length, 37, "Every explicit firmware choice needs an installer profile.");
+assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 37);
+assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S3").length, 10);
 assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-P4").length, 26);
 assert.deepEqual(
   DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S31").map((device) => device.key),
@@ -193,7 +193,7 @@ assert.throws(
 
 const sketchProfiles = read("sketch.yaml");
 const releaseTargets = DEVICE_PROFILES;
-assert.equal(releaseTargets.length, 36, "The explicit 4B, 4.3-inch, 5-inch, 7-inch, 7B, 8-inch, 10.1, CrowPanel, JC1060 V3, JC4880 and JC8012 silicon choices, the ESP32-S31 JC1060F570C and the ESP32-S3 7-inch and 7B need separate release builds.");
+assert.equal(releaseTargets.length, 37, "The explicit 4B, 4.3-inch, 5-inch, 7-inch, 7B, 8-inch, 10.1, CrowPanel, JC1060 V3, JC4880 and JC8012 silicon choices, the ESP32-S31 JC1060F570C and the ESP32-S3 7-inch and 7B need separate release builds.");
 for (const target of releaseTargets) {
   const escapedProfile = target.buildProfile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = sketchProfiles.match(new RegExp(`^  ${escapedProfile}:\\r?\\n    fqbn: ([^\\r\\n]+)$`, "m"));
@@ -254,7 +254,7 @@ assert.match(packageSource, /const otaSlotSize = 0x680000;/);
 
 const releaseIndex = buildReleaseIndex(fixtureRelease());
 assert.equal(releaseIndex.tag, "v0.6.5");
-assert.equal(releaseIndex.devices.length, 36);
+assert.equal(releaseIndex.devices.length, 37);
 for (const device of releaseIndex.devices) {
   const names = releaseAssetNames("v0.6.5", device.key);
   assert.equal(device.update.file, names.update);
@@ -372,7 +372,7 @@ for (const revision of [0, 200, 300, 400]) {
 
 const fullPublication = selectDevicesForPublication(releaseIndex);
 assert.equal(fullPublication.partial, false);
-assert.equal(fullPublication.devices.length, 36);
+assert.equal(fullPublication.devices.length, 37);
 const localPublication = selectDevicesForPublication(releaseIndex, "guition_esp32_4848s040");
 assert.equal(localPublication.partial, true);
 assert.deepEqual(localPublication.devices.map((device) => device.key), ["guition_esp32_4848s040"]);
@@ -397,7 +397,7 @@ legacy7bRelease.assets = legacy7bRelease.assets.filter(
 );
 assert.throws(() => buildReleaseIndex(legacy7bRelease), /waveshare_touch_lcd_7b_rev3/);
 const legacy7bIndex = buildReleaseIndex(legacy7bRelease, { allowMissingProfiles: true });
-assert.equal(legacy7bIndex.devices.length, 32);
+assert.equal(legacy7bIndex.devices.length, 33);
 assert.equal(
   legacy7bIndex.devices.some((device) => device.key === "waveshare_touch_lcd_7b"),
   true,
@@ -434,6 +434,7 @@ const pendingDeviceKeys = new Set([
   "elecrow_crowpanel_10_1_v10",
   "panlee_zx3d95ce01s",
   "guition_jc1060f570c",
+  "waveshare_s3_touch_lcd_5b",
   "waveshare_s3_touch_lcd_7",
   "waveshare_s3_touch_lcd_7b",
 ]);
@@ -473,7 +474,7 @@ beforeLcd4Release.assets = beforeLcd4Release.assets.filter(
 const beforeLcd4Publication = selectDevicesForPublication(
   buildReleaseIndex(beforeLcd4Release, { allowMissingProfiles: true }),
 );
-assert.equal(beforeLcd4Publication.devices.length, 33);
+assert.equal(beforeLcd4Publication.devices.length, 34);
 assert.equal(beforeLcd4Publication.partial, true);
 assert.equal(beforeLcd4Publication.devices.some((device) => device.key === waveshareS3Lcd4.key), false);
 assert.throws(

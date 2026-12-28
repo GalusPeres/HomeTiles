@@ -12,6 +12,7 @@
 // #define DEVICE_WAVESHARE_TOUCH_LCD_7B
 // #define DEVICE_WAVESHARE_TOUCH_LCD_8
 // #define DEVICE_WAVESHARE_TOUCH_LCD_10_1
+// #define DEVICE_WAVESHARE_S3_TOUCH_LCD_5B
 // #define DEVICE_WAVESHARE_S3_TOUCH_LCD_7
 // #define DEVICE_WAVESHARE_S3_TOUCH_LCD_7B
 // #define DEVICE_WAVESHARE_S3_TOUCH_LCD_4
@@ -52,6 +53,7 @@
      defined(DEVICE_WAVESHARE_TOUCH_LCD_7B) + \
      defined(DEVICE_WAVESHARE_TOUCH_LCD_8) + \
      defined(DEVICE_WAVESHARE_TOUCH_LCD_10_1) + \
+     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B) + \
      defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) + \
      defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B) + \
      defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) + \
@@ -83,6 +85,7 @@
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_7B) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_8) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_10_1) && \
+    !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B) && \
     !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) && \
     !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B) && \
     !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) && \
@@ -115,6 +118,7 @@
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_7B) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_8) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_10_1) && \
+    !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B) && \
     !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) && \
     !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B) && \
     !defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) && \
@@ -246,15 +250,17 @@
     defined(DEVICE_PANLEE_ZX3D95CE01S) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_4B) || \
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B) || \
     defined(DEVICE_BTT_PANDA_TOUCH) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B)
 #define DEVICE_ESP32_S3_RGB_480
 #endif
 
-// Both 7-inch S3 boards of Waveshare: a fixed landscape scan the driver turns
+// The 5-inch B and both 7-inch S3 boards of Waveshare: a fixed landscape scan the driver turns
 // in software, the touch point included.
-#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) || \
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B) || \
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7) || \
     defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B)
 #define DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY
 #endif
@@ -267,7 +273,8 @@
     defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
     defined(DEVICE_ELECROW_CROWPANEL_10_1_V10) || \
     defined(DEVICE_GUITION_JC1060F570C) || \
-    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B)
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7B) || \
+    defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B)
 #define DEVICE_LAYOUT_1024X600
 #endif
 

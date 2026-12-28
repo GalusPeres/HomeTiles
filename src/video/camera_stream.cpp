@@ -77,11 +77,25 @@ namespace {
 
 constexpr uint16_t kWidth = camera_geometry::kWidth;
 constexpr uint16_t kHeight = camera_geometry::kHeight;
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B)
+// Opened from a full page, no free PSRAM block holds 256 KB beside the popup
+// frames. Frames of this panel are far below 128 KB (popup about 15 KB).
+constexpr size_t kMaxJpegBytes = 128U * 1024U;
+#else
 constexpr size_t kMaxJpegBytes = 256U * 1024U;
+#endif
 // One buffer remains the protected LVGL fallback while PPA presents a second.
 // A third buffer lets the decoder reserve the next frame instead of silently
 // dropping it during that ~25 ms presentation window.
+#if defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_5B)
+// The 1024x600 panel with its 6x4 grid leaves about 1.1 MB PSRAM: three popup
+// frames of 345 KB leave no room for the 256 KB JPEG input buffer. LVGL shows
+// one while the decoder writes the other; frames arriving in between are
+// dropped.
+constexpr uint8_t kFrameBufferCount = 2;
+#else
 constexpr uint8_t kFrameBufferCount = 3;
+#endif
 // Wire format, socket helpers and the DMA headroom guard are shared with the
 // built-in camera upload (src/video/tcp_ack_wire.h, tcp_ack_socket.h).
 constexpr int kCameraReceiveBufferBytes = 4 * 1024;
@@ -420,7 +434,9 @@ static int8_t acquire_write_buffer() {
       break;
     }
   }
-  if (selected < 0) {
+  // With only two buffers a Ready frame waits for LVGL: replacing it at once
+  // takes it away before the UI loop can show it.
+  if (selected < 0 && kFrameBufferCount > 2) {
     // A frame not yet shown by LVGL is safe to replace. The buffer currently
     // displayed is never written by the decoder task.
     for (uint8_t i = 0; i < kFrameBufferCount; ++i) {

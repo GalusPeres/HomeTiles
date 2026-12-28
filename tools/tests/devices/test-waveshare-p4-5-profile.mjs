@@ -252,7 +252,7 @@ assert.ok(familyBlock('DEVICE_P4_IDF_DSI').includes('defined(DEVICE_WAVESHARE_TO
 assert.ok(familyBlock('DEVICE_WAVESHARE_TOUCH_LCD_X').includes('defined(DEVICE_WAVESHARE_TOUCH_LCD_5)'));
 assert.equal(familyBlock('DEVICE_WAVESHARE_P4_DSI_BOARD').trim(), '#if defined(DEVICE_WAVESHARE_TOUCH_LCD_5)');
 for (const layout of ['DEVICE_LAYOUT_1024X600', 'DEVICE_LAYOUT_480X480']) {
-  assert.ok(!familyBlock(layout).includes('LCD_5'), `the 1280 x 720 layout, not ${layout}`);
+  assert.ok(!/LCD_5(?![0-9A-Z_])/.test(familyBlock(layout)), `the 1280 x 720 layout, not ${layout}`);
 }
 // The 5-inch is added to the upright lists one by one; no other entry changes (later
 // ones may follow: DEVICE_LINUX).

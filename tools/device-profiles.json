@@ -608,6 +608,28 @@
       }
     },
     {
+      "buildProfile": "waveshare_s3_touch_lcd_5b",
+      "key": "waveshare_s3_touch_lcd_5b",
+      "metadataDeviceKey": "waveshare_s3_touch_lcd_5b",
+      "define": "DEVICE_WAVESHARE_S3_TOUCH_LCD_5B",
+      "chipFamily": "ESP32-S3",
+      "flashSize": 16777216,
+      "siliconVariant": "default",
+      "minimumRevision": 0,
+      "maximumRevision": 65535,
+      "rxVariant": "native-s3",
+      "elfFlags": "",
+      "publish": true,
+      "ciOrder": 36,
+      "ciLabel": "Waveshare ESP32-S3 Touch LCD 5B",
+      "legacySlug": "waveshare-s3-touch-lcd-5b",
+      "installer": {
+        "label": "Waveshare ESP32-S3 Touch LCD 5B (experimental)",
+        "status": "validation-pending",
+        "hardwareCheck": "The board is the Waveshare ESP32-S3-Touch-LCD-5B with a 5 inch 1024x600 RGB display and a GT911 touch controller (not the 800x480 ESP32-S3-Touch-LCD-5)."
+      }
+    },
+    {
       "buildProfile": "waveshare_s3_touch_lcd_7",
       "key": "waveshare_s3_touch_lcd_7",
       "metadataDeviceKey": "waveshare_s3_touch_lcd_7",

@@ -45,7 +45,7 @@ for (const {name, code} of boards) {
 }
 assert.equal(ways.shared.length, 14, ways.shared.join(' '));
 assert.equal(ways.s3.length, 6, ways.s3.join(' '));
-assert.deepEqual(ways.bounce, ['btt_panda_touch', 'waveshare_s3_touch_lcd_7', 'waveshare_s3_touch_lcd_7b']);  // test-rgb-bounce-slide.mjs
+assert.deepEqual(ways.bounce, ['btt_panda_touch', 'waveshare_s3_touch_lcd_5b', 'waveshare_s3_touch_lcd_7', 'waveshare_s3_touch_lcd_7b']);  // test-rgb-bounce-slide.mjs
 assert.deepEqual(ways.single, ['guition_jc1060f570c']);  // ESP32-S31, one framebuffer: test-s31-picture.mjs
 assert.deepEqual(ways.own, ['m5stacks_tab5', 'waveshare_4b']);
 assert.deepEqual(ways.none.sort(), Object.keys(without).sort());

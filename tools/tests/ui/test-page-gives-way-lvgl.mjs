@@ -28,6 +28,7 @@ assert.match(give, /active_tab_index != 0 \|\| access_over_popup \|\| page_previ
 const drivers = ['src/devices/common/p4_dsi_camera_presenter.cpp', 'src/devices/common/rgb_sliding_display.h', 'src/devices/waveshare_4b/dsi_display.cpp',
   'src/devices/m5stacks_tab5/device_m5stacks_tab5.cpp', 'src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.cpp',
   'src/devices/waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.cpp',
+  'src/devices/waveshare_s3_touch_lcd_5b/device_waveshare_s3_touch_lcd_5b.cpp',
   'src/devices/btt_panda_touch/device_btt_panda_touch.cpp'];
 for (const file of drivers) assert.match(read(file), /display_slide::only_pulled\(\)/, file);
 const inShown = /Without a page that comes the UI goes on in the one on show[\s\S]{0,120}display_slide::only_pulled\(\)/;

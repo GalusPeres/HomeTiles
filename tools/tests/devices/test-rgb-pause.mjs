@@ -408,6 +408,7 @@ for (const [file, count] of [
   ['src/devices/common/rgb_sliding_display.h', 1],
   ['src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.cpp', 1],
   ['src/devices/waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.cpp', 1],
+  ['src/devices/waveshare_s3_touch_lcd_5b/device_waveshare_s3_touch_lcd_5b.cpp', 1],
   ['src/devices/btt_panda_touch/device_btt_panda_touch.cpp', 1]]) {
   assert.equal([...read(file).matchAll(/rgb_pause::offer\(/g)].length, count, file);
 }

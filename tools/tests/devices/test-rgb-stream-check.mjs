@@ -84,6 +84,7 @@ assert.equal(guard, 'defined(DEVICE_ESP32_S3_RGB_480) || defined(DEVICE_WAVESHAR
 for (const file of ['src/devices/common/rgb_sliding_display.h',
   'src/devices/waveshare_s3_touch_lcd_7/device_waveshare_s3_touch_lcd_7.cpp',
   'src/devices/waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.cpp',
+  'src/devices/waveshare_s3_touch_lcd_5b/device_waveshare_s3_touch_lcd_5b.cpp',
   'src/devices/btt_panda_touch/device_btt_panda_touch.cpp']) {
   const source = read(file);
   assert.match(source, /panel\.revive = \[\] ?\{[\s\S]*?rgb_pause::offer\(panel\);/, file);

@@ -7,14 +7,14 @@ Last reviewed: 2026-12-27
 - Version: `version.txt`; code: `git status`; finished work: git, `docs-dev/project-history.md`
 - Device support: `docs/index.md`; core patches: `tools/esp-*-4.0.0-*/README.md`
 - Release: `RELEASING.md`. Bug status: newest GitHub comments; recheck before changing it.
-- Bridge publishing needs separate authorization. Docs: `docs/`, `website/`, `overrides/` (gh-pages).
+- Bridge publishing: ask. Docs: `docs/`, `website/`, `overrides/` (gh-pages).
 
 ## Releases and builds
 
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b32` on (`firmware_version.h`).
+- Test builds: `v0.9.14b33` on (`firmware_version.h`).
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -46,11 +46,11 @@ Last reviewed: 2026-12-27
 
 ## Hardware validation
 
-- Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (JC8012P4A1C_I_W_Y1, SKU10153002-V2).
+- Maintainer hardware: Tab5, Waveshare 4B/8-inch, Guition S3 and V2 (SKU10153002-V2).
 - LCD-4 Rev 4.0 contributor-tested; older revisions and SD unsupported.
 - P4 v3 images (301-399): WS 10.1, 4B (#174), 4.3 (#135), JC8012 V3 = V2 code (#44), JC4880 owner ok; WS 7B (#41), 5, 7, 8 (#140), CrowPanel HW pending; 4B probes ST7703/JD9365DA (#173).
 - GS-T3E v2 owner ok (#93, S3, relays GPIO45/46/44); Waveshare 5-inch (#76, HX8394, own `dsi_driver`), CrowPanel V1.0 (#197, D0-D3 14-17, 1 bit) HW pending.
-- S3 800x480, HW pending: Waveshare 7-inch (PR #191), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on. 7B 1024x600, 21 MHz (PR #198, HW ok).
+- S3 800x480, HW pending: Waveshare 7-inch (PR #191), Panda Touch; 14 MHz (never less), V 4/16/16, bounce 20 lines (30: no RAM), VSYNC on. 7B 1024x600, 21 MHz (PR #198, HW ok); 5B 1024x600, 16 MHz (PR #206, v0.9.13 owner ok).
 - Voice ok on V2, Tab5, 8-inch, 4B; per-board `kVolumeLimit` (Guition 0.6, Tab5 0.9); none on S3 and JC1060 V1.
 
 ## P4 network, issues #37/#38

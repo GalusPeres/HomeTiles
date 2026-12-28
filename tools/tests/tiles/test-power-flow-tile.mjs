@@ -86,7 +86,7 @@ assert.deepEqual(quoted(read('src/types/power_flow/admin.js'), 'const POWER_FLOW
 // the record and the options; a new tile grows to 2x2.
 assert.match(read('src/web/admin/tiles/editor.js'), /for \(const field of \[\.\.\.POWER_FLOW_FIELDS, 'flow_header', 'flow_card', 'flow_grid_invert', 'flow_battery_invert',\s*'flow_grid_two', 'flow_battery_two'\]\) \{\s*bindLive\(document\.getElementById\(prefix \+ '_' \+ field\), 'change', field, \(\) => \{\s*if \(field === 'flow_header'\) powerFlowHeaderTitle\(prefix\);\s*powerFlowSyncTwo\(prefix\);\s*updateTilePreview\(tab\); updateDraft\(tab\); scheduleAutoSave\(tab\);/);
 assert.match(read('src/web/admin/tiles/snapshots.js'), /if \(Number\(tile\.type\) === 28 && snapshot && Object\.prototype\.hasOwnProperty\.call\(snapshot, 'flow_header'\)\) \{\s*tile\.key_code = powerFlowOptionBits\(snapshot\);/);
-assert.match(read('src/web/admin/tiles/import-export.js'), /\} else if \(safeType === 28\) \{\s*fd\.append\('flow_entities', tile\.flow_entities \|\| ''\);/);
+assert.match(read('src/web/admin/tiles/import-export.js'), /\} else if \(safeType === 28\) \{\s*fd\.append\('flow_entities', powerFlowRecordToSend\(tile\.flow_entities\)\);/);
 assert.ok(read('src/web/admin/tiles/layout.js').includes("if (Number(type) === 28) return [Math.min(2, placeCols()), Math.min(2, placeRows())];"));
 assert.ok(read('src/web/admin/tiles/live-preview.js').includes("if (previewKind === 'power_flow' && typeof applyPowerFlowPreview === 'function') {"));
 assert.ok(read('src/web/admin/tiles/grid-preview.js').includes('applyPowerFlowPreview(el, tile, sensorMeta);'));

@@ -221,7 +221,7 @@
     const typeValue = String(snapshot.type || '0');
     for (const [key, value] of Object.entries(snapshot)) {
       if (key === '_dirty' || key === '_rev' || key === 'type' || key === 'title' || key === 'icon' || key === 'color' || key === 'bg_color_default' || key === 'col' || key === 'row' || key === 'span_w' || key === 'span_h') continue;
-      formData.append(key, value);
+      formData.append(key, key === 'flow_entities' ? powerFlowRecordToSend(value) : value);
     }
     applySnapshotToTileData(tab, tileIndex, snapshot);
     // The layout window keeps the editor's places to itself (layout-window.js).

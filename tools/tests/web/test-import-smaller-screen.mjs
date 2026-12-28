@@ -116,7 +116,7 @@ function loadPage(panel) {
     setTimeout: (run, ms) => { reloads.push(ms); return 0; },
     HEAD_BAR: active !== 'classic', GRID_SHOWN_COLS: board[active][0], GRID_SHOWN_ROWS: board[active][1], ACTIVE_LAYOUT: active,
     GRID_COLS: board.classic[0], GRID_ROWS: board.classic[1], TILES_PER_GRID: panel.COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
-    LAYOUTS: {classic: layout('classic'), bar: layout('bar'), portrait: layout('portrait')}, POWER_FLOW_OPTIONS: [],
+    LAYOUTS: {classic: layout('classic'), bar: layout('bar'), portrait: layout('portrait')},
     SCREENSAVER_FOLDER_ID: SAVER, tabByFolder: {}, currentTileTab: 'folder0', normalizeIconName: value => String(value || ''),
     ssClamp: (value, min, max) => Math.max(min, Math.min(max, Number(value))), devicePreviewKind: () => 'lock', getClimateLayoutPayload: value => value || 0,
     cameraPictureOptionsOf: () => ({picture: false, fit: 'cover', every: 0, transparency: 0, head: 'none', tap: 'popup'}),
@@ -127,7 +127,7 @@ function loadPage(panel) {
     readSettingsAccessState: () => ({}), saveSettingsAccess: async () => ({ok: true})
   });
   vm.runInContext(FIRST_ROW, context, {filename: 'navigation.js'});
-  for (const file of ['src/web/admin/tiles/layout.js', 'src/web/admin/tiles/import-fit.js', 'src/web/admin/tiles/import-export.js']) vm.runInContext(read(file), context, {filename: file});
+  for (const file of ['src/types/power_flow/admin.js', 'src/web/admin/tiles/layout.js', 'src/web/admin/tiles/import-fit.js', 'src/web/admin/tiles/import-export.js']) vm.runInContext(read(file), context, {filename: file});
   return {context, notifications, reloads};
 }
 

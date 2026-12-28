@@ -17,6 +17,14 @@
     return String(record || '').split('\n');
   }
 
+  // The record as a request carries it: an empty line as '-'. That is no
+  // entity, the panel stores the line as empty (normalizeFlowEntities). Its
+  // web server drops the empty lines a form field starts with: without solar
+  // the grid's sensor was stored as the solar one (#207).
+  function powerFlowRecordToSend(record) {
+    return record ? powerFlowLines(record).map(line => line || '-').join('\n') : '';
+  }
+
   function powerFlowRecordFromInputs(tab) {
     const container = document.getElementById(tab + '_power_flow_fields');
     const lines = powerFlowLines(container?.dataset.flowRecord || '');

@@ -10305,7 +10305,7 @@ async function saveHaSetup(box) {
     const typeValue = String(snapshot.type || '0');
     for (const [key, value] of Object.entries(snapshot)) {
       if (key === '_dirty' || key === '_rev' || key === 'type' || key === 'title' || key === 'icon' || key === 'color' || key === 'bg_color_default' || key === 'col' || key === 'row' || key === 'span_w' || key === 'span_h') continue;
-      formData.append(key, value);
+      formData.append(key, key === 'flow_entities' ? powerFlowRecordToSend(value) : value);
     }
     applySnapshotToTileData(tab, tileIndex, snapshot);
     // The layout window keeps the editor's places to itself (layout-window.js).
@@ -11731,7 +11731,7 @@ async function saveHaSetup(box) {
       // The bars below the header (2), also on the screensaver.
       fd.append('sensor_display_mode', Number(tile.sensor_display_mode) === 2 ? '2' : '0');
     } else if (safeType === 28) {
-      fd.append('flow_entities', tile.flow_entities || '');
+      fd.append('flow_entities', powerFlowRecordToSend(tile.flow_entities));
       const bits = Number(tile.key_code) || 0;
       for (const [name, bit] of POWER_FLOW_OPTIONS) fd.append(name, (bits & bit) ? '1' : '0');
     } else if (safeType === MEDIA_TILE_TYPE) {
@@ -18939,6 +18939,14 @@ function maybeFillTitleFromEnergy(tab) {
 
   function powerFlowLines(record) {
     return String(record || '').split('\n');
+  }
+
+  // The record as a request carries it: an empty line as '-'. That is no
+  // entity, the panel stores the line as empty (normalizeFlowEntities). Its
+  // web server drops the empty lines a form field starts with: without solar
+  // the grid's sensor was stored as the solar one (#207).
+  function powerFlowRecordToSend(record) {
+    return record ? powerFlowLines(record).map(line => line || '-').join('\n') : '';
   }
 
   function powerFlowRecordFromInputs(tab) {

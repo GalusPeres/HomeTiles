@@ -682,6 +682,24 @@ assert.throws(
   ),
   /documentation origin/,
 );
+// The site keeps the factory images packed (prepare-web-installer.mjs, .gz):
+// the installer refused that name, so from v0.9.12 on no board could be
+// installed for the first time (#209).
+{
+  const helper = read("release-helper/prepare-web-installer.mjs");
+  assert.match(helper, /packed: `\$\{asset\.file\}\.gz`/);
+  const indexUrl = new URL("https://galusperes.github.io/firmware/latest/release.json");
+  for (const { key } of DEVICE_PROFILES) {
+    const names = releaseAssetNames("v0.9.13", key);
+    for (const name of [names.update, names.factory, `${names.factory}.gz`]) {
+      assert.equal(resolveSameOriginAsset(indexUrl, name, "https://galusperes.github.io").href,
+        `https://galusperes.github.io/firmware/latest/${name}`);
+    }
+  }
+  for (const name of ["../x.bin.gz", "a/b.bin", "x.gz", "x.bin.gz.exe", "x.bin.gz.gz", "https://example.com/x.bin"]) {
+    assert.throws(() => resolveSameOriginAsset(indexUrl, name, "https://galusperes.github.io"), /Unsafe firmware asset name/, name);
+  }
+}
 
 const docsWorkflow = read(".github/workflows/docs.yml");
 assert.match(docsWorkflow, /push:\s*\n\s+branches:\s*\[main\]/);

@@ -556,7 +556,8 @@ export function buildFlashPlan(mode, firmwareBytes) {
 }
 
 export function resolveSameOriginAsset(indexUrl, fileName, pageOrigin) {
-  assert(/^[A-Za-z0-9._-]+\.bin$/.test(fileName), "Unsafe firmware asset name.");
+  // A packed factory image ends in .bin.gz (unpackGzip).
+  assert(/^[A-Za-z0-9._-]+\.bin(?:\.gz)?$/.test(fileName), "Unsafe firmware asset name.");
   const resolved = new URL(fileName, indexUrl);
   assert(resolved.origin === pageOrigin, "Firmware assets must be served from the documentation origin.");
   return resolved;

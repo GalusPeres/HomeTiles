@@ -14,7 +14,7 @@ void begin();
 // Main loop, every few seconds: asks when it is time to.
 void service();
 
-// Network worker: the Bridge's answer.
+// Main loop as well (processMqttMessage): the Bridge's answer.
 void take(const char* json, size_t length);
 
 }  // namespace bridge_clock

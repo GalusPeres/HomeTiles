@@ -151,7 +151,7 @@ Shows a `weather` entity: the weather now, and as many of the next days or hours
 tile-weather | 2 × 2 | Weather tile with four days
 :::
 
-- **Forecast:** **Days** with the highest and lowest temperature, or **Hours** with the temperature and the chance of rain.
+- **Forecast:** **Days** with the highest and lowest temperature, or **Hours** with the temperature and the chance of rain. The hours are the ones your weather service has, for some every three or six; a service without any shows the days.
 - **Colored weather icons:** off keeps white outlines.
 - **Temperature sensor** and **Humidity sensor:** show your own outdoor sensors instead of the weather service's current values, as in `21.5 °C · 64 %`. The forecast stays.
 

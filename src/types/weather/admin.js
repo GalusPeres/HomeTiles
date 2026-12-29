@@ -365,7 +365,9 @@ function maybeFillTitleFromWeather(tab) {
     }
     const rows = weatherForecastRows(L, cardH, gridCellH);
     const showForecast = rows.shown;
-    const hours = Number(tile?.sensor_decimals) === 1;
+    // The hours the service has, the days where it has none at all.
+    const wantsHours = Number(tile?.sensor_decimals) === 1;
+    const hours = wantsHours && !!state?.hours.length;
     const rowCenter = showForecast ? (gridCellH / 2 + L.valueDy) * scale : height / 2 + L.valueDy * scale;
     const htmlSpan = (cls, inner, f, extra = '') => '<span class="' + cls + '" style="' + fontCss(f) +
       'top:' + f.shift.toFixed(2) + 'px;' + extra + '">' + inner + '</span>';
@@ -403,7 +405,7 @@ function maybeFillTitleFromWeather(tab) {
 
     // Forecast columns, spread evenly over the card, the row anchored to the
     // card's bottom like on the device.
-    const textW = hours ? L.hoursTextW : L.forecastTextW;
+    const textW = wantsHours ? L.hoursTextW : L.forecastTextW;
     const count = showForecast ? weatherForecastCount(cardW, textW) : 0;
     if (count > 0) {
       const today = weatherLocalToday(now);

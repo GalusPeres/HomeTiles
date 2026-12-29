@@ -2752,18 +2752,21 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
   String forecast_raw;
   bool has_forecast = false;
   String base_forecast_date = has_today ? today_date : "";
-  if (!hours && extract_json_array_field(json, "forecast", forecast_raw) && forecast_raw.indexOf('{') >= 0) {
+  // Hours as the service has them, each one, every third or every sixth; the
+  // days where it has none at all.
+  weather_hours::Hour next[WEATHER_FORECAST_MAX];
+  const uint8_t next_count = hours && forecast_limit > 0
+      ? weather_hours::next(payload, static_cast<int>(strlen(payload)), this_day, this_hour, next, forecast_limit) : 0;
+  const bool show_hours = next_count > 0;
+  if (!show_hours && extract_json_array_field(json, "forecast", forecast_raw) && forecast_raw.indexOf('{') >= 0) {
     has_forecast = true;
   }
 
   // The lower value's unit: a night's temperature, or the rain of an hour,
   // its probability, or its amount from a service that has no probability.
   String low_unit = format_weather_temp_unit(unit);
-  if (hours && forecast_limit > 0) {
-    weather_hours::Hour next[WEATHER_FORECAST_MAX];
-    const uint8_t count = weather_hours::next(payload, static_cast<int>(strlen(payload)), this_day, this_hour,
-                                              next, forecast_limit);
-    const bool amounts = weather_hours::amounts_only(next, count);
+  if (show_hours) {
+    const bool amounts = weather_hours::amounts_only(next, next_count);
     String rain_unit = "%";
     if (amounts) {
       rain_unit = "";
@@ -2772,7 +2775,7 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
       if (!rain_unit.length()) rain_unit = "mm";
     }
     low_unit = String(weather_unit_gap()) + rain_unit;
-    for (uint8_t i = 0; i < count; ++i) {
+    for (uint8_t i = 0; i < next_count; ++i) {
       const weather_hours::Hour& hour = next[i];
       TileForecastSlot& slot = forecast_slots[i];
       slot.has_data = true;
@@ -2864,7 +2867,7 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
     }
 
     String day_text = slot.day_text;
-    if (hours) {
+    if (show_hours) {
       // The hour as it is.
     } else if (i == 0 && (slot.has_data || display_date.length())) {
       day_text = weather_today_tile_label();

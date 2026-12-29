@@ -25,6 +25,9 @@ const lists = {
   spaced: JSON.stringify({forecast_hourly: hours}, null, 1).replace(/\n\s*/g, ' '),
   amounts: JSON.stringify({units: {temperature: '°C', precipitation: 'in'}, forecast_hourly: hours.map(({pp, ...rest}) => rest)}),
   icons: JSON.stringify({forecast_hourly: [{d: '2026-12-30', h: 1, i: 'mdi:weather-sunny'}, {d: 'x', h: 2}, {h: 3}, {d: '2026-12-30', h: 4}]}),
+  // Services with a value every three or every six hours.
+  third: JSON.stringify({forecast_hourly: hours.filter(entry => entry.h % 3 === 0)}),
+  sixth: JSON.stringify({forecast_hourly: hours.filter(entry => entry.h % 6 === 0)}),
   none: JSON.stringify({state: 'fog', forecast: [{temperature: 1}]}),
 };
 const output = compileAndRun({label: 'Weather forecast rows and hours', harness: `
@@ -95,7 +98,10 @@ if (output !== null) {
   assert.deepEqual(got.slice(3, 6), got.slice(0, 3), 'blanks after colons and commas change nothing');
   assert.equal(got[6][1], '1', 'a service without a probability: the amounts');
   assert.deepEqual(got[9].slice(2), ['2026-12-30/1/mdi:weather-sunny/0.0/0', '2026-12-30/4//0.0/0'], 'entries without a day or an hour are left out');
-  assert.deepEqual(got.slice(12).map(list => list[0]), ['0', '0', '0'], 'no hourly forecast');
+  const times = list => list.slice(2, 6).map(entry => Number(entry.split('/')[1]));
+  assert.deepEqual(times(got[12]), [18, 21, 0, 3], 'a value every three hours, with its own time');
+  assert.deepEqual(times(got[15]), [18, 0, 6, 12], 'a value every six hours');
+  assert.deepEqual(got.slice(18).map(list => list[0]), ['0', '0', '0'], 'no hourly forecast');
 }
 
 // --- The choice from the editor to the tile and back.

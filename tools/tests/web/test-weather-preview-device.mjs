@@ -233,11 +233,13 @@ int main(int argc,char**argv){
  std::cout<<"SCRIPT "<<js<<"\n";
  // What the Web Admin receives instead of the whole hourly list.
  {String part=weather_hours::preview_member(payload.str().c_str(),static_cast<int>(payload.str().size()));std::cout<<"HOURS "<<part<<"\n";}
- for(float span_w:{1.f,2.f,2.5f,3.f,4.f})for(float span_h:{1.f,1.5f,2.f})for(int hours:{0,1}){
+ for(float span_w:{1.f,2.f,2.5f,3.f,4.f})for(float span_h:{1.f,1.5f,2.f})for(int hours:{0,1,2}){
+  // 2: hours are chosen, but the service has days only.
+  std::string text_in=payload.str();if(hours==2)text_in.replace(text_in.find("forecast_hourly"),15,"forecast_hourlx");
   if(span_w>GRID_COLS||(hours&&span_h==1.f))continue;
   Tile&tile=tileConfig.grid.tiles[0];tile=Tile();tile.span_w=span_w;tile.span_h=span_h;tile.sensor_decimals=hours?1:0xFF;
   auto*card=render_weather_tile(lv_screen_active(),0,0,tile,0,GridType::TAB0);
-  update_weather_tile_state(GridType::TAB0,0,payload.str().c_str());
+  update_weather_tile_state(GridType::TAB0,0,text_in.c_str());
   lv_obj_update_layout(card);
   auto&w=widgets[0];std::ostringstream o;bool first=true;
   o<<"{\"hours\":"<<hours<<",\"spanW\":"<<span_w<<",\"spanH\":"<<span_h<<",\"cardW\":"<<lv_obj_get_width(card)<<",\"cardH\":"<<lv_obj_get_height(card)<<",\"boxes\":{";
@@ -330,7 +332,9 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
       '<span class="tile-title-line">Weather</span><span class="tile-title-line">Munich</span></span></div>';
     document.getElementById('host').replaceChildren(el);
     const tile = {col: 0, span_w: device.spanW, span_h: device.spanH, sensor_display_mode: 0, sensor_decimals: device.hours ? 1 : 255};
-    applyWeatherPreview(el, parseWeatherPreviewPayload(${JSON.stringify(shown)}), tile, 'weather-cloudy', '');
+    const state = parseWeatherPreviewPayload(${JSON.stringify(shown)});
+    if (device.hours === 2) state.hours = [];
+    applyWeatherPreview(el, state, tile, 'weather-cloudy', '');
     el.style.width = device.cardW * scale + 'px';
     el.style.height = device.cardH * scale + 'px';
     const card = el.getBoundingClientRect();
@@ -411,7 +415,10 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
   const report = [];
   tiles.forEach((device, index) => {
     const browserTile = results[index];
-    const label = `${profile} ${device.spanW}x${device.spanH}${device.hours ? ' hours' : ''}`;
+    const label = `${profile} ${device.spanW}x${device.spanH}${['', ' hours', ' hours without any'][device.hours]}`;
+    // The days again where the service has no hours, never a row of dashes.
+    if (device.hours !== 1 && device.texts['f0-day']) assert.equal(device.texts['f0-day'], 'Today', label);
+    if (device.hours === 1 && device.texts['f0-day']) assert.match(device.texts['f0-day'], /^\d+:00$/, label);
     // Same texts in the same labels.
     for (const [name, text] of Object.entries(device.texts)) {
       const shown = browserTile.texts[name];

@@ -63,8 +63,9 @@ weather_rows::Rows weather_forecast_rows(lv_coord_t card_h, lv_coord_t cell_h) {
 
 // The widest text of a forecast day: its label in the language (the short
 // "today" like the popup's, the weekdays) or a two-digit negative
-// temperature with its unit; of an hour its time instead of the weekdays and
-// the certain rain. The Web Admin preview gets the same number.
+// temperature with its unit; with hours also a time and the certain rain (a
+// service without hours shows the days in the same columns). The Web Admin
+// preview gets the same number.
 lv_coord_t weather_forecast_text_width(const char* language, bool hours) {
   auto width = [](const char* text, const lv_font_t* font) {
     lv_point_t size{};
@@ -73,11 +74,10 @@ lv_coord_t weather_forecast_text_width(const char* language, bool hours) {
   };
   const lv_font_t* day_font = weather_tile::forecast_day_font();
   if (hours) {
-    lv_coord_t widest = width((String(weather_tile::unit_gap()) + "%").c_str(), weather_tile::unit_font()) +
-                        width("100", weather_tile::forecast_font());
-    const lv_coord_t cold = width("-12", weather_tile::forecast_font()) +
-                            width((String(weather_tile::unit_gap()) + "\xC2\xB0" "C").c_str(), weather_tile::unit_font());
-    if (cold > widest) widest = cold;
+    lv_coord_t widest = weather_forecast_text_width(language, false);
+    const lv_coord_t rain = width("100", weather_tile::forecast_font()) +
+                            width((String(weather_tile::unit_gap()) + "%").c_str(), weather_tile::unit_font());
+    if (rain > widest) widest = rain;
     for (int hour : {10, 20, 22}) {
       const lv_coord_t time = width(weather_hours::label(hour).c_str(), day_font);
       if (time > widest) widest = time;

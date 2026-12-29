@@ -21,6 +21,7 @@ on:
       - "tools/tests/web/fixtures/docs-serial.mjs"
       - "tools/lib/docs-browser.mjs"
       - "tools/check-docs.py"
+      - "tools/check-web-installer.mjs"
   workflow_dispatch:
 
 permissions:
@@ -87,6 +88,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node release-helper/prepare-web-installer.mjs --output site/firmware/latest
+      # Every board's first installation and update, up to the flashing (#209).
+      - name: Walk the web installer for every board
+        run: node tools/check-web-installer.mjs site
       - name: Check documentation links and verified firmware assets
         run: python tools/check-docs.py site
       - name: Publish an orphan gh-pages snapshot

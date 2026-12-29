@@ -23,6 +23,7 @@
 #include "src/tiles/runtime/tile_renderer.h"
 #include "src/core/config/config_manager.h"
 #include "src/network/bridge/time_zone_rule.h"
+#include "src/network/bridge/bridge_clock.h"
 #include "src/ui/ui_manager.h"
 #include "src/core/config/week_start.h"
 #include "src/core/display/display_manager.h"
@@ -2405,6 +2406,12 @@ static void processMqttMessage(char* topic, uint8_t* payload, unsigned int lengt
     if (!is_discrete) {
       queue_tile_graph_history(nullptr, large_buf, copy_len);
     }
+    return;
+  }
+
+  const char* time_topic = networkManager.getTimeResponseTopic();
+  if (time_topic && strcmp(topic, time_topic) == 0) {
+    bridge_clock::take(reinterpret_cast<const char*>(payload), length);
     return;
   }
 

@@ -12,16 +12,16 @@ Last reviewed: 2026-12-27
 ## Releases and builds
 
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
-- Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`.
+- Pairing by IP, no mDNS (#114, Bridge #16): `GET /api/link`. NTP blocked: Bridge (#211, `bridge_clock.h`).
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b37`.
+- Test builds: `v0.9.14b38`.
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
 ## Active work
 
-- Setup from HA/Claude (`docs-dev/dashboard-remote.md`), screenshot: branch `feature/dashboard-remote`, both repos; S3 ok.
-- v0.9.13, HW pending where not named: Camera tile video (V2/S3/4B ok), night mode #75 (`night_mode.h`; JC8012 V3 ok), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, on, all; engine always; P4 v3.x (#193): `p4_work_pages.h`, WS 5, JC8012 V3 ok. Lists (`list_glide.h`, V2/S3 b13 ok): the panel moves them, always; P4 v3.x, bounce S3 pending. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). #204: Guition S3 relays 40/2/1.
+- Setup from HA/Claude (`docs-dev/dashboard-remote.md`): branch `feature/dashboard-remote`, both repos; S3 ok.
+- v0.9.13, HW pending where not named: Camera tile video (V2/S3/4B ok), night mode #75 (`night_mode.h`; JC8012 V3 ok), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, on, all; engine always; P4 v3.x (#193): `p4_work_pages.h`, WS 5, JC8012 V3 ok. Lists (`list_glide.h`, V2/S3 b13 ok): the panel moves them, always; bounce S3 pending. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). #204: S3 relays 40/2/1.
 - Vacuum tile 29 (#50), Bridge level 6; V2 HW ok.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other clocks: `5c48ffcd`, out.
 - Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
@@ -105,7 +105,7 @@ Last reviewed: 2026-12-27
 - Sensor graph (#131): pictures (`area_graph.h`), circle-color area fading low, 1 px 8 % lines; tile 24 h; numeric popup 30D/7D/24H/6H/1H.
 - Energy: popup Year/Month/Week/Today; tile mode 2 = today's bars, every 5 min.
 - Sensor looks: modes 3-14 (`sensor_look.h`, `look_view.cpp`, `admin-look.js`), A8 masks rebuilt on value change; Switch-like menu.
-- Weather (#210, b36, HW pending): days or hours (`weather/hourly.h`), rows (`forecast_rows.h`), below two the state in the head; Media from 1.5.
+- Weather (#210): days or hours (`weather/hourly.h`), rows (`forecast_rows.h`), below two the state in the head; Media from 1.5.
 - Rule icons (b574): stop/state colors may carry an MDI icon (`RRGGBB,<icon>`); `tile_rule_icon.h` swaps/restores the glyph (renderers: `set_glyph`), popup head too; Switch & co. own rules b575. HW pending.
 - Switch layouts `sensor_decimals` 0-3, 4-6 upright bar (`bar_orientation.h`; Fan upright = 1; sim ok, HW pending); `command_pacer.h` pacing: reporter test pending (#11).
 - Scene tile is "Button": picker searches scenes/scripts/buttons (`entity_search` 4), entity in `sensor_entity`.

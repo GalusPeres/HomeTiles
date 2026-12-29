@@ -840,6 +840,8 @@ void HomeTilesNetworkManager::init() {
   weather_request_topic_ = base + "/weather/request";
   energy_request_topic_ = base + "/energy/request";
   energy_response_topic_ = base + "/energy/response";
+  time_request_topic_ = base + "/time/request";
+  time_response_topic_ = base + "/time/response";
   bridge_icons_topic_ = base + "/bridge/icons";
 
   // A stored Bridge address replaces MQTT (docs-dev/bridge-link.md).
@@ -1342,6 +1344,7 @@ void HomeTilesNetworkManager::finishMqttConnect(const char* stat_topic) {
     mqtt_client.subscribe(energy_response_topic_.c_str());
     Serial.printf("[%s] Listening for energy responses on %s\n", networkManager.bridgeLogName(), energy_response_topic_.c_str());
   }
+  if (!time_response_topic_.isEmpty()) mqtt_client.subscribe(time_response_topic_.c_str());
   if (!bridge_icons_topic_.isEmpty()) {
     mqtt_client.subscribe(bridge_icons_topic_.c_str());
     Serial.printf("[%s] Listening for icon updates on %s\n", networkManager.bridgeLogName(), bridge_icons_topic_.c_str());
@@ -2304,6 +2307,14 @@ const char* HomeTilesNetworkManager::getEnergyRequestTopic() const {
 
 const char* HomeTilesNetworkManager::getEnergyResponseTopic() const {
   return energy_response_topic_.length() ? energy_response_topic_.c_str() : nullptr;
+}
+
+const char* HomeTilesNetworkManager::getTimeRequestTopic() const {
+  return time_request_topic_.length() ? time_request_topic_.c_str() : nullptr;
+}
+
+const char* HomeTilesNetworkManager::getTimeResponseTopic() const {
+  return time_response_topic_.length() ? time_response_topic_.c_str() : nullptr;
 }
 
 const char* HomeTilesNetworkManager::getBridgeIconsTopic() const {

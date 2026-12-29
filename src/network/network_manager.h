@@ -156,6 +156,9 @@ public:
   const char* getWeatherRequestTopic() const;
   const char* getEnergyRequestTopic() const;
   const char* getEnergyResponseTopic() const;
+  // The time from Home Assistant (bridge_clock.h).
+  const char* getTimeRequestTopic() const;
+  const char* getTimeResponseTopic() const;
   const char* getBridgeIconsTopic() const;
 
   // WiFi Power Management
@@ -320,6 +323,8 @@ private:
   String weather_request_topic_;
   String energy_request_topic_;
   String energy_response_topic_;
+  String time_request_topic_;
+  String time_response_topic_;
   String bridge_icons_topic_;
 
   // Worker only, after init():

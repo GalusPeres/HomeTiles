@@ -27,6 +27,7 @@
 #include "src/core/display/display_manager.h"
 #include "src/core/config/config_manager.h"
 #include "src/devices/common/display_slide.h"
+#include "src/network/bridge/bridge_clock.h"
 #include "src/ui/shared/scroll_lock.h"
 #include "src/core/config/swipe_gestures.h"
 #include "src/core/i18n/i18n.h"
@@ -1820,6 +1821,10 @@ void UIManager::scheduleNtpSync(uint32_t delay_ms) {
 
 
 void UIManager::serviceNtpSync() {
+
+  // The time from Home Assistant where no server answers (issue #211).
+  bridge_clock::begin();
+  bridge_clock::service();
 
   if (!networkTransport.isConnected() || tz_configured) return;
 

@@ -72,6 +72,7 @@ ${strip(read('src/ui/shared/icon_lock_mark.h'))}
 // No head card over the popup here (card_cover.h).
 namespace card_cover { inline bool take_card_area(lv_area_t*) { return false; } }
 ${strip(read('src/ui/popups/popup_shell.cpp'))}
+${strip(read('src/types/weather/forecast_rows.h'))}
 ${strip(read('src/types/weather/widgets.h'))}
 ${strip(read('src/types/weather/tile_layout.h'))}
 ${strip(read('src/ui/popups/weather/weather_popup.h'))}
@@ -89,7 +90,8 @@ struct Logger{void println(const char*){}template<class... T>void printf(const c
 struct Bridge{String findSensorName(const String&){return "Home";}String findEntityIcon(const String&){return "weather-sunny";}String findSensorUnit(const String&){return "";}String findSensorInitialValue(const String&){return "98";}String findSensorStateKind(const String&){return "number";}String findEditableValue(const String&){return "";}}haBridgeConfig;
 uint32_t tileDefaultBgColor(){return 0x2A2A2A;}uint32_t tileBgColorOrDefault(const Tile&,uint32_t c){return c;}
 bool isMdiIconDisabled(const String&){return false;}String normalizeMdiIconName(const String&s){return s;}
-bool getLocalTime(struct tm*,uint32_t){return false;}bool weatherColoredIcons(const Tile&t){return t.sensor_display_mode!=1;}
+bool getLocalTime(struct tm*,uint32_t){return false;}bool weatherColoredIcons(const Tile&t){return t.sensor_display_mode!=1;}bool weatherForecastHours(const Tile&){return false;}
+namespace weather_hours { inline String label(int) { return "17:00"; } }
 ${strip(read('src/types/weather/weather_icon_table.h'))}
 ${strip(read('src/types/weather/weather_icons.h'))}
 ${strip(read('src/types/weather/weather_icons.cpp'))}
@@ -383,7 +385,7 @@ void check_value_alignment(lv_display_t* display) {
    auto& w=widgets[0];
    for (const char* temperature:{"--","27.8 C","-12.4 C"}) {
     fill(w.temp_label,temperature); fill(w.condition_label,"Partly cloudy");
-    fill(w.condition_sep_label,"|"); lv_obj_update_layout(card);
+    fill(w.condition_sep_label,weather_tile::kValueSeparator); lv_obj_update_layout(card);
     lv_area_t weather_value,weather_area;
     lv_obj_get_coords(w.temp_label,&weather_value); lv_obj_get_coords(card,&weather_area);
     const int actual_y=weather_value.y1-weather_area.y1;
@@ -393,7 +395,7 @@ void check_value_alignment(lv_display_t* display) {
    }
    // Compare actual forecast coordinates across devices sharing the same grid.
    std::cout<<"Forecast layout: "<<width<<"x"<<height;
-   if(height>1)for(int i=0;i<weather_forecast_count(width);++i){
+   if(height>1)for(int i=0;i<weather_forecast_count(width, false);++i){
     lv_area_t day,area;lv_obj_get_coords(w.forecast[i].day_label,&day);lv_obj_get_coords(card,&area);
     std::cout<<" "<<day.x1-area.x1<<","<<day.y1-area.y1<<","<<day.x2-area.x1<<","<<day.y2-area.y1;
    }
@@ -416,7 +418,7 @@ int main(){lv_init();auto*d=lv_display_create(SCREEN_WIDTH,SCREEN_HEIGHT);std::v
  check_energy_layout();
  int total_covered=0;
  const std::vector<int> columns=Device::kGridCols>=7?std::vector<int>{0,1,4}:std::vector<int>{0,1};
- for(int span:{1,2,3})for(int col:columns){Tile tile;tile.span_w=tile.span_h=span;auto*card=render_weather_tile(lv_screen_active(),col,col==0?0:1,tile,0,GridType::TAB0);auto&w=widgets[0];fill(w.temp_label,"23 C");fill(w.condition_label,"Sunny");fill(w.condition_sep_label,"|");for(int i=0;i<weather_forecast_count(span)&&span>1;++i){auto&f=w.forecast[i];fill(f.day_label,"Monday");fill(f.icon_label,getMdiChar("").c_str());fill(f.temp_high_label,"24 C");fill(f.temp_low_label,"16 C");}watch(card);lv_refr_now(d);
+ for(int span:{1,2,3})for(int col:columns){Tile tile;tile.span_w=tile.span_h=span;auto*card=render_weather_tile(lv_screen_active(),col,col==0?0:1,tile,0,GridType::TAB0);auto&w=widgets[0];fill(w.temp_label,"23 C");fill(w.condition_label,"Sunny");fill(w.condition_sep_label,weather_tile::kValueSeparator);for(int i=0;i<weather_forecast_count(span, false)&&span>1;++i){auto&f=w.forecast[i];fill(f.day_label,"Monday");fill(f.icon_label,getMdiChar("").c_str());fill(f.temp_high_label,"24 C");fill(f.temp_low_label,"16 C");}watch(card);lv_refr_now(d);
   if (col==0) for(int duration:{120,600}) measure_press(d,input,card,span,duration);
   const auto children=lv_obj_get_child_count(card);
   for(int cycle=0;cycle<5;++cycle){

@@ -19,7 +19,7 @@ function makePage({screen, bar, portrait}) {
   const grids = {0: [{type: 1, view_id: 101}, {type: 4, view_id: 102, navigate_target: 31}, {type: 5, view_id: 103}], 31: [{type: 8, view_id: 200}, {type: 18, view_id: 201}]};
   const context = vm.createContext({
     console: {error() {}, warn() {}, log() {}}, setTimeout: () => 0, Promise,
-    GRID_COLS: 7, GRID_ROWS: 5, TILES_PER_GRID: 64, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4, SCREENSAVER_FOLDER_ID: SAVER,
+    GRID_COLS: 7, GRID_ROWS: 5, TILES_PER_GRID: 64, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4, SCREENSAVER_FOLDER_ID: SAVER,
     HEAD_BAR: true, GRID_SHOWN_COLS: bar[0], GRID_SHOWN_ROWS: bar[1], currentTileTab: 'folder0', tabByFolder: {},
     LAYOUTS: {classic: {available: true, screenW: screen[0], screenH: screen[1], cols: 7, rows: 5},
               bar: {available: true, cols: bar[0], rows: bar[1]}, portrait: {available: !!portrait, cols: portrait?.[0], rows: portrait?.[1]}},

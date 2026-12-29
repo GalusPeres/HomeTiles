@@ -39,7 +39,7 @@ function windowContext(extra = {}) {
       bar: {name: 'Kopfleiste quer', cols: 6, rows: 4, bar: true, available: true, switchable: true},
       portrait: {name: 'Kopfleiste hochkant', cols: 4, rows: 6.5, bar: true, portrait: true, available: true, switchable: true},
     },
-    ACTIVE_LAYOUT: 'bar', MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4, GRID_COLS: 7, GRID_ROWS: 7,
+    ACTIVE_LAYOUT: 'bar', MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4, GRID_COLS: 7, GRID_ROWS: 7,
     tileTabs: ['folder0'], tabByFolder: {}, tilesData: {}, currentTileTab: 'folder0', currentTileIndex: -1, sensorMetaCache: {},
     refreshLayoutStatus: () => {}, refreshLayoutButtons: () => {}, mountLayoutTab: async () => {}, useLayoutGrid: () => {},
     markLayoutRed: () => {}, layoutPagesChanged: () => {},

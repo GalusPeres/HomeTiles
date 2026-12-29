@@ -74,7 +74,7 @@ const sandbox = {
     fields: d.prefix, preview: 'device', load: d.load, save: d.save, reset: d.reset}])),
   TILE_TABS: [], TAB_BY_FOLDER: {}, FOLDER_BY_TAB: {folder1: 1},
   SCREENSAVER_FOLDER_ID: 65535, SCREENSAVER_TILE_DEFAULT_OPACITY: 0, SCREENSAVER_TILE_DEFAULT_COLOR: '#000000',
-  MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 1, MEDIA_TILE_MAX_SPAN: 6, APP_LOCALE: 'en',
+  MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 1, MEDIA_TILE_MIN_SPAN_H: 1, MEDIA_TILE_MAX_SPAN: 6, APP_LOCALE: 'en',
   navigator: {}, location: {}, confirm: () => true
 };
 sandbox.window = sandbox;

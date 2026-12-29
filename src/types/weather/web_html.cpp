@@ -22,11 +22,25 @@ void append_weather_fields_html(String& html, const String& tab_id) {
   const char* const sensor_fields[] = {"weather_temperature_sensor",
                                        "weather_humidity_sensor"};
   for (uint8_t field = 0; field < 2; ++field) {
-    appendEntityPickerField(html, tab_id, sensor_fields[field], i18n::weather_sensor_label(language, field), "sensors",
-                            i18n::weather_sensor_label(language, 2));
+    appendEntityPickerField(html, tab_id, sensor_fields[field], i18n::weather_tile_label(language, field), "sensors",
+                            i18n::weather_tile_label(language, 2));
     html += "\n";
   }
+  // What the forecast shows (weatherForecastHours).
   html += R"html(              <label>)html";
+  appendHtmlEscaped(html, i18n::weather_tile_label(language, 3));
+  html += R"html(</label>
+              <select id=")html";
+  html += tab_id;
+  html += R"html(_weather_forecast">
+                <option value="days" selected>)html";
+  appendHtmlEscaped(html, i18n::weather_tile_label(language, 4));
+  html += R"html(</option>
+                <option value="hours">)html";
+  appendHtmlEscaped(html, i18n::weather_tile_label(language, 5));
+  html += R"html(</option>
+              </select>
+              <label>)html";
   html += tr.popup_open;
   html += R"html(</label>
               <select id=")html";

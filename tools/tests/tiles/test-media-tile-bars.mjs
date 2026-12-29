@@ -41,7 +41,8 @@ const timer = fn(renderer, 'media_bars_timer_cb');
 assert.match(timer, /if \(!bars \|\| !lv_obj_has_state\(bars, LV_STATE_CHECKED\) \|\| lv_obj_has_flag\(bars, LV_OBJ_FLAG_HIDDEN\)\) return;/);
 assert.match(timer, /if \(popup_shell_active\(\) \|\| powerManager\.isInSleep\(\)\) return;\s*lv_obj_invalidate\(bars\);/);
 const render = fn(renderer, 'render_media_tile');
-assert.match(render, /lv_obj_t\* bars = create_media_bars\(card, icon_label\);/);
+// Not below two rows, where the song stands beside the cover (user 2026-12-29).
+assert.match(render, /const bool low = tile\.span_h < MEDIA_TILE_MIN_SPAN;\s*lv_obj_t\* bars = low \? nullptr : create_media_bars\(card, icon_label\);/);
 assert.match(render, /target\[index\]\.bars = bars;/);
 
 // The state shows them and marks the playing.

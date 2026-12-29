@@ -193,7 +193,7 @@ function loadPage(panel, active = 'bar') {
     Blob: class { constructor(parts) { this.parts = parts; } },
     HEAD_BAR: active !== 'classic', GRID_SHOWN_COLS: SHOWN[active][0], GRID_SHOWN_ROWS: SHOWN[active][1],
     ACTIVE_LAYOUT: active, PANEL_MODEL: 'Panel', PANEL_ID: 'A1B2C3D4E5F6',
-    GRID_COLS: COLS, GRID_ROWS: ROWS, TILES_PER_GRID: COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
+    GRID_COLS: COLS, GRID_ROWS: ROWS, TILES_PER_GRID: COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4,
     LAYOUTS: Object.fromEntries(LAYOUT_KEYS.map(key => [key, {screenW: 1280, screenH: 800, available: true,
                                                              cols: SHOWN[key][0], rows: SHOWN[key][1]}])),
     SCREENSAVER_FOLDER_ID: SAVER, tabByFolder: {0: 'folder0', [SAVER]: 'screensaver'}, currentTileTab: 'folder0',

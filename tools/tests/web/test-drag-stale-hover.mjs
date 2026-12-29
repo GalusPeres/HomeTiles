@@ -19,7 +19,7 @@ const nativeListen=document.addEventListener.bind(document);
 document.addEventListener=(name,fn,...args)=>{if(name!=='DOMContentLoaded')nativeListen(name,fn,...args);};
 const APP_I18N={},ENTITY_KIND_LABELS=[],CLIMATE_I18N={},BINARY_SENSOR_I18N={},GRID_COLS=7,GRID_ROWS=5,TILES_PER_GRID=35,ADMIN_WEB_SESSION_TOKEN='test';
 const TILE_TYPE_REGISTRY={0:{}},TILE_TABS=[],TAB_BY_FOLDER={},FOLDER_BY_TAB={},SCREENSAVER_FOLDER_ID=65535,SCREENSAVER_TILE_DEFAULT_OPACITY=0;
-const SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MAX_SPAN=3;
+const SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MIN_SPAN_H=1.5,MEDIA_TILE_MAX_SPAN=3;
 window.fetch=async()=>({ok:true,json:async()=>({})});
 ${inlineScriptSafe(readAdminDeliverySource())}
 try{

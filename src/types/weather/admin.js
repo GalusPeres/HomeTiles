@@ -16,6 +16,9 @@ function maybeFillTitleFromWeather(tab) {
       const input = document.getElementById(prefix + '_' + field);
       if (input) input.value = String(data[field] || '');
     }
+    // Days or hours (weatherForecastHours): the draft's word, else the tile's.
+    const forecast = document.getElementById(prefix + '_weather_forecast');
+    if (forecast) forecast.value = (data?.weather_forecast ?? (Number(data?.sensor_decimals) === 1 ? 'hours' : 'days'));
     const popupModeEl = document.getElementById(prefix + '_weather_popup_open_mode');
     if (popupModeEl) popupModeEl.value = (data.popup_open_mode !== undefined) ? String(data.popup_open_mode) : '1';
     const colored = document.getElementById(prefix + '_weather_colored_icons');
@@ -30,6 +33,7 @@ function maybeFillTitleFromWeather(tab) {
     for (const field of WEATHER_SENSOR_FIELDS) {
       formData.append(field, document.getElementById(prefix + '_' + field)?.value || '');
     }
+    formData.append('weather_forecast', document.getElementById(prefix + '_weather_forecast')?.value || 'days');
     formData.append('popup_open_mode', document.getElementById(prefix + '_weather_popup_open_mode')?.value || '1');
     const colored = document.getElementById(prefix + '_weather_colored_icons');
     if (colored) formData.append('weather_colored_icons', colored.checked ? '1' : '0');
@@ -44,6 +48,8 @@ function maybeFillTitleFromWeather(tab) {
       const input = document.getElementById(prefix + '_' + field);
       if (input) input.value = '';
     }
+    const forecast = document.getElementById(prefix + '_weather_forecast');
+    if (forecast) forecast.value = 'days';
     const popupModeEl = document.getElementById(prefix + '_weather_popup_open_mode');
     if (popupModeEl) popupModeEl.value = '1';
     const colored = document.getElementById(prefix + '_weather_colored_icons');
@@ -120,10 +126,13 @@ function maybeFillTitleFromWeather(tab) {
     const day = days.find(entry => entry.d === today);
     if (!day) return name;
     const night = day.up !== undefined ? day.up !== true : (minute < day.r || minute >= day.s);
-    if (!night) return name;
+    return night ? weatherIconAtNight(name) : name;
+  }
+
+  // weather_icons::at_night.
+  function weatherIconAtNight(name) {
     if (name === 'weather-partly-cloudy') return 'weather-night-partly-cloudy';
-    if (name === 'weather-sunny') return 'weather-night';
-    return name;
+    return name === 'weather-sunny' ? 'weather-night' : name;
   }
 
   function parseWeatherPreviewPayload(raw) {
@@ -143,7 +152,11 @@ function maybeFillTitleFromWeather(tab) {
       icon: icon ? weatherIconForNow(icon, data.sun, new Date()) : '',
       temperature: weatherPreviewNumber(data.temperature),
       unit: units ? weatherPreviewString(units.temperature) : weatherPreviewString(data.temperature_unit),
-      forecast: Array.isArray(data.forecast) ? data.forecast.filter(entry => entry && typeof entry === 'object') : []
+      forecast: Array.isArray(data.forecast) ? data.forecast.filter(entry => entry && typeof entry === 'object') : [],
+      // The next hours the panel would show, read by the panel itself
+      // (weather_hours::preview_member).
+      hours: Array.isArray(data.hours) ? data.hours.filter(entry => entry && typeof entry === 'object') : [],
+      rainUnit: weatherPreviewString(data.rain_unit) || '%'
     };
   }
 
@@ -208,6 +221,30 @@ function maybeFillTitleFromWeather(tab) {
     const gap = weatherForecastGap(textW);
     const days = textW + gap > 0 ? Math.trunc((cardW - gap) / (textW + gap)) : 1;
     return Math.max(1, Math.min(8, days));
+  }
+
+  // Where the forecast's four lines stand (forecast_rows.h, weather_forecast_rows):
+  // equally far from each other, the current weather in the head below two rows.
+  function weatherForecastRows(L, cardH, cellH) {
+    const m = L.rows;
+    const content = m.dayH + m.iconH + 2 * m.valueH;
+    const between = (first, last) => {
+      const room = last - first - content;
+      return {
+        shown: true, stateInHead: false, day: first - m.dayInk,
+        icon: first + m.dayH + Math.trunc((room + 1) / 3) - m.iconInk,
+        high: first + m.dayH + m.iconH + Math.trunc((room * 2 + 1) / 3) - m.valueInk,
+        low: last - m.valueH - m.valueInk
+      };
+    };
+    if (cardH >= L.forecastMinH) {
+      const top = cardH - cellH - L.headroom + L.yOffset + L.padV;
+      return between(top + L.dayTop + m.dayInk, top + L.lowTop + m.valueInk + m.valueH);
+    }
+    const room = cardH - m.headBottom - content;
+    if (room < 5 * m.minGap) return {shown: false, stateInHead: false};
+    const gap = Math.trunc((room + 2) / 5);
+    return {...between(m.headBottom + gap, cardH - gap), stateInHead: true};
   }
 
   // tile_geometry::extent in display pixels.
@@ -316,17 +353,19 @@ function maybeFillTitleFromWeather(tab) {
     if (state?.humidity) tempText += ' \u00B7 ' + state.humidity;
     const conditionText = state ? weatherConditionLabel(state.condition) : '--';
     // The card's real size decides (widgets.h): the condition whenever it
-    // fits, below the narrow width only completely; the forecast row from
-    // the device's two-row height.
+    // fits, below the narrow width only completely; the forecast as
+    // weatherForecastRows says.
     let showCondition = conditionText !== '--';
     let room = 0;
     if (showCondition) {
       const gap = L.valueGap * scale;
-      room = width - 2 * L.padH * scale - measure(tempText, valueFont) - measure('|', valueFont) - 2 * gap;
+      room = width - 2 * L.padH * scale - measure(tempText, valueFont) - measure('\u00B7', valueFont) - 2 * gap;
       const conditionWidth = measure(conditionText, valueFont);
       if (cardW < L.conditionNarrowW ? conditionWidth > room : room < L.minConditionRoom * scale) showCondition = false;
     }
-    const showForecast = cardH >= L.forecastMinH;
+    const rows = weatherForecastRows(L, cardH, gridCellH);
+    const showForecast = rows.shown;
+    const hours = Number(tile?.sensor_decimals) === 1;
     const rowCenter = showForecast ? (gridCellH / 2 + L.valueDy) * scale : height / 2 + L.valueDy * scale;
     const htmlSpan = (cls, inner, f, extra = '') => '<span class="' + cls + '" style="' + fontCss(f) +
       'top:' + f.shift.toFixed(2) + 'px;' + extra + '">' + inner + '</span>';
@@ -337,23 +376,49 @@ function maybeFillTitleFromWeather(tab) {
       ? escapeHtml(weatherPreviewTemp(state.temperature)) + '<span class="tile-unit" style="' + valueUnitStyle(L.value.px) +
         '">' + escapeHtml(state.unit) + '</span>'
       : escapeHtml(tempText);
-    let html = '<div class="weather-preview-row" style="top:' + (rowCenter - valueFont.line / 2 - 3).toFixed(2) +
-      'px;height:' + valueFont.line.toFixed(2) + 'px;gap:' + px(L.valueGap) + '">';
-    if (showCondition) {
-      html += textSpan('weather-preview-condition', conditionText, valueFont, 'max-width:' + Math.max(0, room).toFixed(2) + 'px;');
-      if (tempText !== '--') html += textSpan('weather-preview-separator', '|', valueFont);
+    // Below two rows the current weather is the state in the head, like every
+    // tile's: in a smaller font where it has to, the temperature alone where
+    // even that is too long (update_weather_tile_state).
+    el.classList.toggle('weather-head', rows.stateInHead);
+    let html = '';
+    if (rows.stateInHead) {
+      const roomInHead = (cardW - L.headRoom) * scale;
+      const sizes = L.stateSizes;
+      const fit = text => sizes.find(size => measure(text, {size: size * scale}) <= roomInHead);
+      let line = conditionText !== '--' ? conditionText + ' \u00B7 ' + tempText : tempText;
+      if (!fit(line)) line = tempText;
+      const size = fit(line) || sizes[sizes.length - 1];
+      html = '<div class="tile-weather-state"' + (size === sizes[0] ? '' :
+        ' style="font-size:' + (size * scale).toFixed(2) + 'px"') + '>' +
+        (state?.humidity ? escapeHtml(line) : unitTextHtml(line)) + '</div>';
+    } else {
+      html = '<div class="weather-preview-row" style="top:' + (rowCenter - valueFont.line / 2 - 3).toFixed(2) +
+        'px;height:' + valueFont.line.toFixed(2) + 'px;gap:' + px(L.valueGap) + '">';
+      if (showCondition) {
+        html += textSpan('weather-preview-condition', conditionText, valueFont, 'max-width:' + Math.max(0, room).toFixed(2) + 'px;');
+        if (tempText !== '--') html += textSpan('weather-preview-separator', '\u00B7', valueFont);
+      }
+      html += htmlSpan('weather-preview-temp', tempHtml, valueFont) + '</div>';
     }
-    html += htmlSpan('weather-preview-temp', tempHtml, valueFont) + '</div>';
 
     // Forecast columns, spread evenly over the card, the row anchored to the
     // card's bottom like on the device.
-    const count = showForecast ? weatherForecastCount(cardW, L.forecastTextW) : 0;
+    const textW = hours ? L.hoursTextW : L.forecastTextW;
+    const count = showForecast ? weatherForecastCount(cardW, textW) : 0;
     if (count > 0) {
       const today = weatherLocalToday(now);
       const slots = Array.from({length: count}, () => null);
       let base = today;
       let fallback = 0;
-      for (const entry of state ? state.forecast : []) {
+      if (hours && state) {
+        state.hours.slice(0, count).forEach((entry, i) => {
+          const icon = normalizeMdiIconName(weatherPreviewString(entry.i)) ||
+            WEATHER_CONDITION_ICONS[weatherPreviewString(entry.c).trim().toLowerCase()] || '';
+          slots[i] = {day: weatherPreviewString(entry.l), icon: entry.n ? weatherIconAtNight(icon) : icon,
+            high: weatherPreviewNumber(entry.t), low: weatherPreviewNumber(entry.r)};
+        });
+      }
+      for (const entry of state && !hours ? state.forecast : []) {
         const datetime = weatherPreviewString(entry.datetime);
         let dateLocal = weatherPreviewString(entry.date_local);
         if (!dateLocal && datetime.length >= 10) dateLocal = datetime.slice(0, 10);
@@ -384,27 +449,26 @@ function maybeFillTitleFromWeather(tab) {
       // Even room around the days' widest text, each column centred on its
       // day (renderer.cpp), in display pixels with the device's integer
       // division so the columns do not drift apart from the device's.
-      const textW = L.forecastTextW;
       const spacing = Math.trunc((cardW - count * textW) / (count + 1));
       const columnLeft = i => (spacing + Math.trunc(textW / 2) + i * (textW + spacing) - Math.trunc(L.colW / 2)) * scale;
-      const rowTop = height - (gridCellH + L.headroom - L.yOffset) * scale;
-      const contentTop = rowTop + L.padV * scale;
       const contentW = (L.colW - 2 * L.padH) * scale;
       const dayFont = font(L.day);
       const tempFont = font(L.temp);
       const unitFont = font(L.unit);
-      const unitText = L.unitGap + (state?.unit || '°C');
+      const tempUnitText = L.unitGap + (state?.unit || '°C');
+      const lowUnitText = hours ? L.unitGap + (state?.rainUnit || '%') : tempUnitText;
       const baseDay = weatherIsoParts(base);
       for (let i = 0; i < count; ++i) {
         const slot = slots[i];
         const left = columnLeft(i) + L.padH * scale;
         const displayDate = slot?.dateLocal || (baseDay !== null ? weatherIsoDate(baseDay + i * 86400000) : '');
         let dayText = slot?.day || '';
-        if ((i === 0 && (slot || displayDate)) || displayDate === today) dayText = WEATHER_I18N.today;
+        if (hours) dayText = slot?.day || '';
+        else if ((i === 0 && (slot || displayDate)) || displayDate === today) dayText = WEATHER_I18N.today;
         else if (!dayText && displayDate) dayText = weatherWeekdayShort(displayDate);
         // Until a first state arrives the device shows white placeholders.
         if (!state) dayText = '';
-        html += '<div class="weather-preview-day" style="' + at(left, contentTop + L.dayTop * scale + dayFont.shift) +
+        html += '<div class="weather-preview-day" style="' + at(left, rows.day * scale + dayFont.shift) +
           'width:' + contentW.toFixed(2) + 'px;' + fontCss(dayFont) +
           // The text role through CSS: a tile on its own surface (the dark
           // design) carries its role values, also when a live edit draws the
@@ -414,10 +478,10 @@ function maybeFillTitleFromWeather(tab) {
         if (slot.icon) {
           const svg = colored ? weatherIconSvg(slot.icon, false) : '';
           html += '<div class="weather-preview-icon" style="' +
-            at(left, contentTop + (L.iconTop + L.iconEmDy) * scale) + 'width:' + contentW.toFixed(2) + 'px;">' +
+            at(left, (rows.icon + L.iconEmDy) * scale) + 'width:' + contentW.toFixed(2) + 'px;">' +
             (svg || '<i class="mdi mdi-' + escapeHtml(slot.icon) + '"></i>') + '</div>';
         }
-        for (const [value, top] of [[slot.high, L.tempTop], [slot.low, L.lowTop]]) {
+        for (const [value, top, unitText] of [[slot.high, rows.high, tempUnitText], [slot.low, rows.low, lowUnitText]]) {
           if (value === null) continue;
           const text = weatherPreviewTemp(value);
           let valueWidth = measure(text, tempFont);
@@ -439,7 +503,7 @@ function maybeFillTitleFromWeather(tab) {
             if (x < 0) x = 0;
             if (x + total > contentW) x = contentW - total;
           }
-          const y = contentTop + top * scale;
+          const y = top * scale;
           html += '<div class="weather-preview-temp-value" style="' + at(left + x, y + tempFont.shift) + fontCss(tempFont) + '">' +
             escapeHtml(text) + '</div>';
           html += '<div class="weather-preview-temp-unit" style="' +
@@ -448,7 +512,7 @@ function maybeFillTitleFromWeather(tab) {
         }
       }
     }
-    el.querySelectorAll(':scope > .weather-preview-row, :scope > .weather-preview-day, ' +
+    el.querySelectorAll(':scope > .weather-preview-row, :scope > .tile-weather-state, :scope > .weather-preview-day, ' +
       ':scope > .weather-preview-icon, :scope > .weather-preview-temp-value, ' +
       ':scope > .weather-preview-temp-unit').forEach(node => node.remove());
     const handles = el.querySelector(':scope > .tile-resize-handle');

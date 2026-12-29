@@ -4,6 +4,8 @@
 #include "src/core/i18n/i18n.h"
 #include "src/fonts/ui_fonts.h"
 #include "src/tiles/config/tile_config.h"
+#include "src/tiles/runtime/compact_sensor_layout.h"
+#include "src/tiles/runtime/tile_icon_disc.h"
 #include "src/types/weather/tile_layout.h"
 #include "src/types/weather/weather_icons.h"
 #include "src/types/weather/widgets.h"
@@ -122,12 +124,10 @@ void append_weather_scripts(String& html) {
            static_cast<int>(tile_layout::scale_480(24)), static_cast<int>(WEATHER_FORECAST_COL_W));
   html += text;
   snprintf(text, sizeof(text),
-           "    headroom: %d, yOffset: %d, dayTop: %d, iconTop: %d, tempTop: %d, lowTop: %d,\n",
+           "    headroom: %d, yOffset: %d, dayTop: %d, lowTop: %d,\n",
            static_cast<int>(weather_tile::kForecastHeadroom),
            static_cast<int>(weather_tile::kForecastYOffset),
            static_cast<int>(weather_tile::kForecastDayTop),
-           static_cast<int>(weather_tile::kForecastIconTop),
-           static_cast<int>(weather_tile::kForecastTempTop),
            static_cast<int>(weather_tile::kForecastLowTop));
   html += text;
   snprintf(text, sizeof(text), "    unitDy: %d, valueGap: %d, valueDy: %d, minConditionRoom: %d,\n",
@@ -136,23 +136,37 @@ void append_weather_scripts(String& html) {
   html += text;
   // What the card's real size shows (widgets.h): the forecast row from this
   // height, the days by their widest text, the condition's narrow rule.
-  snprintf(text, sizeof(text), "    forecastMinH: %d, forecastTextW: %d, conditionNarrowW: %d,\n",
-           static_cast<int>(WEATHER_FORECAST_MIN_H), static_cast<int>(weather_forecast_text_width(language)),
-           static_cast<int>(WEATHER_CONDITION_NARROW_W));
+  snprintf(text, sizeof(text), "    forecastMinH: %d, forecastTextW: %d, hoursTextW: %d, conditionNarrowW: %d,\n",
+           static_cast<int>(WEATHER_FORECAST_MIN_H), static_cast<int>(weather_forecast_text_width(language, false)),
+           static_cast<int>(weather_forecast_text_width(language, true)), static_cast<int>(WEATHER_CONDITION_NARROW_W));
   html += text;
+  // The forecast's four lines (forecast_rows.h).
+  const weather_rows::Metrics rows = weather_row_metrics();
+  snprintf(text, sizeof(text), "    rows: {dayInk: %d, dayH: %d, iconInk: %d, iconH: %d, valueInk: %d, valueH: %d,\n",
+           rows.day_ink, rows.day_h, rows.icon_ink, rows.icon_h, rows.value_ink, rows.value_h);
+  html += text;
+  snprintf(text, sizeof(text), "      headBottom: %d, minGap: %d},\n", rows.head_bottom, rows.min_gap);
+  html += text;
+  // The state in the head: beside the disc, two insets from it and from the
+  // card's edge, from the half-height tiles' value size down (tile_header.h).
+  snprintf(text, sizeof(text), "    headRoom: %d, stateSizes: [", rows.head_bottom + 4 * tile_icon_disc::inset());
+  html += text;
+  const int state_px = weather_font_px(compact_sensor_layout::value_font());
+  for (int px : {40, 32, 28, 24, 20, 16, 14, 12}) {
+#if !defined(DEVICE_LAYOUT_480X480)
+    if (px < 16) continue;
+#endif
+    if (px > state_px) continue;
+    snprintf(text, sizeof(text), "%d, ", px);
+    html += text;
+  }
+  html += "],\n";
   {
     // The weather icon font copies the MDI line metrics: its em box (the
     // 24-unit grid) starts this far below the label top.
-#if defined(DEVICE_LAYOUT_1024X600)
-    constexpr int kIconPx = 40;
-#elif defined(DEVICE_LAYOUT_480X480)
-    constexpr int kIconPx = 32;
-#else
-    constexpr int kIconPx = 48;
-#endif
     const lv_font_t* icon_font = weather_icons::font();
-    snprintf(text, sizeof(text), "    iconPx: %d, iconEmDy: %d,\n", kIconPx,
-             static_cast<int>(icon_font->line_height - icon_font->base_line) - kIconPx * 21 / 24);
+    snprintf(text, sizeof(text), "    iconPx: %d, iconEmDy: %d,\n", weather_tile::kIconPx,
+             static_cast<int>(icon_font->line_height - icon_font->base_line) - weather_tile::kIconPx * 21 / 24);
     html += text;
   }
   append_weather_font(html, "value", weather_tile::value_font());

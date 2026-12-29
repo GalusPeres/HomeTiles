@@ -22,6 +22,7 @@
 #include "src/web/server/handlers/web_admin_remote.h"
 #include "src/web/server/handlers/web_admin_tile_helpers.h"
 #include "src/web/server/handlers/preview_payload.h"
+#include "src/types/weather/hourly.h"
 #include "src/types/types_registry.h"
 #include "src/types/navigate/web_handler.h"
 #include "src/types/scene/web_handler.h"
@@ -1552,8 +1553,9 @@ void WebAdminServer::handleGetSensorValues() {
 
   // Weather and media previews draw what their tiles draw: the cached payload
   // of each configured entity, else the retained bridge value, without the
-  // hourly forecast (popup only) and the embedded artwork, which the preview
-  // loads from its URL like the device without data.
+  // hourly forecast (a tile of hours gets the few it shows as "hours") and the
+  // embedded artwork, which the preview loads from its URL like the device
+  // without data.
   auto append_preview_payloads = [&](const char* key, const String& entities) {
     json += ",\"";
     json += key;
@@ -1566,11 +1568,18 @@ void WebAdminServer::handleGetSensorValues() {
       }
       payload.trim();
       if (!payload.length()) continue;
+      const String hours = strcmp(key, "weather_values") == 0
+          ? weather_hours::preview_member(payload.c_str(), static_cast<int>(payload.length())) : String();
       for (const char* heavy : {"forecast_hourly", "entity_picture_data"}) {
         int from = 0, to = 0;
         if (preview_payload::member_span(payload.c_str(), payload.length(), heavy, &from, &to)) {
           payload.remove(from, to - from);
         }
+      }
+      if (hours.length() && payload.endsWith("}")) {
+        payload.remove(payload.length() - 1);
+        payload += hours;
+        payload += "}";
       }
       if (!first) json += ',';
       first = false;

@@ -2651,7 +2651,8 @@ static const LocaleProfile kLocaleDe = {
     {"Klare Nacht", "Bewölkt", "Ausnahme", "Nebel", "Hagel",
      "Gewitter", "Gewitterregen", "Teilw. bewölkt", "Starkregen",
      "Regen", "Schnee", "Schneeregen", "Sonnig", "Windig", "Böig"},
-    {"Temperatursensor", "Luftfeuchtigkeitssensor", "Wert der Wetter-Entity"},
+    {"Temperatursensor", "Luftfeuchtigkeitssensor", "Wert der Wetter-Entity",
+     "Vorhersage", "Tage", "Stunden"},
     "Klima",
     "Klima-Entity",
     "Solltemperatur",
@@ -2792,7 +2793,8 @@ static const LocaleProfile kLocaleEn = {
     {"Clear night", "Cloudy", "Exceptional", "Fog", "Hail",
      "Lightning", "Lightning rain", "Partly cloudy", "Pouring",
      "Rain", "Snow", "Sleet", "Sunny", "Windy", "Windy"},
-    {"Temperature sensor", "Humidity sensor", "Weather entity value"},
+    {"Temperature sensor", "Humidity sensor", "Weather entity value",
+     "Forecast", "Days", "Hours"},
     "Climate",
     "Climate Entity",
     "Target",
@@ -2930,7 +2932,8 @@ static const LocaleProfile kLocaleFr = {
     {"Nuit claire", "Nuageux", "Exceptionnel", "Brouillard", "Grêle",
      "Orage", "Orage pluvieux", "Partiellement nuageux", "Pluie forte",
      "Pluie", "Neige", "Neige fondue", "Ensoleillé", "Venteux", "Rafales"},
-    {"Capteur de température", "Capteur d'humidité", "Valeur de l'entité météo"},
+    {"Capteur de température", "Capteur d'humidité", "Valeur de l'entité météo",
+     "Prévisions", "Jours", "Heures"},
     "Climat",
     "Entité climat",
     "Température cible",
@@ -7366,7 +7369,8 @@ static const LocaleProfile kLocalePl = {
     {"Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"},
     {"sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"},
     {"Czysta noc", "Pochmurno", "Wyjątkowe", "Mgła", "Grad", "Burza", "Burza z deszczem", "Częściowo pochmurno", "Ulewny deszcz", "Deszcz", "Śnieg", "Deszcz ze śniegiem", "Słonecznie", "Wietrznie", "Porywisty wiatr"},
-    {"Czujnik temperatury", "Czujnik wilgotności", "Wartość encji pogody"},
+    {"Czujnik temperatury", "Czujnik wilgotności", "Wartość encji pogody",
+     "Prognoza", "Dni", "Godziny"},
     "Klimatyzacja",
     "Encja klimatyzacji",
     "Temperatura docelowa",
@@ -7435,7 +7439,8 @@ static const LocaleProfile kLocaleCs = {
     {"Ne", "Po", "Út", "St", "Čt", "Pá", "So"},
     {"led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"},
     {"Jasná noc", "Zataženo", "Výjimečné", "Mlha", "Krupobití", "Bouřka", "Bouřka s deštěm", "Polojasno", "Liják", "Déšť", "Sníh", "Déšť se sněhem", "Slunečno", "Větrno", "Nárazový vítr"},
-    {"Teplotní senzor", "Senzor vlhkosti", "Hodnota entity počasí"},
+    {"Teplotní senzor", "Senzor vlhkosti", "Hodnota entity počasí",
+     "Předpověď", "Dny", "Hodiny"},
     "Klima",
     "Entita klimatizace",
     "Cílová teplota",
@@ -7507,7 +7512,8 @@ static const LocaleProfile kLocaleEs = {
     {"Noche despejada", "Nublado", "Excepcional", "Niebla", "Granizo",
      "Tormenta", "Tormenta con lluvia", "Parcialmente nublado", "Lluvia intensa",
      "Lluvia", "Nieve", "Aguanieve", "Soleado", "Ventoso", "Ventoso"},
-    {"Sensor de temperatura", "Sensor de humedad", "Valor de la entidad del tiempo"},
+    {"Sensor de temperatura", "Sensor de humedad", "Valor de la entidad del tiempo",
+     "Pronóstico", "Días", "Horas"},
     "Clima",
     "Entidad de clima",
     "Objetivo",
@@ -7654,7 +7660,8 @@ static const LocaleProfile kLocaleSk = {
     {"Jasná noc", "Oblačno", "Výnimočné", "Hmla", "Krupobitie",
      "Búrka", "Búrka s dažďom", "Polooblačno", "Lejak",
      "Dážď", "Sneh", "Sneh s dažďom", "Slnečno", "Veterno", "Veterno"},
-    {"Teplotný senzor", "Senzor vlhkosti", "Hodnota entity počasia"},
+    {"Teplotný senzor", "Senzor vlhkosti", "Hodnota entity počasia",
+     "Predpoveď", "Dni", "Hodiny"},
     "Klíma",
     "Entita klímy",
     "Cieľ",
@@ -7791,7 +7798,8 @@ static const LocaleProfile kLocaleRu = {
     {"Ясная ночь", "Облачно", "Исключительное", "Туман", "Град",
      "Гроза", "Гроза с дождём", "Переменная облачность", "Ливень",
      "Дождь", "Снег", "Дождь со снегом", "Солнечно", "Ветрено", "Порывистый ветер"},
-    {"Датчик температуры", "Датчик влажности", "Значение сущности погоды"},
+    {"Датчик температуры", "Датчик влажности", "Значение сущности погоды",
+     "Прогноз", "Дни", "Часы"},
     "Климат",
     "Сущность климата",
     "Целевая температура",
@@ -8806,7 +8814,8 @@ static const LocaleProfile kLocaleIt = {
     {"Notte serena", "Nuvoloso", "Eccezionale", "Nebbia", "Grandine",
      "Temporali", "Temporali con pioggia", "Parz. nuvoloso", "Pioggia intensa",
      "Pioggia", "Neve", "Nevischio", "Soleggiato", "Ventoso", "Ventoso"},
-    {"Sensore temperatura", "Sensore umidità", "Valore entità meteo"},
+    {"Sensore temperatura", "Sensore umidità", "Valore entità meteo",
+     "Previsioni", "Giorni", "Ore"},
     "Clima",
     "Entità clima",
     "Obiettivo",
@@ -9141,9 +9150,9 @@ const char* weather_tomorrow_label(const char* language_code) {
   return locale(language_code).weather_tomorrow;
 }
 
-const char* weather_sensor_label(const char* language_code, uint8_t index) {
-  if (index >= 3) index = 2;
-  return locale(language_code).weather_sensor_labels[index];
+const char* weather_tile_label(const char* language_code, uint8_t index) {
+  if (index >= 6) index = 2;
+  return locale(language_code).weather_tile_labels[index];
 }
 
 const char* vacuum_label(const char* language_code, VacuumLabel label) {

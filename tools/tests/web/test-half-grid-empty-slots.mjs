@@ -14,7 +14,7 @@ const html=`<!doctype html><html><head><style>${readRepoFile('src/web/assets/adm
 :root{--grid-cols:3;--grid-rows:3;--preview-cell-w:100px;--preview-cell-h:100px;--preview-gap:12px;--preview-pad:4px;--tile-radius:16px;}</style></head><body>
 <div id="tab-tiles-test"><div class="tile-grid">${[14,14,5,0,0,0,0,0,0].map((type,i)=>`<div class="tile ${type?'filled':'empty'}" id="test-tile-${i}" data-index="${i}" data-type="${type}" onclick="selected=${i}"></div>`).join('')}</div></div><pre id="result"></pre><script>
 ${inlineScriptSafe(helpers)}
-const GRID_COLS=3,GRID_ROWS=3,MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MAX_SPAN=3,FREE_SLOT_SIZES=[[1,1],[1,.5]];
+const GRID_COLS=3,GRID_ROWS=3,MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MIN_SPAN_H=1.5,MEDIA_TILE_MAX_SPAN=3,FREE_SLOT_SIZES=[[1,1],[1,.5]];
 let currentTileTab='test',currentTileIndex=-1,selected=-1,firstRow=0,dragSource=null,resizeState=null,newTileSpot=null;
 function firstAllowedGridRow(){return firstRow;}
 function getTileGrid(){return document.querySelector('#tab-tiles-test .tile-grid');}

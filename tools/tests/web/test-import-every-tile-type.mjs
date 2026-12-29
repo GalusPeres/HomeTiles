@@ -58,7 +58,7 @@ const sample = type => Object.assign(Object.fromEntries(fields.map(name => [name
 const sent = [];
 const context = vm.createContext({
   console: {error() {}, warn() {}, log() {}}, FormData, Promise, setTimeout: () => 0,
-  GRID_COLS: 7, GRID_ROWS: 5, TILES_PER_GRID: 64, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
+  GRID_COLS: 7, GRID_ROWS: 5, TILES_PER_GRID: 64, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4,
   SCREENSAVER_FOLDER_ID: 65534, tabByFolder: {0: 'folder0'}, currentTileTab: 'folder0', firstAllowedGridRow: () => 0,
   normalizeIconName: value => String(value || ''), ssClamp: (value, min, max) => Math.max(min, Math.min(max, Number(value))),
   devicePreviewKind: type => ({24: 'lock', 25: 'alarm', 26: 'fan', 29: 'vacuum'})[type],

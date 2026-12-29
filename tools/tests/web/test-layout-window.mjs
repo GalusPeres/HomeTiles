@@ -52,7 +52,7 @@ function windowContext(pages, data, extra = {}) {
       bar: {name: 'Kopfleiste quer', cols: 5, rows: 3, bar: true, portrait: false, available: true, switchable: true},
       portrait: {name: 'Kopfleiste hochkant', cols: 3, rows: 6, bar: true, portrait: true, available: true, switchable: false},
     },
-    ACTIVE_LAYOUT: 'classic', MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4, GRID_COLS: 7, GRID_ROWS: 6,
+    ACTIVE_LAYOUT: 'classic', MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4, GRID_COLS: 7, GRID_ROWS: 6,
     tileTabs: Object.keys(pages), tabByFolder: {}, tilesData: {}, currentTileTab: 'folder0',
     layoutWindow: {pages, data, key: 'bar', missingFolders: 0, busy: false, shown: false, work: {}, saved: {}},
     refreshLayoutStatus: () => {}, refreshLayoutButtons: () => {}, mountLayoutTab: async () => {}, useLayoutGrid: () => {},

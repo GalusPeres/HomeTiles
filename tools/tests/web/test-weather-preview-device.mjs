@@ -43,9 +43,17 @@ const forecast = [
 ].map(([condition, temperature, templow], i) => ({
   datetime: iso(i) + 'T00:00:00+02:00', date_local: iso(i), condition, temperature, templow,
 }));
+// The hours from two hours ago on: the tile starts at the next full one (#210).
+const hour = offset => {
+  const at = new Date(Date.now() + offset * 3600000);
+  return {d: at.getFullYear() + '-' + String(at.getMonth() + 1).padStart(2, '0') + '-' + String(at.getDate()).padStart(2, '0'),
+    h: at.getHours()};
+};
+const forecast_hourly = ['cloudy', 'cloudy', 'cloudy', 'rainy', 'rainy', 'sunny', 'partlycloudy', 'fog', 'snowy', 'windy', 'hail', 'cloudy']
+  .map((c, i) => ({...hour(i - 2), c, t: 7.5 - i, p: 0.4 * i, pp: 10 * i}));
 const payload = JSON.stringify({
   state: 'cloudy', name: 'Munich', icon: 'mdi:weather-cloudy', temperature: 18.5,
-  units: {temperature: '°C'}, forecast,
+  units: {temperature: '°C', precipitation: 'mm'}, forecast, forecast_hourly,
 });
 fs.writeFileSync(path.join(out, 'payload.json'), payload);
 
@@ -108,7 +116,7 @@ constexpr int SCREEN_WIDTH=Device::kScreenWidth,SCREEN_HEIGHT=Device::kScreenHei
 String getMdiChar(const String&){return "\xF3\xB0\x96\xAD";}
 ${radiusPolicyHost(root, 'Device::kGridCellH', 'Device::kGridGap')}
 #include "src/core/config/icon_glow.h"
-struct TestConfig { int tile_radius = tile_radius::kMinimum; bool tile_borders = true; bool icon_discs = true; uint8_t icon_glow = icon_glow::kDefault; uint32_t default_tile_color = 0x1A1A1A; const char* language = "en"; };
+struct TestConfig { uint8_t global_time_format = 0; int tile_radius = tile_radius::kMinimum; bool tile_borders = true; bool icon_discs = true; uint8_t icon_glow = icon_glow::kDefault; uint32_t default_tile_color = 0x1A1A1A; const char* language = "en"; };
 struct TestConfigManager { TestConfig config; const TestConfig& getConfig() const { return config; } } configManager;
 ${surfaceStyleHost(root)}
 constexpr int MALLOC_CAP_SPIRAM=1,MALLOC_CAP_8BIT=2;
@@ -126,6 +134,7 @@ ${strip(read('src/ui/shared/icon_lock_mark.h'))}
 // No head card over the popup here (card_cover.h).
 namespace card_cover { inline bool take_card_area(lv_area_t*) { return false; } }
 ${strip(read('src/ui/popups/popup_shell.cpp'))}
+${strip(read('src/types/weather/forecast_rows.h'))}
 ${strip(read('src/types/weather/widgets.h'))}
 ${strip(read('src/types/weather/tile_layout.h'))}
 ${strip(read('src/ui/popups/weather/weather_popup.h'))}
@@ -146,6 +155,7 @@ uint32_t tileDefaultBgColor(){return 0x1A1A1A;}uint32_t tileBgColorOrDefault(con
 bool isMdiIconDisabled(const String&){return false;}String normalizeMdiIconName(const String&s){return s.rfind("mdi:",0)==0?String(s.substr(4)):s;}
 bool getLocalTime(struct tm*out,uint32_t){time_t now=time(nullptr);return localtime_r(&now,out)!=nullptr;}
 bool weatherColoredIcons(const Tile&t){return t.sensor_display_mode!=1;}
+bool weatherForecastHours(const Tile&t){return t.sensor_decimals==1;}
 // The texts both sides show (the Web Admin takes them from the same i18n).
 namespace i18n {
 struct LocaleProfile{const char* weather_weekdays_short[7];};
@@ -159,6 +169,12 @@ inline const char* weather_today_button_label(const char*){return "Today";}
 ${strip(read('src/types/weather/weather_icon_table.h'))}
 ${strip(read('src/types/weather/weather_icons.h'))}
 ${strip(read('src/types/weather/weather_icons.cpp'))}
+// The next hours (types/weather/hourly.cpp); 24 hours like most languages.
+using DeviceConfig = TestConfig;
+namespace clock_tile { constexpr uint8_t TIME_FORMAT_AUTO=0,TIME_FORMAT_24H=1,TIME_FORMAT_12H=2; inline uint8_t resolve_time_format(int,int,const char*){return TIME_FORMAT_24H;}
+${fn(read('src/types/clock/clock_format.h'),'hour_text')} }
+${strip(read('src/types/weather/hourly.h'))}
+${strip(read('src/types/weather/hourly.cpp'))}
 // The theme Automatic notes the sun times (its own test).
 namespace theme_schedule { inline void note_sun(const weather_icons::SunTimes&) {} }
 void set_label_style(lv_obj_t*o,lv_color_t c,const lv_font_t*f){lv_obj_set_style_text_color(o,c,0);lv_obj_set_style_text_font(o,f,0);}
@@ -215,14 +231,16 @@ int main(int argc,char**argv){
  std::string js=script;for(const char* tag:{"<script>","</script>"}){size_t at;while((at=js.find(tag))!=std::string::npos)js.erase(at,strlen(tag));}
  for(char&c:js)if(c=='\n')c=' ';
  std::cout<<"SCRIPT "<<js<<"\n";
- for(float span_w:{1.f,2.f,2.5f,3.f,4.f})for(float span_h:{1.f,2.f}){
-  if(span_w>GRID_COLS)continue;
-  Tile&tile=tileConfig.grid.tiles[0];tile=Tile();tile.span_w=span_w;tile.span_h=span_h;
+ // What the Web Admin receives instead of the whole hourly list.
+ {String part=weather_hours::preview_member(payload.str().c_str(),static_cast<int>(payload.str().size()));std::cout<<"HOURS "<<part<<"\n";}
+ for(float span_w:{1.f,2.f,2.5f,3.f,4.f})for(float span_h:{1.f,1.5f,2.f})for(int hours:{0,1}){
+  if(span_w>GRID_COLS||(hours&&span_h==1.f))continue;
+  Tile&tile=tileConfig.grid.tiles[0];tile=Tile();tile.span_w=span_w;tile.span_h=span_h;tile.sensor_decimals=hours?1:0xFF;
   auto*card=render_weather_tile(lv_screen_active(),0,0,tile,0,GridType::TAB0);
   update_weather_tile_state(GridType::TAB0,0,payload.str().c_str());
   lv_obj_update_layout(card);
   auto&w=widgets[0];std::ostringstream o;bool first=true;
-  o<<"{\"spanW\":"<<span_w<<",\"spanH\":"<<span_h<<",\"cardW\":"<<lv_obj_get_width(card)<<",\"cardH\":"<<lv_obj_get_height(card)<<",\"boxes\":{";
+  o<<"{\"hours\":"<<hours<<",\"spanW\":"<<span_w<<",\"spanH\":"<<span_h<<",\"cardW\":"<<lv_obj_get_width(card)<<",\"cardH\":"<<lv_obj_get_height(card)<<",\"boxes\":{";
   box(o,"location",w.location_label,card,first);box(o,"icon",w.icon_label,card,first);box(o,"condition",w.condition_label,card,first);
   box(o,"separator",w.condition_sep_label,card,first);box(o,"temp",w.temp_label,card,first);
   for(int i=0;i<WEATHER_FORECAST_MAX;++i){auto&f=w.forecast[i];std::string p="f"+std::to_string(i)+"-";
@@ -249,6 +267,7 @@ const preview = [
   extractFunction('escapeHtml', read('src/web/admin/tiles/state.js')),
   // The unit's size the panel's way (value_unit.h).
   extractFunction('valueUnitStyle', read('src/types/sensor/admin-format.js')),
+  extractFunction('unitTextHtml', read('src/types/sensor/admin-format.js')),
   extractFunction('normalizeMdiIconName', read('src/web/admin/tiles/state.js')),
   extractFunction('formatLocalizedNumber', read('src/web/admin/core/localization.js')),
   // The panel theme's roles (no data-panel-theme here: the dark theme).
@@ -277,6 +296,8 @@ for (const profile of previewProfiles) {
   const lines = run.stdout.split(/\r?\n/);
   const vars = lines.find(line => line.startsWith('CSS ')).slice(4);
   const script = lines.find(line => line.startsWith('SCRIPT ')).slice(7);
+  const {forecast_hourly: whole, ...shortened} = JSON.parse(payload);
+  const shown = JSON.stringify({...shortened, ...JSON.parse('{' + lines.find(line => line.startsWith('HOURS ')).slice(6).replace(/^,/, '') + '}')});
   const tiles = lines.filter(line => line.startsWith('TILE ')).map(line => JSON.parse(line.slice(5)));
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}
@@ -294,6 +315,7 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
   root.setProperty('--preview-cell-w', WEATHER_TILE_LAYOUT.cellW * scale + 'px');
   root.setProperty('--preview-cell-h', WEATHER_TILE_LAYOUT.cellH * scale + 'px');
   root.setProperty('--preview-gap', WEATHER_TILE_LAYOUT.gap * scale + 'px');
+  calibratePreviewBaselines();
   const results = [];
   for (const device of ${JSON.stringify(tiles)}) {
     const el = document.createElement('div');
@@ -307,8 +329,8 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
     el.innerHTML = '<i class="mdi mdi-weather-cloudy tile-icon"></i><div class="tile-title"><span class="tile-title-lines">' +
       '<span class="tile-title-line">Weather</span><span class="tile-title-line">Munich</span></span></div>';
     document.getElementById('host').replaceChildren(el);
-    const tile = {col: 0, span_w: device.spanW, span_h: device.spanH, sensor_display_mode: 0};
-    applyWeatherPreview(el, parseWeatherPreviewPayload(${JSON.stringify(payload)}), tile, 'weather-cloudy', '');
+    const tile = {col: 0, span_w: device.spanW, span_h: device.spanH, sensor_display_mode: 0, sensor_decimals: device.hours ? 1 : 255};
+    applyWeatherPreview(el, parseWeatherPreviewPayload(${JSON.stringify(shown)}), tile, 'weather-cloudy', '');
     el.style.width = device.cardW * scale + 'px';
     el.style.height = device.cardH * scale + 'px';
     const card = el.getBoundingClientRect();
@@ -333,10 +355,14 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
     // its first line, both lines centred on the disc.
     rect('location', el.querySelector(':scope > .tile-title .tile-title-line'));
     const row = el.querySelector('.weather-preview-row');
-    rect('condition', row.querySelector('.weather-preview-condition'));
-    rect('separator', row.querySelector('.weather-preview-separator'));
-    rect('temp', row.querySelector('.weather-preview-temp'));
-    for (const [name, node] of [['condition', '.weather-preview-condition'], ['temp', '.weather-preview-temp']]) {
+    // Below two rows the current weather is the state in the head.
+    const head = el.querySelector(':scope > .tile-weather-state');
+    if (!!head === !!row) throw new Error('the current weather shows once');
+    if (head) { rect('temp', head); texts.temp = head.textContent; }
+    if (row) rect('condition', row.querySelector('.weather-preview-condition'));
+    if (row) rect('separator', row.querySelector('.weather-preview-separator'));
+    if (row) rect('temp', row.querySelector('.weather-preview-temp'));
+    if (row) for (const [name, node] of [['condition', '.weather-preview-condition'], ['temp', '.weather-preview-temp']]) {
       const found = row.querySelector(node); if (found) texts[name] = found.textContent;
     }
     rect('icon', el.querySelector('.tile-weather-icon svg'));
@@ -385,7 +411,7 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
   const report = [];
   tiles.forEach((device, index) => {
     const browserTile = results[index];
-    const label = `${profile} ${device.spanW}x${device.spanH}`;
+    const label = `${profile} ${device.spanW}x${device.spanH}${device.hours ? ' hours' : ''}`;
     // Same texts in the same labels.
     for (const [name, text] of Object.entries(device.texts)) {
       const shown = browserTile.texts[name];

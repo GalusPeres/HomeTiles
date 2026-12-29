@@ -1957,7 +1957,7 @@
     .tile.media > .media-preview-bars > i { display:block; flex:none; background:var(--media-bars, var(--pv-icon, #fff)); }
     .tile.media > :is(.media-preview-title, .media-preview-subtitle) { white-space:nowrap; overflow:hidden; text-overflow:clip; }
     .tile.media > .media-preview-title { color:var(--pv-text, #fff); }
-    .tile.media > .tile-media-state { color:var(--pv-text, #fff); }
+    :is(.tile.media > .tile-media-state, .tile.weather > .tile-weather-state) { color:var(--pv-text, #fff); }
     .tile.media > .media-preview-title.media-preview-state { text-overflow:ellipsis; }
     .tile.media > .media-preview-subtitle { color:var(--pv-text-secondary, #D8DEE9); }
     .tile.media > .media-preview-control { border-radius:50%; color:var(--pv-icon, #fff); }
@@ -2049,6 +2049,7 @@
     .tile.energy.sensor-graph,
     .tile.sensor.sensor-graph,
     .tile.sensor.sensor-look-head,
+    .tile.weather.weather-head,
     .tile.media {
       --switch-text-left:calc(3 * var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) - 3px);
       --switch-text-top:calc(var(--compact-inset, 3px) + var(--icon-disc-corner, 30px) / 2 - 3px
@@ -2068,6 +2069,8 @@
     .tile.sensor.sensor-graph > .tile-title,
     .tile.sensor.sensor-look-head > .tile-title,
     .tile.media > .tile-title,
+    .tile.weather.weather-head > .tile-title,
+    .tile.weather.weather-head > .tile-weather-state,
     .tile.energy.sensor-graph > .tile-value,
     .tile.sensor.sensor-graph > .tile-value,
     .tile.sensor.sensor-look-head > .tile-value,
@@ -2093,6 +2096,7 @@
     .tile.energy.sensor-graph > .tile-title,
     .tile.sensor.sensor-graph > .tile-title,
     .tile.sensor.sensor-look-head > .tile-title,
+    .tile.weather.weather-head > .tile-title,
     .tile.media > .tile-title {
       /* On the LVGL baseline like the half-height tiles (--compact-*-dy). */
       top:calc(var(--switch-text-top) + var(--compact-title-dy, 0px));
@@ -2107,6 +2111,7 @@
     .tile.energy.sensor-graph > .tile-value,
     .tile.sensor.sensor-graph > .tile-value,
     .tile.sensor.sensor-look-head > .tile-value,
+    .tile.weather.weather-head > .tile-weather-state,
     .tile.media > .tile-media-state {
       top:calc(var(--switch-text-top) + var(--compact-title-line, 12px) + var(--compact-value-dy, 0px));
       bottom:auto;
@@ -3544,9 +3549,9 @@
 }
 .tile.sensor-half .tile-gauge, .tile.sensor-half .tile-graph { display:none; }
 
-.tile.sensor-compact .tile-title-lines { display:block; top:0; transform:none; white-space:nowrap; }
-.tile.sensor-compact .tile-title-line { display:inline; line-height:inherit; min-height:0; }
-.tile.sensor-compact .tile-title-line + .tile-title-line::before { content:" "; }
+:is(.tile.sensor-compact, .tile.weather-head) .tile-title-lines { display:block; top:0; transform:none; white-space:nowrap; }
+:is(.tile.sensor-compact, .tile.weather-head) .tile-title-line { display:inline; line-height:inherit; min-height:0; }
+:is(.tile.sensor-compact, .tile.weather-head) .tile-title-line + .tile-title-line::before { content:" "; }
 
 /* Draw editor borders inward without shifting the concentric content. */
 .tile.sensor-compact, .tile.sensor-compact:hover,

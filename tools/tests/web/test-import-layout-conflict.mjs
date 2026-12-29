@@ -123,7 +123,7 @@ function loadImport(panel, parkedTile = null) {
   const context = vm.createContext({
     console: {error() {}, warn() {}, log() {}},
     URL, FormData, Blob: class {}, Promise, setTimeout: () => 0,
-    GRID_COLS: COLS, GRID_ROWS: ROWS, TILES_PER_GRID: COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
+    GRID_COLS: COLS, GRID_ROWS: ROWS, TILES_PER_GRID: COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4,
     LAYOUTS: {classic: {available: true, cols: COLS, rows: ROWS}}, ACTIVE_LAYOUT: 'classic',
     SCREENSAVER_FOLDER_ID: 65535, tabByFolder: {0: 'folder0'}, currentTileTab: 'folder0',
     firstAllowedGridRow: tab => (tab === 'screensaver' ? ROWS - 2 : 0),

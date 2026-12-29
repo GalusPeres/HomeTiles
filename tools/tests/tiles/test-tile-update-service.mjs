@@ -61,6 +61,9 @@ const source = `
 // Icon-and-title recolors run last and are bounded by the pending mask.
 static unsigned icon_source_calls = 0;
 void process_icon_source_updates() { ++icon_source_calls; }
+// The Weather tiles at a new hour, before their queue: at most once per pass.
+static unsigned weather_hour_calls = 0;
+void process_weather_hour() { ++weather_hour_calls; }
 // Power flow tiles redraw each marked tile once per pass, in every budget.
 static unsigned power_flow_calls = 0;
 void process_power_flow_updates() { ++power_flow_calls; }
@@ -119,6 +122,7 @@ int main() {
   // Power flow and icon/title recolors run once in every pass, including the
   // drain pass and the empty pass.
   assert(power_flow_calls == 4u);
+  assert(weather_hour_calls == 4u);
   assert(icon_source_calls == 4u);
   return 0;
 }

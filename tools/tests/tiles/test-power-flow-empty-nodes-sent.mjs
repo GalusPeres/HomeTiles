@@ -19,7 +19,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\
 const sent = [];
 const context = vm.createContext({
   console: {error() {}, warn() {}, log() {}}, FormData, Promise, setTimeout: () => 0, clearTimeout() {},
-  GRID_COLS: 7, GRID_ROWS: 5, TILES_PER_GRID: 64, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
+  GRID_COLS: 7, GRID_ROWS: 5, TILES_PER_GRID: 64, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4,
   SCREENSAVER_FOLDER_ID: 65534, HIDDEN_SETTINGS_TILE_INDEX: 9999, tabByFolder: {0: 'folder0'}, firstAllowedGridRow: () => 0,
   drafts: {}, tilesData: {folder0: []}, currentTileTab: 'folder0', currentTileIndex: 1, saveInFlightByTile: {},
   queuedSaveByTile: {}, latestSaveRequestByTab: {}, saveRequestSeq: 0, confirmedFolderDeletes: new Set(),

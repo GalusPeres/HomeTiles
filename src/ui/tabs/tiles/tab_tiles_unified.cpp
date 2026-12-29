@@ -24,6 +24,7 @@
 #include "src/types/binary_sensor/renderer.h"
 #include "src/types/sensor/renderer.h"
 #include "src/types/energy/energy_data.h"
+#include "src/types/weather/hourly.h"
 #include "src/types/power_flow/flow_updates.h"
 #include "src/types/power_flow/renderer.h"
 #include "src/types/media/artwork_payload.h"
@@ -3353,6 +3354,27 @@ void tiles_update_sensor_by_entity(GridType grid_type, const char* entity_id, co
   }
   if (icon_source_indices != 0 && grid_type == GridType::TAB0) {
     g_icon_source_pending.fetch_or(icon_source_indices);
+  }
+}
+
+// The Weather tiles draw the next hours (and today, and day or night) from the
+// payload they have: with each new hour they are filled again from the cache.
+// Nothing is drawn where nothing changed (update_weather_tile_state).
+void process_weather_hour() {
+  static uint32_t checked_ms = 0;
+  static int shown_hour = -1;
+  if (millis() - checked_ms < 1000) return;
+  checked_ms = millis();
+  char today[11];
+  int hour = 0;
+  if (powerManager.isInSleep() || !weather_hours::now(today, hour) || hour == shown_hour) return;
+  shown_hour = hour;
+  for (GridType grid_type : {GridType::TAB0, GridType::TAB1, GridType::TAB2}) {
+    if (!tiles_is_loaded(grid_type)) continue;
+    const TileGridConfig& config = getGridConfig(grid_type);
+    for (uint8_t i = 0; i < TILES_PER_GRID; ++i) {
+      if (config.tiles[i].type == TILE_WEATHER) enqueue_cached_tile_state(grid_type, config.tiles[i], i, false);
+    }
   }
 }
 

@@ -27,6 +27,8 @@
 #include "src/ui/shared/value_unit.h"
 #include "src/types/weather/tile_layout.h"
 #include "src/types/weather/weather_sensors.h"
+#include "src/types/weather/hourly.h"
+#include "src/tiles/runtime/tile_header.h"
 #include "src/types/climate/renderer.h"
 #include "src/types/binary_sensor/renderer.h"
 #include "src/types/switch/renderer.h"
@@ -2508,7 +2510,7 @@ static lv_coord_t weather_condition_room(lv_coord_t inner_w, lv_coord_t gap,
   lv_point_t temp_size{};
   lv_point_t sep_size{};
   lv_text_get_size(&temp_size, temp ? temp : "", font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-  lv_text_get_size(&sep_size, "|", font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  lv_text_get_size(&sep_size, weather_tile::kValueSeparator, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
   return inner_w - temp_size.x - sep_size.x - 2 * gap;
 }
 
@@ -2555,9 +2557,15 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
   weather_icons::SunTimes sun;
   weather_icons::parse_sun(payload, sun);
   const bool night = weather_icons::night_now(sun);
+  const bool hours = weatherForecastHours(tile);
+  char this_day[11] = "";
+  int this_hour = 0;
+  if (hours) weather_hours::now(this_day, this_hour);
   const uint32_t payload_hash = weather_sensors::mix_hash(
       tile.weather_temperature_sensor, tile.weather_humidity_sensor,
-      fnv1a_hash(payload) ^ (fnv1a_hash(today_date.c_str()) * 31U) ^ (night ? 0x9E3779B9U : 0U));
+      fnv1a_hash(payload) ^ (fnv1a_hash(today_date.c_str()) * 31U) ^ (night ? 0x9E3779B9U : 0U) ^
+          // The next hours move on with the clock.
+          (hours ? 0x85EBCA6BU * static_cast<uint32_t>(this_hour + 1) : 0U));
   if (widgets.last_payload_hash == payload_hash) {
     return;
   }
@@ -2657,9 +2665,25 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
   }
   const lv_coord_t card_h = tile_geometry::extent(
       tile.row, tile.span_h < 1 ? 1.0f : tile.span_h, GRID_CELL_H, GRID_GAP);
-  const uint8_t forecast_limit = weather_shows_forecast(card_h) ? weather_forecast_count(card_w) : 0;
+  const weather_rows::Rows rows = weather_forecast_rows(card_h, GRID_CELL_H);
+  const uint8_t forecast_limit = rows.shown ? weather_forecast_count(card_w, hours) : 0;
 
-  if (widgets.temp_label) {
+  if (widgets.state_font && widgets.temp_label) {
+    // In the head: "Fog \xC2\xB7 3.5 \xC2\xB0" "C", in a smaller font where it has to, and
+    // the temperature alone where even that is too long.
+    String line = temp_text;
+    if (has_condition_text) line = condition_text + " " + weather_tile::kValueSeparator + " " + temp_text;
+    const lv_font_t* font = tile_header::fitting_font(line.c_str(), widgets.state_width, widgets.state_font);
+    lv_point_t size{};
+    lv_text_get_size(&size, line.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (size.x > widgets.state_width) {
+      line = temp_text;
+      font = tile_header::fitting_font(line.c_str(), widgets.state_width, widgets.state_font);
+    }
+    lv_obj_set_style_text_font(widgets.temp_label, font, 0);
+    if (!tile.weather_humidity_sensor.length()) value_unit::show_text(widgets.temp_label, line);
+    else value_unit::show(widgets.temp_label, line, String());
+  } else if (widgets.temp_label) {
     // The temperature's unit a step smaller after it (value_unit.h); with
     // the humidity behind it the line keeps one size for both units.
     const bool own_unit = !tile.weather_humidity_sensor.length();
@@ -2689,7 +2713,7 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
 
   if (widgets.condition_sep_label) {
     if (show_condition && temp_text != "--") {
-      lv_label_set_text(widgets.condition_sep_label, "|");
+      lv_label_set_text(widgets.condition_sep_label, weather_tile::kValueSeparator);
       lv_obj_clear_flag(widgets.condition_sep_label, LV_OBJ_FLAG_HIDDEN);
     } else {
       lv_label_set_text(widgets.condition_sep_label, "");
@@ -2728,8 +2752,40 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
   String forecast_raw;
   bool has_forecast = false;
   String base_forecast_date = has_today ? today_date : "";
-  if (extract_json_array_field(json, "forecast", forecast_raw) && forecast_raw.indexOf('{') >= 0) {
+  if (!hours && extract_json_array_field(json, "forecast", forecast_raw) && forecast_raw.indexOf('{') >= 0) {
     has_forecast = true;
+  }
+
+  // The lower value's unit: a night's temperature, or the rain of an hour,
+  // its probability, or its amount from a service that has no probability.
+  String low_unit = format_weather_temp_unit(unit);
+  if (hours && forecast_limit > 0) {
+    weather_hours::Hour next[WEATHER_FORECAST_MAX];
+    const uint8_t count = weather_hours::next(payload, static_cast<int>(strlen(payload)), this_day, this_hour,
+                                              next, forecast_limit);
+    const bool amounts = weather_hours::amounts_only(next, count);
+    String rain_unit = "%";
+    if (amounts) {
+      rain_unit = "";
+      extract_json_string_field(units_obj, "precipitation", rain_unit);
+      decode_basic_json_escapes(rain_unit);
+      if (!rain_unit.length()) rain_unit = "mm";
+    }
+    low_unit = String(weather_unit_gap()) + rain_unit;
+    for (uint8_t i = 0; i < count; ++i) {
+      const weather_hours::Hour& hour = next[i];
+      TileForecastSlot& slot = forecast_slots[i];
+      slot.has_data = true;
+      slot.day_text = weather_hours::label(hour.hour);
+      slot.icon_name = hour.icon.length() ? hour.icon : weather_icon_from_condition(hour.condition);
+      if (weather_icons::is_night(sun, hour.date, hour.hour * 60 + 30)) {
+        slot.icon_name = weather_icons::at_night(slot.icon_name);
+      }
+      slot.has_temp = hour.has_temp;
+      slot.temp = hour.temp;
+      slot.has_low = amounts ? hour.has_amount : hour.has_probability;
+      slot.low = amounts ? hour.amount : roundf(hour.probability);
+    }
   }
 
   if (has_forecast && forecast_limit > 0) {
@@ -2808,7 +2864,9 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
     }
 
     String day_text = slot.day_text;
-    if (i == 0 && (slot.has_data || display_date.length())) {
+    if (hours) {
+      // The hour as it is.
+    } else if (i == 0 && (slot.has_data || display_date.length())) {
       day_text = weather_today_tile_label();
     } else if (has_today && display_date.length() && display_date == today_date) {
       day_text = weather_today_tile_label();
@@ -2845,8 +2903,9 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
       }
     }
     if (fw.temp_high_label) {
-      constexpr lv_coord_t kTileForecastTempTop = weather_tile::kForecastTempTop;
-      constexpr lv_coord_t kTileForecastLowTop = weather_tile::kForecastLowTop;
+      const lv_coord_t column_top = weather_tile::column_top(card_h, GRID_CELL_H);
+      const lv_coord_t high_top = rows.high - column_top;
+      const lv_coord_t low_top = rows.low - column_top;
       constexpr lv_coord_t kTileColContentW =
           WEATHER_FORECAST_COL_W -
           (2 * tile_layout::scale_480(20));
@@ -2858,7 +2917,7 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
         lv_obj_set_style_text_color(fw.temp_high_label, forecast_active_color, 0);
         lv_obj_set_style_text_color(fw.temp_high_unit_label, forecast_active_color, 0);
         position_tile_value_unit_centered(fw.temp_high_label, fw.temp_high_unit_label,
-                                          kTileColCenterX, kTileForecastTempTop, kTileColContentW);
+                                          kTileColCenterX, high_top, kTileColContentW);
         lv_obj_clear_flag(fw.temp_high_label, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(fw.temp_high_unit_label, LV_OBJ_FLAG_HIDDEN);
       } else {
@@ -2867,11 +2926,11 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
       }
       if (slot.has_data && slot.has_low) {
         lv_label_set_text(fw.temp_low_label, format_weather_temp_value(slot.low).c_str());
-        lv_label_set_text(fw.temp_low_unit_label, unit_text.c_str());
+        lv_label_set_text(fw.temp_low_unit_label, low_unit.c_str());
         lv_obj_set_style_text_color(fw.temp_low_label, forecast_active_color, 0);
         lv_obj_set_style_text_color(fw.temp_low_unit_label, forecast_active_color, 0);
         position_tile_value_unit_centered(fw.temp_low_label, fw.temp_low_unit_label,
-                                          kTileColCenterX, kTileForecastLowTop, kTileColContentW);
+                                          kTileColCenterX, low_top, kTileColContentW);
         lv_obj_clear_flag(fw.temp_low_label, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(fw.temp_low_unit_label, LV_OBJ_FLAG_HIDDEN);
       } else {

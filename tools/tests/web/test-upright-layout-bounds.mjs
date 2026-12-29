@@ -19,7 +19,7 @@ const helpers = [
 function editor({headBar, shownCols, shownRows}) {
   const context = vm.createContext({});
   vm.runInContext(`
-    const GRID_COLS = 7, GRID_ROWS = 5, MEDIA_TILE_TYPE = 15, MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MAX_SPAN = 3;
+    const GRID_COLS = 7, GRID_ROWS = 5, MEDIA_TILE_TYPE = 15, MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MIN_SPAN_H = 1.5, MEDIA_TILE_MAX_SPAN = 3;
     const HEAD_BAR = ${headBar}, GRID_SHOWN_COLS = ${shownCols}, GRID_SHOWN_ROWS = ${shownRows};
     let currentTileTab = 'folder0';
     function firstAllowedGridRow() { return 0; }

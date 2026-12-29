@@ -1137,8 +1137,9 @@ struct LocaleProfile {
 
   // Optional sensors shown instead of the weather entity's own current
   // temperature and humidity: temperature sensor, humidity sensor and the
-  // empty "use the weather entity's value" option.
-  const char* weather_sensor_labels[3];
+  // empty "use the weather entity's value" option. Then the tile's forecast:
+  // its name, and the choice between the next days and the next hours.
+  const char* weather_tile_labels[6];
 
   const char* tile_type_climate;
   const char* climate_entity;
@@ -1434,7 +1435,7 @@ const char* weather_today_button_label(const char* language_code);
 const char* weather_tomorrow_label(const char* language_code);
 // 0 temperature sensor, 1 humidity sensor, 2 the empty "use the weather
 // entity's value" option.
-const char* weather_sensor_label(const char* language_code, uint8_t index);
+const char* weather_tile_label(const char* language_code, uint8_t index);
 const char* power_flow_label(const char* language_code, PowerFlowLabel label);
 const char* vacuum_label(const char* language_code, VacuumLabel label);
 // A Home Assistant vacuum state ("cleaning", ...) as shown; an unknown one as

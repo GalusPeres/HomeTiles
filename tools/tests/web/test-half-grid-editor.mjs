@@ -23,7 +23,7 @@ ${[0,1,2,3].map(i=>`<div class="tile sensor" id="test-tile-${i}" data-index="${i
 ${['col','row','span_w','span_h'].map(n=>`<input type="number" id="test_tile_${n}" value="1">`).join('')}
 ${noteOpening}Hint</p><pre id="result"></pre><script>
 ${inlineScriptSafe(helpers)}
-const GRID_COLS=7,GRID_ROWS=5,MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MAX_SPAN=3;
+const GRID_COLS=7,GRID_ROWS=5,MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MIN_SPAN_H=1.5,MEDIA_TILE_MAX_SPAN=3;
 let currentTileTab='test',currentTileIndex=0,dragSource=null,newTileSpot=null;
 const tiles=[{type:1,col:0,row:0,span_w:2,span_h:.5},{type:20,col:0,row:.5,span_w:2,span_h:.5},{type:1,col:2,row:0,span_w:2,span_h:1},{type:0,col:4,row:0,span_w:1,span_h:1}];
 function getTilesData(){return tiles;}function firstAllowedGridRow(){return 0;}

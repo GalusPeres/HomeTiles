@@ -146,7 +146,7 @@ const html = `<!doctype html><html><head><style>${readRepoFile('src/web/assets/a
 :root{--grid-cols:3;--grid-rows:3;--preview-cell-w:100px;--preview-cell-h:100px;--preview-gap:12px;--preview-pad:4px;--tile-radius:16px;}</style></head><body>
 <div id="tab-tiles-test"><div class="tile-grid"></div></div><pre id="result"></pre><script>
 ${inlineScriptSafe(helpers)}
-const GRID_COLS=4,GRID_ROWS=4,HEAD_BAR=true,GRID_SHOWN_COLS=3,GRID_SHOWN_ROWS=3,MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,
+const GRID_COLS=4,GRID_ROWS=4,HEAD_BAR=true,GRID_SHOWN_COLS=3,GRID_SHOWN_ROWS=3,MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MIN_SPAN_H=1.5,
   MEDIA_TILE_MAX_SPAN=3,FREE_SLOT_SIZES=[[1,1],[1,.5]];
 let currentTileTab='test',currentTileIndex=-1,dragSource=null,resizeState=null,newTileSpot=null;
 const TILES_PER_GRID=${list4b},notes=[];

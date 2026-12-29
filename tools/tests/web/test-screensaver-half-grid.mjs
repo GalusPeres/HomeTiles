@@ -18,7 +18,7 @@ const nativeListen=document.addEventListener.bind(document);
 document.addEventListener=(name,...args)=>{if(name!=='DOMContentLoaded')nativeListen(name,...args);};
 const APP_I18N={},CLIMATE_I18N={},BINARY_SENSOR_I18N={},GRID_COLS=7,GRID_ROWS=5,TILES_PER_GRID=35,ADMIN_WEB_SESSION_TOKEN='test';
 const TILE_TYPE_REGISTRY={14:{css:'energy',fields:'energy',preview:'sensor',load:'loadEnergyFields',save:'saveEnergyFields',reset:'resetEnergyFields'},1:{fields:'sensor',preview:'sensor',load:'loadSensorFields',save:'saveSensorFields',reset:'resetSensorFields'},17:{fields:'climate',preview:'climate',load:'loadClimateFields',save:'saveClimateFields',reset:'resetClimateFields'},20:{fields:'binary_sensor',preview:'binary_sensor',load:'loadBinarySensorFields',save:'saveBinarySensorFields',reset:'resetBinarySensorFields'}};
-const TILE_TABS=[],TAB_BY_FOLDER={},FOLDER_BY_TAB={},SCREENSAVER_FOLDER_ID=65535,SCREENSAVER_TILE_DEFAULT_OPACITY=0,SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MAX_SPAN=3;
+const TILE_TABS=[],TAB_BY_FOLDER={},FOLDER_BY_TAB={},SCREENSAVER_FOLDER_ID=65535,SCREENSAVER_TILE_DEFAULT_OPACITY=0,SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MIN_SPAN_H=1.5,MEDIA_TILE_MAX_SPAN=3;
 const posts=[];window.fetch=async(url,options)=>{if(options?.method==='POST'){posts.push(Object.fromEntries(typeof options.body==='string'?new URLSearchParams(options.body):options.body));return {json:async()=>({success:true})};}throw Error('Unexpected network access '+url);};
 ${inlineScriptSafe(readAdminDeliverySource())}
 (async()=>{try{

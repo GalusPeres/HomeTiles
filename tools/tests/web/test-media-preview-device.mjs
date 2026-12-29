@@ -64,6 +64,7 @@ ${bridgeCoverEdgeHost()}
 ${strip(read('src/types/media/content_layout.cpp'))}
 ${renderer.slice(renderer.indexOf('static constexpr lv_coord_t kMediaControlButtonSize'), renderer.indexOf('struct MediaEventData'))}
 enum class GridType{TAB0,SCREENSAVER};constexpr int TILES_PER_GRID=1,GRID_CELL_W=Device::kGridCellW,GRID_CELL_H=Device::kGridCellH,GRID_GAP=Device::kGridGap;
+${read('src/tiles/config/tile_config.h').match(/static constexpr uint8_t MEDIA_TILE_MIN_SPAN = \d+;/)[0]}
 struct Tile{String title,icon_name,sensor_entity;float col=0,row=0,span_w=2,span_h=2;int type=TILE_MEDIA;uint8_t sensor_display_mode=0,sensor_value_font=0;};
 ${read('src/tiles/config/tile_config.h').match(/static inline bool mediaPopupCoverCentered\(const Tile& tile\) \{[^}]*\}/)[0]}
 MediaTileWidgets widgets[1];
@@ -129,19 +130,23 @@ int main(){
  for(char&c:js)if(c=='\n')c=' ';
  std::cout<<"SCRIPT "<<js<<"\n";
  std::cout<<"GRID "<<static_cast<int>(Device::kGridCols)<<" "<<static_cast<int>(Device::kGridRows)<<"\n";
- for(float span_w:{2.f,2.5f,3.f})for(float span_h:{2.f,3.f})for(bool subtitle:{false,true})for(bool cover:{false,true})for(bool bars:{false,true}){
+ for(float span_w:{2.f,2.5f,3.f})for(float span_h:{1.5f,2.f,3.f})for(bool subtitle:{false,true})for(bool cover:{false,true})for(bool bars:{false,true}){
+  // 1.5 rows (user 2026-12-29): no bars, the song and the buttons beside the cover.
+  if(span_h<2&&bars)continue;
   if(span_w>Device::kGridCols||span_h>Device::kGridRows)continue;
   Tile t;t.span_w=span_w;t.span_h=span_h;t.title="Player";t.sensor_entity="media_player.test";
   auto*card=render_media_tile(lv_screen_active(),0,0,t,0,GridType::TAB0);auto&m=widgets[0];
   lv_label_set_text(m.media_title_label,"${TITLE}");lv_label_set_text(m.media_subtitle_label,"${SUBTITLE}");
   if(subtitle)lv_obj_remove_flag(m.media_subtitle_label,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(m.media_subtitle_label,LV_OBJ_FLAG_HIDDEN);
   if(cover)lv_obj_remove_flag(m.cover_clip,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(m.cover_clip,LV_OBJ_FLAG_HIDDEN);
-  if(bars)lv_obj_remove_flag(m.bars,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(m.bars,LV_OBJ_FLAG_HIDDEN);
+  assert(!m.bars==(span_h<2));
+  if(m.bars){if(bars)lv_obj_remove_flag(m.bars,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(m.bars,LV_OBJ_FLAG_HIDDEN);}
   set_media_cover_text_layout(m,cover);lv_obj_update_layout(card);
   std::ostringstream o;bool first=true;
   o<<"{\"spanW\":"<<span_w<<",\"spanH\":"<<span_h<<",\"subtitle\":"<<subtitle<<",\"cover\":"<<cover<<",\"bars\":"<<bars
    <<",\"cardW\":"<<lv_obj_get_width(card)<<",\"cardH\":"<<lv_obj_get_height(card)<<",\"boxes\":{";
-  box(o,"title",m.media_title_label,card,first);box(o,"subtitle",m.media_subtitle_label,card,first);box(o,"cover",m.cover_clip,card,first);box(o,"bars",m.bars,card,first);
+  box(o,"title",m.media_title_label,card,first);box(o,"subtitle",m.media_subtitle_label,card,first);// A cover without room beside the buttons is not drawn.
+  if(lv_obj_get_style_opa(m.cover_clip,LV_PART_MAIN)!=LV_OPA_TRANSP)box(o,"cover",m.cover_clip,card,first);box(o,"bars",m.bars,card,first);
   const char* names[3]={"previous","play","next"};lv_obj_t* labels[3]={m.previous_label,m.play_pause_label,m.next_label};
   for(int i=0;i<3;++i){box(o,names[i],lv_obj_get_parent(labels[i]),card,first);box(o,(std::string(names[i])+"Icon").c_str(),labels[i],card,first);}
   o<<"}}";std::cout<<"TILE "<<o.str()<<"\n";

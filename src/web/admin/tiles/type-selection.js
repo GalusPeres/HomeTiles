@@ -128,7 +128,7 @@
     }
     if (spanHEl) {
       const availableRows = placeRows(tab) - firstAllowedGridRow(tab);
-      spanHEl.min = String(mediaType ? Math.min(MEDIA_TILE_MIN_SPAN, availableRows) : 1);
+      spanHEl.min = String(mediaType ? Math.min(MEDIA_TILE_MIN_SPAN_H, availableRows) : 1);
       spanHEl.max = String(mediaType
         ? Math.min(MEDIA_TILE_MAX_SPAN, availableRows)
         : placeRows(tab));

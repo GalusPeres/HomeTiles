@@ -34,7 +34,7 @@ const APP_I18N={notifyRuleOpens:'opens %s',notifyRuleNoMessage:'no message',noti
 const ENTITY_KIND_LABELS=[];
 const CLIMATE_I18N={},BINARY_SENSOR_I18N={},GRID_COLS=7,GRID_ROWS=5,TILES_PER_GRID=35,ADMIN_WEB_SESSION_TOKEN='test';
 const TILE_TYPE_REGISTRY={0:{}};
-const TILE_TABS=[],TAB_BY_FOLDER={},FOLDER_BY_TAB={},SCREENSAVER_FOLDER_ID=65535,SCREENSAVER_TILE_DEFAULT_OPACITY=0,SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MAX_SPAN=3;
+const TILE_TABS=[],TAB_BY_FOLDER={},FOLDER_BY_TAB={},SCREENSAVER_FOLDER_ID=65535,SCREENSAVER_TILE_DEFAULT_OPACITY=0,SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MIN_SPAN_H=1.5,MEDIA_TILE_MAX_SPAN=3;
 const OPTIONS={success:true,media:[{v:'media_player.tv',t:'Living room TV',i:'mdi:television'}],
   covers:[{v:'cover.garage',t:'Garage'}]};
 const STATE={settings:{panel:true,ha:true,rules_on:true,sound:true,chime:0,volume:50,quiet_from:-1,quiet_to:-1,

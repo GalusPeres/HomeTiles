@@ -46,7 +46,7 @@ const TILES_PER_GRID = ${tiles}, ADMIN_WEB_SESSION_TOKEN = 'test', ACTIVE_LAYOUT
 const TILE_TYPE_REGISTRY = {4: {label:'Folder',css:'navigate',fields:'navigate',preview:'none'}, 7: {label:'Settings',css:'navigate',fields:'settings_access',preview:'none',locked:true}};
 const TILE_TABS = [], TAB_BY_FOLDER = {}, FOLDER_BY_TAB = {}, SCREENSAVER_FOLDER_ID = 65535;
 const SCREENSAVER_TILE_DEFAULT_OPACITY = 0, SCREENSAVER_TILE_DEFAULT_COLOR = '#000000';
-const MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MAX_SPAN = 3, MEDIA_TILE_TYPE = 15;
+const MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MIN_SPAN_H = 1.5, MEDIA_TILE_MAX_SPAN = 3, MEDIA_TILE_TYPE = 15;
 const device = Array.from({length: ${tiles}}, () => ({type:0}));
 device[0] = {type:4,title:'Radio',icon_name:'radio',navigate_target:1,col:0,row:0,span_w:1,span_h:1,layout_hidden:true};
 device[1] = {type:4,title:'Sonstiges',icon_name:'folder',navigate_target:2,col:1,row:0,span_w:1,span_h:1,layout_hidden:true};

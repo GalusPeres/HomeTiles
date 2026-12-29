@@ -52,7 +52,7 @@ const TILE_TYPE_REGISTRY = {
 const TILE_TABS = [], TAB_BY_FOLDER = {}, FOLDER_BY_TAB = {};
 const SCREENSAVER_FOLDER_ID = 65535, SCREENSAVER_TILE_DEFAULT_OPACITY = 0;
 const SCREENSAVER_TILE_DEFAULT_COLOR = '#000000';
-const MEDIA_TILE_TYPE = 15, MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MAX_SPAN = 3;
+const MEDIA_TILE_TYPE = 15, MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MIN_SPAN_H = 1.5, MEDIA_TILE_MAX_SPAN = 3;
 window.fetch = async url => {
   if (url === '/api/entity-options') return {ok: true, json: async () => ({})};
   throw Error('Unexpected network request: ' + url);

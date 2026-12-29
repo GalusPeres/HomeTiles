@@ -13,7 +13,13 @@ void apply_weather_fields_from_request(WebServer& server, Tile& tile) {
   }
   normalizeWeatherSensors(tile);
   tile.sensor_unit = "";
-  tile.sensor_decimals = 0xFF;
+  // Days or hours (weatherForecastHours); a request without the field keeps
+  // the choice of a tile that is a Weather tile already.
+  if (server.hasArg("weather_forecast")) {
+    tile.sensor_decimals = server.arg("weather_forecast") == "hours" ? 1 : 0xFF;
+  } else if (tile.sensor_decimals != 1) {
+    tile.sensor_decimals = 0xFF;
+  }
   tile.sensor_value_font = 0;
   uint8_t popup_mode = TILE_POPUP_OPEN_SHORT_PRESS;
   if (server.hasArg("popup_open_mode")) {

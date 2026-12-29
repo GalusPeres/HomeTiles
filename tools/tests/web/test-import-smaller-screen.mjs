@@ -115,7 +115,7 @@ function loadPage(panel) {
     console: {error: (...text) => panel.errors.push(text.join(' ')), warn() {}, log() {}}, URL, FormData, Promise,
     setTimeout: (run, ms) => { reloads.push(ms); return 0; },
     HEAD_BAR: active !== 'classic', GRID_SHOWN_COLS: board[active][0], GRID_SHOWN_ROWS: board[active][1], ACTIVE_LAYOUT: active,
-    GRID_COLS: board.classic[0], GRID_ROWS: board.classic[1], TILES_PER_GRID: panel.COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
+    GRID_COLS: board.classic[0], GRID_ROWS: board.classic[1], TILES_PER_GRID: panel.COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4,
     LAYOUTS: {classic: layout('classic'), bar: layout('bar'), portrait: layout('portrait')},
     SCREENSAVER_FOLDER_ID: SAVER, tabByFolder: {}, currentTileTab: 'folder0', normalizeIconName: value => String(value || ''),
     ssClamp: (value, min, max) => Math.max(min, Math.min(max, Number(value))), devicePreviewKind: () => 'lock', getClimateLayoutPayload: value => value || 0,

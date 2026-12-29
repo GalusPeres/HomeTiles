@@ -525,7 +525,10 @@ lv_obj_t* render_media_tile(lv_obj_t* parent,
     enable_event_bubble(subtitle);
   }
 
-  lv_obj_t* bars = create_media_bars(card, icon_label);
+  // Below two rows the song and the buttons stand beside the cover: no room for
+  // the bars, and the speaker and the three dots stay in the popup.
+  const bool low = tile.span_h < MEDIA_TILE_MIN_SPAN;
+  lv_obj_t* bars = low ? nullptr : create_media_bars(card, icon_label);
 
   if (tile.sensor_entity.length()) {
     previous_label = create_media_control_button(card,
@@ -566,6 +569,7 @@ lv_obj_t* render_media_tile(lv_obj_t* parent,
     target[index].media_subtitle_label = subtitle;
     target[index].state_label = state_label;
     target[index].bars = bars;
+    target[index].low = low;
     target[index].last_payload_hash = 0;
     target[index].dynamic_icon = false;
     target[index].icon_form = 0;  // media_state_icon::Form::Plain
@@ -578,7 +582,8 @@ lv_obj_t* render_media_tile(lv_obj_t* parent,
     target[index].media_position_received_ms = 0;
     // The speaker and the three dots the tile's options ask for (#159); their
     // press fill like previous and next.
-    media_tile_extras::build(card, tile, target[index]);
+    target[index].volume_button = target[index].more_button = nullptr;
+    if (!low) media_tile_extras::build(card, tile, target[index]);
     if (target[index].volume_button || target[index].more_button) tile_icon_source::refresh_controls(card);
     set_media_cover_text_layout(target[index], false);
   }

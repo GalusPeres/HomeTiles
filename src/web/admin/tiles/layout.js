@@ -196,7 +196,7 @@
     let safeH = clampHalf(spanH, 0.5, rows, 1);
     if (Number(typeValue) === MEDIA_TILE_TYPE) {
       const minW = Math.min(MEDIA_TILE_MIN_SPAN, cols);
-      const minH = Math.min(MEDIA_TILE_MIN_SPAN, rows);
+      const minH = Math.min(MEDIA_TILE_MIN_SPAN_H, rows);
       safeW = clampHalf(safeW, minW, Math.min(MEDIA_TILE_MAX_SPAN, cols), minW);
       safeH = clampHalf(safeH, minH, Math.min(MEDIA_TILE_MAX_SPAN, rows), minH);
       safeCol = Math.min(safeCol, cols - safeW);

@@ -29,8 +29,8 @@ const source = `
 
 // renderer.cpp measures the widest forecast text with the real fonts; the
 // header test fixes it at the P4 width of "Today" (59 px).
-lv_coord_t weather_forecast_text_width(const char*) { return 59; }
-lv_coord_t weather_forecast_text_width() { return 59; }
+lv_coord_t weather_forecast_text_width(const char*, bool) { return 59; }
+lv_coord_t weather_forecast_text_width(bool) { return 59; }
 
 static std::string expected_csv(unsigned mask,
                                std::initializer_list<const char*> names) {
@@ -101,15 +101,17 @@ int main() {
   // day more on every card, the V2 2 x 2 (344 px) 3 days instead of 2, its
   // 2.5 x 2 (434) 4, its 3 x 2 (524) 5, its 4 x 2 (704) 7.
   assert(weather_forecast_gap(59) == 29);
-  assert(weather_forecast_count(344) == 3 && weather_forecast_count(434) == 4);
-  assert(weather_forecast_count(524) == 5 && weather_forecast_count(704) == 7);
-  assert(weather_forecast_count(680) == 7 && weather_forecast_count(611) == 6);
-  assert(weather_forecast_count(193) == 1 && weather_forecast_count(1088) == 8 && weather_forecast_count(40) == 1);
+  assert(weather_forecast_count(344, false) == 3 && weather_forecast_count(434, false) == 4);
+  assert(weather_forecast_count(524, false) == 5 && weather_forecast_count(704, false) == 7);
+  assert(weather_forecast_count(680, false) == 7 && weather_forecast_count(611, false) == 6);
+  assert(weather_forecast_count(193, false) == 1 && weather_forecast_count(1088, false) == 8 && weather_forecast_count(40, false) == 1);
   for (lv_coord_t width = 1; width < 1400; ++width) {
-    assert(weather_forecast_count(width) >= weather_forecast_count(width - 1));
+    assert(weather_forecast_count(width, false) >= weather_forecast_count(width - 1, false));
   }
   // The forecast row from the device's two-row height, not from slots.
-  assert(weather_shows_forecast(WEATHER_FORECAST_MIN_H) && !weather_shows_forecast(WEATHER_FORECAST_MIN_H - 1));
+  // Two rows of the classic grid: from there on the current weather has a line
+  // of its own; below, it stands in the head (test-weather-forecast-rows-hours.mjs).
+  static_assert(WEATHER_FORECAST_MIN_H == 2 * Device::kGridCellH + Device::kGridGap);
   assert(weather_condition_narrow(WEATHER_CONDITION_NARROW_W - 1) && !weather_condition_narrow(WEATHER_CONDITION_NARROW_W));
   for (unsigned mask = 0; mask < 65536; ++mask) {
     assert(climateFanModesCsv(mask) == expected_csv(mask,

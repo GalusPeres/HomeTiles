@@ -306,6 +306,8 @@ void appendAdminScripts(String& html) {
           String(static_cast<unsigned>(TILE_MEDIA)) + ";\n";
   html += "  const MEDIA_TILE_MIN_SPAN = " +
           String(MEDIA_TILE_MIN_SPAN) + ";\n";
+  html += "  const MEDIA_TILE_MIN_SPAN_H = " +
+          String(MEDIA_TILE_MIN_SPAN_H, 1) + ";\n";
   html += "  const MEDIA_TILE_MAX_SPAN = " +
           String(MEDIA_TILE_MAX_SPAN) + ";\n";
   html += "  const SCREENSAVER_TILE_DEFAULT_OPACITY = " +

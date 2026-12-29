@@ -1249,18 +1249,12 @@ static String weekday_from_iso(const String& iso) {
 }
 
 static String format_detail_time_axis_label(int hour24) {
-  int normalized = hour24 % 24;
-  if (normalized < 0) normalized += 24;
   const DeviceConfig& cfg = configManager.getConfig();
-  const uint8_t time_format =
-      clock_tile::resolve_time_format(clock_tile::TIME_FORMAT_AUTO, cfg.global_time_format, cfg.language);
-  if (time_format == clock_tile::TIME_FORMAT_24H) {
-    return String(normalized) + ":00";
-  }
-
-  int hour12 = normalized % 12;
-  if (hour12 == 0) hour12 = 12;
-  return String(hour12) + (normalized < 12 ? "am" : "pm");
+  char text[8];
+  clock_tile::hour_text(text, sizeof(text), hour24,
+                        clock_tile::resolve_time_format(clock_tile::TIME_FORMAT_AUTO, cfg.global_time_format,
+                                                        cfg.language));
+  return String(text);
 }
 
 static String format_localized_short_date_from_iso(const String& iso) {

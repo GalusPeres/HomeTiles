@@ -23,7 +23,7 @@ ${sensorSelect('weather_temperature_sensor')}${sensorSelect('weather_humidity_se
 const nativeListen=document.addEventListener.bind(document);document.addEventListener=(name,...args)=>{if(name!=='DOMContentLoaded')nativeListen(name,...args);};
 const APP_I18N={},CLIMATE_I18N={},BINARY_SENSOR_I18N={},GRID_COLS=7,GRID_ROWS=5,TILES_PER_GRID=35,ADMIN_WEB_SESSION_TOKEN='test';
 const TILE_TYPE_REGISTRY={12:{css:'weather',fields:'weather',preview:'weather',load:'loadWeatherFields',save:'saveWeatherFields',reset:'resetWeatherFields'}};
-const TILE_TABS=[],TAB_BY_FOLDER={},FOLDER_BY_TAB={},SCREENSAVER_FOLDER_ID=65535,SCREENSAVER_TILE_DEFAULT_OPACITY=0,SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MAX_SPAN=3;
+const TILE_TABS=[],TAB_BY_FOLDER={},FOLDER_BY_TAB={},SCREENSAVER_FOLDER_ID=65535,SCREENSAVER_TILE_DEFAULT_OPACITY=0,SCREENSAVER_TILE_DEFAULT_COLOR='#000000',MEDIA_TILE_TYPE=15,MEDIA_TILE_MIN_SPAN=2,MEDIA_TILE_MIN_SPAN_H=1.5,MEDIA_TILE_MAX_SPAN=3;
 const posts=[];window.fetch=async(url,options)=>{if(options?.method==='POST'){posts.push(Object.fromEntries(typeof options.body==='string'?new URLSearchParams(options.body):options.body));return {json:async()=>({success:true})};}throw Error('Unexpected request '+url);};
 ${inlineScriptSafe(readAdminDeliverySource())}
 (async()=>{try{
@@ -102,7 +102,7 @@ for (const name of ['weatherTemperatureSensor', 'weatherHumiditySensor']) {
 // own value. The panel declares them to the Bridge, which sends only
 // declared entities over the direct link.
 assert.match(readRepoFile('src/types/weather/web_html.cpp'),
-  /appendEntityPickerField\(html, tab_id, sensor_fields\[field\], i18n::weather_sensor_label\(language, field\), "sensors",\s*i18n::weather_sensor_label\(language, 2\)\);/);
+  /appendEntityPickerField\(html, tab_id, sensor_fields\[field\], i18n::weather_tile_label\(language, field\), "sensors",\s*i18n::weather_tile_label\(language, 2\)\);/);
 assert.match(readRepoFile('src/web/server/web_admin_utils.cpp'), /out \+= "\\" data-entity-empty=\\"";/);
 assert.match(readRepoFile('src/web/admin/tiles/entity-picker.js'), /escapeHtml\(input\.dataset\.entityEmpty \|\| t\('entityPickerChoose'\)\)/);
 const declaration = readRepoFile('src/network/bridge/entity_search.cpp');
@@ -147,7 +147,7 @@ assert.ok(dispatch.includes('tile.weather_temperature_sensor.equalsIgnoreCase(en
 assert.ok(dispatch.includes('queue_weather_popup_sensor_refresh(entity_id);'));
 assert.ok(!dispatch.includes('climate_temperature_sensor'), 'Climate tiles stay unchanged');
 
-// Every language has the three labels before its Climate tile type label.
+// Every language has the six labels (the two sensors, their empty choice, the forecast's days or hours) before its Climate tile type label.
 const i18n = readRepoFile('src/core/i18n/i18n.cpp');
 const locales = [...i18n.matchAll(/static const LocaleProfile kLocale(\w+) = \{/g)].map(match => match[1]);
 assert.ok(locales.length >= 4);
@@ -155,9 +155,9 @@ for (const locale of locales) {
   const start = i18n.indexOf(`static const LocaleProfile kLocale${locale} = {`);
   const end = i18n.indexOf('static const LocaleProfile kLocale', start + 10);
   const block = i18n.slice(start, end < 0 ? undefined : end);
-  assert.match(block, /\n    \{"[^"\n]+", "[^"\n]+", "[^"\n]+"\},\n    "[^"\n]+",\n    "[^"\n]+",\n/,
-    `${locale}: weather_sensor_labels precede the Climate tile type`);
+  assert.match(block, /\n    \{"[^"\n]+", "[^"\n]+", "[^"\n]+",\n     "[^"\n]+", "[^"\n]+", "[^"\n]+"\},\n    "[^"\n]+",\n    "[^"\n]+",\n/,
+    `${locale}: weather_tile_labels precede the Climate tile type`);
 }
-assert.ok(readRepoFile('src/types/weather/web_html.cpp').includes('i18n::weather_sensor_label(language, field)'));
+assert.ok(readRepoFile('src/types/weather/web_html.cpp').includes('i18n::weather_tile_label(language, field)'));
 
 console.log('Weather temperature/humidity sensors: preview, editor, storage, routing and translations');

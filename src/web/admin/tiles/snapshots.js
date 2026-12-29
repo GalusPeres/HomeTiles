@@ -213,6 +213,9 @@
     if (Number(tile.type) === 12 && snapshot?.weather_colored_icons !== undefined) {
       tile.sensor_display_mode = ['0','false'].includes(String(snapshot.weather_colored_icons)) ? 1 : 0;
     }
+    if (Number(tile.type) === 12 && snapshot?.weather_forecast !== undefined) {
+      tile.sensor_decimals = snapshot.weather_forecast === 'hours' ? 1 : 255;
+    }
     tiles[index] = tile;
     tilesData[tab] = tiles;
   }

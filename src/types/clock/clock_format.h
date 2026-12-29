@@ -124,6 +124,17 @@ inline void format_time(char* out, size_t size, int hour, int minute, uint8_t fo
   }
 }
 
+// A whole hour as the weather shows it: "17:00", or "5pm" with a 12 hour clock.
+inline void hour_text(char* out, size_t size, int hour24, uint8_t format) {
+  int hour = hour24 % 24;
+  if (hour < 0) hour += 24;
+  if (format == TIME_FORMAT_24H) {
+    snprintf(out, size, "%d:00", hour);
+  } else {
+    snprintf(out, size, "%d%s", hour % 12 ? hour % 12 : 12, hour < 12 ? "am" : "pm");
+  }
+}
+
 inline const char* weekday_name(int tm_wday, const char* language_code) {
   if (tm_wday < 0 || tm_wday > 6) return "";
   return i18n::locale(language_code).weekday_names[tm_wday];

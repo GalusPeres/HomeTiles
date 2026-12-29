@@ -35,6 +35,8 @@ struct MediaTileWidgets {
   // The playing bars over the title (playing_bars.h): shown while a song
   // plays or pauses, LV_STATE_CHECKED while it plays.
   lv_obj_t* bars = nullptr;
+  // Below two rows: the texts and the buttons beside the cover (cover_geometry.h).
+  bool low = false;
   uint32_t last_payload_hash = 0;
   uint32_t last_media_text_hash = 0;
   bool has_media_position = false;

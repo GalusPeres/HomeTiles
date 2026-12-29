@@ -82,7 +82,7 @@ function loadImport(panel) {
   const context = vm.createContext({
     console: {error() {}, warn() {}, log() {}},
     URL, FormData, Blob: class {}, Promise, setTimeout: () => 0,
-    GRID_COLS: COLS, GRID_ROWS: ROWS, TILES_PER_GRID: COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4,
+    GRID_COLS: COLS, GRID_ROWS: ROWS, TILES_PER_GRID: COUNT, MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4,
     LAYOUTS: {classic: {screenW: 800, screenH: 480, available: true}},
     SCREENSAVER_FOLDER_ID: 65534, tabByFolder: {0: 'folder0'}, currentTileTab: 'folder0',
     firstAllowedGridRow: () => 0,

@@ -79,7 +79,7 @@ const TILE_TYPE_REGISTRY = {2:{label:'Scene',css:'scene',fields:'scene',preview:
   5:{label:'Switch',css:'switch',fields:'switch',preview:'switch'},7:{label:'Settings',css:'navigate',fields:'settings_access',preview:'none',locked:true}};
 const TILE_TABS = [], TAB_BY_FOLDER = {}, FOLDER_BY_TAB = {}, SCREENSAVER_FOLDER_ID = 65535, SCREENSAVER_MAX_WALLPAPERS = 500;
 const SCREENSAVER_TILE_DEFAULT_OPACITY = 0, SCREENSAVER_TILE_DEFAULT_COLOR = '#000000';
-const MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MAX_SPAN = 3, MEDIA_TILE_TYPE = 15;
+const MEDIA_TILE_MIN_SPAN = 2, MEDIA_TILE_MIN_SPAN_H = 1.5, MEDIA_TILE_MAX_SPAN = 3, MEDIA_TILE_TYPE = 15;
 let PANEL_TIME_FORMAT = 1, PANEL_DATE_FORMAT = 1;
 const HOME = ${JSON.stringify(home)};
 const LAYOUT_DATA = ${JSON.stringify(layoutData)};

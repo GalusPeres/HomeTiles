@@ -61,6 +61,9 @@ static constexpr uint8_t GRID_SPACE_ROWS = grid_layout::kSpaceRows;
 // title band well under that limit (3 cells ~= 540 px on the 8" 7-col grid).
 static constexpr uint8_t MEDIA_TILE_MIN_SPAN = 2;
 static constexpr uint8_t MEDIA_TILE_MAX_SPAN = 3;
+// 1.5 rows show the song and the buttons beside the cover (cover_geometry.h);
+// anything lower becomes the usual two rows.
+static constexpr float MEDIA_TILE_MIN_SPAN_H = 1.5f;
 
 template <typename T>
 static inline void clamp_media_tile_span(TileType type, T& span_w, T& span_h) {
@@ -72,12 +75,12 @@ static inline void clamp_media_tile_span(TileType type, T& span_w, T& span_h) {
                             ? MEDIA_TILE_MIN_SPAN
                             : GRID_ROWS;
   if (span_w < min_w) span_w = min_w;
-  if (span_h < min_h) span_h = min_h;
+  if (span_h < min_h && span_h < MEDIA_TILE_MIN_SPAN_H) span_h = min_h;
   if (span_w > MEDIA_TILE_MAX_SPAN) span_w = MEDIA_TILE_MAX_SPAN;
   if (span_h > MEDIA_TILE_MAX_SPAN) span_h = MEDIA_TILE_MAX_SPAN;
 }
 
-// A media tile must not be clipped back below its 2x2 minimum at the right or
+// A media tile must not be clipped back below its minimum at the right or
 // bottom edge. Move its position inwards in that case; the layout of every other
 // tile type stays as it is.
 // The bounds are the profile's grid unless given (the shown grid of a head
@@ -560,6 +563,12 @@ static inline bool shownTileLayout(const Tile& tile, float& col, float& row, flo
 // icons, 1 the white MDI outlines.
 static inline bool weatherColoredIcons(const Tile& tile) {
   return tile.type != TILE_WEATHER || tile.sensor_display_mode != 1;
+}
+
+// What the Weather tile's forecast shows: the next days (0xFF, every tile
+// saved before v0.9.14, and 0) or the next hours (1, #210).
+static inline bool weatherForecastHours(const Tile& tile) {
+  return tile.type == TILE_WEATHER && tile.sensor_decimals == 1;
 }
 
 // Climate tile content is packed into sensor_gauge_min. Climate tiles do not

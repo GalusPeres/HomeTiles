@@ -5687,6 +5687,9 @@ async function saveHaSetup(box) {
     if (Number(tile.type) === 12 && snapshot?.weather_colored_icons !== undefined) {
       tile.sensor_display_mode = ['0','false'].includes(String(snapshot.weather_colored_icons)) ? 1 : 0;
     }
+    if (Number(tile.type) === 12 && snapshot?.weather_forecast !== undefined) {
+      tile.sensor_decimals = snapshot.weather_forecast === 'hours' ? 1 : 255;
+    }
     tiles[index] = tile;
     tilesData[tab] = tiles;
   }
@@ -7968,7 +7971,7 @@ async function saveHaSetup(box) {
     let safeH = clampHalf(spanH, 0.5, rows, 1);
     if (Number(typeValue) === MEDIA_TILE_TYPE) {
       const minW = Math.min(MEDIA_TILE_MIN_SPAN, cols);
-      const minH = Math.min(MEDIA_TILE_MIN_SPAN, rows);
+      const minH = Math.min(MEDIA_TILE_MIN_SPAN_H, rows);
       safeW = clampHalf(safeW, minW, Math.min(MEDIA_TILE_MAX_SPAN, cols), minW);
       safeH = clampHalf(safeH, minH, Math.min(MEDIA_TILE_MAX_SPAN, rows), minH);
       safeCol = Math.min(safeCol, cols - safeW);
@@ -8843,6 +8846,7 @@ async function saveHaSetup(box) {
       const graphHeightInput = document.getElementById(prefix + '_sensor_graph_height');
       const weatherSelect = document.getElementById(prefix + '_weather_entity');
       const weatherPopupModeSelect = document.getElementById(prefix + '_weather_popup_open_mode');
+      const weatherForecastSelect = document.getElementById(prefix + '_weather_forecast');
       const weatherColoredIconsCheck = document.getElementById(prefix + '_weather_colored_icons');
       const energySelect = document.getElementById(prefix + '_energy_entity');
       const energyUnitInput = document.getElementById(prefix + '_energy_unit');
@@ -8999,6 +9003,7 @@ async function saveHaSetup(box) {
       });
     }
     bindLive(weatherPopupModeSelect, 'change', 'weatherPopupMode', () => { updateDraft(tab); scheduleAutoSave(tab); });
+    bindLive(weatherForecastSelect, 'change', 'weatherForecast', () => { updateTilePreview(tab); updateDraft(tab); scheduleAutoSave(tab); });
     bindLive(weatherColoredIconsCheck, 'change', 'weatherColoredIcons', () => { updateDraft(tab); scheduleAutoSave(tab); });
     bindLive(energySelect, 'change', 'energyEntity', () => {
       maybeFillTitleFromEnergy(tab);
@@ -9757,7 +9762,8 @@ async function saveHaSetup(box) {
         col: Number(tileElem.dataset.col || 0),
         span_w: tileSpan('span_w'),
         span_h: tileSpan('span_h'),
-        sensor_display_mode: document.getElementById(prefix + '_weather_colored_icons')?.checked === false ? 1 : 0
+        sensor_display_mode: document.getElementById(prefix + '_weather_colored_icons')?.checked === false ? 1 : 0,
+        sensor_decimals: document.getElementById(prefix + '_weather_forecast')?.value === 'hours' ? 1 : 255
       }, iconName, previewIconColor(type, iconRecord, weatherEntity, sensorMetaCache, null, ''));
     }
     if (previewKind === 'media') {
@@ -9975,7 +9981,7 @@ async function saveHaSetup(box) {
     }
     if (spanHEl) {
       const availableRows = placeRows(tab) - firstAllowedGridRow(tab);
-      spanHEl.min = String(mediaType ? Math.min(MEDIA_TILE_MIN_SPAN, availableRows) : 1);
+      spanHEl.min = String(mediaType ? Math.min(MEDIA_TILE_MIN_SPAN_H, availableRows) : 1);
       spanHEl.max = String(mediaType
         ? Math.min(MEDIA_TILE_MAX_SPAN, availableRows)
         : placeRows(tab));
@@ -11275,7 +11281,7 @@ async function saveHaSetup(box) {
       let spanH = Math.max(supportsHalfSize(tile.type) ? 0.5 : 1, half(tile.span_h));
       if (mediaTile) {
         spanW = Math.max(MEDIA_TILE_MIN_SPAN, spanW);
-        spanH = Math.max(MEDIA_TILE_MIN_SPAN, spanH);
+        spanH = Math.max(MEDIA_TILE_MIN_SPAN_H, spanH);
       }
       spanW = Math.min(spanW, GRID_COLS, mediaTile ? MEDIA_TILE_MAX_SPAN : GRID_COLS);
       spanH = Math.min(spanH, 2, mediaTile ? MEDIA_TILE_MAX_SPAN : 2);
@@ -11712,6 +11718,7 @@ async function saveHaSetup(box) {
       fd.append('weather_temperature_sensor', tile.weather_temperature_sensor || '');
       fd.append('weather_humidity_sensor', tile.weather_humidity_sensor || '');
       fd.append('weather_colored_icons', Number(tile.sensor_display_mode) === 1 ? '0' : '1');
+      fd.append('weather_forecast', Number(tile.sensor_decimals) === 1 ? 'hours' : 'days');
       if (tile.popup_open_mode !== undefined && tile.popup_open_mode !== null) {
         fd.append('popup_open_mode', tile.popup_open_mode);
       }
@@ -13751,7 +13758,7 @@ async function saveHaSetup(box) {
     const snap = clampHalf;
     const rawCell = getRawGridCellFromPointer(tab, clientX, clientY, unit);
     if (!rawCell) return null;
-    const minH = isMedia ? Math.min(MEDIA_TILE_MIN_SPAN, placeRows(tab)) : (supportsHalfSize(typeValue) ? 0.5 : 1);
+    const minH = isMedia ? Math.min(MEDIA_TILE_MIN_SPAN_H, placeRows(tab)) : (supportsHalfSize(typeValue) ? 0.5 : 1);
     const maxW = isMedia
       ? Math.min(MEDIA_TILE_MAX_SPAN, placeCols(tab) - layout.col)
       : placeCols(tab) - layout.col;
@@ -19714,6 +19721,9 @@ function maybeFillTitleFromWeather(tab) {
       const input = document.getElementById(prefix + '_' + field);
       if (input) input.value = String(data[field] || '');
     }
+    // Days or hours (weatherForecastHours): the draft's word, else the tile's.
+    const forecast = document.getElementById(prefix + '_weather_forecast');
+    if (forecast) forecast.value = (data?.weather_forecast ?? (Number(data?.sensor_decimals) === 1 ? 'hours' : 'days'));
     const popupModeEl = document.getElementById(prefix + '_weather_popup_open_mode');
     if (popupModeEl) popupModeEl.value = (data.popup_open_mode !== undefined) ? String(data.popup_open_mode) : '1';
     const colored = document.getElementById(prefix + '_weather_colored_icons');
@@ -19728,6 +19738,7 @@ function maybeFillTitleFromWeather(tab) {
     for (const field of WEATHER_SENSOR_FIELDS) {
       formData.append(field, document.getElementById(prefix + '_' + field)?.value || '');
     }
+    formData.append('weather_forecast', document.getElementById(prefix + '_weather_forecast')?.value || 'days');
     formData.append('popup_open_mode', document.getElementById(prefix + '_weather_popup_open_mode')?.value || '1');
     const colored = document.getElementById(prefix + '_weather_colored_icons');
     if (colored) formData.append('weather_colored_icons', colored.checked ? '1' : '0');
@@ -19742,6 +19753,8 @@ function maybeFillTitleFromWeather(tab) {
       const input = document.getElementById(prefix + '_' + field);
       if (input) input.value = '';
     }
+    const forecast = document.getElementById(prefix + '_weather_forecast');
+    if (forecast) forecast.value = 'days';
     const popupModeEl = document.getElementById(prefix + '_weather_popup_open_mode');
     if (popupModeEl) popupModeEl.value = '1';
     const colored = document.getElementById(prefix + '_weather_colored_icons');
@@ -19818,10 +19831,13 @@ function maybeFillTitleFromWeather(tab) {
     const day = days.find(entry => entry.d === today);
     if (!day) return name;
     const night = day.up !== undefined ? day.up !== true : (minute < day.r || minute >= day.s);
-    if (!night) return name;
+    return night ? weatherIconAtNight(name) : name;
+  }
+
+  // weather_icons::at_night.
+  function weatherIconAtNight(name) {
     if (name === 'weather-partly-cloudy') return 'weather-night-partly-cloudy';
-    if (name === 'weather-sunny') return 'weather-night';
-    return name;
+    return name === 'weather-sunny' ? 'weather-night' : name;
   }
 
   function parseWeatherPreviewPayload(raw) {
@@ -19841,7 +19857,11 @@ function maybeFillTitleFromWeather(tab) {
       icon: icon ? weatherIconForNow(icon, data.sun, new Date()) : '',
       temperature: weatherPreviewNumber(data.temperature),
       unit: units ? weatherPreviewString(units.temperature) : weatherPreviewString(data.temperature_unit),
-      forecast: Array.isArray(data.forecast) ? data.forecast.filter(entry => entry && typeof entry === 'object') : []
+      forecast: Array.isArray(data.forecast) ? data.forecast.filter(entry => entry && typeof entry === 'object') : [],
+      // The next hours the panel would show, read by the panel itself
+      // (weather_hours::preview_member).
+      hours: Array.isArray(data.hours) ? data.hours.filter(entry => entry && typeof entry === 'object') : [],
+      rainUnit: weatherPreviewString(data.rain_unit) || '%'
     };
   }
 
@@ -19906,6 +19926,30 @@ function maybeFillTitleFromWeather(tab) {
     const gap = weatherForecastGap(textW);
     const days = textW + gap > 0 ? Math.trunc((cardW - gap) / (textW + gap)) : 1;
     return Math.max(1, Math.min(8, days));
+  }
+
+  // Where the forecast's four lines stand (forecast_rows.h, weather_forecast_rows):
+  // equally far from each other, the current weather in the head below two rows.
+  function weatherForecastRows(L, cardH, cellH) {
+    const m = L.rows;
+    const content = m.dayH + m.iconH + 2 * m.valueH;
+    const between = (first, last) => {
+      const room = last - first - content;
+      return {
+        shown: true, stateInHead: false, day: first - m.dayInk,
+        icon: first + m.dayH + Math.trunc((room + 1) / 3) - m.iconInk,
+        high: first + m.dayH + m.iconH + Math.trunc((room * 2 + 1) / 3) - m.valueInk,
+        low: last - m.valueH - m.valueInk
+      };
+    };
+    if (cardH >= L.forecastMinH) {
+      const top = cardH - cellH - L.headroom + L.yOffset + L.padV;
+      return between(top + L.dayTop + m.dayInk, top + L.lowTop + m.valueInk + m.valueH);
+    }
+    const room = cardH - m.headBottom - content;
+    if (room < 5 * m.minGap) return {shown: false, stateInHead: false};
+    const gap = Math.trunc((room + 2) / 5);
+    return {...between(m.headBottom + gap, cardH - gap), stateInHead: true};
   }
 
   // tile_geometry::extent in display pixels.
@@ -20014,17 +20058,19 @@ function maybeFillTitleFromWeather(tab) {
     if (state?.humidity) tempText += ' \u00B7 ' + state.humidity;
     const conditionText = state ? weatherConditionLabel(state.condition) : '--';
     // The card's real size decides (widgets.h): the condition whenever it
-    // fits, below the narrow width only completely; the forecast row from
-    // the device's two-row height.
+    // fits, below the narrow width only completely; the forecast as
+    // weatherForecastRows says.
     let showCondition = conditionText !== '--';
     let room = 0;
     if (showCondition) {
       const gap = L.valueGap * scale;
-      room = width - 2 * L.padH * scale - measure(tempText, valueFont) - measure('|', valueFont) - 2 * gap;
+      room = width - 2 * L.padH * scale - measure(tempText, valueFont) - measure('\u00B7', valueFont) - 2 * gap;
       const conditionWidth = measure(conditionText, valueFont);
       if (cardW < L.conditionNarrowW ? conditionWidth > room : room < L.minConditionRoom * scale) showCondition = false;
     }
-    const showForecast = cardH >= L.forecastMinH;
+    const rows = weatherForecastRows(L, cardH, gridCellH);
+    const showForecast = rows.shown;
+    const hours = Number(tile?.sensor_decimals) === 1;
     const rowCenter = showForecast ? (gridCellH / 2 + L.valueDy) * scale : height / 2 + L.valueDy * scale;
     const htmlSpan = (cls, inner, f, extra = '') => '<span class="' + cls + '" style="' + fontCss(f) +
       'top:' + f.shift.toFixed(2) + 'px;' + extra + '">' + inner + '</span>';
@@ -20035,23 +20081,49 @@ function maybeFillTitleFromWeather(tab) {
       ? escapeHtml(weatherPreviewTemp(state.temperature)) + '<span class="tile-unit" style="' + valueUnitStyle(L.value.px) +
         '">' + escapeHtml(state.unit) + '</span>'
       : escapeHtml(tempText);
-    let html = '<div class="weather-preview-row" style="top:' + (rowCenter - valueFont.line / 2 - 3).toFixed(2) +
-      'px;height:' + valueFont.line.toFixed(2) + 'px;gap:' + px(L.valueGap) + '">';
-    if (showCondition) {
-      html += textSpan('weather-preview-condition', conditionText, valueFont, 'max-width:' + Math.max(0, room).toFixed(2) + 'px;');
-      if (tempText !== '--') html += textSpan('weather-preview-separator', '|', valueFont);
+    // Below two rows the current weather is the state in the head, like every
+    // tile's: in a smaller font where it has to, the temperature alone where
+    // even that is too long (update_weather_tile_state).
+    el.classList.toggle('weather-head', rows.stateInHead);
+    let html = '';
+    if (rows.stateInHead) {
+      const roomInHead = (cardW - L.headRoom) * scale;
+      const sizes = L.stateSizes;
+      const fit = text => sizes.find(size => measure(text, {size: size * scale}) <= roomInHead);
+      let line = conditionText !== '--' ? conditionText + ' \u00B7 ' + tempText : tempText;
+      if (!fit(line)) line = tempText;
+      const size = fit(line) || sizes[sizes.length - 1];
+      html = '<div class="tile-weather-state"' + (size === sizes[0] ? '' :
+        ' style="font-size:' + (size * scale).toFixed(2) + 'px"') + '>' +
+        (state?.humidity ? escapeHtml(line) : unitTextHtml(line)) + '</div>';
+    } else {
+      html = '<div class="weather-preview-row" style="top:' + (rowCenter - valueFont.line / 2 - 3).toFixed(2) +
+        'px;height:' + valueFont.line.toFixed(2) + 'px;gap:' + px(L.valueGap) + '">';
+      if (showCondition) {
+        html += textSpan('weather-preview-condition', conditionText, valueFont, 'max-width:' + Math.max(0, room).toFixed(2) + 'px;');
+        if (tempText !== '--') html += textSpan('weather-preview-separator', '\u00B7', valueFont);
+      }
+      html += htmlSpan('weather-preview-temp', tempHtml, valueFont) + '</div>';
     }
-    html += htmlSpan('weather-preview-temp', tempHtml, valueFont) + '</div>';
 
     // Forecast columns, spread evenly over the card, the row anchored to the
     // card's bottom like on the device.
-    const count = showForecast ? weatherForecastCount(cardW, L.forecastTextW) : 0;
+    const textW = hours ? L.hoursTextW : L.forecastTextW;
+    const count = showForecast ? weatherForecastCount(cardW, textW) : 0;
     if (count > 0) {
       const today = weatherLocalToday(now);
       const slots = Array.from({length: count}, () => null);
       let base = today;
       let fallback = 0;
-      for (const entry of state ? state.forecast : []) {
+      if (hours && state) {
+        state.hours.slice(0, count).forEach((entry, i) => {
+          const icon = normalizeMdiIconName(weatherPreviewString(entry.i)) ||
+            WEATHER_CONDITION_ICONS[weatherPreviewString(entry.c).trim().toLowerCase()] || '';
+          slots[i] = {day: weatherPreviewString(entry.l), icon: entry.n ? weatherIconAtNight(icon) : icon,
+            high: weatherPreviewNumber(entry.t), low: weatherPreviewNumber(entry.r)};
+        });
+      }
+      for (const entry of state && !hours ? state.forecast : []) {
         const datetime = weatherPreviewString(entry.datetime);
         let dateLocal = weatherPreviewString(entry.date_local);
         if (!dateLocal && datetime.length >= 10) dateLocal = datetime.slice(0, 10);
@@ -20082,27 +20154,26 @@ function maybeFillTitleFromWeather(tab) {
       // Even room around the days' widest text, each column centred on its
       // day (renderer.cpp), in display pixels with the device's integer
       // division so the columns do not drift apart from the device's.
-      const textW = L.forecastTextW;
       const spacing = Math.trunc((cardW - count * textW) / (count + 1));
       const columnLeft = i => (spacing + Math.trunc(textW / 2) + i * (textW + spacing) - Math.trunc(L.colW / 2)) * scale;
-      const rowTop = height - (gridCellH + L.headroom - L.yOffset) * scale;
-      const contentTop = rowTop + L.padV * scale;
       const contentW = (L.colW - 2 * L.padH) * scale;
       const dayFont = font(L.day);
       const tempFont = font(L.temp);
       const unitFont = font(L.unit);
-      const unitText = L.unitGap + (state?.unit || '°C');
+      const tempUnitText = L.unitGap + (state?.unit || '°C');
+      const lowUnitText = hours ? L.unitGap + (state?.rainUnit || '%') : tempUnitText;
       const baseDay = weatherIsoParts(base);
       for (let i = 0; i < count; ++i) {
         const slot = slots[i];
         const left = columnLeft(i) + L.padH * scale;
         const displayDate = slot?.dateLocal || (baseDay !== null ? weatherIsoDate(baseDay + i * 86400000) : '');
         let dayText = slot?.day || '';
-        if ((i === 0 && (slot || displayDate)) || displayDate === today) dayText = WEATHER_I18N.today;
+        if (hours) dayText = slot?.day || '';
+        else if ((i === 0 && (slot || displayDate)) || displayDate === today) dayText = WEATHER_I18N.today;
         else if (!dayText && displayDate) dayText = weatherWeekdayShort(displayDate);
         // Until a first state arrives the device shows white placeholders.
         if (!state) dayText = '';
-        html += '<div class="weather-preview-day" style="' + at(left, contentTop + L.dayTop * scale + dayFont.shift) +
+        html += '<div class="weather-preview-day" style="' + at(left, rows.day * scale + dayFont.shift) +
           'width:' + contentW.toFixed(2) + 'px;' + fontCss(dayFont) +
           // The text role through CSS: a tile on its own surface (the dark
           // design) carries its role values, also when a live edit draws the
@@ -20112,10 +20183,10 @@ function maybeFillTitleFromWeather(tab) {
         if (slot.icon) {
           const svg = colored ? weatherIconSvg(slot.icon, false) : '';
           html += '<div class="weather-preview-icon" style="' +
-            at(left, contentTop + (L.iconTop + L.iconEmDy) * scale) + 'width:' + contentW.toFixed(2) + 'px;">' +
+            at(left, (rows.icon + L.iconEmDy) * scale) + 'width:' + contentW.toFixed(2) + 'px;">' +
             (svg || '<i class="mdi mdi-' + escapeHtml(slot.icon) + '"></i>') + '</div>';
         }
-        for (const [value, top] of [[slot.high, L.tempTop], [slot.low, L.lowTop]]) {
+        for (const [value, top, unitText] of [[slot.high, rows.high, tempUnitText], [slot.low, rows.low, lowUnitText]]) {
           if (value === null) continue;
           const text = weatherPreviewTemp(value);
           let valueWidth = measure(text, tempFont);
@@ -20137,7 +20208,7 @@ function maybeFillTitleFromWeather(tab) {
             if (x < 0) x = 0;
             if (x + total > contentW) x = contentW - total;
           }
-          const y = contentTop + top * scale;
+          const y = top * scale;
           html += '<div class="weather-preview-temp-value" style="' + at(left + x, y + tempFont.shift) + fontCss(tempFont) + '">' +
             escapeHtml(text) + '</div>';
           html += '<div class="weather-preview-temp-unit" style="' +
@@ -20146,7 +20217,7 @@ function maybeFillTitleFromWeather(tab) {
         }
       }
     }
-    el.querySelectorAll(':scope > .weather-preview-row, :scope > .weather-preview-day, ' +
+    el.querySelectorAll(':scope > .weather-preview-row, :scope > .tile-weather-state, :scope > .weather-preview-day, ' +
       ':scope > .weather-preview-icon, :scope > .weather-preview-temp-value, ' +
       ':scope > .weather-preview-temp-unit').forEach(node => node.remove());
     const handles = el.querySelector(':scope > .tile-resize-handle');
@@ -22292,6 +22363,28 @@ function maybeFillTitleFromMedia(tab) {
             subtitleY: titleY + titleHeight + gap};
   }
 
+  // Below two rows (content_layout.cpp set_low_layout, cover_geometry.h low):
+  // the cover under the head, the texts and the buttons beside it; a card too
+  // narrow for that shows no cover.
+  function mediaPreviewLowLayout(L, width, height, coverVisible, hasSubtitle) {
+    const columnEnd = width - L.coverLeft;
+    const leastStep = Math.min(L.buttonSide, Math.trunc(L.button * 7 / 8));
+    const bottom = height + L.buttonBottom;
+    const side = Math.min(L.maxCover, bottom - L.coverTop, columnEnd - L.textAfterCover - L.button - 2 * leastStep);
+    const fits = side >= Math.trunc(L.button * 5 / 4);
+    const beside = coverVisible && fits;
+    const columnX = side + L.textAfterCover;
+    const textX = beside ? columnX : L.textLeft;
+    const first = beside ? bottom - side : L.coverTop;
+    const room = bottom - L.button - first - L.title.line - (hasSubtitle ? L.subtitle.line : 0);
+    const gap = hasSubtitle ? Math.max(0, Math.min(room, L.subtitleGap)) : 0;
+    const titleY = beside ? first : first + Math.max(0, Math.trunc((room - gap) / 2));
+    return {side: fits ? side : 0, top: bottom - side, textX, textWidth: Math.max(1, width - textX - L.textRight),
+      barsY: titleY, titleY, subtitleY: titleY + L.title.line + gap,
+      step: beside ? Math.min(L.buttonSide, Math.trunc((columnEnd - columnX - L.button) / 2)) : L.buttonSide,
+      buttonsX: beside ? Math.trunc((columnX + columnEnd) / 2) - Math.trunc(width / 2) : 0};
+  }
+
   // "From cover" (tile_icon_source.cpp apply_cover): the icon takes the color
   // the panel sampled from the cover it shows (a former cover tile tint too,
   // tile_icon_colors::cover_colors_icon); a rule's icon color wins. "Fill"
@@ -22400,14 +22493,17 @@ function maybeFillTitleFromMedia(tab) {
     const subtitleFont = font(L.subtitle);
     // The playing bars while a song plays or pauses (update_media_tile_state).
     const playerState = String(state?.state || '').trim().toLowerCase();
-    const hasBars = playerState === 'playing' || playerState === 'paused';
-    const plain = mediaPreviewTextLayout(L, width, height, large, false, !!subtitle, hasBars);
-    const covered = mediaPreviewTextLayout(L, width, height, large, true, !!subtitle, hasBars);
+    const low = spanH < 2;
+    const hasBars = !low && (playerState === 'playing' || playerState === 'paused');
+    const plain = low ? mediaPreviewLowLayout(L, width, height, false, !!subtitle)
+      : mediaPreviewTextLayout(L, width, height, large, false, !!subtitle, hasBars);
+    const covered = low ? mediaPreviewLowLayout(L, width, height, true, !!subtitle)
+      : mediaPreviewTextLayout(L, width, height, large, true, !!subtitle, hasBars);
     const textStyle = (layout, y, f) => at(layout.textX, y) + 'width:' + (layout.textWidth * scale).toFixed(2) + 'px;' +
       fontCss(f) + 'margin-top:' + f.shift.toFixed(2) + 'px;';
 
     let html = '';
-    const hasCover = !!state?.cover && /^(https?:|data:image\/)/i.test(state.cover);
+    const hasCover = plain.side > 0 && !!state?.cover && /^(https?:|data:image\/)/i.test(state.cover);
     // The artwork already shown stays: a re-render (sensor refresh, layout)
     // only moves it, so it never blinks away until a new copy has loaded
     // (user 2026-10-08). A new artwork shows once it loaded.
@@ -22461,16 +22557,18 @@ function maybeFillTitleFromMedia(tab) {
       for (const [offset, icon, primary, visible] of [[-sideOffset, 'skip-previous', false, shown.previous],
         [0, playing ? 'pause' : 'play', true, shown.playPause], [sideOffset, 'skip-next', false, shown.next]]) {
         if (!visible) continue;
-        const x = Math.trunc((width - L.button) / 2) + offset;
+        // In a low card the buttons move beside the cover with the texts.
+        const buttonStyle = layout => at(Math.trunc((width - L.button) / 2) +
+            (low ? layout.buttonsX + Math.sign(offset) * layout.step : offset), buttonY) +
+          'width:' + (L.button * scale).toFixed(2) + 'px;height:' + (L.button * scale).toFixed(2) + 'px;';
         html += '<div class="media-preview-control' + (primary ? ' media-preview-play' : '') +
-          (unavailable ? ' media-preview-disabled' : '') + '" style="' + at(x, buttonY) +
-          'width:' + (L.button * scale).toFixed(2) + 'px;height:' + (L.button * scale).toFixed(2) + 'px;' +
-          '">' +
+          (unavailable ? ' media-preview-disabled' : '') + '" style="' + buttonStyle(titleLayout) + '"' +
+          (low ? ' data-cover-style="' + escapeHtml(buttonStyle(covered)) + '"' : '') + '>' +
           '<i class="mdi mdi-' + icon + '" style="top:' + iconTop.toFixed(2) + 'px"></i></div>';
       }
       // The speaker on the cover's left edge, the three dots mirrored on the
       // right (tile_extras.cpp); they open their boxes only on the panel.
-      const extras = mediaPreviewExtras(state, (Number(tile?.key_code) || 0) & 3);
+      const extras = mediaPreviewExtras(state, low ? 0 : (Number(tile?.key_code) || 0) & 3);
       const level = Number(state?.volume) || 0;
       const speaker = level <= 0 ? 'volume-off' : level < 0.35 ? 'volume-low' : level < 0.7 ? 'volume-medium' : 'volume-high';
       for (const [x, icon, visible] of [[L.coverLeft, speaker, extras.volume],

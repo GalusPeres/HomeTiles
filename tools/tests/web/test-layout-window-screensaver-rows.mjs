@@ -35,7 +35,7 @@ const ctx = vm.createContext({
     portrait: {name: 'Kopfleiste hochkant', cols: 4, rows: 6.5, bar: true, portrait: true, available: true, switchable: true},
   },
   // The window's grid (useLayoutGrid): the canvas around every layout.
-  ACTIVE_LAYOUT: 'portrait', MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MAX_SPAN: 4, GRID_COLS: 7, GRID_ROWS: 7,
+  ACTIVE_LAYOUT: 'portrait', MEDIA_TILE_TYPE: 15, MEDIA_TILE_MIN_SPAN: 2, MEDIA_TILE_MIN_SPAN_H: 1.5, MEDIA_TILE_MAX_SPAN: 4, GRID_COLS: 7, GRID_ROWS: 7,
   GRID_SHOWN_COLS: 7, GRID_SHOWN_ROWS: 7, HEAD_BAR: false, currentTileTab: 'folder0', useLayoutGrid: () => {},
   getFolderIdForTab: tab => tab === 'screensaver' ? SAVER_FOLDER : Number(tab.slice('folder'.length)),
   isScreensaverTileTab: tab => tab === 'screensaver',

@@ -211,6 +211,28 @@ function maybeFillTitleFromMedia(tab) {
             subtitleY: titleY + titleHeight + gap};
   }
 
+  // Below two rows (content_layout.cpp set_low_layout, cover_geometry.h low):
+  // the cover under the head, the texts and the buttons beside it; a card too
+  // narrow for that shows no cover.
+  function mediaPreviewLowLayout(L, width, height, coverVisible, hasSubtitle) {
+    const columnEnd = width - L.coverLeft;
+    const leastStep = Math.min(L.buttonSide, Math.trunc(L.button * 7 / 8));
+    const bottom = height + L.buttonBottom;
+    const side = Math.min(L.maxCover, bottom - L.coverTop, columnEnd - L.textAfterCover - L.button - 2 * leastStep);
+    const fits = side >= Math.trunc(L.button * 5 / 4);
+    const beside = coverVisible && fits;
+    const columnX = side + L.textAfterCover;
+    const textX = beside ? columnX : L.textLeft;
+    const first = beside ? bottom - side : L.coverTop;
+    const room = bottom - L.button - first - L.title.line - (hasSubtitle ? L.subtitle.line : 0);
+    const gap = hasSubtitle ? Math.max(0, Math.min(room, L.subtitleGap)) : 0;
+    const titleY = beside ? first : first + Math.max(0, Math.trunc((room - gap) / 2));
+    return {side: fits ? side : 0, top: bottom - side, textX, textWidth: Math.max(1, width - textX - L.textRight),
+      barsY: titleY, titleY, subtitleY: titleY + L.title.line + gap,
+      step: beside ? Math.min(L.buttonSide, Math.trunc((columnEnd - columnX - L.button) / 2)) : L.buttonSide,
+      buttonsX: beside ? Math.trunc((columnX + columnEnd) / 2) - Math.trunc(width / 2) : 0};
+  }
+
   // "From cover" (tile_icon_source.cpp apply_cover): the icon takes the color
   // the panel sampled from the cover it shows (a former cover tile tint too,
   // tile_icon_colors::cover_colors_icon); a rule's icon color wins. "Fill"
@@ -319,14 +341,17 @@ function maybeFillTitleFromMedia(tab) {
     const subtitleFont = font(L.subtitle);
     // The playing bars while a song plays or pauses (update_media_tile_state).
     const playerState = String(state?.state || '').trim().toLowerCase();
-    const hasBars = playerState === 'playing' || playerState === 'paused';
-    const plain = mediaPreviewTextLayout(L, width, height, large, false, !!subtitle, hasBars);
-    const covered = mediaPreviewTextLayout(L, width, height, large, true, !!subtitle, hasBars);
+    const low = spanH < 2;
+    const hasBars = !low && (playerState === 'playing' || playerState === 'paused');
+    const plain = low ? mediaPreviewLowLayout(L, width, height, false, !!subtitle)
+      : mediaPreviewTextLayout(L, width, height, large, false, !!subtitle, hasBars);
+    const covered = low ? mediaPreviewLowLayout(L, width, height, true, !!subtitle)
+      : mediaPreviewTextLayout(L, width, height, large, true, !!subtitle, hasBars);
     const textStyle = (layout, y, f) => at(layout.textX, y) + 'width:' + (layout.textWidth * scale).toFixed(2) + 'px;' +
       fontCss(f) + 'margin-top:' + f.shift.toFixed(2) + 'px;';
 
     let html = '';
-    const hasCover = !!state?.cover && /^(https?:|data:image\/)/i.test(state.cover);
+    const hasCover = plain.side > 0 && !!state?.cover && /^(https?:|data:image\/)/i.test(state.cover);
     // The artwork already shown stays: a re-render (sensor refresh, layout)
     // only moves it, so it never blinks away until a new copy has loaded
     // (user 2026-10-08). A new artwork shows once it loaded.
@@ -380,16 +405,18 @@ function maybeFillTitleFromMedia(tab) {
       for (const [offset, icon, primary, visible] of [[-sideOffset, 'skip-previous', false, shown.previous],
         [0, playing ? 'pause' : 'play', true, shown.playPause], [sideOffset, 'skip-next', false, shown.next]]) {
         if (!visible) continue;
-        const x = Math.trunc((width - L.button) / 2) + offset;
+        // In a low card the buttons move beside the cover with the texts.
+        const buttonStyle = layout => at(Math.trunc((width - L.button) / 2) +
+            (low ? layout.buttonsX + Math.sign(offset) * layout.step : offset), buttonY) +
+          'width:' + (L.button * scale).toFixed(2) + 'px;height:' + (L.button * scale).toFixed(2) + 'px;';
         html += '<div class="media-preview-control' + (primary ? ' media-preview-play' : '') +
-          (unavailable ? ' media-preview-disabled' : '') + '" style="' + at(x, buttonY) +
-          'width:' + (L.button * scale).toFixed(2) + 'px;height:' + (L.button * scale).toFixed(2) + 'px;' +
-          '">' +
+          (unavailable ? ' media-preview-disabled' : '') + '" style="' + buttonStyle(titleLayout) + '"' +
+          (low ? ' data-cover-style="' + escapeHtml(buttonStyle(covered)) + '"' : '') + '>' +
           '<i class="mdi mdi-' + icon + '" style="top:' + iconTop.toFixed(2) + 'px"></i></div>';
       }
       // The speaker on the cover's left edge, the three dots mirrored on the
       // right (tile_extras.cpp); they open their boxes only on the panel.
-      const extras = mediaPreviewExtras(state, (Number(tile?.key_code) || 0) & 3);
+      const extras = mediaPreviewExtras(state, low ? 0 : (Number(tile?.key_code) || 0) & 3);
       const level = Number(state?.volume) || 0;
       const speaker = level <= 0 ? 'volume-off' : level < 0.35 ? 'volume-low' : level < 0.7 ? 'volume-medium' : 'volume-high';
       for (const [x, icon, visible] of [[L.coverLeft, speaker, extras.volume],

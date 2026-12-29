@@ -8,6 +8,8 @@
 
 // tab_tiles_unified.cpp: recolors icon-and-title tiles from their source entity.
 void process_icon_source_updates();
+// tab_tiles_unified.cpp: the Weather tiles at a new hour.
+void process_weather_hour();
 
 enum class TileUpdateBudget : uint8_t {
   Active,
@@ -29,6 +31,7 @@ inline void process_tile_update_queues() {
   process_editable_updates(drain_all ? 0 : 4);
   process_device_updates(drain_all ? 0 : 4);
   process_calendar_updates(drain_all ? 0 : 2);
+  process_weather_hour();
   process_weather_update_queue(drain_all ? 0 : 4);
   process_media_update_queue(drain_all ? 0 : 2);
   // Power flow tiles marked by a node state, each redrawn once.

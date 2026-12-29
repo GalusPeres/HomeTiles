@@ -413,7 +413,8 @@
         col: Number(tileElem.dataset.col || 0),
         span_w: tileSpan('span_w'),
         span_h: tileSpan('span_h'),
-        sensor_display_mode: document.getElementById(prefix + '_weather_colored_icons')?.checked === false ? 1 : 0
+        sensor_display_mode: document.getElementById(prefix + '_weather_colored_icons')?.checked === false ? 1 : 0,
+        sensor_decimals: document.getElementById(prefix + '_weather_forecast')?.value === 'hours' ? 1 : 255
       }, iconName, previewIconColor(type, iconRecord, weatherEntity, sensorMetaCache, null, ''));
     }
     if (previewKind === 'media') {

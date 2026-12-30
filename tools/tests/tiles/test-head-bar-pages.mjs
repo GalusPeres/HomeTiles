@@ -56,7 +56,7 @@ assert.match(build, /const int page = tile_layouts::page_number\(folder_id\);\s*
 assert.doesNotMatch(build, /window-close/, 'No X in a place');
 assert.doesNotMatch(build, /"cog"/, 'The gear is in the status card');
 assert.match(build, /const int count = page >= 0 \? static_cast<int>\(tile_layouts::pages\(pages\)\) \+ 1 : 0;/);
-assert.match(build, /if \(count >= 2 && config\.head_overview\) \{/, 'A press only with pages and the overview');
+assert.match(build, /if \(count >= 2 && \(config\.head_overview \|\| !config\.swipes\)\) \{/, 'A press only with pages and the overview, or without swipes');
 // The grey dots and, last, the line in the text color (user 2026-10-12:
 // it follows the finger; mockup build/design-mockups/pages/dots-swipe.html).
 const dotsRow = slice(bar, 'lv_obj_t* create_dots(', '\n}\n');
@@ -129,7 +129,7 @@ assert.ok(neighbours >= 0 && back > neighbours, 'Pages before Back and folder ti
 // move from the top edge's strip still turns the page.
 const manager = read('src/ui/ui_manager.cpp');
 const press = slice(manager, 'void UIManager::settings_gesture_indev_event_cb', '\nvoid UIManager::nav_button_event_cb');
-assert.match(press, /const bool page_swipe =\s*!drags_itself && !over_status &&\s*\(tab == kSettingsTab \|\|\s*\(grid_layout::head_bar\(\) &&\s*\(tile_layouts::page_number\(shown_folder\) >= 0 \|\| shown_folder != tileConfig\.rootFolderId\(\)\)\)\);/);
+assert.match(press, /const bool page_swipe =\s*swipes_on\(\) && !drags_itself && !over_status &&\s*\(tab == kSettingsTab \|\|\s*\(grid_layout::head_bar\(\) &&\s*\(tile_layouts::page_number\(shown_folder\) >= 0 \|\| shown_folder != tileConfig\.rootFolderId\(\)\)\)\);/);
 assert.match(press, /for \(lv_obj_t\* object = pressed_object; object && lv_obj_get_parent\(object\) && object != self->tab_panels\[tab\];\s*object = lv_obj_get_parent\(object\)\) \{\s*if \(!lv_obj_has_flag\(object, LV_OBJ_FLAG_GESTURE_BUBBLE\)\) drags_itself = true;/);
 assert.doesNotMatch(press, /on_empty_place|GRID_PAD_TOP/);
 assert.match(read('src/tiles/runtime/level_bar.h'), /lv_obj_remove_flag\(bar, LV_OBJ_FLAG_GESTURE_BUBBLE\);/, 'The level bars drag themselves');

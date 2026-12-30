@@ -105,7 +105,7 @@ console.log('folder head back: ok');
 // the right, before the top edge's own action; sideways it still turns the
 // page.
 assert.match(bar, /bool in_head\(int y\) \{ return grid_layout::head_bar\(\) && y >= 0 && y < GRID_PAD_TOP; \}/);
-assert.match(manager, /const bool head_pull = tab == 0 && !drags_itself && home_bar::in_head\(point\.y\);/);
+assert.match(manager, /const bool head_pull = swipes_on\(\) && tab == 0 && !drags_itself && home_bar::in_head\(point\.y\);/);
 assert.match(manager, /if \(head_pull && edge >= 2\) self->access_gesture_action = kHeadPull;/);
 assert.match(manager, /if \(access_gesture_action == kHeadPull\) \{\s*processHeadPullMotion\(input, released\);\s*return;\s*\}/);
 const pull = slice(manager, 'void UIManager::processHeadPullMotion(', '\n}\n');

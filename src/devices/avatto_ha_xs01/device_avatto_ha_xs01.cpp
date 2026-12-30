@@ -17,6 +17,7 @@
 #include "src/devices/avatto_ha_xs01/vendor/chsc5448.h"
 #include "src/devices/avatto_ha_xs01/vendor/displays_config.h"
 #include "src/devices/avatto_ha_xs01/vendor/i2c.h"
+#include "src/devices/common/full_frame_paint.h"
 #include "src/devices/common/p4_dsi_readout.h"
 #include "src/devices/common/p4_dsi_slide_engine.h"
 #include "src/devices/common/p4_dsi_ui_ppa.h"
@@ -52,10 +53,14 @@ esp_ldo_channel_handle_t g_panel_power_ldo = nullptr;
 uint8_t g_brightness = 150;
 bool g_backlight_ready = false;
 bool g_littlefs_ready = false;
-// Full-frame preview (image screensaver) keeps a UI copy while the frame
-// buffer is owned by the decoded image.
+// Camera full screen (#65): the UI kept while the frames own the framebuffer.
 uint16_t* g_full_ui_copy = nullptr;
 bool g_full_active = false;
+// Byte-swapped camera frames in native order for a turned panel (#155); kept
+// while the stream runs, freed when it ends.
+uint16_t* g_turn_copy = nullptr;
+size_t g_turn_copy_bytes = 0;
+bool g_turn_copy_failure_logged = false;
 
 void apply_backlight(uint8_t value);
 
@@ -298,48 +303,107 @@ bool DeviceAvattoHaXs01::displayTryFullFramePreview(
     int32_t x, int32_t y, int32_t w, int32_t h,
     int32_t source_stride, const uint16_t* data, size_t data_size,
     bool byte_swap) {
+  // As on the Waveshare 4B: prepared preview rectangles go straight into the
+  // DSI framebuffer, so camera frames do not trigger a complete LVGL image
+  // redraw. The image screensaver's full-screen images take the same path.
+  // Arduino_GFX turns every bitmap into the panel's rotation like the LVGL
+  // flush above, so every rotation is drawn: a turned panel used to skip each
+  // camera frame and stayed black while the sound played (#155).
   if (!g_gfx || !data || x < 0 || y < 0 || w <= 0 || h <= 0 ||
       source_stride != w ||
       (x + w) > g_gfx->width() || (y + h) > g_gfx->height()) {
     return false;
   }
+
   const size_t required_bytes =
       static_cast<size_t>(w) * static_cast<size_t>(h) * sizeof(uint16_t);
-  if (data_size < required_bytes) return false;
+  if (data_size < required_bytes) {
+    return false;
+  }
+
   g_gfx->endSlide(true);
   uint16_t* framebuffer = g_gfx->getFramebuffer();
   if (!framebuffer) return false;
 
+  const uint8_t rotation = g_gfx->getRotation();
+  if (rotation == 0 && x == 0 && y == 0 &&
+      w == display_cfg.width && h == display_cfg.height &&
+      !byte_swap) {
+    if (framebuffer != data) memcpy(framebuffer, data, required_bytes);
+    g_gfx->flush(true);
+    return true;
+  }
+
+  if (byte_swap && rotation != 0) {
+    // Arduino_GFX turns only native RGB565 by its framebuffer copy; a
+    // byte-swapped bitmap on a turned panel would go one pixel at a time
+    // through writePixel. Swap the frame once into native order instead.
+    if (g_turn_copy_bytes < required_bytes) {
+      heap_caps_free(g_turn_copy);
+      g_turn_copy = static_cast<uint16_t*>(
+          heap_caps_aligned_alloc(64, required_bytes, MALLOC_CAP_SPIRAM));
+      g_turn_copy_bytes = g_turn_copy ? required_bytes : 0;
+    }
+    if (!g_turn_copy) {
+      if (!g_turn_copy_failure_logged) {
+        g_turn_copy_failure_logged = true;
+        Serial.printf("[Device/AvattoHaXs01] Turned frame: no memory for a %u-byte native copy\n",
+                      static_cast<unsigned>(required_bytes));
+      }
+      return false;
+    }
+    const size_t pixels = static_cast<size_t>(w) * static_cast<size_t>(h);
+    for (size_t i = 0; i < pixels; ++i) g_turn_copy[i] = __builtin_bswap16(data[i]);
+    g_gfx->draw16bitRGBBitmap(
+        static_cast<int16_t>(x), static_cast<int16_t>(y), g_turn_copy,
+        static_cast<int16_t>(w), static_cast<int16_t>(h));
+    return true;
+  }
+
   if (byte_swap) {
-    g_gfx->draw16bitBeRGBBitmap(static_cast<int16_t>(x), static_cast<int16_t>(y),
-                                const_cast<uint16_t*>(data),
-                                static_cast<int16_t>(w), static_cast<int16_t>(h));
+    g_gfx->draw16bitBeRGBBitmap(
+        static_cast<int16_t>(x), static_cast<int16_t>(y),
+        const_cast<uint16_t*>(data),
+        static_cast<int16_t>(w), static_cast<int16_t>(h));
   } else {
-    g_gfx->draw16bitRGBBitmap(static_cast<int16_t>(x), static_cast<int16_t>(y),
-                              const_cast<uint16_t*>(data),
-                              static_cast<int16_t>(w), static_cast<int16_t>(h));
+    g_gfx->draw16bitRGBBitmap(
+        static_cast<int16_t>(x), static_cast<int16_t>(y),
+        const_cast<uint16_t*>(data),
+        static_cast<int16_t>(w), static_cast<int16_t>(h));
   }
   return true;
 }
 
 void DeviceAvattoHaXs01::displayEndFullFramePreview() {
+  heap_caps_free(g_turn_copy);
+  g_turn_copy = nullptr;
+  g_turn_copy_bytes = 0;
 }
 
-// Camera full screen path: HA-XS01 has no camera, so this stays inactive; the
-// functions exist for the shared P4 IDF-DSI presenter's link contract.
+// Camera full screen (#65): the Bridge's frames (720 x 720) go from the JPEG
+// decoder straight into the one framebuffer Arduino_GFX scans. Its DSI panel
+// handle is private, so there is no refresh signal to start on; the decoder
+// fills 720 x 720 in a few ms. The Bridge turns each frame clockwise as
+// Arduino_GFX turns the UI into that framebuffer: rotation 1 puts a bitmap's
+// top edge on the panel's right edge (90), rotation 3 on its left (270), so
+// every rotation shows full screen (#155).
 bool DeviceAvattoHaXs01::displayFullFrameInfo(uint16_t& width, uint16_t& height,
-                                              uint16_t& turn_cw) {
-  (void)width;
-  (void)height;
-  (void)turn_cw;
-  return false;
+                                             uint16_t& turn_cw) {
+  if (!g_gfx || !g_gfx->getFramebuffer() ||
+      display_cfg.width % 16 != 0 || display_cfg.height % 16 != 0) {
+    return false;
+  }
+  width = static_cast<uint16_t>(display_cfg.width);
+  height = static_cast<uint16_t>(display_cfg.height);
+  turn_cw = static_cast<uint16_t>((g_gfx->getRotation() & 0x03) * 90U);
+  return true;
 }
 
 bool DeviceAvattoHaXs01::displayBeginFullFrames() {
   if (!g_gfx) return false;
   if (g_full_active) return true;
-  // The frame goes into the framebuffer the panel shows: a page under way
-  // and a frame drawn out of sight are shown first.
+  // Pages under way and a frame drawn out of sight are shown first: the camera
+  // writes into the framebuffer the panel reads.
   g_gfx->endSlide(true);
   g_gfx->showHiddenFrame();
   uint16_t* framebuffer = g_gfx->getFramebuffer();
@@ -347,14 +411,23 @@ bool DeviceAvattoHaXs01::displayBeginFullFrames() {
   const size_t bytes = static_cast<size_t>(display_cfg.width) *
                        static_cast<size_t>(display_cfg.height) * sizeof(uint16_t);
   if (!g_full_ui_copy) {
-    g_full_ui_copy = static_cast<uint16_t*>(
-        heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM));
+    g_full_ui_copy = static_cast<uint16_t*>(heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM));
   }
-  if (!g_full_ui_copy) return false;
+  if (!g_full_ui_copy) {
+    Serial.println("[Device/AvattoHaXs01] Full screen: no memory for the UI copy");
+    return false;
+  }
+  // Arduino_GFX writes through the cache and writes it back: the cache holds
+  // the UI as shown.
   memcpy(g_full_ui_copy, framebuffer, bytes);
-  memset(framebuffer, 0, bytes);
-  g_gfx->flush(true);
+  // Black where the UI may not stay until the first full frame.
+  const bool black = !full_frame_paint::keep();
+  if (black) {
+    memset(framebuffer, 0, bytes);
+    g_gfx->flush(true);
+  }
   g_full_active = true;
+  Serial.printf("[Device/AvattoHaXs01] Full screen: UI kept, %s\n", black ? "screen black" : "on screen until the first frame");
   return true;
 }
 
@@ -370,6 +443,7 @@ uint16_t* DeviceAvattoHaXs01::displayAcquireFullFrame(size_t& bytes) {
 bool DeviceAvattoHaXs01::displaySubmitFullFrame() {
   uint16_t* framebuffer = g_gfx ? g_gfx->getFramebuffer() : nullptr;
   if (!g_full_active || !framebuffer) return false;
+  // The decoder wrote memory: no stale CPU line may stand for its pixels.
   const size_t bytes = static_cast<size_t>(display_cfg.width) *
                        static_cast<size_t>(display_cfg.height) * sizeof(uint16_t);
   return esp_cache_msync(framebuffer, bytes,
@@ -382,6 +456,7 @@ void DeviceAvattoHaXs01::displayEndFullFrames() {
   g_full_active = false;
   uint16_t* framebuffer = g_gfx ? g_gfx->getFramebuffer() : nullptr;
   if (framebuffer && g_full_ui_copy) {
+    full_frame_paint::into(g_full_ui_copy);
     memcpy(framebuffer, g_full_ui_copy,
            static_cast<size_t>(display_cfg.width) *
                static_cast<size_t>(display_cfg.height) * sizeof(uint16_t));
@@ -389,6 +464,7 @@ void DeviceAvattoHaXs01::displayEndFullFrames() {
   }
   heap_caps_free(g_full_ui_copy);
   g_full_ui_copy = nullptr;
+  Serial.println("[Device/AvattoHaXs01] Full screen ended: UI back");
 }
 
 void DeviceAvattoHaXs01::displayWaitDMA() {

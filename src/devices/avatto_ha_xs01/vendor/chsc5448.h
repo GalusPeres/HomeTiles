@@ -41,6 +41,10 @@ class Chsc5448Touch {
   // as release splits one physical tap into several LVGL clicks.
   uint8_t press_run_ = 0;
   uint8_t release_run_ = 0;
+  // Consecutive reads that said nothing about the finger.
+  uint8_t lost_run_ = 0;
+  // Such a read: the finger stays as it was, but not for good.
+  bool keep(int16_t& x, int16_t& y);
 };
 
 }  // namespace DeviceAvattoHaXs01

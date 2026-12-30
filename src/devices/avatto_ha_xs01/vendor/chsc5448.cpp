@@ -30,6 +30,9 @@ constexpr uint8_t kTouchEventUp = 0x04;
 constexpr uint8_t kTouchIdNone = 0x0F;
 constexpr uint8_t kMaxFingers = 10;
 constexpr uint8_t kConfirmSamples = 2;
+// So many reads in a row without a word about the finger (300 ms) end a press:
+// a controller that no longer answers must not hold the screen down.
+constexpr uint8_t kLostReadsRelease = 15;
 
 }  // namespace
 
@@ -90,6 +93,17 @@ bool Chsc5448Touch::begin(i2c_master_bus_handle_t bus, gpio_num_t reset_pin,
   return false;
 }
 
+bool Chsc5448Touch::keep(int16_t& x, int16_t& y) {
+  if (lost_run_ < kLostReadsRelease && ++lost_run_ == kLostReadsRelease) {
+    if (pressed_) Serial.println("[XS01-CHSC5448] no answer for 300 ms, touch released");
+    pressed_ = false;
+    press_run_ = release_run_ = 0;
+  }
+  x = last_x_;
+  y = last_y_;
+  return pressed_;
+}
+
 bool Chsc5448Touch::read(int16_t& x, int16_t& y) {
   const uint32_t now = millis();
   if (static_cast<uint32_t>(now - last_read_ms_) < kPollingIntervalMs) {
@@ -104,32 +118,21 @@ bool Chsc5448Touch::read(int16_t& x, int16_t& y) {
   esp_err_t err = i2c_master_transmit_receive(dev_, cmd, sizeof(cmd), buf,
                                               sizeof(buf), kI2cTimeoutMs);
   // A NACK or torn read says nothing about the finger: keep the previous state
-  // and let the next poll decide. On hardware this happens roughly once a
+  // (for a while: keep()) and let the next poll decide. On hardware this happens roughly once a
   // second (err=264); treating it as a release produced 2-3 clicks per tap.
-  if (err != ESP_OK) {
-    x = last_x_;
-    y = last_y_;
-    return pressed_;
-  }
+  if (err != ESP_OK) return keep(x, y);
 
   // Unused slot / all-0xFF report, or any frame whose touch id is 0x0F: these
   // are idle or partially clocked-out buffers, not a finger-up event.
-  if (buf[0] != kEventTypeTouch || (buf[6] & 0x0F) == kTouchIdNone) {
-    x = last_x_;
-    y = last_y_;
-    return pressed_;
-  }
+  if (buf[0] != kEventTypeTouch || (buf[6] & 0x0F) == kTouchIdNone) return keep(x, y);
 
   const uint8_t fingers = buf[1] & 0x0F;
-  if (fingers > kMaxFingers) {
-    x = last_x_;
-    y = last_y_;
-    return pressed_;
-  }
+  if (fingers > kMaxFingers) return keep(x, y);
   const uint8_t event = (buf[6] >> 4) & 0x0F;
   const bool released = (fingers == 0) || (event == kTouchEventUp);
 
   if (released) {
+    lost_run_ = 0;
     press_run_ = 0;
     if (pressed_) {
       if (++release_run_ >= kConfirmSamples) {
@@ -148,11 +151,10 @@ bool Chsc5448Touch::read(int16_t& x, int16_t& y) {
   // clamping it, which would otherwise teleport the pointer mid-press.
   if (px < 0 || py < 0 || px >= static_cast<int16_t>(width_) ||
       py >= static_cast<int16_t>(height_)) {
-    x = last_x_;
-    y = last_y_;
-    return pressed_;
+    return keep(x, y);
   }
 
+  lost_run_ = 0;
   release_run_ = 0;
   if (!pressed_) {
     if (++press_run_ < kConfirmSamples) {

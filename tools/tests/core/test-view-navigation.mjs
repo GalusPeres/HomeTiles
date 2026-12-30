@@ -415,7 +415,7 @@ assert.match(cameraPopup, /enter_full_screen\(\);\s*(?:\/\/[^\n]*\n\s*)+if \(g_c
 assert.match(definition(cameraPopup, 'static void close_camera_popup('), /full_request = 0;\s*g_camera_popup->open_full = false;/);
 // A Camera tile set to open in full screen uses the same way (and a tap there
 // closes it to the tiles, test-camera-picture.mjs).
-assert.match(cameraPopup, /g_camera_popup->open_full = g_open_next_full \|\| init\.full_screen;\s*g_camera_popup->close_on_leave = init\.full_screen;\s*g_camera_popup->shell_skipped = init\.full_screen;\s*g_open_next_full = false;/);
+assert.match(cameraPopup, /g_camera_popup->open_full = g_open_next_full \|\| init\.full_screen;\s*g_camera_popup->close_on_leave = init\.full_screen;\s*g_camera_popup->still_seconds = init\.still_seconds;\s*g_camera_popup->shell_skipped = init\.full_screen;\s*g_open_next_full = false;/);
 const i18nSource = read('src/core/i18n/i18n.cpp');
 // camera_view_full_screen follows camera_mqtt_queue_full in every language.
 for (const pair of [['MQTT-Warteschlange voll', 'Vollbild'], ['MQTT queue full', 'Full screen'],

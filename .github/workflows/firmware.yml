@@ -399,6 +399,13 @@ jobs:
             define: DEVICE_WAVESHARE_S3_TOUCH_LCD_5B
             rx_variant: native-s3
             publish: true
+          - label: AVATTO HA-XS01 (ESP32-P4 v3.1 or newer)
+            profile: avatto_ha_xs01
+            key: avatto_ha_xs01
+            define: DEVICE_AVATTO_HA_XS01
+            silicon_variant: post_v3
+            rx_variant: repo-a8204
+            publish: true
         # END GENERATED DEVICE MATRIX
 
     steps:

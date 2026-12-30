@@ -6,6 +6,7 @@
 //
 #if !defined(HOMETILES_CI_TARGET)
 #define DEVICE_WAVESHARE_4B
+// #define DEVICE_AVATTO_HA_XS01
 // #define DEVICE_WAVESHARE_TOUCH_LCD_4_3
 // #define DEVICE_WAVESHARE_TOUCH_LCD_5
 // #define DEVICE_WAVESHARE_TOUCH_LCD_7
@@ -47,6 +48,7 @@
 #endif
 
 #if (defined(DEVICE_WAVESHARE_4B) + \
+     defined(DEVICE_AVATTO_HA_XS01) + \
      defined(DEVICE_WAVESHARE_TOUCH_LCD_4_3) + \
      defined(DEVICE_WAVESHARE_TOUCH_LCD_5) + \
      defined(DEVICE_WAVESHARE_TOUCH_LCD_7) + \
@@ -79,6 +81,7 @@
 #endif
 
 #if !defined(DEVICE_WAVESHARE_4B) && \
+    !defined(DEVICE_AVATTO_HA_XS01) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_4_3) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_5) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_7) && \
@@ -112,6 +115,7 @@
 #endif
 
 #if !defined(DEVICE_WAVESHARE_4B) && \
+    !defined(DEVICE_AVATTO_HA_XS01) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_4_3) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_5) && \
     !defined(DEVICE_WAVESHARE_TOUCH_LCD_7) && \

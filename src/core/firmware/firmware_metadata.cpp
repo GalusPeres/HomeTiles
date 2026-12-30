@@ -93,6 +93,9 @@
 #elif defined(DEVICE_LAYOUT_TEST_480X480)
 #define FW_META_TARGET_DEVICE_KEY "layout_test_480x480"
 #define FW_META_TARGET_DISPLAY_NAME "Layout Test 480x480"
+#elif defined(DEVICE_AVATTO_HA_XS01)
+#define FW_META_TARGET_DEVICE_KEY "avatto_ha_xs01"
+#define FW_META_TARGET_DISPLAY_NAME "AVATTO HA-XS01"
 #elif defined(DEVICE_WAVESHARE_4B)
 #define FW_META_TARGET_DEVICE_KEY "waveshare_4b"
 #define FW_META_TARGET_DISPLAY_NAME "Waveshare B4"
@@ -119,7 +122,8 @@
 // the CrowPanel leave the clock open and take the driver's own choice.
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_7B) || defined(DEVICE_WAVESHARE_TOUCH_LCD_10_1) || \
     defined(DEVICE_WAVESHARE_TOUCH_LCD_4_3) || defined(DEVICE_WAVESHARE_TOUCH_LCD_8) || \
-    defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \
+    defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_AVATTO_HA_XS01) || \
+    defined(DEVICE_GUITION_JC4880P443_PORTRAIT) || \
     defined(DEVICE_GUITION_JC8012P4A1_V2) || defined(DEVICE_GUITION_JC1060P470C_V3) || \
     defined(DEVICE_WAVESHARE_TOUCH_LCD_7) || defined(DEVICE_ELECROW_CROWPANEL_10_1) || \
     defined(DEVICE_WAVESHARE_P4_DSI_BOARD)

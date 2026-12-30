@@ -186,7 +186,7 @@ assert.match(read('src/devices/waveshare_touch_lcd_5/board.h'),
 }
 
 // --- Profiles without a proven camera never get the capture path -----------
-const neverCamera = ['DEVICE_GUITION_JC1060P470C', 'DEVICE_GUITION_ESP32_4848S040',
+const neverCamera = ['DEVICE_AVATTO_HA_XS01', 'DEVICE_GUITION_JC1060P470C', 'DEVICE_GUITION_ESP32_4848S040',
   'DEVICE_GOLDEN_SECURITY_GS_T3E_V2', 'DEVICE_GOLDEN_SECURITY_GS_T3E_V24', 'DEVICE_BTT_PANDA_TOUCH',
   'DEVICE_PANLEE_ZX3D95CE01S', 'DEVICE_GUITION_JC1060F570C',
   'DEVICE_WAVESHARE_S3_TOUCH_LCD_4', 'DEVICE_WAVESHARE_S3_TOUCH_LCD_4B',
@@ -197,7 +197,7 @@ for (const define of neverCamera) {
   assert.ok(!cameraBlock.includes(`defined(${define})`), `${define} must not select the camera`);
   assert.ok(!cameraSelect.includes(`defined(${define})`), `${define} has no camera board`);
 }
-for (const dir of ['guition_jc1060p470c', 'guition_esp32_4848s040', 'waveshare_s3_touch_lcd_4',
+for (const dir of ['avatto_ha_xs01', 'guition_jc1060p470c', 'guition_esp32_4848s040', 'waveshare_s3_touch_lcd_4',
                    'waveshare_s3_touch_lcd_4b', 'waveshare_s3_touch_lcd_5b', 'waveshare_s3_touch_lcd_7', 'waveshare_s3_touch_lcd_7b', 'golden_security_gs_t3e_v2',
                    'golden_security_gs_t3e_v24', 'panlee_zx3d95ce01s', 'guition_jc1060f570c']) {
   assert.ok(!exists(`src/devices/${dir}/local_camera_board.h`) && !exists(`src/devices/${dir}/local_camera_board.cpp`),

@@ -88,10 +88,10 @@ function firmwareFixture(deviceKey, appOffset = 0, silicon = null) {
   return bytes;
 }
 
-assert.equal(DEVICE_PROFILES.length, 37, "Every explicit firmware choice needs an installer profile.");
-assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 37);
+assert.equal(DEVICE_PROFILES.length, 38, "Every explicit firmware choice needs an installer profile.");
+assert.equal(new Set(DEVICE_PROFILES.map((device) => device.key)).size, 38);
 assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S3").length, 10);
-assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-P4").length, 26);
+assert.equal(DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-P4").length, 27);
 assert.deepEqual(
   DEVICE_PROFILES.filter((device) => device.chipFamily === "ESP32-S31").map((device) => device.key),
   ["guition_jc1060f570c"],
@@ -109,6 +109,7 @@ for (const device of DEVICE_PROFILES.filter((candidate) => candidate.chipFamily 
     waveshare_touch_lcd_7_rev3: ["post_v3", 301, 399],
     elecrow_crowpanel_10_1_rev3: ["post_v3", 301, 399],
     guition_jc4880p443_portrait_rev3: ["post_v3", 301, 399],
+    avatto_ha_xs01: ["post_v3", 301, 399],
   }[device.key] || ["pre_v3", 1, 199];
   assert.equal(device.siliconVariant, contract[0]);
   assert.equal(device.minimumRevision, contract[1]);
@@ -123,6 +124,7 @@ assert.equal(
   "ESP32-S3",
 );
 for (const [key, chipFamily, flashSize, labelPattern, status = "validation-pending"] of [
+  ["avatto_ha_xs01", "ESP32-P4", 32 * 1024 * 1024, /AVATTO HA-XS01 \(ESP32-P4 v3\.1 or newer\)/],
   ["waveshare_touch_lcd_4_3", "ESP32-P4", 32 * 1024 * 1024, /4\.3 inch \(ESP32-P4 before v3\.0\)/],
   ["waveshare_touch_lcd_4_3_rev3", "ESP32-P4", 32 * 1024 * 1024, /4\.3 inch \(ESP32-P4 v3\.1 or newer\)/, "supported"],
   ["waveshare_touch_lcd_8", "ESP32-P4", 32 * 1024 * 1024, /8 inch \(ESP32-P4 before v3\.0\)/, "supported"],
@@ -193,7 +195,7 @@ assert.throws(
 
 const sketchProfiles = read("sketch.yaml");
 const releaseTargets = DEVICE_PROFILES;
-assert.equal(releaseTargets.length, 37, "The explicit 4B, 4.3-inch, 5-inch, 7-inch, 7B, 8-inch, 10.1, CrowPanel, JC1060 V3, JC4880 and JC8012 silicon choices, the ESP32-S31 JC1060F570C and the ESP32-S3 7-inch and 7B need separate release builds.");
+assert.equal(releaseTargets.length, 38, "The explicit 4B, 4.3-inch, 5-inch, 7-inch, 7B, 8-inch, 10.1, CrowPanel, JC1060 V3, JC4880 and JC8012 silicon choices, the ESP32-S31 JC1060F570C, the ESP32-S3 5B, 7-inch and 7B, and the AVATTO HA-XS01 need separate release builds.");
 for (const target of releaseTargets) {
   const escapedProfile = target.buildProfile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = sketchProfiles.match(new RegExp(`^  ${escapedProfile}:\\r?\\n    fqbn: ([^\\r\\n]+)$`, "m"));
@@ -254,7 +256,7 @@ assert.match(packageSource, /const otaSlotSize = 0x680000;/);
 
 const releaseIndex = buildReleaseIndex(fixtureRelease());
 assert.equal(releaseIndex.tag, "v0.6.5");
-assert.equal(releaseIndex.devices.length, 37);
+assert.equal(releaseIndex.devices.length, 38);
 for (const device of releaseIndex.devices) {
   const names = releaseAssetNames("v0.6.5", device.key);
   assert.equal(device.update.file, names.update);
@@ -372,7 +374,7 @@ for (const revision of [0, 200, 300, 400]) {
 
 const fullPublication = selectDevicesForPublication(releaseIndex);
 assert.equal(fullPublication.partial, false);
-assert.equal(fullPublication.devices.length, 37);
+assert.equal(fullPublication.devices.length, 38);
 const localPublication = selectDevicesForPublication(releaseIndex, "guition_esp32_4848s040");
 assert.equal(localPublication.partial, true);
 assert.deepEqual(localPublication.devices.map((device) => device.key), ["guition_esp32_4848s040"]);
@@ -397,7 +399,7 @@ legacy7bRelease.assets = legacy7bRelease.assets.filter(
 );
 assert.throws(() => buildReleaseIndex(legacy7bRelease), /waveshare_touch_lcd_7b_rev3/);
 const legacy7bIndex = buildReleaseIndex(legacy7bRelease, { allowMissingProfiles: true });
-assert.equal(legacy7bIndex.devices.length, 33);
+assert.equal(legacy7bIndex.devices.length, 34);
 assert.equal(
   legacy7bIndex.devices.some((device) => device.key === "waveshare_touch_lcd_7b"),
   true,
@@ -410,6 +412,7 @@ assert.equal(
 );
 const previousRelease = fixtureRelease("v0.6.7");
 const pendingDeviceKeys = new Set([
+  "avatto_ha_xs01",
   "guition_jc1060p470c_v3",
   "waveshare_touch_lcd_4_3",
   "waveshare_touch_lcd_4_3_rev3",
@@ -474,7 +477,7 @@ beforeLcd4Release.assets = beforeLcd4Release.assets.filter(
 const beforeLcd4Publication = selectDevicesForPublication(
   buildReleaseIndex(beforeLcd4Release, { allowMissingProfiles: true }),
 );
-assert.equal(beforeLcd4Publication.devices.length, 34);
+assert.equal(beforeLcd4Publication.devices.length, 35);
 assert.equal(beforeLcd4Publication.partial, true);
 assert.equal(beforeLcd4Publication.devices.some((device) => device.key === waveshareS3Lcd4.key), false);
 assert.throws(
@@ -682,6 +685,7 @@ assert.throws(
   ),
   /documentation origin/,
 );
+
 // The site keeps the factory images packed (prepare-web-installer.mjs, .gz):
 // the installer refused that name, so from v0.9.12 on no board could be
 // installed for the first time (#209).

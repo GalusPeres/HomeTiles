@@ -31,6 +31,7 @@ const BOARDS = {
   // The LCD-5 (#76): the LCD-X pins, chips and full volume.
   DEVICE_WAVESHARE_TOUCH_LCD_5: {dir: 'waveshare_touch_lcd_5', ...WAVESHARE},
   DEVICE_WAVESHARE_4B: {dir: 'waveshare_4b', ...WAVESHARE},
+  DEVICE_AVATTO_HA_XS01: {dir: 'avatto_ha_xs01', ...WAVESHARE},
   DEVICE_GUITION_JC8012P4A1: {dir: 'guition_jc8012p4a1', ...GUITION_11},
   DEVICE_GUITION_JC8012P4A1_V2: {dir: 'guition_jc8012p4a1_v2', ...GUITION_11},
   DEVICE_GUITION_JC1060P470C_V2: {dir: 'guition_jc1060p470c_v2', ...GUITION_48},

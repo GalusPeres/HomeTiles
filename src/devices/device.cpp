@@ -116,7 +116,7 @@ bool displayTryFullFramePreview(int32_t x, int32_t y, int32_t w, int32_t h,
 }
 
 void displayEndFullFramePreview() {
-#if defined(DEVICE_P4_IDF_DSI) || defined(DEVICE_WAVESHARE_4B)
+#if defined(DEVICE_P4_IDF_DSI) || defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_AVATTO_HA_XS01)
   DeviceImpl::displayEndFullFramePreview();
 #endif
 }
@@ -129,7 +129,7 @@ void displayPrepareFramePreview() {
 
 // Camera full screen (#65): every ESP32-P4 panel and the ESP32-S31's.
 #if defined(DEVICE_P4_IDF_DSI) || defined(DEVICE_M5STACKS_TAB5) || defined(DEVICE_WAVESHARE_4B) || \
-    defined(DEVICE_GUITION_JC1060F570C)
+    defined(DEVICE_AVATTO_HA_XS01) || defined(DEVICE_GUITION_JC1060F570C)
 bool displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw) {
   return DeviceImpl::displayFullFrameInfo(width, height, turn_cw);
 }

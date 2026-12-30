@@ -331,6 +331,13 @@ bool releaseAssetDeviceKey(String& key_out, String& error_out) {
     error_out = String("unknown firmware silicon variant ") + silicon.variant;
     return false;
   }
+#elif defined(DEVICE_AVATTO_HA_XS01)
+  if (strcmp(silicon.variant, "post_v3") == 0) {
+    key_out = "avatto_ha_xs01";
+  } else {
+    error_out = String("unknown firmware silicon variant ") + silicon.variant;
+    return false;
+  }
 #elif defined(DEVICE_WAVESHARE_4B)
   if (strcmp(silicon.variant, "post_v3") == 0) {
     key_out = "waveshare_4b_rev3";

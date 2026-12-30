@@ -75,6 +75,8 @@ const char* apSsidForDevice() {
   return "HomeTiles_1024x600_Test";
 #elif defined(DEVICE_LAYOUT_TEST_480X480)
   return "HomeTiles_480x480_Test";
+#elif defined(DEVICE_AVATTO_HA_XS01)
+  return "AVATTO_HA_XS01_Config";
 #elif defined(DEVICE_WAVESHARE_4B)
   return "Waveshare_B4_Config";
 #else

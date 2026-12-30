@@ -89,6 +89,7 @@ const MAP = {
   elecrow_crowpanel_10_1_rev3: ['Elecrow CrowPanel Advanced 10.1', NEW, 'Elecrow CrowPanel Advanced 10.1 (P4 v3.x)'],
   btt_panda_touch: ['BIGTREETECH Panda Touch', '', 'BIGTREETECH Panda Touch'],
   panlee_zx3d95ce01s: ['Panlee ZX3D95CE01S', '', 'Panlee ZX3D95CE01S'],
+  avatto_ha_xs01: ['AVATTO HA-XS01', '', 'AVATTO HA-XS01'],
 };
 const used = new Set();
 const profiles = DEVICE_PROFILES.map((profile) => {

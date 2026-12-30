@@ -449,4 +449,18 @@ export const DEVICE_PROFILES = Object.freeze([
     "status": "validation-pending",
     "hardwareCheck": "The board is a Smart Panlee ZX3D95CE01S 86-box wall panel, revision V12 (3.95-inch 480x480, WT32-S3-WROVER-N16R8, GC9503V panel, FT6336 touch). The UR and AR variants of the family use other pins and are not supported by this image."
   }),
+  Object.freeze({
+    "key": "avatto_ha_xs01",
+    "buildProfile": "avatto_ha_xs01",
+    "label": "AVATTO HA-XS01 (ESP32-P4 v3.1 or newer)",
+    "chipFamily": "ESP32-P4",
+    "flashSize": 33554432,
+    "status": "validation-pending",
+    "hardwareCheck": "The device is an AVATTO HA-XS01 86-panel with an ESP32-P4 revision v3.1 or newer (v3.2 on the reviewed unit).",
+    "metadataDeviceKey": "avatto_ha_xs01",
+    "siliconVariant": "post_v3",
+    "minimumRevision": 301,
+    "maximumRevision": 399,
+    "acceptsLegacyDescriptor": false
+  }),
 ]);

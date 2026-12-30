@@ -12,6 +12,7 @@ body:
       description: As chosen in the installer.
       options:
         - Choose your device
+        - AVATTO HA-XS01 (ESP32-P4 v3.1 or newer)
         - M5Stack Tab5
         - Waveshare 4B / 86 Panel (ESP32-P4 before v3.0)
         - Waveshare 4B / 86 Panel (ESP32-P4 v3.1 or newer)

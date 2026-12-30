@@ -48,7 +48,7 @@ assert.match(device, /if \(!g_camera_presenter\.hiddenUi\(\)\) p4_dsi_readout::b
 // 4B showed the stripes the S3 and the V2 no longer had; "the improvements
 // of yesterday must be in for every device").
 const select = read('src/devices/hidden_ui_frame.h');
-assert.match(select, /#if defined\(DEVICE_ESP32_S3_RGB_480\) \|\| defined\(DEVICE_P4_IDF_DSI\) \|\| \\\s*defined\(DEVICE_WAVESHARE_4B\) \|\| defined\(DEVICE_M5STACKS_TAB5\)\s*#define DEVICE_HIDDEN_UI_FRAME/);
+assert.match(select, /#if defined\(DEVICE_ESP32_S3_RGB_480\) \|\| defined\(DEVICE_P4_IDF_DSI\) \|\| \\\s*defined\(DEVICE_WAVESHARE_4B\) \|\| defined\(DEVICE_AVATTO_HA_XS01\) \|\| \\\s*defined\(DEVICE_M5STACKS_TAB5\)\s*#define DEVICE_HIDDEN_UI_FRAME/);
 
 // The 4B keeps Arduino_GFX's panel: its DsiDisplay asks the DPI panel for a
 // second framebuffer and switches to it like the presenter does.

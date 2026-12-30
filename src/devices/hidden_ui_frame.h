@@ -13,7 +13,8 @@
 // the user wants the 2026-12-09 fixes on every board. Kept out of device_select.h,
 // which lv_conf.h includes: a board joining here does not rebuild LVGL.
 #if defined(DEVICE_ESP32_S3_RGB_480) || defined(DEVICE_P4_IDF_DSI) || \
-    defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_M5STACKS_TAB5)
+    defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_AVATTO_HA_XS01) || \
+    defined(DEVICE_M5STACKS_TAB5)
 #define DEVICE_HIDDEN_UI_FRAME
 #endif
 

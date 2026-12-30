@@ -320,7 +320,7 @@ static uint8_t normalize_display_brightness(uint8_t brightness) {
       Device::kConfiguredBrightnessPercentMin);
   if (brightness >= configured_min) return brightness;
 #if defined(DEVICE_WAVESHARE_TOUCH_LCD_10_1) || \
-    defined(DEVICE_WAVESHARE_4B)
+    defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_AVATTO_HA_XS01)
   // Preserve raw 0 for the low-level sleep/restart paths only. Persisted
   // normal brightness must remain at the exact panel's measured visible floor.
   return configured_min;

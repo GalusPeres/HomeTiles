@@ -858,6 +858,30 @@
       "rxVariant": "repo-a8204",
       "elfFlags": "",
       "publish": false
+    },
+    {
+      "buildProfile": "avatto_ha_xs01",
+      "key": "avatto_ha_xs01",
+      "metadataDeviceKey": "avatto_ha_xs01",
+      "define": "DEVICE_AVATTO_HA_XS01",
+      "chipFamily": "ESP32-P4",
+      "flashSize": 33554432,
+      "siliconVariant": "post_v3",
+      "minimumRevision": 301,
+      "maximumRevision": 399,
+      "rxVariant": "repo-a8204",
+      "elfFlags": "",
+      "publish": true,
+      "ciOrder": 36,
+      "ciLabel": "AVATTO HA-XS01 (ESP32-P4 v3.1 or newer)",
+      "legacySlug": "avatto-ha-xs01",
+      "installer": {
+        "label": "AVATTO HA-XS01 (ESP32-P4 v3.1 or newer)",
+        "status": "validation-pending",
+        "hardwareCheck": "The device is an AVATTO HA-XS01 86-panel with an ESP32-P4 revision v3.1 or newer (v3.2 on the reviewed unit).",
+        "acceptsLegacyDescriptor": false,
+        "explicitMetadataKey": true
+      }
     }
   ]
 }

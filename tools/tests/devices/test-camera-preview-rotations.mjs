@@ -49,6 +49,7 @@ const kinds = {
   layout_test_480x480: 'layout-test',
   // Arduino_GFX, which turns bitmaps into its framebuffer (run below).
   waveshare_4b: 'arduino-gfx',
+  avatto_ha_xs01: 'arduino-gfx',
 };
 
 // The bracket closing the one at `open`.

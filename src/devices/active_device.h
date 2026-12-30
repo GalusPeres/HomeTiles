@@ -83,6 +83,9 @@ namespace DeviceImpl = DeviceLayoutTest1024x600;
 #elif defined(DEVICE_LAYOUT_TEST_480X480)
 #include "src/devices/layout_test_480x480/device_layout_test_480x480.h"
 namespace DeviceImpl = DeviceLayoutTest480x480;
+#elif defined(DEVICE_AVATTO_HA_XS01)
+#include "src/devices/avatto_ha_xs01/device_avatto_ha_xs01.h"
+namespace DeviceImpl = DeviceAvattoHaXs01;
 #elif defined(DEVICE_WAVESHARE_4B)
 #include "src/devices/waveshare_4b/device_waveshare_4b.h"
 namespace DeviceImpl = DeviceWaveshare4B;

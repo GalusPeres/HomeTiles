@@ -10,7 +10,7 @@
 // from the same values (web_scripts.cpp).
 namespace media_tile {
 
-#if defined(DEVICE_WAVESHARE_4B)
+#if defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_AVATTO_HA_XS01)
 constexpr lv_coord_t kControlButtonSize = 76;
 constexpr lv_coord_t kControlSideOffset = 96;
 constexpr lv_coord_t kContentYOffset = 8;
@@ -60,7 +60,7 @@ constexpr lv_coord_t kBarsGap = tile_layout::scale(10);
 constexpr uint32_t kBarsPeriodMs = 40;  // the popup's kMotionPeriodMs
 
 inline const lv_font_t* title_font(bool large) {
-#if defined(DEVICE_WAVESHARE_4B)
+#if defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_AVATTO_HA_XS01)
   return large ? &ui_font_28 : &ui_font_24;
 #elif defined(DEVICE_LAYOUT_480X480)
   return large ? &ui_font_20 : &ui_font_16;
@@ -70,7 +70,7 @@ inline const lv_font_t* title_font(bool large) {
 }
 
 inline const lv_font_t* subtitle_font() {
-#if defined(DEVICE_WAVESHARE_4B)
+#if defined(DEVICE_WAVESHARE_4B) || defined(DEVICE_AVATTO_HA_XS01)
   return &ui_font_20;
 #elif defined(DEVICE_LAYOUT_480X480)
   return &ui_font_14;

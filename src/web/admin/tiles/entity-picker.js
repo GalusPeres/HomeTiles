@@ -443,9 +443,9 @@
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // The entity of the shown tile type sits right under Type, outside the
-  // scrolling settings body, so it never needs scrolling to; it returns to
-  // the start of its own type fields when another type is shown.
+  // The entity of the shown tile type sits right under Type, the first field
+  // of the scrolling settings body; it returns to the start of its own type
+  // fields when another type is shown.
   function placeTileEntityField(tab) {
     const slot = document.getElementById(tab + '_tile_entity_slot');
     if (!slot) return;

@@ -4527,9 +4527,9 @@ async function saveHaSetup(box) {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // The entity of the shown tile type sits right under Type, outside the
-  // scrolling settings body, so it never needs scrolling to; it returns to
-  // the start of its own type fields when another type is shown.
+  // The entity of the shown tile type sits right under Type, the first field
+  // of the scrolling settings body; it returns to the start of its own type
+  // fields when another type is shown.
   function placeTileEntityField(tab) {
     const slot = document.getElementById(tab + '_tile_entity_slot');
     if (!slot) return;
@@ -5620,6 +5620,7 @@ async function saveHaSetup(box) {
       tile.image_slideshow_sec = camera.live ? CAMERA_EVERY_LIVE : camera.every;
       tile.key_code = cameraTransparency(snapshot.camera_transparency);
       tile.key_modifier = cameraOptionFlags(camera);
+      tile.sensor_gauge_min = camera.largeEvery;
       tile.camera_entries = snapshot.camera_entries || '';
     }
     for (const kind of ['lock', 'alarm', 'fan', 'vacuum']) {
@@ -8658,6 +8659,9 @@ async function saveHaSetup(box) {
 
   function selectTile(index, tab) {
     ++tileSelectionSeq;
+    // Another tile starts at the top, its entity and title scroll with the rest.
+    const picked = tileSelectionByTab[tab];
+    const samePick = !!picked && ['tile', 'empty'].includes(picked.kind) && picked.index === index;
     clearPageFieldMark();
     if (currentTileTab &&
         typeof parkClimateMiniEditor === 'function') {
@@ -8699,6 +8703,8 @@ async function saveHaSetup(box) {
       const tileSpecific = settingsPanel.querySelector('.tile-specific-settings');
       if (tileSpecific) {
         tileSpecific.classList.remove('hidden');
+        const settingsBody = tileSpecific.querySelector('.tile-settings-body');
+        if (settingsBody && !samePick) settingsBody.scrollTop = 0;
       }
       setSettingsPane(tab, 'tile');
     }
@@ -9162,7 +9168,7 @@ async function saveHaSetup(box) {
     for (const [field, eventName] of [['camera_display', 'change'], ['camera_fit', 'change'],
                                       ['camera_every', 'change'], ['camera_transparency', 'input'],
                                       ['camera_head', 'change'], ['camera_tap', 'change'],
-                                      ['camera_large', 'change']]) {
+                                      ['camera_large', 'change'], ['camera_large_every', 'change']]) {
       bindLive(document.getElementById(prefix + '_' + field), eventName, field, () => {
         syncCameraFields(tab);
         updateTilePreview(tab);
@@ -11807,6 +11813,7 @@ async function saveHaSetup(box) {
       fd.append('camera_head', picture.head);
       fd.append('camera_tap', picture.tap);
       fd.append('camera_large', picture.large);
+      fd.append('camera_large_every', String(picture.largeEvery));
     } else if (safeType === 16) {
       fd.append('animation_file', tile.animation_file || tile.scene_alias || '');
       fd.append('animation_fps', tile.animation_fps || tile.image_slideshow_sec || '10');
@@ -25140,11 +25147,11 @@ function maybeFillTitleFromMedia(tab) {
   // sensor_decimals its placement (0 fill, 1 fit, 2 original), image_slideshow_sec
   // a camera's interval or 1 for its video, key_code the transparency of the circle and the
   // title pill, key_modifier bit 0 a tap opens the full screen, bit 1 the
-  // light and bit 2 the dark head (neither: the design's), bit 4 a picture at the
-  // interval in the popup and the full screen. The form sends camera_display
-  // (0 icon, 1 picture, 2 video), camera_fit, camera_every,
-  // camera_transparency, camera_head, camera_tap and camera_large
-  // (web_handler.cpp).
+  // light and bit 2 the dark head (neither: the design's), bit 4 a picture in the
+  // popup and the full screen, sensor_gauge_min its own interval (0: the tile's).
+  // The form sends camera_display (0 icon, 1 picture, 2 video), camera_fit,
+  // camera_every, camera_transparency, camera_head, camera_tap, camera_large and
+  // camera_large_every (web_handler.cpp).
   const CAMERA_FITS = ['fill', 'fit', 'original'];
   const CAMERA_TAP_FULL = 1;
   const CAMERA_HEAD_LIGHT = 2;
@@ -25160,6 +25167,12 @@ function maybeFillTitleFromMedia(tab) {
   function cameraEvery(value) {
     const seconds = Math.round(Number(value));
     return seconds >= 3 && seconds <= 60 ? seconds : 10;
+  }
+
+  // The popup's and the full screen's interval; a tile from before it had one
+  // (v0.9.14b40) shows them at its own.
+  function cameraLargeEvery(value, every) {
+    return Number(value) >= 3 ? cameraEvery(value) : cameraEvery(every);
   }
 
   function cameraTransparency(value) {
@@ -25180,7 +25193,8 @@ function maybeFillTitleFromMedia(tab) {
         transparency: cameraTransparency(tile.camera_transparency),
         head: ['dark', 'light'].includes(tile.camera_head) ? tile.camera_head : 'auto',
         tap: String(tile.camera_tap) === '1' ? '1' : '0',
-        large: String(tile.camera_large) === '1' && String(tile.camera_display) !== CAMERA_SHOWS_LIVE ? '1' : '0',
+        large: String(tile.camera_large) === '1' ? '1' : '0',
+        largeEvery: cameraLargeEvery(tile.camera_large_every, tile.camera_every),
         shows: tile.camera_shows === 'last' ? 'last' : ''
       };
     }
@@ -25194,6 +25208,7 @@ function maybeFillTitleFromMedia(tab) {
       head: (flags & CAMERA_HEAD_LIGHT) ? 'light' : (flags & CAMERA_HEAD_DARK) ? 'dark' : 'auto',
       tap: (flags & CAMERA_TAP_FULL) ? '1' : '0',
       large: (flags & CAMERA_LARGE_PICTURE) ? '1' : '0',
+      largeEvery: cameraLargeEvery(tile?.sensor_gauge_min, tile?.image_slideshow_sec),
       shows: (flags & CAMERA_LAST_CHOSEN) ? 'last' : ''
     };
   }
@@ -25221,15 +25236,16 @@ function maybeFillTitleFromMedia(tab) {
       transparency: cameraTransparency(value('camera_transparency')),
       head: ['dark', 'light'].includes(value('camera_head')) ? value('camera_head') : 'auto',
       tap: value('camera_tap') === '1' ? '1' : '0',
-      // A tile that plays the video has no interval for a picture.
-      large: value('camera_large') === '1' && value('camera_display') !== CAMERA_SHOWS_LIVE ? '1' : '0',
+      large: value('camera_large') === '1' ? '1' : '0',
+      largeEvery: cameraLargeEvery(value('camera_large_every'), value('camera_every')),
       shows: value('camera_shows') === 'last' ? 'last' : ''
     };
   }
 
   // The rows of a picture show only with "Picture" and "Live"; "Live", what the
-  // popup shows and the interval only with a Home Assistant camera in the list (an
+  // popup shows and the intervals only with a Home Assistant camera in the list (an
   // image entity sends each new picture at once, the Bridge's own cameras too).
+  // Each interval only with "Picture" right above it.
   function syncCameraFields(tab) {
     const editor = cameraEditor(tab);
     const camera = editor.tile === 'h' && editor.rows.h.some(row => String(row.value).startsWith('camera.'));
@@ -25239,9 +25255,9 @@ function maybeFillTitleFromMedia(tab) {
     if (live) live.hidden = !camera;
     const options = cameraPictureOptions(tab);
     document.getElementById(tab + '_camera_picture_fields')?.classList.toggle('hidden', !options.picture);
-    document.getElementById(tab + '_camera_large_row')?.classList.toggle('hidden', !camera || options.live);
-    document.getElementById(tab + '_camera_every_row')?.classList.toggle('hidden',
-      !camera || options.live || !(options.picture || options.large === '1'));
+    document.getElementById(tab + '_camera_every_row')?.classList.toggle('hidden', !camera || options.live || !options.picture);
+    document.getElementById(tab + '_camera_large_row')?.classList.toggle('hidden', !camera);
+    document.getElementById(tab + '_camera_large_every_row')?.classList.toggle('hidden', !camera || options.large !== '1');
     const output = document.getElementById(tab + '_camera_transparency_value');
     if (output) output.textContent = options.transparency + ' %';
     if (typeof syncSwitchChoices === 'function') syncSwitchChoices(tab);
@@ -25281,6 +25297,7 @@ function maybeFillTitleFromMedia(tab) {
     set('camera_head', options.head);
     set('camera_tap', options.tap);
     set('camera_large', options.large);
+    set('camera_large_every', options.largeEvery);
     set('camera_source', source);
     renderCameraEntries(tab);
     cameraSyncTile(tab);
@@ -25302,6 +25319,7 @@ function maybeFillTitleFromMedia(tab) {
     formData.append('camera_head', options.head);
     formData.append('camera_tap', options.tap);
     formData.append('camera_large', options.large);
+    formData.append('camera_large_every', String(options.largeEvery));
     saveIconColorFields(tab, formData);
   }
   function resetCameraFields(tab) {
@@ -25322,6 +25340,7 @@ function maybeFillTitleFromMedia(tab) {
     set('camera_head', 'auto');
     set('camera_tap', '0');
     set('camera_large', '0');
+    set('camera_large_every', '10');
     set('camera_source', 'h');
     renderCameraEntries(tab);
     syncCameraFields(tab);

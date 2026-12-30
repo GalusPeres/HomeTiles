@@ -10,6 +10,9 @@
 
   function selectTile(index, tab) {
     ++tileSelectionSeq;
+    // Another tile starts at the top, its entity and title scroll with the rest.
+    const picked = tileSelectionByTab[tab];
+    const samePick = !!picked && ['tile', 'empty'].includes(picked.kind) && picked.index === index;
     clearPageFieldMark();
     if (currentTileTab &&
         typeof parkClimateMiniEditor === 'function') {
@@ -51,6 +54,8 @@
       const tileSpecific = settingsPanel.querySelector('.tile-specific-settings');
       if (tileSpecific) {
         tileSpecific.classList.remove('hidden');
+        const settingsBody = tileSpecific.querySelector('.tile-settings-body');
+        if (settingsBody && !samePick) settingsBody.scrollTop = 0;
       }
       setSettingsPane(tab, 'tile');
     }
@@ -514,7 +519,7 @@
     for (const [field, eventName] of [['camera_display', 'change'], ['camera_fit', 'change'],
                                       ['camera_every', 'change'], ['camera_transparency', 'input'],
                                       ['camera_head', 'change'], ['camera_tap', 'change'],
-                                      ['camera_large', 'change']]) {
+                                      ['camera_large', 'change'], ['camera_large_every', 'change']]) {
       bindLive(document.getElementById(prefix + '_' + field), eventName, field, () => {
         syncCameraFields(tab);
         updateTilePreview(tab);

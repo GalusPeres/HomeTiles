@@ -1404,12 +1404,16 @@ static void appendTileTabHTML(
   }
   html += R"html(
 </select></div>)html";
-  // The entity of the shown type right under Type (placeTileEntityField in
-  // tiles/entity-picker.js), then title and icon side by side. The head
-  // stays while the body scrolls. The icon picker (tiles/tile-head.js) keeps
-  // the icon name in the hidden input: empty = the entity's icon, "none" =
-  // no icon.
+  // Only the line with Type stays, everything below it scrolls (user
+  // 2026-12-30: a camera's entries left no room for its options). First the
+  // entity of the shown type (placeTileEntityField in tiles/entity-picker.js),
+  // then title and icon side by side. The icon picker (tiles/tile-head.js)
+  // keeps the icon name in the hidden input: empty = the entity's icon,
+  // "none" = no icon.
   html += R"html(
+</div>
+<div class="tile-settings-body">
+<div class="tile-settings-intro">
 <div class="tile-entity-slot" id=")html";
   html += tab_id;
   html += R"html(_tile_entity_slot"></div>
@@ -1445,7 +1449,6 @@ static void appendTileTabHTML(
   html += tab_id;
   html += R"html(_tile_head_slot"></div>
 </div>
-<div class="tile-settings-body">
 <div class="tile-place-slot" id=")html";
   html += tab_id;
   html += R"html(_tile_top_slot"></div>

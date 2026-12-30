@@ -5,16 +5,31 @@
 #include "src/types/switch/web_html.h"
 #include "src/web/server/web_admin_utils.h"
 
+// A number of seconds between two pictures, under the choice it belongs to.
+static void append_camera_every(String& html, const String& tab_id, const char* field, const char* label) {
+  html += "              <div id=\"" + tab_id + "_" + field + "_row\" class=\"camera-every-row hidden\"><label for=\"" + tab_id +
+          "_" + field + "\">";
+  appendHtmlEscaped(html, label);
+  html += "</label><input type=\"number\" id=\"" + tab_id + "_" + field +
+          "\" min=\"3\" max=\"60\" step=\"1\" value=\"10\"></div>\n";
+}
+
+static void append_camera_group(String& html, const char* caption) {
+  html += "              <div class=\"tile-settings-group\">";
+  appendHtmlEscaped(html, caption);
+  html += "</div>\n";
+}
+
 // One source per tile, under it its entries (types/camera/camera_entries.h, drawn
 // by types/camera/admin.js): cameras and images of Home Assistant, rain radar
-// places or webcams. Below them what applies to the tile: with "Picture" it shows
-// the Bridge's picture of its entry (picture.h), its placement, the colors and
-// transparency of the circle and the title pill; a tap opens the popup or the
-// full screen, which show the camera's video or a picture at its interval. The editor shows those rows only where they
-// apply (syncCameraFields). Laid out like every tile, only with more entities (user
-// 2026-11-06): source and entries in the head under Type, where a tile's entity
-// stands (data-tile-place, type-selection.js placeTileTypeParts), the options under
-// Advanced. No hint text (user 2026-10-11: too much text).
+// places or webcams. Below them two groups (user 2026-12-30: one interval for both
+// was not clear): what the tile shows, with "Picture" the Bridge's picture of its
+// entry (picture.h), its interval, its placement, the colors and transparency of
+// the circle and the title pill; and what a tap opens, the camera's video there or a
+// picture, with an interval of its own. The editor shows those rows only where they
+// apply (syncCameraFields). Source and entries stand where a tile's entity stands,
+// the groups before Color (data-tile-place, type-selection.js placeTileTypeParts).
+// No hint text (user 2026-10-11: too much text).
 void append_camera_fields_html(String& html, const String& tab_id) {
   const auto& tr = i18n::strings(configManager.getConfig().language);
   html += R"html(
@@ -32,6 +47,8 @@ void append_camera_fields_html(String& html, const String& tab_id) {
   html += "              <div class=\"camera-entries-wrap\" data-tab=\"" + tab_id + "\"><div class=\"camera-entries\" id=\"" +
           tab_id + "_camera_list\"></div><button type=\"button\" class=\"camera-entry-add\" id=\"" + tab_id +
           "_camera_add\" data-camera-add></button></div>\n              </div>\n";
+  html += "              <div class=\"tile-place camera-options\" data-tile-place=\"top\">\n";
+  append_camera_group(html, tr.panel_tab_tile);
   // "Live" only with a Home Assistant camera (syncCameraFields).
   const SwitchChoice shows[] = {
       {"0", tr.camera_show_icon}, {"1", tr.camera_show_picture}, {"2", tr.camera_live}};
@@ -41,27 +58,8 @@ void append_camera_fields_html(String& html, const String& tab_id) {
           "_camera_shows\">";
   appendHtmlEscaped(html, tr.camera_tile_shows);
   html += "</label><select id=\"" + tab_id + "_camera_shows\"></select></div>\n";
-  html += R"html(              <div id=")html";
-  html += tab_id;
-  html += R"html(_camera_tap_row">
-)html";
-  const SwitchChoice taps[] = {{"0", tr.camera_tap_popup}, {"1", tr.camera_tap_full}};
-  append_switch_choice(html, tab_id, "camera_tap", tr.camera_tap, taps, 2);
-  html += "              </div>\n";
-  // What the popup and the full screen show (#215), and the interval of every
-  // picture of a camera; an image entity sends each new one at once.
-  html += "              <div id=\"" + tab_id + "_camera_large_row\" class=\"hidden\">\n";
-  const SwitchChoice larges[] = {{"0", tr.camera_live}, {"1", tr.camera_show_picture}};
-  append_switch_choice(html, tab_id, "camera_large", tr.camera_large, larges, 2);
-  html += "              </div>\n              <div id=\"" + tab_id + "_camera_every_row\" class=\"hidden\"><label for=\"" +
-          tab_id + "_camera_every\">";
-  appendHtmlEscaped(html, tr.screensaver_picture_every);
-  html += "</label><input type=\"number\" id=\"" + tab_id +
-          "_camera_every\" min=\"3\" max=\"60\" step=\"1\" value=\"10\"></div>\n";
-  html += R"html(              <div id=")html";
-  html += tab_id;
-  html += R"html(_camera_picture_fields" class="camera-picture-fields hidden">
-)html";
+  append_camera_every(html, tab_id, "camera_every", tr.screensaver_picture_every);
+  html += "              <div id=\"" + tab_id + "_camera_picture_fields\" class=\"camera-rows hidden\">\n";
   const SwitchChoice fits[] = {{"fill", tr.screensaver_fit_fill},
                                {"fit", tr.screensaver_fit_contain},
                                {"original", tr.screensaver_fit_original}};
@@ -77,6 +75,18 @@ void append_camera_fields_html(String& html, const String& tab_id) {
   html += tab_id;
   html += R"html(_camera_transparency_value" class="global-tile-opacity-value">0 %</output></label>
               </div>
+)html";
+  // What a tap opens and shows there (#215). Only a camera of Home Assistant has a
+  // video; an image entity sends each new picture at once.
+  append_camera_group(html, tr.camera_large);
+  const SwitchChoice taps[] = {{"0", tr.camera_tap_popup}, {"1", tr.camera_tap_full}};
+  append_switch_choice(html, tab_id, "camera_tap", tr.camera_tap, taps, 2);
+  html += "              <div id=\"" + tab_id + "_camera_large_row\" class=\"camera-rows hidden\">\n";
+  const SwitchChoice larges[] = {{"0", tr.camera_live}, {"1", tr.camera_show_picture}};
+  append_switch_choice(html, tab_id, "camera_large", tr.camera_show, larges, 2);
+  html += "              </div>\n";
+  append_camera_every(html, tab_id, "camera_large_every", tr.screensaver_picture_every);
+  html += R"html(              </div>
             </div>
 )html";
 }

@@ -1564,7 +1564,7 @@
     .panel-options .screensaver-opacity-field .global-tile-opacity-value { grid-row:1; grid-column:2; justify-self:end; }
     .panel-options .screensaver-opacity-field input[type="range"] { grid-row:2; grid-column:1 / -1; width:100%; }
     .screensaver-opacity-field input[type="range"] { flex:1 1 auto; min-width:0; height:18px; margin:0; accent-color:var(--accent); }
-    /* The head (title + type) stays put, only the body scrolls */
+    /* Only the line with Type stays put, everything below it scrolls */
     .tile-specific-settings { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; }
     .screensaver-background-settings { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; }
     .screensaver-background-settings.hidden { display:none; }
@@ -1582,6 +1582,9 @@
       overscroll-behavior:contain;
       margin-right:-12px;
       padding-right:12px;
+      /* Room for a focused field's ring, which the scrolling cuts off. */
+      margin-left:-4px;
+      padding-left:4px;
     }
     /* The actions stay reachable in the desktop panel at all times. */
     .tile-specific-settings > .tile-actions {
@@ -3318,7 +3321,7 @@
 /* While the panel makes the page. */
 .tile-grid > .page-field.marked.busy > .page-field-add { opacity:0.35; pointer-events:none; }
 /* The editor of a picked field: Type, title and icon only. */
-.tile-specific-settings.page-field-marked .tile-settings-body { display:none; }
+.tile-specific-settings.page-field-marked .tile-settings-body > :not(.tile-settings-intro) { display:none; }
 /* One word over the page fields. */
 .tile-grid > .page-fields-label {
   position:absolute;
@@ -3786,7 +3789,7 @@
    field shows the chosen entity as a row, the list opens below it (a sheet on
    phones) with a search. */
 .entity-picker { position:relative; width:100%; min-width:0; }
-/* The shown type's entity, under Type in the fixed head of the panel. */
+/* The shown type's entity, the first field under Type. */
 .tile-entity-slot { margin-bottom:10px; }
 .tile-entity-slot:empty { display:none; }
 /* Type options shown elsewhere (data-tile-place, type-selection.js
@@ -4227,15 +4230,22 @@ select.setup-from:hover { background-color:#333333; }
 .camera-shows-row > label { margin:0; }
 .camera-shows-row > select { margin:0; }
 #radar_source[aria-invalid="true"] { border-color:var(--danger); }
-/* The choices in the Camera tile's wrappers span the panel like all others, its
-   interval stands beside its label like the other single fields. */
-.camera-tile-fields > .switch-choices, [id$="_camera_tap_row"] > .switch-choices, [id$="_camera_large_row"] > .switch-choices, .camera-picture-fields > .switch-choices {
+/* The Camera tile's choices span the panel like all others. */
+.camera-tile-fields > .switch-choices, .camera-options .switch-choices {
   display:grid; grid-auto-columns:auto; width:100%; box-sizing:border-box;
 }
-[id$="_camera_every_row"] {
-  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:9px 10px; align-items:center; margin-bottom:9px;
+/* Its options, one group for the tile and one for the popup and the full screen:
+   the rows of a wrapper stand like all others, each interval beside its label
+   right under the choice it belongs to. */
+.camera-options > .camera-rows:not(.hidden) { display:contents; }
+.camera-options .switch-choice-label { margin:0 0 -3px; }
+.camera-options .switch-choices { margin:0; }
+.camera-options > .tile-settings-group { margin:9px 0 0; }
+.camera-options > .tile-settings-group:first-child { margin-top:0; }
+.camera-every-row {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:9px 10px; align-items:center;
 }
-[id$="_camera_every_row"] > label, [id$="_camera_every_row"] > input { margin:0; }
+.camera-every-row > label, .camera-every-row > input { margin:0; }
 
 /* Settings > Notifications: rows like the panel's status card (disc, two
    lines, one round button) for the rules and the current messages. */

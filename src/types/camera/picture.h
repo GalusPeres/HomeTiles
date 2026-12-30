@@ -24,7 +24,9 @@
 //                        with several entries the tile shows the one last
 //                        chosen in the popup (RAM only: the first after a
 //                        restart); bit 4: popup and full screen show a
-//                        picture at the camera's interval, not its video
+//                        picture at an interval, not the camera's video
+//   sensor_gauge_min     that interval, 3..60 s; 0 (a tile of v0.9.14b40):
+//                        the tile's
 // Over the direct link only; without it, at half height and until the first
 // picture arrives the tile shows its icon and title as before.
 namespace camera_picture {
@@ -74,10 +76,14 @@ inline bool tap_full_screen(const Tile& tile) {
 }
 
 // The seconds between two pictures in the popup and the full screen (#215: a
-// webcam one only looks at), 0 for the camera's video. A tile that plays the
-// video itself has no interval.
+// webcam one only looks at), 0 for the camera's video. An interval of its own,
+// whatever the tile shows (user 2026-12-30).
 inline uint8_t large_picture_every(const Tile& tile) {
-  return tile.type == TILE_CAMERA && (tile.key_modifier & kLargePicture) && !live(tile) ? every(tile) : 0;
+  if (tile.type != TILE_CAMERA || !(tile.key_modifier & kLargePicture)) return 0;
+  if (tile.sensor_gauge_min >= bridge_images::kEveryMin && tile.sensor_gauge_min <= bridge_images::kEveryMax) {
+    return static_cast<uint8_t>(tile.sensor_gauge_min);
+  }
+  return live(tile) ? bridge_images::kEveryDefault : every(tile);
 }
 
 inline bool last_chosen(const Tile& tile) { return (tile.key_modifier & kLastChosen) != 0; }

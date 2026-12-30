@@ -25,9 +25,11 @@ for (const marker of ['<div class="tile-head-top"><h3>', '_tile_type" aria-label
   '<div class="tile-settings-body">']) {
   assert.ok(head.includes(marker), `Head markup: ${marker}`);
 }
-assert.ok(head.indexOf('tile-head-top') < head.indexOf('tile-entity-slot') &&
-  head.indexOf('tile-entity-slot') < head.indexOf('tile-head-row') &&
-  head.indexOf('tile-head-row') < head.indexOf('tile-settings-body'), 'Type, the entity, then Title and Icon, then the body');
+// Only the line with Type stays, the entity, Title and Icon scroll with all below
+// (user 2026-12-30: a camera's entries left no room for its options).
+assert.ok(head.indexOf('tile-head-top') < head.indexOf('</div>\n<div class="tile-settings-body">\n<div class="tile-settings-intro">') &&
+  head.indexOf('tile-settings-intro') < head.indexOf('tile-entity-slot') &&
+  head.indexOf('tile-entity-slot') < head.indexOf('tile-head-row'), 'Type, then in the scrolling body the entity, Title and Icon');
 assert.doesNotMatch(page, /pictogrammers\.com|admin_icon_label|admin_icon_list|<input type="text" id="\)html";\s*html \+= tab_id;\s*html \+= R"html\(_tile_icon"/,
   'The old icon text field and its link are gone');
 assert.match(read('src/tiles/icons/mdi_icons.cpp'), /size_t mdiIconCount\(\) \{ return ICON_COUNT; \}/);

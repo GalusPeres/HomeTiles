@@ -20,9 +20,9 @@ const head = (folder, button) => `<div class="head-bar-preview" aria-hidden="tru
   `<span class="head-button ${button}"><i class="mdi mdi-${button ? 'cog' : 'window-close'}"></i></span></div>`;
 const editor = tab => `<div id="${tab}Settings" class="tile-settings"><div class="tile-specific-settings hidden">
 <div class="tile-settings-head"><div class="tile-head-top"><h3>Tile</h3>
-<select id="${tab}_tile_type"><option value="0">Empty</option><option value="1">Sensor</option><option value="4">Folder</option><option value="7" hidden>Settings</option></select></div>
-<div class="tile-head-row"><textarea id="${tab}_tile_title"></textarea><input type="hidden" id="${tab}_tile_icon"></div></div>
-<div class="tile-settings-body"><input type="color" id="${tab}_tile_color">
+<select id="${tab}_tile_type"><option value="0">Empty</option><option value="1">Sensor</option><option value="4">Folder</option><option value="7" hidden>Settings</option></select></div></div>
+<div class="tile-settings-body"><div class="tile-settings-intro"><div class="tile-head-row"><textarea id="${tab}_tile_title"></textarea><input type="hidden" id="${tab}_tile_icon"></div></div>
+<input type="color" id="${tab}_tile_color">
 ${['col', 'row', 'span_w', 'span_h'].map(name => `<input id="${tab}_tile_${name}" type="number" value="1">`).join('')}</div>
 </div></div>`;
 const tileElements = tab => Array.from({length: TILES}, (_, i) =>
@@ -238,7 +238,8 @@ showNotification = (message, ok = true) => { notes.push((ok ? 'OK ' : 'NO ') + m
         [0, 1, 3, 4].every(slot => !shown(plusOf(slot))), 'Only the picked field has its ring and +');
   check(!specific.classList.contains('hidden') && specific.classList.contains('page-field-marked') && offered() === '0,4' &&
         typeSelect.value === '0' && currentTileIndex === -1, 'The editor offers Empty and Folder: ' + offered());
-  check(getComputedStyle(specific.querySelector('.tile-settings-body')).display === 'none' &&
+  check([...specific.querySelector('.tile-settings-body').children].every(part =>
+          part.classList.contains('tile-settings-intro') || getComputedStyle(part).display === 'none') &&
         shown(document.getElementById('folder0_tile_title')), 'Type, title and icon only');
 
   // A double click on another field picks it and makes nothing.
@@ -291,6 +292,17 @@ showNotification = (message, ok = true) => { notes.push((ok ? 'OK ' : 'NO ') + m
   check(document.getElementById('folder0_tile_title').value === 'Folder 22' && document.getElementById('folder0_tile_icon').value === 'folder' &&
         getTilesData('folder0')[cellIndex].title === 'Folder 22' && getTilesData('folder0')[cellIndex].icon_name === 'folder',
         'The grid folder has title and icon: ' + document.getElementById('folder0_tile_title').value);
+
+  // Title and icon scroll with the settings: another tile starts at the top,
+  // the same one stays where it was.
+  const body = specific.querySelector('.tile-settings-body');
+  body.style.cssText = 'height:20px;flex:none;overflow-y:auto';
+  body.scrollTop = 12;
+  selectTile(currentTileIndex, 'folder0');
+  const kept = body.scrollTop;
+  selectTile(homeFolderTileIndex(20), 'folder0');
+  check(kept === 12 && body.scrollTop === 0, 'Another tile starts at the top: ' + kept + ', ' + body.scrollTop);
+  body.style.cssText = '';
 
   // Deleting a page frees and picks its field at once; the panel's word
   // reloads without its tab, the kept tab markup goes.

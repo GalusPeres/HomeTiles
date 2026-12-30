@@ -385,13 +385,18 @@ Choose the **Source**:
 - **Rain radar:** your home, a zone, a town or coordinates. There is nothing else to set up.
 - **Webcam:** the address of a webcam, see [below](#add-a-webcam).
 
-Then:
+**Button** adds a scene, script or button to an entry, for example the door opener. It stands at the bottom right of the popup.
 
-- **Show:** the **Picture** on the tile, **Live** video, or only the icon. **Scaling** fits the picture into the tile, **Circle and title** makes them dark or light and lets the picture through.
-- **Tap opens:** the **Popup**, or the **Full screen** at once.
-- **Popup and full screen:** **Live** video, or a **Picture** every few seconds, for example for a webcam. You set the seconds under **Refresh**, 3 to 60. This saves your Home Assistant computer a lot of work and needs the Bridge v0.9.14.
+Under **Tile**, choose what the tile itself shows:
+
+- **Show:** the **Picture**, **Live** video, or only the icon. **Refresh** sets how many seconds pass between two pictures, 3 to 60.
 - **Tile shows:** a fixed entry, or the one last chosen in the popup.
-- **Button:** a scene, script or button for this entry, for example the door opener. It stands at the bottom right of the popup.
+- **Scaling** fits the picture into the tile, **Circle and title** makes them dark or light and lets the picture through.
+
+Under **Popup and full screen**, choose what a tap opens:
+
+- **Tap opens:** the **Popup**, or the **Full screen** at once.
+- **Show:** **Live** video, or a **Picture** every few seconds with its own **Refresh**, for example for a webcam. This saves your Home Assistant computer a lot of work and needs the Bridge v0.9.14.
 
 ::: popups
 popup-camera | A door camera with a button | Camera popup with a button Open door

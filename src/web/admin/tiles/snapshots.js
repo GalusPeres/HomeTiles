@@ -146,6 +146,7 @@
       tile.image_slideshow_sec = camera.live ? CAMERA_EVERY_LIVE : camera.every;
       tile.key_code = cameraTransparency(snapshot.camera_transparency);
       tile.key_modifier = cameraOptionFlags(camera);
+      tile.sensor_gauge_min = camera.largeEvery;
       tile.camera_entries = snapshot.camera_entries || '';
     }
     for (const kind of ['lock', 'alarm', 'fan', 'vacuum']) {

@@ -10,12 +10,13 @@ import {runDomHarness} from '../../lib/headless-dom.mjs';
 
 const html = readRepoFile('src/web/server/render/web_admin_html.cpp').replace(/\r\n/g, '\n');
 const at = text => html.indexOf(text);
-assert.ok(at('_tile_icon_picker" aria-haspopup="listbox"></button></div></div>') < at('_tile_head_slot"></div>\n</div>\n<div class="tile-settings-body">') &&
-  at('<div class="tile-settings-body">') < at('_tile_top_slot"></div>') &&
+assert.ok(at('_tile_icon_picker" aria-haspopup="listbox"></button></div></div>') < at('_tile_head_slot"></div>\n</div>\n<div class="tile-place-slot" id=")html";') &&
+  at('<div class="tile-settings-body">\n<div class="tile-settings-intro">') < at('_tile_head_slot"></div>') &&
+  at('_tile_head_slot"></div>') < at('_tile_top_slot"></div>') &&
   at('_tile_top_slot"></div>') < at('appendHtmlEscaped(html, tr.tile_group_color);') &&
   at('appendHtmlEscaped(html, tr.tile_group_color);') < at('_tile_color_slot"></div>') &&
   at('_tile_color_slot"></div>') < at('append_tile_icon_color_fixed_html(html, tab_id);'),
-  'slots: under Title and Icon in the head, at the top of the body, right under the Color caption');
+  'slots: under Title and Icon, before Color, right under the Color caption, all in the scrolling body');
 assert.ok(readRepoFile('src/web/admin/tiles/type-selection.js').includes('placeTileEntityField(tab);\n    placeTileTypeParts(tab);\n    syncTileAdvancedCaption(tab);'),
   'placed with every type change, before the Advanced caption looks');
 

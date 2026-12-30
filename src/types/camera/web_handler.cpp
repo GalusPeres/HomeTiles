@@ -6,7 +6,8 @@
 // camera_fit fill / fit / original, camera_every a camera's interval in
 // seconds, camera_transparency of the circle and title pill in percent,
 // camera_head auto / dark / light; camera_tap 0 popup / 1 full screen;
-// camera_large 1: a picture at the interval there, not the video.
+// camera_large 1: a picture there every camera_large_every seconds, not the
+// video; without camera_large_every at the tile's interval.
 // Missing or invalid values fall back to the icon, fill, 10 s, opaque, auto
 // and popup. camera_entries is the record of its entries
 // (types/camera/camera_entries.h), camera_entity the one the tile shows, always
@@ -25,12 +26,14 @@ void apply_camera_fields_from_request(WebServer& server, Tile& tile) {
   tile.key_macro = "";
   tile.image_path = "";
   tile.sensor_value_font = 0;
-  tile.sensor_gauge_min = 0;
+  const long large_every = server.arg("camera_large_every").toInt();
+  tile.sensor_gauge_min =
+      large_every >= bridge_images::kEveryMin && large_every <= bridge_images::kEveryMax ? static_cast<int32_t>(large_every) : 0;
   tile.sensor_gauge_max = 100;
   const String display = server.arg("camera_display");
   const bool live = display == "2";
   tile.key_modifier = static_cast<uint8_t>((server.arg("camera_tap") == "1" ? camera_picture::kTapFullScreen : 0) |
-                                           (server.arg("camera_large") == "1" && !live ? camera_picture::kLargePicture : 0) |
+                                           (server.arg("camera_large") == "1" ? camera_picture::kLargePicture : 0) |
                                            (server.arg("camera_shows") == "last" ? camera_picture::kLastChosen : 0) |
                                            (server.arg("camera_head") == "light"  ? camera_picture::kHeadLight
                                             : server.arg("camera_head") == "dark" ? camera_picture::kHeadDark

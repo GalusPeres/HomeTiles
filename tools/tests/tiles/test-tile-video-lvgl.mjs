@@ -78,7 +78,7 @@ inline const Picture* find(const char*, uint16_t, uint16_t, uint8_t) { return nu
   'src/tiles/config/tile_config.h': `#pragma once
 #include <Arduino.h>
 enum TileType { TILE_CAMERA = 18 };
-struct Tile { TileType type = TILE_CAMERA; String sensor_entity; uint8_t sensor_display_mode = 1, sensor_decimals = 0, key_code = 0, key_modifier = 0; uint16_t image_slideshow_sec = 1; float col = 0, row = 0, span_w = 2, span_h = 1.5f; };
+struct Tile { TileType type = TILE_CAMERA; String sensor_entity; uint8_t sensor_display_mode = 1, sensor_decimals = 0, key_code = 0, key_modifier = 0; int32_t sensor_gauge_min = 0; uint16_t image_slideshow_sec = 1; float col = 0, row = 0, span_w = 2, span_h = 1.5f; };
 constexpr int GRID_CELL_W = 194, GRID_CELL_H = 194, GRID_GAP = 16;
 `,
   'src/tiles/config/tile_geometry.h': '#pragma once\nnamespace tile_geometry { inline int extent(float, float span, int cell, int gap) { return static_cast<int>(span * (cell + gap)) - gap; } }\n',
@@ -209,6 +209,17 @@ int main() {
   lv_obj_t* screen = lv_screen_active();
   lv_obj_set_style_bg_color(screen, lv_color_hex(0x0000F8), 0); lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
   const uint16_t behind = camera_picture_layout::rgb565(0x0000F8);
+  // The popup's and the full screen's picture has an interval of its own, whatever the
+  // tile shows; one of v0.9.14b40 (0) takes the tile's, beside a video the default.
+  {
+    auto large = [](uint8_t flags, int32_t own, uint16_t every) {
+      Tile t; t.sensor_entity = "camera.door"; t.key_modifier = flags; t.sensor_gauge_min = own; t.image_slideshow_sec = every;
+      return static_cast<int>(camera_picture::large_picture_every(t));
+    };
+    expect(large(0, 5, 60) == 0, "the video without the option");
+    expect(large(16, 5, 60) == 5 && large(16, 5, 1) == 5, "its own interval");
+    expect(large(16, 0, 60) == 60 && large(16, 0, 1) == 10 && large(16, 61, 20) == 20, "no interval of its own");
+  }
   Tile tile; tile.sensor_entity = "camera.door";
   lv_obj_t* card = card_with(screen, tile);
   lv_refr_now(d);

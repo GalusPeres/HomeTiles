@@ -20,12 +20,12 @@ function form(values) {
 // --- Camera ---------------------------------------------------------------------------------------
 const camera = readRepoFile('src/types/camera/admin.js');
 const constants = camera.slice(camera.indexOf('const CAMERA_FITS'), camera.indexOf('function cameraEvery'));
-const cameraFunctions = ['cameraEvery', 'cameraTransparency', 'cameraPictureOptionsOf', 'cameraPictureOptions', 'cameraDisplay',
+const cameraFunctions = ['cameraEvery', 'cameraLargeEvery', 'cameraTransparency', 'cameraPictureOptionsOf', 'cameraPictureOptions', 'cameraDisplay',
   'saveCameraFields', 'loadCameraFields', 'cameraEditor', 'cameraText', 'cameraSourceOfKind', 'cameraFnv1a', 'cameraHex', 'cameraCoordinates',
   'cameraHundredths', 'cameraHttpsAddress', 'cameraEntryEntity', 'cameraEntryField', 'cameraParseRecord', 'cameraValidRows',
   'cameraRecordOf', 'cameraRowTitle', 'cameraTileIcon', 'cameraSyncTile', 'renderCameraEntries'].map(extractDeliveredFunction).join('\n');
 const copied = form({t_camera_entity: 'camera.door', t_camera_display: '1', t_camera_fit: 'original',
-  t_camera_every: '25', t_camera_transparency: '40', t_camera_head: 'dark', t_camera_tap: '1', t_camera_large: '1'});
+  t_camera_every: '25', t_camera_transparency: '40', t_camera_head: 'dark', t_camera_tap: '1', t_camera_large: '1', t_camera_large_every: '7'});
 const sent = new Map();
 const cameraContext = vm.createContext({
   document: copied, Number, String, Math, Array, TextEncoder,
@@ -38,15 +38,16 @@ cameraContext.saveCameraFields('t', {append: (key, value) => sent.set(key, value
 const clipboard = Object.fromEntries(sent);
 // Paste into a fresh form: every picture option comes back.
 const pasted = form({t_camera_entity: '', t_camera_display: '0', t_camera_fit: 'fill', t_camera_every: '10',
-  t_camera_transparency: '0', t_camera_head: 'auto', t_camera_tap: '0', t_camera_large: '0'});
+  t_camera_transparency: '0', t_camera_head: 'auto', t_camera_tap: '0', t_camera_large: '0', t_camera_large_every: '10'});
 cameraContext.document = pasted;
 cameraContext.loadCameraFields('t', clipboard);
-assert.deepEqual(['camera_entity', 'camera_display', 'camera_fit', 'camera_every', 'camera_transparency', 'camera_head', 'camera_tap', 'camera_large']
-  .map(field => pasted.value('t_' + field)), ['camera.door', '1', 'original', '25', '40', 'dark', '1', '1'],
+assert.deepEqual(['camera_entity', 'camera_display', 'camera_fit', 'camera_every', 'camera_transparency', 'camera_head', 'camera_tap', 'camera_large',
+  'camera_large_every']
+  .map(field => pasted.value('t_' + field)), ['camera.door', '1', 'original', '25', '40', 'dark', '1', '1', '7'],
   'a pasted Camera tile keeps its picture options');
 // One that shows its video pastes as one.
 cameraContext.document = form({t_camera_entity: 'camera.door', t_camera_display: '2', t_camera_fit: 'fill', t_camera_every: '10',
-  t_camera_transparency: '0', t_camera_head: 'auto', t_camera_tap: '0', t_camera_large: '0'});
+  t_camera_transparency: '0', t_camera_head: 'auto', t_camera_tap: '0', t_camera_large: '0', t_camera_large_every: '10'});
 sent.clear();
 cameraContext.saveCameraFields('t', {append: (key, value) => sent.set(key, value)});
 cameraContext.document = pasted;
@@ -56,7 +57,7 @@ assert.equal(pasted.value('t_camera_display'), '2', 'a pasted Camera tile keeps 
 const stored = {sensor_entity: 'camera.door', sensor_display_mode: 1, sensor_decimals: 1, image_slideshow_sec: 20,
   key_code: 30, key_modifier: 1 | 2};
 assert.deepEqual({...cameraContext.cameraPictureOptionsOf(stored)},
-  {picture: true, live: false, fit: 'fit', every: 20, transparency: 30, head: 'light', tap: '1', large: '0', shows: ''});
+  {picture: true, live: false, fit: 'fit', every: 20, transparency: 30, head: 'light', tap: '1', large: '0', largeEvery: 20, shows: ''});
 
 // --- Pixel animation ------------------------------------------------------------------------------
 const animation = readRepoFile('src/types/pixelanim/admin.js');

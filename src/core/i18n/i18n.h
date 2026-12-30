@@ -941,6 +941,8 @@ struct Strings {
   const char* camera_tap;
   const char* camera_tap_popup;
   const char* camera_tap_full;
+  // What both show: the camera's video or a picture at the tile's interval.
+  const char* camera_large;
   // The one tile color option (user 2026-10-11): the tile filled with its
   // icon's color.
   const char* tile_fill;

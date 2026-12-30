@@ -128,7 +128,7 @@ function element(id, value = '') {
 }
 for (const field of ['camera_entity', 'camera_display', 'camera_fit', 'camera_every', 'camera_transparency',
                      'camera_transparency_value', 'camera_picture_fields', 'camera_every_row', 'camera_head',
-                     'camera_tap', 'camera_tap_row', 'camera_entries', 'camera_source', 'camera_shows',
+                     'camera_tap', 'camera_tap_row', 'camera_large', 'camera_large_row', 'camera_entries', 'camera_source', 'camera_shows',
                      'tile_title', 'tile_icon']) {
   element('t_' + field);
 }
@@ -140,6 +140,7 @@ const context = {
   CAMERA_HEAD_LIGHT: 2,
   CAMERA_HEAD_DARK: 4,
   CAMERA_LAST_CHOSEN: 8,
+  CAMERA_LARGE_PICTURE: 16,
   CAMERA_SHOWS_LIVE: '2',
   CAMERA_EVERY_LIVE: 1,
   CAMERA_MAX_ENTRIES: 8,
@@ -173,11 +174,27 @@ context.saveCameraFields('t', form);
 assert.deepEqual(Object.fromEntries(form.entries()), {
   camera_entity: 'camera.door', sensor_entity: 'camera.door', camera_entries: 'h\tcamera.door\t\t\tcamera.door\tcamera.door',
   camera_source: 'h', camera_shows: '', camera_display: '1', camera_fit: 'fit',
-  camera_every: '5', camera_transparency: '30', camera_head: 'light', camera_tap: '1'});
+  camera_every: '5', camera_transparency: '30', camera_head: 'light', camera_tap: '1', camera_large: '0'});
 assert.equal(context.cameraOptionFlags({head: 'light', tap: '1'}), 3);
 assert.equal(context.cameraOptionFlags({head: 'dark', tap: '0'}), 4);
 assert.equal(context.cameraOptionFlags({head: 'auto', tap: '0'}), 0);
 assert.equal(context.cameraOptionFlags({head: 'auto', tap: '0', shows: 'last'}), 8);
+// Popup and full screen: the video, or a picture at the tile's interval (#215).
+// The interval stands beside it also where the tile shows its icon only.
+assert.deepEqual([value('camera_large'), hidden('camera_large_row')], ['0', false]);
+for (const picture of [true, false]) {
+  context.loadCameraFields('t', {sensor_entity: 'camera.door', sensor_display_mode: picture ? 1 : 0,
+                                 image_slideshow_sec: 60, key_modifier: 16});
+  assert.deepEqual([value('camera_large'), value('camera_every')], ['1', '60']);
+  assert.deepEqual([hidden('camera_large_row'), hidden('camera_every_row'), hidden('camera_picture_fields')], [false, false, !picture]);
+  const large = new FormData();
+  context.saveCameraFields('t', large);
+  assert.equal(large.get('camera_large'), '1');
+  assert.equal(context.cameraOptionFlags(context.cameraPictureOptionsOf(Object.fromEntries(large.entries()))), 16, 'a draft or copy keeps it');
+}
+elements.get('t_camera_large').value = '0';
+context.syncCameraFields('t');
+assert.equal(hidden('camera_every_row'), true, 'an icon and the video have no interval');
 // The camera's video ("Live"): stored as an interval of 1, which older firmware
 // takes for its shortest; no interval to choose, the other picture rows stay.
 elements.get('t_camera_display').options = ['0', '1', '2'].map(value => ({value, hidden: false}));
@@ -186,6 +203,9 @@ context.loadCameraFields('t', {sensor_entity: 'camera.door', sensor_display_mode
                                image_slideshow_sec: 1, key_code: 0});
 assert.deepEqual([value('camera_display'), value('camera_every')], ['2', '10']);
 assert.deepEqual([hidden('camera_picture_fields'), hidden('camera_every_row'), liveHidden()], [false, true, false]);
+// A tile that plays the video has no interval for a picture: the choice goes.
+elements.get('t_camera_large').value = '1';
+assert.deepEqual([hidden('camera_large_row'), plain(context.cameraPictureOptions('t')).large], [true, '0']);
 const liveForm = new FormData();
 context.saveCameraFields('t', liveForm);
 assert.equal(liveForm.get('camera_display'), '2');
@@ -197,7 +217,7 @@ assert.deepEqual([value('camera_display'), liveHidden()], ['1', true]);
 assert.equal(plain(context.cameraPictureOptionsOf({sensor_display_mode: 0, image_slideshow_sec: 1})).live, false);
 // An image entity sends each new picture at once: no interval.
 context.loadCameraFields('t', {sensor_entity: 'image.vacuum_map', sensor_display_mode: 1});
-assert.equal(hidden('camera_every_row'), true);
+assert.deepEqual([hidden('camera_every_row'), hidden('camera_large_row')], [true, true]);
 // A tile from before the picture (0xFF decimals come as -1): the icon, fill,
 // 10 s, opaque; the picture rows stay hidden.
 context.loadCameraFields('t', {sensor_entity: 'camera.door', sensor_display_mode: 0, sensor_decimals: -1,
@@ -208,7 +228,7 @@ assert.deepEqual([value('camera_display'), value('camera_fit'), value('camera_ev
 assert.equal(hidden('camera_picture_fields'), true);
 assert.deepEqual(plain(context.cameraPictureOptionsOf({sensor_display_mode: 1, sensor_decimals: 2, image_slideshow_sec: 99,
                                                  key_code: 250})),
-  {picture: true, live: false, fit: 'original', every: 10, transparency: 100, head: 'auto', tap: '0', shows: ''});
+  {picture: true, live: false, fit: 'original', every: 10, transparency: 100, head: 'auto', tap: '0', large: '0', shows: ''});
 context.resetCameraFields('t');
 assert.deepEqual([value('camera_entity'), value('camera_display'), value('camera_fit'), value('camera_every'),
                   value('camera_transparency'), value('camera_head'), value('camera_tap')],
@@ -252,7 +272,7 @@ for (const pattern of [
 ]) assert.match(options, pattern);
 
 const handler = readRepoFile('src/types/camera/web_handler.cpp');
-assert.match(handler, /const bool live = display == "2";\s*tile\.sensor_display_mode = live \|\| display == "1" \? camera_picture::kShowPicture : camera_picture::kShowIcon;/);
+assert.match(handler, /const bool live = display == "2";[\s\S]*?tile\.sensor_display_mode = live \|\| display == "1" \? camera_picture::kShowPicture : camera_picture::kShowIcon;/);
 assert.match(handler, /tile\.image_slideshow_sec = live \? bridge_images::kEveryLive : static_cast<uint16_t>\(every\);/);
 assert.match(handler, /tile\.sensor_decimals = placement == "fit"\s*\? bridge_images::kContain\s*: placement == "original" \? bridge_images::kOriginal\s*: bridge_images::kFill;/);
 assert.match(handler, /if \(every < bridge_images::kEveryMin \|\| every > bridge_images::kEveryMax\) every = bridge_images::kEveryDefault;/);
@@ -312,7 +332,13 @@ assert.match(popup, /g_camera_popup->open_full = false;\s*g_camera_popup->close_
 assert.match(popup, /if \(g_camera_popup->shell_skipped\) \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*lv_obj_add_flag\(g_camera_popup->card, LV_OBJ_FLAG_HIDDEN\);\s*finish_camera_popup_open\(init\);/);
 assert.match(popup, /if \(g_camera_popup->open_full && !g_camera_popup->full\) \{\s*reveal_skipped_popup\(g_camera_popup\);\s*open_popup_stream\(g_camera_popup\);/);
 assert.match(popup, /if \(shell_shown\) \{\s*hide_popup_shell\(g_camera_popup->card\);\s*\} else \{[\s\S]*?lv_obj_invalidate\(lv_screen_active\(\)\);/);
-assert.match(handler, /tile\.key_modifier = static_cast<uint8_t>\(\(server\.arg\("camera_tap"\) == "1" \? camera_picture::kTapFullScreen : 0\) \|\s*\(server\.arg\("camera_shows"\) == "last" \? camera_picture::kLastChosen : 0\) \|\s*\(server\.arg\("camera_head"\) == "light"  \? camera_picture::kHeadLight\s*: server\.arg\("camera_head"\) == "dark" \? camera_picture::kHeadDark\s*: 0\)\);/);
+assert.match(handler, /tile\.key_modifier = static_cast<uint8_t>\(\(server\.arg\("camera_tap"\) == "1" \? camera_picture::kTapFullScreen : 0\) \|\s*\(server\.arg\("camera_large"\) == "1" && !live \? camera_picture::kLargePicture : 0\) \|\s*\(server\.arg\("camera_shows"\) == "last" \? camera_picture::kLastChosen : 0\) \|\s*\(server\.arg\("camera_head"\) == "light"  \? camera_picture::kHeadLight\s*: server\.arg\("camera_head"\) == "dark" \? camera_picture::kHeadDark\s*: 0\)\);/);
+// Both large views as pictures: the tile hands its interval to the popup, which names it in the open command.
+assert.match(options, /inline uint8_t large_picture_every\(const Tile& tile\) \{\s*return tile\.type == TILE_CAMERA && \(tile\.key_modifier & kLargePicture\) && !live\(tile\) \? every\(tile\) : 0;\s*\}/);
+assert.match(readRepoFile('src/types/camera/renderer.cpp'), /init\.still_seconds = data->still_seconds;[\s\S]*event_data->still_seconds = camera_picture::large_picture_every\(tile\);/);
+assert.match(popup, /g_camera_popup->still_seconds = init\.still_seconds;/);
+assert.match(popup, /return ctx && ctx->visible && ctx->entity_id\.startsWith\("camera\."\) && !ctx->entity_id\.startsWith\("camera\.ht_"\)\s*\? ctx->still_seconds\s*: 0;/,
+  'an image entity and the Bridge\'s own cameras send each new picture at once');
 const tiles = readRepoFile('src/tiles/runtime/tile_renderer.cpp');
 assert.match(tiles, /if \(grid_type != GridType::SCREENSAVER && camera_picture::head_over_picture\(tile\)\) \{\s*return camera_picture::light_head\(tile\)  \? tile_surface::kLight\s*: camera_picture::dark_head\(tile\) \? tile_surface::kDark\s*: tile_surface::kNone;/,
   'the head follows the design or draws on its fixed surface');
@@ -364,8 +390,10 @@ assert.match(html, /append_switch_choice\(html, tab_id, "camera_fit", tr\.screen
 assert.match(html, /_camera_transparency" min="0" max="100" step="5" value="0">/);
 assert.match(html, /append_switch_choice\(html, tab_id, "camera_head", tr\.camera_head, heads, 3\);/);
 assert.match(html, /append_switch_choice\(html, tab_id, "camera_tap", tr\.camera_tap, taps, 2\);/);
+assert.match(html, /const SwitchChoice larges\[\] = \{\{"0", tr\.camera_live\}, \{"1", tr\.camera_show_picture\}\};\s*append_switch_choice\(html, tab_id, "camera_large", tr\.camera_large, larges, 2\);/);
+assert.equal(html.match(/_camera_every\\"/g)?.length, 2, 'one interval for the tile and the large views');
 assert.doesNotMatch(html, /class="hint"|screensaver_picture_hint/, 'no hint text under the options');
-assert.match(readRepoFile('src/types/switch/admin.js'), /'camera_display', 'camera_fit',\s*'camera_head', 'camera_tap', 'switch_orientation', 'fan_orientation',/);
+assert.match(readRepoFile('src/types/switch/admin.js'), /'camera_display', 'camera_fit',\s*'camera_head', 'camera_tap', 'camera_large', 'switch_orientation', 'fan_orientation',/);
 assert.match(readRepoFile('src/web/admin/tiles/live-preview.js'),
   /applyCameraPicturePreview\(tileElem, cameraPictureOptions\(tab\), halfHeight, \{\s*col: Number\(tileElem\.dataset\.col \|\| 0\),\s*span_w: tileSpan\('span_w'\)\}\);/);
 assert.match(readRepoFile('src/web/admin/tiles/grid-preview.js'),

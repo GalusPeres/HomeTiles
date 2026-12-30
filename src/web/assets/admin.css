@@ -4229,7 +4229,7 @@ select.setup-from:hover { background-color:#333333; }
 #radar_source[aria-invalid="true"] { border-color:var(--danger); }
 /* The choices in the Camera tile's wrappers span the panel like all others, its
    interval stands beside its label like the other single fields. */
-.camera-tile-fields > .switch-choices, [id$="_camera_tap_row"] > .switch-choices, .camera-picture-fields > .switch-choices {
+.camera-tile-fields > .switch-choices, [id$="_camera_tap_row"] > .switch-choices, [id$="_camera_large_row"] > .switch-choices, .camera-picture-fields > .switch-choices {
   display:grid; grid-auto-columns:auto; width:100%; box-sizing:border-box;
 }
 [id$="_camera_every_row"] {

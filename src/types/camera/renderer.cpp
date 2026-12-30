@@ -31,6 +31,8 @@ struct CameraEventData {
   uint32_t bg_color = 0;  // 0: the popup takes its default card
   // A tap opens the full screen straight away (camera_picture::tap_full_screen).
   bool full_screen = false;
+  // Popup and full screen show a picture this often (camera_picture::large_picture_every).
+  uint8_t still_seconds = 0;
   // The tile's entries (camera_entries.h) for the popup's menu.
   String entries;
   // With "last chosen": the record's hash, and the parts that follow a choice.
@@ -87,6 +89,7 @@ static void camera_tile_event_cb(lv_event_t* event) {
   init.icon_color =
       icon ? lv_color_to_u32(lv_obj_get_style_text_color(icon, LV_PART_MAIN)) & 0xFFFFFF : 0xFFFFFF;
   init.full_screen = data->full_screen;
+  init.still_seconds = data->still_seconds;
   init.entries = data->entries;
   init.remember_key = data->remember_key;
   show_camera_popup(init);
@@ -252,6 +255,7 @@ lv_obj_t* render_camera_tile(lv_obj_t* parent,
     event_data->icon_name = icon_name;
     event_data->bg_color = card_color;
     event_data->full_screen = camera_picture::tap_full_screen(tile);
+    event_data->still_seconds = camera_picture::large_picture_every(tile);
     // The popup gets the entries to switch between, and a single entry with
     // its button (#178; user 2026-12-11: one camera with a button showed
     // none).

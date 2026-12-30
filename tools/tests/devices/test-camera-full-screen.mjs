@@ -171,10 +171,14 @@ assert.match(body(popup, 'static void close_camera_popup('), /leave_full_screen\
 const transport = read('src/video/camera_transport.cpp');
 // The quality and, from b504, the camera sound request follow the window.
 for (const fn of ['void mqttPublishCameraFullScreenOpen(', 'void mqttPublishCameraCommand(']) {
-  assert.match(body(mqtt, fn), /\\"chunk\\":%u,\\"window\\":%u%s%s%s,/);
+  assert.match(body(mqtt, fn), /\\"chunk\\":%u,\\"window\\":%u%s%s%s%s,/);
   assert.match(body(mqtt, fn), /camera_quality_field\(quality, sizeof\(quality\)\);/);
-  assert.match(body(mqtt, fn), /static_cast<unsigned>\(transport\.chunk_bytes\),\s*static_cast<unsigned>\(transport\.window\), quality, also, camera_audio_field\(\)\);/);
+  assert.match(body(mqtt, fn), /static_cast<unsigned>\(transport\.chunk_bytes\),\s*static_cast<unsigned>\(transport\.window\), quality, also, still, camera_audio_field\(\)\);/);
+  // A picture every so many seconds in place of the video (#215).
+  assert.match(body(mqtt, fn), /camera_still_field\(still, sizeof\(still\)\);/);
 }
+assert.match(body(mqtt, 'static void camera_still_field('),
+  /const uint8_t seconds = camera_popup_still_seconds\(\);\s*if \(seconds\) snprintf\(out, size, ",\\"still\\":%u", static_cast<unsigned>\(seconds\)\);/);
 // The panel's JPEG quality only where it asks for one (none today: the S3's
 // 5 in b329 looked no different); older Bridges ignore the field.
 assert.match(body(mqtt, 'static void camera_quality_field('), /if \(camera_geometry::kJpegQuality\) \{\s*snprintf\(out, size, ",\\"quality\\":%u",/);

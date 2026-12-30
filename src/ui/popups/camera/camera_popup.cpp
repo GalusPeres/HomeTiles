@@ -221,6 +221,8 @@ struct CameraPopupContext {
   uint16_t full_turn = 0;
   // A stream URL waits until the previous stream's task has ended.
   String pending_url;
+  // A picture every so many seconds in both views, 0: the video.
+  uint8_t still_seconds = 0;
   bool pending_full = false;
   // Back from the full screen: the popup keeps its status until its own
   // stream shows a frame again (no Buffering flash).
@@ -1908,6 +1910,7 @@ void show_camera_popup(const CameraPopupInit& init) {
   g_camera_popup->resuming = false;
   g_camera_popup->open_full = g_open_next_full || init.full_screen;
   g_camera_popup->close_on_leave = init.full_screen;
+  g_camera_popup->still_seconds = init.still_seconds;
   g_camera_popup->shell_skipped = init.full_screen;
   g_open_next_full = false;
   g_camera_popup->entity_id = init.entity_id;
@@ -1996,6 +1999,15 @@ bool camera_popup_is_visible() {
 
 void camera_popup_open_next_in_full_screen(bool full_screen) {
   g_open_next_full = full_screen;
+}
+
+// Only a camera: an image entity and the Bridge's own cameras send each new
+// picture at once.
+uint8_t camera_popup_still_seconds() {
+  const CameraPopupContext* ctx = g_camera_popup;
+  return ctx && ctx->visible && ctx->entity_id.startsWith("camera.") && !ctx->entity_id.startsWith("camera.ht_")
+             ? ctx->still_seconds
+             : 0;
 }
 
 bool camera_popup_is_full_screen() {

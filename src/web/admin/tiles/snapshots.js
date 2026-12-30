@@ -145,7 +145,7 @@
       tile.sensor_decimals = Math.max(0, CAMERA_FITS.indexOf(camera.fit));
       tile.image_slideshow_sec = camera.live ? CAMERA_EVERY_LIVE : camera.every;
       tile.key_code = cameraTransparency(snapshot.camera_transparency);
-      tile.key_modifier = cameraOptionFlags({head: snapshot.camera_head, tap: snapshot.camera_tap, shows: snapshot.camera_shows});
+      tile.key_modifier = cameraOptionFlags(camera);
       tile.camera_entries = snapshot.camera_entries || '';
     }
     for (const kind of ['lock', 'alarm', 'fan', 'vacuum']) {

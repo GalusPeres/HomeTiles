@@ -13,6 +13,8 @@ struct CameraPopupInit {
   // A tile set to open in full screen (types/camera/picture.h): straight to
   // the full screen, and a tap there closes the popup back to the tiles.
   bool full_screen = false;
+  // Both views show a picture every so many seconds; 0: the camera's video.
+  uint8_t still_seconds = 0;
   // A tile with several entries (types/camera/camera_entries.h): the "..." menu
   // switches between them. remember_key: the tile follows the choice ("last
   // chosen", camera_tile_entry_chosen).
@@ -29,6 +31,8 @@ bool camera_popup_is_visible();
 // caller clears it when no camera popup opened.
 void camera_popup_open_next_in_full_screen(bool full_screen);
 bool camera_popup_is_full_screen();
+// The interval the open command names (mqtt_handlers.cpp), 0 for the video.
+uint8_t camera_popup_still_seconds();
 bool camera_popup_is_busy();
 // A rebuilt Camera tile's entries reach an open popup of one of its cameras.
 void camera_popup_follow_entries(const char* record);

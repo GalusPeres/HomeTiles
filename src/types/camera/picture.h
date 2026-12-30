@@ -23,7 +23,8 @@
 //                        follow the design (0), light (1) or dark (2); bit 3:
 //                        with several entries the tile shows the one last
 //                        chosen in the popup (RAM only: the first after a
-//                        restart)
+//                        restart); bit 4: popup and full screen show a
+//                        picture at the camera's interval, not its video
 // Over the direct link only; without it, at half height and until the first
 // picture arrives the tile shows its icon and title as before.
 namespace camera_picture {
@@ -35,6 +36,7 @@ constexpr uint8_t kTapFullScreen = 0x01;
 constexpr uint8_t kHeadLight = 0x02;
 constexpr uint8_t kHeadDark = 0x04;
 constexpr uint8_t kLastChosen = 0x08;
+constexpr uint8_t kLargePicture = 0x10;
 // The title's distance to the visible end of its pill (480 scale; user
 // 2026-12-11: a little more than 12 after the last letter or the dots).
 constexpr int kTitlePad = 16;
@@ -69,6 +71,13 @@ inline uint8_t transparency(const Tile& tile) {
 inline bool tap_full_screen(const Tile& tile) {
   return tile.type == TILE_CAMERA && (tile.key_modifier & kTapFullScreen) &&
          (is_camera(tile.sensor_entity) || is_image(tile.sensor_entity));
+}
+
+// The seconds between two pictures in the popup and the full screen (#215: a
+// webcam one only looks at), 0 for the camera's video. A tile that plays the
+// video itself has no interval.
+inline uint8_t large_picture_every(const Tile& tile) {
+  return tile.type == TILE_CAMERA && (tile.key_modifier & kLargePicture) && !live(tile) ? every(tile) : 0;
 }
 
 inline bool last_chosen(const Tile& tile) { return (tile.key_modifier & kLastChosen) != 0; }

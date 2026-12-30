@@ -3503,6 +3503,15 @@ static void camera_other_view_field(char* out, size_t size, bool full) {
            static_cast<unsigned>(turn), camera_geometry::kFullFit);
 }
 
+// Only a picture every so many seconds, for a tile that wants no video in the
+// popup and the full screen (#215). Bridges before v0.9.14b15 leave it aside
+// and send the video.
+static void camera_still_field(char* out, size_t size) {
+  out[0] = '\0';
+  const uint8_t seconds = camera_popup_still_seconds();
+  if (seconds) snprintf(out, size, ",\"still\":%u", static_cast<unsigned>(seconds));
+}
+
 void mqttPublishCameraFullScreenOpen(const char* entity_id, uint8_t fps,
                                      uint16_t width, uint16_t height,
                                      uint16_t turn_cw) {
@@ -3520,19 +3529,21 @@ void mqttPublishCameraFullScreenOpen(const char* entity_id, uint8_t fps,
   camera_quality_field(quality, sizeof(quality));
   char also[48];
   camera_other_view_field(also, sizeof(also), true);
-  char payload[432];
+  char still[16];
+  camera_still_field(still, sizeof(still));
+  char payload[448];
   snprintf(payload, sizeof(payload),
            "{\"entity_id\":\"%s\",\"command\":\"open\","
            "\"width\":%u,\"height\":%u,\"fps\":%u,"
            "\"view\":\"full\",\"rotate\":%u,\"fit\":\"%s\","
-           "\"chunk\":%u,\"window\":%u%s%s%s,"
+           "\"chunk\":%u,\"window\":%u%s%s%s%s,"
            "\"transport\":\"tcp-ack-v1\",\"protocol_version\":1}",
            entity_id, static_cast<unsigned>(width),
            static_cast<unsigned>(height),
            static_cast<unsigned>(fps ? fps : camera_geometry::kFps),
            static_cast<unsigned>(turn_cw), camera_geometry::kFullFit,
            static_cast<unsigned>(transport.chunk_bytes),
-           static_cast<unsigned>(transport.window), quality, also, camera_audio_field());
+           static_cast<unsigned>(transport.window), quality, also, still, camera_audio_field());
   const bool queued =
       networkManager.mqttEnqueuePublishPriority(topic, payload, false);
   Serial.printf("[Camera] command open full screen %ux%u -> %s (%s)\n",
@@ -3568,18 +3579,20 @@ void mqttPublishCameraCommand(const char* entity_id, const char* command,
   }
 
   const char* action = (command && *command) ? command : "open";
-  char payload[456];
+  char payload[472];
   if (strcmp(action, "open") == 0) {
     const camera_transport::Request transport = camera_transport::request();
     char quality[24];
     camera_quality_field(quality, sizeof(quality));
     char also[48];
     camera_other_view_field(also, sizeof(also), false);
+    char still[16];
+    camera_still_field(still, sizeof(still));
     // "box": a still camera's frames take their own shape within it.
     snprintf(payload, sizeof(payload),
              "{\"entity_id\":\"%s\",\"command\":\"%s\","
              "\"width\":%u,\"height\":%u,\"box\":[%u,%u],\"fps\":%u,"
-             "\"chunk\":%u,\"window\":%u%s%s%s,"
+             "\"chunk\":%u,\"window\":%u%s%s%s%s,"
              "\"transport\":\"tcp-ack-v1\",\"protocol_version\":1}",
              entity_id, action,
              camera_geometry::kWidth,
@@ -3588,7 +3601,7 @@ void mqttPublishCameraCommand(const char* entity_id, const char* command,
              camera_geometry::kBoxHeight,
              fps ? fps : camera_geometry::kFps,
              static_cast<unsigned>(transport.chunk_bytes),
-             static_cast<unsigned>(transport.window), quality, also, camera_audio_field());
+             static_cast<unsigned>(transport.window), quality, also, still, camera_audio_field());
   } else {
     snprintf(payload, sizeof(payload),
              "{\"entity_id\":\"%s\",\"command\":\"%s\"}",

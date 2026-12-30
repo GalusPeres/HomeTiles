@@ -8,9 +8,9 @@
 // One source per tile, under it its entries (types/camera/camera_entries.h, drawn
 // by types/camera/admin.js): cameras and images of Home Assistant, rain radar
 // places or webcams. Below them what applies to the tile: with "Picture" it shows
-// the Bridge's picture of its entry (picture.h), its placement, a camera's
-// interval, the colors and transparency of the circle and the title pill; a tap
-// opens the popup or the full screen. The editor shows those rows only where they
+// the Bridge's picture of its entry (picture.h), its placement, the colors and
+// transparency of the circle and the title pill; a tap opens the popup or the
+// full screen, which show the camera's video or a picture at its interval. The editor shows those rows only where they
 // apply (syncCameraFields). Laid out like every tile, only with more entities (user
 // 2026-11-06): source and entries in the head under Type, where a tile's entity
 // stands (data-tile-place, type-selection.js placeTileTypeParts), the options under
@@ -48,6 +48,16 @@ void append_camera_fields_html(String& html, const String& tab_id) {
   const SwitchChoice taps[] = {{"0", tr.camera_tap_popup}, {"1", tr.camera_tap_full}};
   append_switch_choice(html, tab_id, "camera_tap", tr.camera_tap, taps, 2);
   html += "              </div>\n";
+  // What the popup and the full screen show (#215), and the interval of every
+  // picture of a camera; an image entity sends each new one at once.
+  html += "              <div id=\"" + tab_id + "_camera_large_row\" class=\"hidden\">\n";
+  const SwitchChoice larges[] = {{"0", tr.camera_live}, {"1", tr.camera_show_picture}};
+  append_switch_choice(html, tab_id, "camera_large", tr.camera_large, larges, 2);
+  html += "              </div>\n              <div id=\"" + tab_id + "_camera_every_row\" class=\"hidden\"><label for=\"" +
+          tab_id + "_camera_every\">";
+  appendHtmlEscaped(html, tr.screensaver_picture_every);
+  html += "</label><input type=\"number\" id=\"" + tab_id +
+          "_camera_every\" min=\"3\" max=\"60\" step=\"1\" value=\"10\"></div>\n";
   html += R"html(              <div id=")html";
   html += tab_id;
   html += R"html(_camera_picture_fields" class="camera-picture-fields hidden">
@@ -59,17 +69,7 @@ void append_camera_fields_html(String& html, const String& tab_id) {
   const SwitchChoice heads[] = {
       {"auto", tr.camera_head_auto}, {"dark", tr.camera_head_dark}, {"light", tr.camera_head_light}};
   append_switch_choice(html, tab_id, "camera_head", tr.camera_head, heads, 3);
-  // A camera's interval; an image entity sends each new picture at once.
-  html += R"html(              <div id=")html";
-  html += tab_id;
-  html += R"html(_camera_every_row" class="hidden"><label for=")html";
-  html += tab_id;
-  html += R"html(_camera_every">)html";
-  appendHtmlEscaped(html, tr.screensaver_picture_every);
-  html += R"html(</label><input type="number" id=")html";
-  html += tab_id;
-  html += R"html(_camera_every" min="3" max="60" step="1" value="10"></div>
-              <label class="tile-radius-control camera-transparency-control"><span>)html";
+  html += R"html(              <label class="tile-radius-control camera-transparency-control"><span>)html";
   appendHtmlEscaped(html, tr.camera_head_transparency);
   html += R"html(</span><input type="range" id=")html";
   html += tab_id;

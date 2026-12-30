@@ -14,7 +14,7 @@ Last reviewed: 2026-12-30
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114): `GET /api/link`. NTP blocked: Bridge (#211, `bridge_clock.h`).
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b39`.
+- Test builds: `v0.9.14b40`.
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -24,7 +24,7 @@ Last reviewed: 2026-12-30
 - v0.9.13, HW pending where not named: Camera tile video (V2/S3/4B ok), night mode #75 (`night_mode.h`; JC8012 V3 ok), import fits smaller displays (`import-fit.js`). Page with finger (`display_slide.h`): Display switch, on, all; engine always; P4 v3.x (#193): `p4_work_pages.h`, WS 5, JC8012 V3 ok. Lists (`list_glide.h`, V2/S3 b13 ok): the panel moves them, always; bounce S3 pending. Sliders `drag_frames`, untorn cursor: all. Direct touch: Guition S3, other 480x480 GT911 S3 after 3 matches. I/O: buttons/encoders, DHT, LED strips (`local_devices`). #204: S3 relays 40/2/1.
 - Vacuum tile 29 (#50), Bridge level 6; V2 HW ok.
 - #166 JC1060F570C (ESP32-S31): `build.flash_size=16MB`; chip 32; ROM names beat ours (`test-rom-names`); camera/slide ok. #201 JC1060 V3: 48 MHz, standby = light, pending; other clocks: `5c48ffcd`, out.
-- Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `flow_entities`, 7th field popup button (#178); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
+- Camera tile (v0.9.8, `camera_entries.h`): one source, entries in `flow_entities`, 7th field popup button (#178), large views as stills (#215); Bridge makes `camera.ht_*`. Head: circle + card-color pill.
 - Power flow tile 28: nodes in `flow_entities` (lines 6/7 second sensor, 8-12 consumers, icon after a tab), options in key_code; HW ok.
 - Media: layout `sensor_display_mode` 0 left/1 centre; controls by HA feature; menu row on/off, stop, lists (#179); volume `volume_curve.h`; tile extras in `key_code`.
 - #119 (Guition V1): Helix (`src/audio/helix_mp3`), TLS in PSRAM. Bridge speaker audio (`docs-dev/audio-stream.md`): mono PCM over the camera tcp-ack listener (`HTAUD/1`), HW ok; lip-synced camera sound b507 ok, b508 pending.
@@ -72,7 +72,7 @@ Last reviewed: 2026-12-30
 - S3 flash writes: pixel clock stopped (`rgb_pause.*`; b66 ok); rest dark; stopped or shifted pictures restart (`rgb_stream_check.h`, `rgb_place.h`, HW pending).
 - S3 mallocs > 32 B: PSRAM.
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; glyphs unpacked once (`glyph_cache.c`); a missing file downloads once from its release.
-- `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0 (caches `hometiles-idf6-*`).
+- `-fno-exceptions` (-300 KiB), unused LVGL widgets off, LVGL 9.6.0.
 - Nav preload (S3 max 3 grids), S3 PCLK 12 MHz; P4 DSI: `p4_dsi_ui_ppa` + band copy (Tab5, 4B own).
 
 ## Camera
@@ -86,11 +86,11 @@ Last reviewed: 2026-12-30
 
 - One color rule (b378): color always from the icon; per tile only "Ausfuellen" (`tileFills`); own color only Clock/Text/Pixelanim; Light/Climate/Cover popups take the tile card and surface (b736/b789); light theme: filled tile kJewel, frame line per `frame_line`.
 - Radius fixed: `tile_radius::kDefault`, circle 25 %. Colors from `tone_color.h` (OKLCH); presses without theme recolor.
-- Half-grid: Sensor/Binary/Energy/Switch height 0.5, width >= 1 by 0.5; V7 size unchanged. Open: value fonts 32/40 clip in half tiles.
+- Half-grid: Sensor/Binary/Energy/Switch height 0.5, width >= 1 by 0.5. Open: value fonts 32/40 clip in half tiles.
 - Titles: beside the icon, two lines, 255 bytes (`page_texts.h`).
 - Layouts (`grid_layout.h`): classic, head bar landscape, upright; NVS `layout`; places `/_tile_grids/layouts.json`; folder entries (`grid_slots.h`, max 64), full storage blocks Save (`layoutStorageFull`); backups hold all three, import takes those its grid holds.
 - One look (b300): popup card margin 0, tiles one grid gap from the edge; popup header follows the head bar rule (`popup_layout.h`); card shadow width follows the radius (LVGL shadow cache, `shadow_width_for`, max 28 px).
-- Upright: P4 panels upright under a landscape profile draw it directly (`drawUpright`); JC1060/7B upright, JC4880 landscape (b368) compile only.
+- Upright: P4 panels upright under a landscape profile draw it directly (`drawUpright`); JC1060/7B upright, JC4880 landscape compile only.
 - Light theme: `ui_theme` roles + `SurfaceScope`; popups take the opener's surface. Screensaver Dark/Light: own screen (`tile_screen.h`), fills/popups like pages; b655 HW pending. LVGL objects clear on delete.
 - Settings: 4 pages, Display with a Sound group on speaker boards; setup in the popup card.
 - Lights (#130): HA colors in both themes; Fill fills while on (white grey); Switch tiles off unfilled.

@@ -3,6 +3,7 @@
 // which did nothing any more with a head bar): up from the bottom edge one level
 // up, to the right back, down from the top Settings where no head bar has its
 // cards there. The rule (swipe_gestures.h) runs natively; the panel uses it.
+// All of them together can be switched off in the Global tab (user 2026-12-30).
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
@@ -18,15 +19,22 @@ const output = compileAndRun({
 #include "src/core/config/swipe_gestures.h"
 using namespace swipe_gestures;
 int main() {
-  for (bool head_bar : {false, true}) {
-    uint8_t a[kEdgeCount];
-    actions(head_bar, a);
-    std::printf("%u%u%u%u ", a[0], a[1], a[2], a[3]);
+  for (bool swipes : {true, false}) {
+    for (bool hidden : {false, true}) {
+      for (bool head_bar : {false, true}) {
+        uint8_t a[kEdgeCount];
+        actions(head_bar, swipes, hidden, a);
+        std::printf("%u%u%u%u ", a[0], a[1], a[2], a[3]);
+      }
+    }
   }
 }
 `});
 // Actions per edge: left, right, top, bottom (0 none, 1 Settings, 2 Home, 3 Back).
-if (output !== null) assert.equal(output.trim(), '3013 0003', 'classic, then with the head bar');
+if (output !== null) {
+  assert.equal(output.trim(), '3013 0003 3013 0003 0000 0000 0010 0000',
+    'classic, then with the head bar; the same with the Settings tile put away; off: nothing, but the only way to Settings stays');
+}
 
 // --- The panel ------------------------------------------------------------------------------------
 const ui = read('src/ui/ui_manager.cpp');
@@ -65,6 +73,39 @@ assert.ok(ui.includes('static constexpr uint8_t kSettingsTab = 3;') && ui.includ
 const settingsScreen = read('src/ui/tabs/settings/settings_screen.cpp');
 assert.match(settingsScreen, /bool overlay_open\(\) \{\n  return settings_parts::options_open\(\) \|\| g_dialog != Dialog::None \|\| settings_entry::is_open\(\) \|\|\n\s*settings_model::setup_step\(\) >= 0;\n\}/);
 assert.ok(read('src/ui/tabs/settings/settings_parts.cpp').includes('bool options_open() { return g_options.overlay != nullptr; }'));
+
+// --- Switched off ---------------------------------------------------------------------------------
+// Everything that swipes asks the one switch; the way out of the screensaver
+// stays, and the pages stay in reach by their overview.
+assert.ok(ui.includes('static bool swipes_on() { return configManager.getConfig().swipes; }'));
+assert.ok(ui.includes('swipe_gestures::actions(grid_layout::head_bar(), swipes_on(), configManager.getConfig().settings_tile_hidden, out);'));
+assert.equal(ui.match(/swipe_gestures::actions\(/g).length, 1, 'no swipe goes past the switch');
+for (const marker of [
+  'const bool closes_status = swipes_on() && over_status &&',
+  'const bool page_swipe =\n        swipes_on() && !drags_itself && !over_status &&',
+  'const bool head_pull = swipes_on() && tab == 0 && !drags_itself && home_bar::in_head(point.y);',
+]) assert.ok(press.includes(marker), `Switched off: ${marker}`);
+const popupPress = ui.slice(ui.indexOf('void UIManager::armPopupGesture('), ui.indexOf('void UIManager::processPopupSwipeMotion('));
+for (const marker of [
+  'const bool head_pull = swipes_on() && !over_saver && home_bar::in_head(point.y);',
+  'const bool close_swipe =\n      swipes_on() && !owned.sideways &&',
+]) assert.ok(popupPress.includes(marker), `Switched off over a popup: ${marker}`);
+assert.ok(read('src/ui/tabs/tiles/home_bar.cpp').includes('if (count >= 2 && (config.head_overview || !config.swipes)) {'),
+  'without swipes a tap always opens the overview of the pages');
+const config = read('src/core/config/config_manager.cpp');
+for (const marker of [
+  'a.swipes == b.swipes &&',
+  'config.swipes = prefs.getBool("swipes", true);',
+  'prefs.putBool("swipes", normalized.swipes);',
+  'bool ConfigManager::saveSwipes(bool enabled) { return saveHeadSwitch(config.swipes, "swipes", enabled); }',
+]) assert.ok(config.includes(marker), `Stored: ${marker}`);
+assert.equal(config.match(/  config\.swipes = true;/g).length, 2, 'on from the start');
+assert.match(read('src/web/server/handlers/web_admin_handlers.cpp'),
+  /\} else if \(part == "swipes"\) \{[\s\S]{0,200}?saved = configManager\.saveSwipes\(enabled\);/);
+const html = read('src/web/server/render/web_admin_html.cpp');
+const globalPanel = html.slice(html.indexOf('  String global_panel;'), html.indexOf('  String head_panel;'));
+assert.match(globalPanel, /class=\\"head-bar-swipes\\" type=\\"checkbox\\" "\s*"onchange=\\"saveHeadSwitch\('swipes', this\.checked\)\\"";\s*if \(display\.swipes\) global_panel \+= " checked";/);
+assert.ok(globalPanel.includes('appendHtmlEscaped(global_panel, tr.swipes_label);'));
 
 // --- Nothing to choose ----------------------------------------------------------------------------
 for (const [file, gone] of [

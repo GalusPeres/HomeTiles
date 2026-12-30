@@ -485,11 +485,12 @@ void build(lv_obj_t* grid, uint16_t folder_id) {
   // the dots under it (create_nav). On Home and its pages a press there
   // shows a pill as high as the X's box and opens the pages' overview
   // (dots_event); without the overview (Global tab "Kopfleiste", user
-  // 2026-10-13) the dots only show the page, a swipe still turns it.
+  // 2026-10-13) the dots only show the page, a swipe still turns it. With the
+  // swipes off the overview is the only way to the pages: it stays.
   uint16_t pages[tile_layouts::kMaxPages];
   const int count = page >= 0 ? static_cast<int>(tile_layouts::pages(pages)) + 1 : 0;
   lv_obj_t* press = nullptr;
-  if (count >= 2 && config.head_overview) {
+  if (count >= 2 && (config.head_overview || !config.swipes)) {
     press = plain(bar);
     lv_obj_set_style_radius(press, LV_RADIUS_CIRCLE, 0);
     // The cards' color it opens (status card, pages overview), under the

@@ -19,6 +19,9 @@ const take = (start) => {
 // The page goes with the finger to the same place.
 assert.match(manager, /if \(access_gesture_action == swipe_gestures::kBack && !status_menu::is_open\(\) && slideFromEdge\(input, oneBack\(\), released\)\) return;/);
 
+const switchOff = manager.slice(manager.indexOf('static bool swipes_on()'), manager.indexOf('// An armed swipe inside the screen that turns the page'));
+assert.match(switchOff, /^static bool swipes_on\(\)[\s\S]*static void swipe_actions\(/);
+
 const out = compileAndRun({
   label: 'one level up',
   harness: String.raw`
@@ -34,6 +37,7 @@ void lv_indev_wait_release(lv_indev_t*) {}
 void lv_indev_reset(lv_indev_t*, void*) {}
 struct { template <typename... A> void printf(const char*, A...) {} void println(const char*) {} } Serial;
 bool g_head_bar = true;
+struct { struct Config { bool swipes = true, settings_tile_hidden = false; } config; const Config& getConfig() const { return config; } } configManager;
 // Home 0; the pages 3 and 7, the second one's tile lies in folder 5; folder 5
 // on page 3, folder 6 in it.
 struct {
@@ -46,6 +50,7 @@ namespace tile_layouts { int page_number(uint16_t f) { return f == 0 ? 0 : f == 
 namespace scroll_lock { bool scrolls_upright(const lv_indev_t*) { return false; } }
 namespace home_bar { void cancel_press() {} bool in_head(int32_t y) { return y < 60; } }
 namespace grid_layout { bool head_bar() { return g_head_bar; } int32_t screen_w() { return 480; } int32_t screen_h() { return 480; } }
+${switchOff}
 struct lv_obj_t {}; struct lv_event_t {};
 using lv_event_cb_t = void (*)(lv_event_t*);
 enum { LV_EVENT_PRESSING, LV_EVENT_DELETE };
@@ -88,9 +93,9 @@ struct UIManager {
   // A finger that comes down at an edge, as the press handler arms it.
   void swipe(uint8_t edge) {
     uint8_t actions[swipe_gestures::kEdgeCount];
-    swipe_gestures::actions(g_head_bar, actions);
+    swipe_actions(actions);
     access_gesture_edge = edge; access_gesture_action = actions[edge]; access_gesture_tab = active_tab_index;
-    access_gesture_eligible = true; access_gesture_triggered = false; access_over_popup = g_popup;
+    access_gesture_eligible = actions[edge] != swipe_gestures::kOff; access_gesture_triggered = false; access_over_popup = g_popup;
     home_stood = active_tab_index == 0 && tileConfig.active == 0 && !g_overview && !g_status && !g_popup;
     access_gesture_start = g_now = edge == 3 ? lv_point_t{240, 470} : lv_point_t{4, 240};
     lv_indev_t input;
@@ -128,6 +133,16 @@ int main() {
   g_head_bar = false;
   tileConfig.active = 6; g_popup = true; line("classic", 5);
   tileConfig.active = 5; line("side", 3, 0);
+  // Switched off (Global tab, user 2026-12-30): no swipe does anything, over a
+  // popup neither.
+  configManager.config.swipes = false;
+  tileConfig.active = 5; line("off, side", 2, 0);
+  for (bool bar : {true, false}) {
+    g_head_bar = bar;
+    tileConfig.active = 6; g_popup = true; line("off, popup", 2);
+    tileConfig.active = 3; line("off, page", 2);
+    line("off, home", 2);
+  }
 }
 `,
 });
@@ -142,6 +157,9 @@ if (out !== null) {
     'status at home: 0 status > 0 > saver',
     'classic: 6 popup > 6 > 5 > 3 > 0 > saver',
     'side: 5 > 3 > 0 > 0',
+    'off, side: 5 > 5 > 5',
+    ...['popup: 6 popup > 6 popup > 6 popup', 'page: 3 > 3 > 3', 'home: 0 > 0 > 0',
+      'popup: 6 popup > 6 popup > 6 popup', 'page: 3 > 3 > 3', 'home: 0 > 0 > 0'].map(line => `off, ${line}`),
   ]);
 }
 console.log('Swipe up: a popup, a folder, a page, Home, the screensaver, one after the other');

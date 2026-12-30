@@ -159,6 +159,7 @@ admin-global | The Global tab | Global tab with tile borders, layout and theme
 The **Global** tab applies to the whole panel:
 
 - **Tile borders:** a thin line around the tiles.
+- **Swipe gestures:** switched off, the panel only reacts to taps. The page's name then opens the overview of all pages, the clock the status card.
 - **Layout:** landscape, portrait or classic, see [Layouts](#layouts).
 - **Theme:** **Dark**, **Light** or **Automatic** (light by day, dark at night), also for the Web Admin.
 ::: end

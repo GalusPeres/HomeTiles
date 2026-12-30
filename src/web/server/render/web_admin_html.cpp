@@ -1054,6 +1054,11 @@ static void appendTileTabHTML(
     if (display.tile_borders) global_panel += " checked";
     global_panel += "> ";
     appendHtmlEscaped(global_panel, tr.screensaver_tile_border);
+    global_panel += "</label><label class=\"inline-checkbox\"><input class=\"head-bar-swipes\" type=\"checkbox\" "
+                    "onchange=\"saveHeadSwitch('swipes', this.checked)\"";
+    if (display.swipes) global_panel += " checked";
+    global_panel += "> ";
+    appendHtmlEscaped(global_panel, tr.swipes_label);
     global_panel += "</label>";
 
     // The layout (grid_layout.h): a field like the tile color, its pen opens

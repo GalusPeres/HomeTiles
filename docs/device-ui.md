@@ -28,6 +28,8 @@ screen-home | | Home page of a 10-inch panel with numbers on its parts
 
 In the classic layout, which has no head bar, a swipe from the top edge opens Settings and one from the left edge goes back.
 
+If you'd rather only tap, switch off **Swipe gestures** in the Web Admin under [Global](web-admin.md#global-settings).
+
 Whether a tap or a long press opens the popup, you choose for every tile in the Web Admin under **Open popup**.
 
 <a id="head-bar-and-pages"></a>

@@ -13,6 +13,11 @@
 //  Top:    Settings, where no head bar has the pages' overview and the status
 //          card there.
 //  Right:  nothing of its own; with the head bar the next page.
+//
+// All of them can be switched off together (Web Admin, Global tab, user
+// 2026-12-30): then only a tap leads anywhere. The swipe from the top stays
+// where nothing else on the panel leads to Settings: no head bar and the
+// Settings tile put away.
 namespace swipe_gestures {
 
 enum Action : uint8_t { kOff = 0, kSettings = 1, kHome = 2, kBack = 3 };
@@ -23,11 +28,11 @@ inline constexpr uint8_t kEdgeOff = 4;
 // What new panels store as the edge of Settings (settings_access_record.h).
 inline constexpr uint8_t kDefaultSettingsEdge = 2;
 
-inline void actions(bool head_bar, uint8_t out[kEdgeCount]) {
-  out[0] = head_bar ? kOff : kBack;
+inline void actions(bool head_bar, bool swipes, bool settings_tile_hidden, uint8_t out[kEdgeCount]) {
+  out[0] = swipes && !head_bar ? kBack : kOff;
   out[1] = kOff;
-  out[2] = head_bar ? kOff : kSettings;
-  out[kBottomEdge] = kBack;
+  out[2] = !head_bar && (swipes || settings_tile_hidden) ? kSettings : kOff;
+  out[kBottomEdge] = swipes ? kBack : kOff;
 }
 
 // The way out of the screensaver (user 2026-12-23): down, against the swipe that

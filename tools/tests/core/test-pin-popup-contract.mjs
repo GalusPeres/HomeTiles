@@ -126,7 +126,7 @@ for (const marker of [
   'void UIManager::lockProtectedAccess()',
   'tileConfig.isFolderPinEnabled(folder_id)',
   'tiles_switch_to_folder(TileConfig::rootFolderId())',
-  'swipe_gestures::actions(grid_layout::head_bar(), actions);',
+  'swipe_actions(actions);',
   'createSettingsGestureZone();',
   'static constexpr int kSettingsGestureCaptureWidth = popup_layout::scale(56);',
   'int32_t nearest = kSettingsGestureCaptureWidth;',

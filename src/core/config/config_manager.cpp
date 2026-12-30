@@ -65,6 +65,7 @@ static bool persisted_config_equal(const DeviceConfig& a,
          a.head_messages == b.head_messages &&
          a.head_timers == b.head_timers &&
          a.head_mic_dot == b.head_mic_dot &&
+         a.swipes == b.swipes &&
          strcmp(a.radar_source, b.radar_source) == 0 &&
          strcmp(a.head_title, b.head_title) == 0 &&
          strcmp(a.head_icon, b.head_icon) == 0 &&
@@ -273,6 +274,7 @@ ConfigManager::ConfigManager() {
   config.head_messages = true;
   config.head_timers = true;
   config.head_mic_dot = true;
+  config.swipes = true;
   config.theme = 0;
   config.theme_auto_last = 0;
   config.display_rotated_180 = false;
@@ -429,6 +431,7 @@ bool ConfigManager::load() {
   config.head_messages = prefs.getBool("head_messages", true);
   config.head_timers = prefs.getBool("head_timers", true);
   config.head_mic_dot = prefs.getBool("head_mic_dot", true);
+  config.swipes = prefs.getBool("swipes", true);
   config.radar_source[0] = '\0';
   if (prefs.isKey("radar_source")) prefs.getString("radar_source", config.radar_source, sizeof(config.radar_source));
   config.head_title[0] = '\0';
@@ -774,6 +777,7 @@ bool ConfigManager::save(const DeviceConfig& cfg) {
   prefs.putBool("head_messages", normalized.head_messages);
   prefs.putBool("head_timers", normalized.head_timers);
   prefs.putBool("head_mic_dot", normalized.head_mic_dot);
+  prefs.putBool("swipes", normalized.swipes);
   prefs.putString("radar_source", normalized.radar_source);
   prefs.putString("head_title", normalized.head_title);
   prefs.putString("head_icon", normalized.head_icon);
@@ -1078,6 +1082,8 @@ bool ConfigManager::saveHeadMicDot(bool enabled) {
   return saveHeadSwitch(config.head_mic_dot, "head_mic_dot", enabled);
 }
 
+bool ConfigManager::saveSwipes(bool enabled) { return saveHeadSwitch(config.swipes, "swipes", enabled); }
+
 bool ConfigManager::savePageSlide(bool enabled) { return saveHeadSwitch(config.page_slide, "page_follow", enabled); }
 
 bool ConfigManager::saveHaSetup(bool enabled) { return saveHeadSwitch(config.ha_setup, "ha_setup", enabled); }
@@ -1349,6 +1355,7 @@ void ConfigManager::clear() {
   config.head_messages = true;
   config.head_timers = true;
   config.head_mic_dot = true;
+  config.swipes = true;
   config.night = night_mode::kDefaults;
   config.page_slide = true;
   config.ha_setup = false;

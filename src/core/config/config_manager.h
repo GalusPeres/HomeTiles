@@ -119,6 +119,8 @@ struct DeviceConfig {
   bool head_messages = true;
   bool head_timers = true;
   bool head_mic_dot = true;
+  // The swipes of the screen, all of them (swipe_gestures.h, Global tab).
+  bool swipes = true;
   // Home's own title and icon in its head (the head bar tab, user
   // 2026-10-13); empty = "Home" in the panel's language and the house.
   char head_title[32];
@@ -222,6 +224,7 @@ public:
   bool saveHeadMessages(bool enabled);
   bool saveHeadTimers(bool enabled);
   bool saveHeadMicDot(bool enabled);
+  bool saveSwipes(bool enabled);
   // Home's own head title and icon (empty = automatic), stored at once.
   bool saveHomeHead(const String& title, const String& icon);
   bool saveRadarSource(const String& url);

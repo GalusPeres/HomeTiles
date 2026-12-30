@@ -38,7 +38,7 @@ const arm = slice(manager, 'void UIManager::armPopupGesture(', '\n}\n');
 assert.match(arm, /actions\[static_cast<uint8_t>\(SettingsRevealEdge::Left\)\] = swipe_gestures::kOff;/);
 assert.match(arm, /const bool own = candidate < 2 \? owned\.sideways : owned\.upright;/);
 assert.match(arm, /candidate < swipe_gestures::kEdgeCount && !over_saver;/);
-assert.match(arm, /const bool head_pull = !over_saver && home_bar::in_head\(point\.y\);/);
+assert.match(arm, /const bool head_pull = swipes_on\(\) && !over_saver && home_bar::in_head\(point\.y\);/);
 // The popup does not cut a card's areas along its own edge, also in the
 // refresh after the card went: cut, they were narrow pieces the P4 copies
 // on the CPU, and the card came up and went in steps.
@@ -46,7 +46,7 @@ const coverSource = read('src/ui/shared/card_cover.cpp');
 assert.match(coverSource, /bool take_card_area\(lv_area_t\* out\) \{\s*if \(lv_obj_t\* card = shown_card\(\)\) \{\s*\*out = outer_area\(card\);\s*return true;\s*\}\s*if \(!g_gone\) return false;\s*g_gone = false;/);
 assert.match(coverSource, /void gone\(lv_obj_t\* card\) \{[\s\S]*?g_gone_area = outer_area\(card\);\s*g_gone = true;/);
 assert.match(read('src/ui/popups/popup_shell.cpp'), /const bool card = card_cover::take_card_area\(&card_area\);[\s\S]*?if \(card && area\.x1 >= card_area\.x1 && area\.y1 >= card_area\.y1 && area\.x2 <= card_area\.x2 &&\s*area\.y2 <= card_area\.y2\) \{[\s\S]*?outside\[out\+\+\] = area;\s*continue;/);
-assert.match(arm, /const bool close_swipe =\s*!owned\.sideways && !touch_drag::missed_control\(point, popup_shell_root\(\), settings_gesture_pressed_object_event_cb,\s*kSettingsGestureCaptureWidth\);/);
+assert.match(arm, /const bool close_swipe =\s*swipes_on\(\) && !owned\.sideways && !touch_drag::missed_control\(point, popup_shell_root\(\), settings_gesture_pressed_object_event_cb,\s*kSettingsGestureCaptureWidth\);/);
 assert.match(arm, /if \(edge == swipe_gestures::kEdgeOff && !close_swipe && !head_pull\) return;/);
 assert.match(arm, /access_over_popup = true;\s*access_page_swipe = close_swipe;/);
 assert.match(arm, /touch_drag::owned\(pressed_object, popup_shell_root\(\), settings_gesture_pressed_object_event_cb\)/);

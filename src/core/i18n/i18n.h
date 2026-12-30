@@ -357,6 +357,8 @@ struct Strings {
   const char* screensaver_tile_shadow;
   const char* tile_fractional_type_hint;
   const char* screensaver_tile_border;
+  // The switch for every swipe in the Global tab (swipe_gestures.h).
+  const char* swipes_label;
   // The gesture menu in the Global tab (swipe_gestures.h).
   // The theme field (ui_theme.h) and its choices; a tile's own Design field
   // offers the same three.

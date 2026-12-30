@@ -803,6 +803,10 @@ void WebAdminServer::handleSaveHeadSwitch() {
     saved = configManager.saveHeadTimers(enabled);
   } else if (part == "mic-dot") {
     saved = configManager.saveHeadMicDot(enabled);
+  } else if (part == "swipes") {
+    // The Global tab's switch: the heads follow, their overview stays on a
+    // tap without swipes (home_bar.cpp).
+    saved = configManager.saveSwipes(enabled);
   } else {
     sendJsonError(server, 400, "Unknown head part");
     return;

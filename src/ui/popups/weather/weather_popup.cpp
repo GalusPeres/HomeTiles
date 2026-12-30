@@ -22,6 +22,7 @@
 #include "src/core/power/power_manager.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
 #include "src/tiles/icons/mdi_icons.h"
+#include "src/types/weather/tile_layout.h"
 #include "src/types/weather/weather_icons.h"
 #include "src/ui/shared/theme_schedule.h"
 #include "src/types/weather/weather_sensors.h"
@@ -2629,7 +2630,7 @@ static void fit_condition_label(WeatherPopupContext* ctx, const char* condition,
   const int gap = popup_layout::scale(14);
   lv_point_t sep;
   lv_point_t value;
-  lv_text_get_size(&sep, "|", FONT_VALUE, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  lv_text_get_size(&sep, weather_tile::kValueSeparator, FONT_VALUE, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
   lv_text_get_size(&value, temp, FONT_VALUE, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
   const int room = popup_layout::kContentWidth - 2 * gap - sep.x - value.x;
   lv_point_t size;
@@ -2717,7 +2718,7 @@ static void apply_weather_header(WeatherPopupContext* ctx, const String& json) {
 
   if (ctx->condition_sep_label) {
     if (show_condition) {
-      lv_label_set_text(ctx->condition_sep_label, "|");
+      lv_label_set_text(ctx->condition_sep_label, weather_tile::kValueSeparator);
       lv_obj_clear_flag(ctx->condition_sep_label, LV_OBJ_FLAG_HIDDEN);
     } else {
       lv_label_set_text(ctx->condition_sep_label, "");
@@ -3331,7 +3332,7 @@ static void build_popup_ui(WeatherPopupContext* ctx, const WeatherPopupInit& ini
   lv_obj_t* sep_label = lv_label_create(value_row);
   ctx->condition_sep_label = sep_label;
   set_label_style(sep_label, lv_color_hex(ui_theme::text()), FONT_VALUE);
-  lv_label_set_text(sep_label, "|");
+  lv_label_set_text(sep_label, weather_tile::kValueSeparator);
   lv_obj_add_flag(sep_label, LV_OBJ_FLAG_HIDDEN);
 
   lv_obj_t* temp_label = lv_label_create(value_row);

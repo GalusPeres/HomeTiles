@@ -2816,12 +2816,14 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
       extract_json_string_field(obj, "icon", f_icon);
       String datetime;
       extract_json_string_field(obj, "date_local", f_date_local);
-      if (extract_json_string_field(obj, "datetime", datetime)) {
-        f_day = weekday_from_iso(datetime);
-        if (!f_date_local.length() && datetime.length() >= 10) {
-          f_date_local = datetime.substring(0, 10);
-        }
+      if (extract_json_string_field(obj, "datetime", datetime) &&
+          !f_date_local.length() && datetime.length() >= 10) {
+        f_date_local = datetime.substring(0, 10);
       }
+      // The day of the local date, as in the popup: datetime is UTC, and a
+      // service that starts its days at local midnight has the evening before
+      // there (#214, Wednesday stood twice).
+      if (f_date_local.length()) f_day = weekday_from_iso(f_date_local);
       if (!f_icon.length() && f_condition.length()) {
         f_icon = weather_icon_from_condition(f_condition);
       }

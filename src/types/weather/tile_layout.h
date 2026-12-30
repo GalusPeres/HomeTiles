@@ -53,8 +53,8 @@ constexpr lv_coord_t kUnitYOffset = 5;
 #endif
 
 // The condition and temperature line: the dot between them as in every state
-// line (a bar until v0.9.13), the gap beside it, and the line's offset below
-// the middle of the (top) cell, like the Sensor value.
+// line (a bar until v0.9.13), also in the popup, the gap beside it, and the
+// line's offset below the middle of the (top) cell, like the Sensor value.
 constexpr const char* kValueSeparator = "\xC2\xB7";
 constexpr lv_coord_t kValueGap = tile_layout::scale(8);
 constexpr lv_coord_t kValueDy = tile_layout::scale(28);

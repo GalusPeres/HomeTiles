@@ -25,6 +25,9 @@ assert.match(fit, /size\.x <= room \? FONT_VALUE : FONT_UNIT/);
 assert.match(fit, /lv_obj_set_style_max_width\(ctx->condition_label, room > 0 \? room : 0, 0\);/);
 assert.match(popup, /lv_obj_set_style_pad_gap\(value_row, popup_layout::scale\(14\), 0\);/, 'the gap the room subtracts');
 assert.doesNotMatch(popup, /scale\(250\)/, 'no fixed cap left');
+// The dot of the tile between them (user 2026-12-30, a bar until then).
+assert.equal(popup.match(/weather_tile::kValueSeparator/g)?.length, 3);
+assert.doesNotMatch(popup, /"\|"/);
 assert.match(fn('apply_weather_header'),
   /fit_condition_label\(ctx, condition_text\.c_str\(\), temp_text\.c_str\(\)\);\s*lv_label_set_text\(ctx->condition_label, condition_text\.c_str\(\)\);/);
 
@@ -71,7 +74,7 @@ int main() {
   struct Layout { int content, gap; const lv_font_t* font; } layouts[] = {
       {752, 14, &ui_font_28}, {672, 14, &ui_font_28}, {558, 12, &ui_font_24}, {448, 9, &ui_font_20}};
   for (const Layout& l : layouts) {
-    const int room = l.content - 2 * l.gap - width("|", l.font) - width("-10,8 °C", l.font);
+    const int room = l.content - 2 * l.gap - width("\xC2\xB7", l.font) - width("-10,8 °C", l.font);
     for (const char* text : kConditions) {
       if (width(text, l.font) > room) { printf("too wide: %s in %d\n", text, room); return 1; }
     }

@@ -41,7 +41,9 @@ const forecast = [
   ['partlycloudy', 18.5, 12], ['rainy', 20.5, 9], ['sunny', 19.6, 6.9], ['cloudy', 19.2, 8.5],
   ['snowy', -1, -7.5], ['fog', 4, 1], ['windy', 10, 3], ['hail', 2, 0],
 ].map(([condition, temperature, templow], i) => ({
-  datetime: iso(i) + 'T00:00:00+02:00', date_local: iso(i), condition, temperature, templow,
+  // A day from local midnight on, in UTC: the evening before (#214, there
+  // Wednesday stood on Thursday too).
+  datetime: iso(i - 1) + 'T22:00:00+00:00', date_local: iso(i), condition, temperature, templow,
 }));
 // The hours from two hours ago on: the tile starts at the next full one (#210).
 const hour = offset => {
@@ -280,6 +282,10 @@ const fontUrl = pathToFileURL(path.join(root, 'docs/assets/fonts/inter-4.1-regul
 const css = readRepoFile('src/web/assets/admin.css').replace(/\r\n/g, '\n')
   .replaceAll("url('/assets/inter-4.1-regular.woff2')", `url('${fontUrl}')`);
 
+// The harness's short weekdays, Sunday first.
+const weekdays = JSON.parse('[' + /weather_weekdays_short\[7\];[\s\S]*?\{\{("[^}]*)\}/.exec(cpp)[1] + ']');
+assert.equal(weekdays.length, 7);
+
 let checked = 0;
 const failures = [];
 // PREVIEW_DEVICE_PROFILES=all checks every device profile (a sweep before a
@@ -418,6 +424,11 @@ document.fonts.load('400 20px "HomeTiles Inter"').then(() => {
     const label = `${profile} ${device.spanW}x${device.spanH}${['', ' hours', ' hours without any'][device.hours]}`;
     // The days again where the service has no hours, never a row of dashes.
     if (device.hours !== 1 && device.texts['f0-day']) assert.equal(device.texts['f0-day'], 'Today', label);
+    if (device.hours !== 1) {
+      for (let i = 1; device.texts[`f${i}-day`]; ++i) {
+        assert.equal(device.texts[`f${i}-day`], weekdays[new Date(iso(i) + 'T12:00:00Z').getUTCDay()], `${label}: day ${i}`);
+      }
+    }
     if (device.hours === 1 && device.texts['f0-day']) assert.match(device.texts['f0-day'], /^\d+:00$/, label);
     // Same texts in the same labels.
     for (const [name, text] of Object.entries(device.texts)) {

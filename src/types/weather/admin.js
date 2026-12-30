@@ -429,7 +429,8 @@ function maybeFillTitleFromWeather(tab) {
         const conditionIcon = WEATHER_CONDITION_ICONS[weatherPreviewString(entry.condition).trim().toLowerCase()] || '';
         const slot = {
           dateLocal,
-          day: datetime ? weatherWeekdayShort(datetime) : '',
+          // The local date's day, as on the device: datetime is UTC (#214).
+          day: dateLocal ? weatherWeekdayShort(dateLocal) : '',
           icon: normalizeMdiIconName(weatherPreviewString(entry.icon)) || conditionIcon,
           high: weatherPreviewNumber(entry.temperature),
           low

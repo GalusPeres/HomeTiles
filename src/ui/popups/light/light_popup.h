@@ -39,4 +39,7 @@ void update_light_popup(const LightPopupInit& init);
 lv_color_t light_color_from_temperature_kelvin(uint16_t kelvin);
 void preload_light_popup();
 void hide_light_popup();
+// A closed popup gives its color field's PSRAM back, for a camera that opens
+// (s3_large_panel.h only).
+void light_popup_release_memory();
 void light_popup_follow_tile_color(uint32_t color);

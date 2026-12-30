@@ -41,6 +41,7 @@
 #include "src/ui/popups/weather/weather_popup.h"
 #include "src/video/camera_geometry.h"
 #include "src/devices/device.h"
+#include "src/devices/s3_large_panel.h"
 #include "src/video/camera_stream.h"
 #include "src/video/camera_transport.h"
 #include "src/video/picture_fit.h"
@@ -1895,6 +1896,9 @@ void show_camera_popup(const CameraPopupInit& init) {
   hide_weather_popup();
   hide_energy_popup();
   hide_light_popup();
+#if defined(DEVICE_S3_LARGE_PANEL)
+  light_popup_release_memory();
+#endif
   hide_media_popup();
   hide_device_popup();
   hide_vacuum_popup();

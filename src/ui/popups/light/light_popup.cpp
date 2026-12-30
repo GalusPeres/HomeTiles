@@ -23,6 +23,7 @@
 #include "src/core/config/config_manager.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/i18n/i18n.h"
+#include "src/devices/s3_large_panel.h"
 #include "src/fonts/ui_fonts.h"
 #include "src/network/mqtt/mqtt_handlers.h"
 #include "src/tiles/icons/mdi_icons.h"
@@ -493,6 +494,22 @@ static void render_color_field(LightPopupContext* ctx) {
   lv_obj_invalidate(ctx->color_field_canvas);
   ctx->color_field_ready = true;
 }
+
+#if defined(DEVICE_S3_LARGE_PANEL)
+// Drawing the field takes a moment, so a closed popup keeps it until a camera
+// needs its 260 KB of PSRAM (PR #206). The next
+// opening in color mode draws it again (apply_mode_visibility).
+static void release_color_field(LightPopupContext* ctx) {
+  if (!ctx || !ctx->color_field_buf) return;
+  if (ctx->color_field_canvas) {
+    lv_image_cache_drop(lv_image_get_src(ctx->color_field_canvas));
+    lv_image_set_src(ctx->color_field_canvas, nullptr);
+  }
+  heap_caps_free(ctx->color_field_buf);
+  ctx->color_field_buf = nullptr;
+  ctx->color_field_ready = false;
+}
+#endif
 
 static void update_color_field_cursor(LightPopupContext* ctx) {
   if (!ctx || !ctx->color_field_ready || !ctx->color_field_cursor || !ctx->color_field_frame) return;
@@ -1107,6 +1124,9 @@ static void apply_mode_visibility(LightPopupContext* ctx) {
     else lv_obj_add_flag(ctx->brightness_panel, LV_OBJ_FLAG_HIDDEN);
   }
   if (ctx->color_panel) {
+#if defined(DEVICE_S3_LARGE_PANEL)
+    if (show_color && !ctx->color_field_ready) render_color_field(ctx);
+#endif
     if (show_color) lv_obj_clear_flag(ctx->color_panel, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(ctx->color_panel, LV_OBJ_FLAG_HIDDEN);
   }
@@ -2723,3 +2743,10 @@ void hide_light_popup() {
   lv_obj_add_flag(g_light_popup_ctx->card, LV_OBJ_FLAG_HIDDEN);
   lv_obj_clear_flag(g_light_popup_ctx->overlay, LV_OBJ_FLAG_CLICKABLE);
 }
+
+#if defined(DEVICE_S3_LARGE_PANEL)
+void light_popup_release_memory() {
+  LightPopupContext* ctx = g_light_popup_ctx;
+  if (ctx && ctx->card && lv_obj_has_flag(ctx->card, LV_OBJ_FLAG_HIDDEN)) release_color_field(ctx);
+}
+#endif

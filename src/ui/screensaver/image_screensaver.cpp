@@ -32,6 +32,8 @@
 #include "src/core/display/display_manager.h"
 #include "src/core/power/power_manager.h"
 #include "src/devices/device.h"
+#include "src/devices/hidden_ui_frame.h"
+#include "src/devices/s3_large_panel.h"
 #include "src/devices/guition_esp32_4848s040/s3_diagnostics.h"
 #include "src/network/bridge/bridge_images.h"
 #include "src/network/bridge/ha_bridge_config.h"
@@ -1595,6 +1597,20 @@ void detach_frosted_backdrop(const ScreensaverState* st) {
 }
 #endif
 
+#if defined(DEVICE_ESP32_S3_RGB_480)
+// Every pixel of the hidden framebuffer, which still holds an older picture. The
+// page is hidden under the screensaver and LVGL drops its invalidation
+// (hidden_ui_frame.h): what the pixel shift leaves free then kept a line of the
+// old picture at the edge (PR #206).
+void redraw_whole_frame() {
+#if defined(DEVICE_S3_LARGE_PANEL)
+  hidden_ui_frame_redraw_all();
+#else
+  lv_obj_invalidate(lv_screen_active());
+#endif
+}
+#endif
+
 void present_picture(ScreensaverState* st, lv_image_dsc_t* dsc, const String& name,
                      bool cache_hit) {
   // Change the source internally without triggering a full-screen LVGL
@@ -1640,7 +1656,7 @@ void present_picture(ScreensaverState* st, lv_image_dsc_t* dsc, const String& na
     // PSRAM read/write burst can starve RGB EDMA. Invalidate the whole screen
     // so LVGL fully replaces it before the atomic swap instead.
     if (atomic_redraw) {
-      lv_obj_invalidate(lv_screen_active());
+      redraw_whole_frame();
     } else {
       lv_obj_invalidate(st->image);
     }
@@ -2244,7 +2260,7 @@ void global_screensaver_timer_cb(lv_timer_t* timer) {
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
     present_composited_screensaver_frame(st);
 #elif defined(DEVICE_ESP32_S3_RGB_480)
-    if (atomic_redraw) lv_obj_invalidate(lv_screen_active());
+    if (atomic_redraw) redraw_whole_frame();
 #endif
   }
   if (config.use_wallpapers && st->active_wallpaper >= 0 &&

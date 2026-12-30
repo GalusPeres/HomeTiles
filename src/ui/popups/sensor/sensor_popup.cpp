@@ -37,6 +37,7 @@
 #include <math.h>
 // The project SHA-256 (mbedTLS 4 no longer exports mbedtls_sha256).
 #include "src/core/security/ht_crypto.h"
+#include "src/devices/s3_large_panel.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -3702,6 +3703,19 @@ static void on_overlay_click(lv_event_t* e) {
   (void)e;
 }
 
+// The graph's picture (graph_picture). It goes with the popup, on the larger S3
+// panels already when it closes: a camera then missed its 240 KB of PSRAM (PR
+// #206). Opened again the first frame computes it anew.
+static void release_graph_picture(SensorPopupContext* ctx) {
+  if (!ctx->area_pixels) return;
+  lv_image_cache_drop(&ctx->area_image);
+  heap_caps_free(ctx->area_pixels);
+  ctx->area_pixels = nullptr;
+  ctx->area_capacity = 0;
+  ctx->area_image = {};
+  ctx->area_key = 0;
+}
+
 static void set_sensor_popup_visible(SensorPopupContext* ctx, bool visible) {
   if (!ctx || !ctx->overlay || !ctx->card) return;
   if (visible) {
@@ -3724,6 +3738,9 @@ static void set_sensor_popup_visible(SensorPopupContext* ctx, bool visible) {
     // Park the reusable shell off the screen so hidden popups survive screen
     // replacement; the existing delete callback still owns final cleanup.
     lv_obj_set_parent(ctx->overlay, lv_layer_top());
+#if defined(DEVICE_S3_LARGE_PANEL)
+    release_graph_picture(ctx);
+#endif
   }
 }
 
@@ -3747,9 +3764,7 @@ static void on_overlay_delete(lv_event_t* e) {
   ctx->readout.cancel();
   heap_caps_free(ctx->history_values);
   ctx->history_values = nullptr;
-  if (ctx->area_pixels) lv_image_cache_drop(&ctx->area_image);
-  heap_caps_free(ctx->area_pixels);
-  ctx->area_pixels = nullptr;
+  release_graph_picture(ctx);
   heap_caps_free(ctx->area_tops);
   ctx->area_tops = nullptr;
   heap_caps_free(ctx->area_points);

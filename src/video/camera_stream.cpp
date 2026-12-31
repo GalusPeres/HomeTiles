@@ -63,6 +63,7 @@
 #include "src/core/display/dma2d_arbiter.h"
 #endif
 #include "src/audio/speaker.h"
+#include "src/core/firmware/firmware_version.h"
 #include "src/devices/device.h"
 #include "src/network/transport/network_transport.h"
 #include "src/video/camera_geometry.h"

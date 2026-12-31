@@ -101,4 +101,9 @@ assert.match(popup, /constexpr bool kLargeDrawBuffer = false;/);
 const tileSave = read('src/web/server/handlers/web_admin_tiles.cpp');
 assert.match(tileSave, /Bridge routes unchanged \(no rebuild for style\/layout\)"\);\s*\}[\s\S]{0,300}?entity_search::scheduleTilesReport\(\);/);
 
+// The line about a full screen's first pictures is in the test builds: the
+// switch for them comes from firmware_version.h (b43 had none without it).
+assert.match(stream, /#include "src\/core\/firmware\/firmware_version\.h"/);
+assert.match(stream, /#if defined\(HOMETILES_BETA_BUILD\) \|\| defined\(HOMETILES_TEST_BUILD\)\n\/\/ When the first pictures/);
+
 console.log('Camera on the S3: software decode, the popup through LVGL, the full screen into the framebuffer');

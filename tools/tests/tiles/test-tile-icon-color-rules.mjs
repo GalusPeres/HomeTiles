@@ -190,7 +190,7 @@ assert.match(renderer, /if \(tile && tile->icon_colors\.length\(\)\) \{\s*tile_i
 assert.match(renderer, /if \(g_build_grid\) return &g_build_grid->tiles\[index\];\s*return &tileConfig\.getActiveGrid\(\)\.tiles\[index\];/,
   'State updates read the grid that is being built');
 const unified = code(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'));
-const build = unified.slice(unified.indexOf('static bool advance_page_build('), unified.indexOf('tile_renderer_snapshot_tab0(&entry.widgets);'));
+const build = unified.slice(unified.indexOf('static bool advance_page_build('), unified.lastIndexOf('tile_renderer_use_tables(shown_tables);'));
 assert.match(build, /tile_renderer_set_build_grid\(&config\);\s*render_tile_grid_begin\(entry\.grid, config,[\s\S]*render_grid_tile\(entry\.grid, config,[\s\S]*enqueue_cached_tile_state\(grid_type, config\.tiles\[build\.next\], build\.next, false\);\s*process_waiting_tile_updates\(\);[\s\S]*tile_renderer_set_build_grid\(nullptr\);/,
   'Hidden folder builds (preloads) resolve icon colors from their own tiles, not the visible folder');
 const control = code(read('src/types/value/value_control.cpp'));

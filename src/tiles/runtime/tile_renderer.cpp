@@ -339,10 +339,11 @@ ClimateState* tile_renderer_get_climate_states(GridType grid_type) {
     }
     return g_tab2_climate_states;
   }
-  if (!g_tab0_climate_states) {
-    g_tab0_climate_states = allocate_climate_states("TAB0");
-  }
-  return g_tab0_climate_states;
+  // A page brings its own (tile_renderer_use_tables()).
+  if (g_tab0_climate_states) return g_tab0_climate_states;
+  static ClimateState* own = nullptr;
+  if (!own) own = allocate_climate_states("TAB0");
+  return own;
 }
 
 static const TileGridConfig* g_build_grid = nullptr;
@@ -510,56 +511,28 @@ void reset_media_widgets(GridType grid_type) {
   clear_media_widgets(grid_type);
 }
 
-void tile_renderer_snapshot_tab0(TileWidgetCache* out) {
-  if (!out) return;
-  ClimateState* climate_states =
-      tile_renderer_get_climate_states(GridType::TAB0);
-  memcpy(out->sensors, g_tab0_sensors, sizeof(out->sensors));
-  memcpy(out->switches, g_tab0_switches, sizeof(out->switches));
-  memcpy(out->switch_states, g_tab0_switch_states,
-         sizeof(out->switch_states));
-  memcpy(out->climate, g_tab0_climate, sizeof(out->climate));
-  if (climate_states) {
-    memcpy(out->climate_states, climate_states, sizeof(out->climate_states));
-  } else {
-    for (ClimateState& state : out->climate_states) state = ClimateState{};
-  }
-  memcpy(out->covers, g_tab0_covers, sizeof(out->covers));
-  memcpy(out->cover_states, g_tab0_cover_states,
-         sizeof(out->cover_states));
-  memcpy(out->binary_sensors,
-         tile_renderer_get_binary_sensor_widgets(GridType::TAB0),
-         sizeof(out->binary_sensors));
-  memcpy(out->binary_sensor_states,
-         tile_renderer_get_binary_sensor_states(GridType::TAB0),
-         sizeof(out->binary_sensor_states));
-  memcpy(out->weather, g_tab0_weather, sizeof(out->weather));
-  memcpy(out->media, g_tab0_media, sizeof(out->media));
-}
-
-void tile_renderer_restore_tab0(const TileWidgetCache* in) {
-  if (!in) return;
+// Until 2026-12-31 the tables were copied: the shown page's into its cache and
+// the next one's out of it, 28 to 44 KB each way in PSRAM, and four times per
+// step of a page that is prepared (S3 "cache build": swaps=106 ms a page).
+TileWidgetCache* tile_renderer_use_tables(TileWidgetCache* tables) {
+  static TileWidgetCache* used = nullptr;
+  TileWidgetCache* const before = used;
+  if (tables == before || !g_renderer_storage) return before;
+  used = tables;
+  // What waits in the queues was meant for the tables that go.
   advance_switch_layout_generation(GridType::TAB0);
-  ClimateState* climate_states =
-      tile_renderer_get_climate_states(GridType::TAB0);
-  memcpy(g_tab0_sensors, in->sensors, sizeof(in->sensors));
-  memcpy(g_tab0_switches, in->switches, sizeof(in->switches));
-  memcpy(g_tab0_switch_states, in->switch_states,
-         sizeof(in->switch_states));
-  memcpy(g_tab0_climate, in->climate, sizeof(in->climate));
-  if (climate_states) {
-    memcpy(climate_states, in->climate_states, sizeof(in->climate_states));
-  }
-  memcpy(g_tab0_covers, in->covers, sizeof(in->covers));
-  memcpy(g_tab0_cover_states, in->cover_states,
-         sizeof(in->cover_states));
-  reset_binary_sensor_widgets(GridType::TAB0);
-  memcpy(tile_renderer_get_binary_sensor_widgets(GridType::TAB0),
-         in->binary_sensors, sizeof(in->binary_sensors));
-  memcpy(tile_renderer_get_binary_sensor_states(GridType::TAB0),
-         in->binary_sensor_states, sizeof(in->binary_sensor_states));
-  memcpy(g_tab0_weather, in->weather, sizeof(in->weather));
-  memcpy(g_tab0_media, in->media, sizeof(in->media));
+  TileRendererStorage& own = *g_renderer_storage;
+  g_tab0_sensors = tables ? tables->sensors : own.sensors[0];
+  g_tab0_switches = tables ? tables->switches : own.switches[0];
+  g_tab0_switch_states = tables ? tables->switch_states : own.switch_states[0];
+  g_tab0_climate = tables ? tables->climate : own.climate[0];
+  g_tab0_climate_states = tables ? tables->climate_states : nullptr;
+  g_tab0_covers = tables ? tables->covers : own.covers[0];
+  g_tab0_cover_states = tables ? tables->cover_states : own.cover_states[0];
+  g_tab0_weather = tables ? tables->weather : own.weather[0];
+  g_tab0_media = tables ? tables->media : own.media[0];
+  binary_sensor_use_tables(tables ? tables->binary_sensors : nullptr, tables ? tables->binary_sensor_states : nullptr);
+  return before;
 }
 
 /* === Thread-safe update queue (MQTT -> main loop) === */

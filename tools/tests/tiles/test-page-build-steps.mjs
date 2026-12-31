@@ -1,8 +1,8 @@
 // Preparing a hidden page held the loop for 52-186 ms on the V2 and 200-450 ms
 // on the S3 (user logs), page after page while the panel rests: a tap in that
 // time waited for it. The build runs in steps now, one per loop pass, and a
-// touch pauses it. Between the steps the TAB0 tables hold the shown page
-// again, so every step has to swap them in and out completely; a page that
+// touch pauses it. Between the steps the renderer has the shown page's tables
+// again, so every step has to take the hidden page's and give them back; a page that
 // changed meanwhile begins anew; whoever waits for the page gets the rest at
 // once.
 import assert from 'node:assert/strict';
@@ -15,18 +15,17 @@ const fn = name => functions.find(f => f.name === name)?.source ?? assert.fail(n
 const step = fn('advance_page_build');
 
 // The tables: saved and given back in every step, on every way out after that.
-const saved = step.indexOf('tile_renderer_snapshot_tab0(g_cache_build_saved_widgets);');
+const saved = step.indexOf('TileWidgetCache* const shown_tables = tile_renderer_use_tables(&entry.widgets);');
 assert.ok(saved > 0 && step.indexOf('process_waiting_tile_updates();') < saved,
   'updates of the shown page are applied before its tables are put away');
 const after = step.slice(saved);
 const returns = [...after.matchAll(/return (true|false);/g)].map(m => m.index);
-const givenBack = [...after.matchAll(/tile_renderer_restore_tab0\(g_cache_build_saved_widgets\);/g)].map(m => m.index);
+const givenBack = [...after.matchAll(/tile_renderer_use_tables\(shown_tables\);/g)].map(m => m.index);
 assert.equal(givenBack.length, 2, 'the failed grid and the end of a step');
 for (const at of returns) assert.ok(givenBack.some(g => g < at), 'no way out keeps the hidden page in the tables');
-assert.ok(after.indexOf('tile_renderer_snapshot_tab0(&entry.widgets);') < givenBack[1], 'and the hidden page keeps its own');
 assert.ok(after.lastIndexOf('tile_renderer_set_build_grid(nullptr);') < givenBack[1]);
-assert.match(after, /if \(go_on\) \{\n\s+tile_renderer_restore_tab0\(&entry\.widgets\);\n\s+tile_renderer_set_build_grid\(&config\);/,
-  'a later step goes on with them');
+assert.match(after, /if \(go_on\) \{\n\s+tile_renderer_set_build_grid\(&config\);/,
+  'a later step goes on with its tiles');
 
 // What goes on and what begins anew.
 assert.match(step, /const bool go_on = build\.folder_id == entry\.folder_id && entry\.grid && entry\.grid_loaded && !entry\.loaded &&\s+!entry\.dirty;/);

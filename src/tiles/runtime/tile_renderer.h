@@ -121,6 +121,8 @@ void process_cover_update_queue(uint8_t max_updates = 0);
 
 // Part of tile_renderer_init_cold_storage(); true once the storage exists.
 bool binary_sensor_init_storage();
+// The TAB0 grid's tables for tile_renderer_use_tables(), nullptr: its own.
+void binary_sensor_use_tables(BinarySensorTileWidgets* widgets, BinarySensorState* states);
 BinarySensorTileWidgets* tile_renderer_get_binary_sensor_widgets(
     GridType grid_type);
 BinarySensorState* tile_renderer_get_binary_sensor_states(GridType grid_type);
@@ -168,7 +170,10 @@ void tile_graph_show_kept_days(uint32_t hidden_ms = 0);
 void tile_graph_fill_hidden(const TileGridConfig& grid, SensorTileWidgets* sensors, uint32_t hidden_ms);
 void request_tile_graph_history(const char* entity_id);  // Request history for an entity.
 
-void tile_renderer_snapshot_tab0(TileWidgetCache* out);
-void tile_renderer_restore_tab0(const TileWidgetCache* in);
+// The TAB0 grid's tables are the page's own: from here on everything that asks
+// for them (tile_renderer_get_*_widgets, _states) gets those in `tables`.
+// nullptr: the renderer's own ones, no page has the grid. Returns what was
+// used before. Whoever clears the memory of a page in use leaves empty tables.
+TileWidgetCache* tile_renderer_use_tables(TileWidgetCache* tables);
 
 #endif // TILE_RENDERER_H

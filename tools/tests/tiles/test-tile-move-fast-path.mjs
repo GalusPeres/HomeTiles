@@ -92,7 +92,7 @@ assert.ok(update.includes('if (changed) lv_refr_now(disp);'));
 assert.ok(update.indexOf('if (lv_obj_get_child_count(child) != 0') < update.indexOf('lv_display_enable_invalidation(disp, false)'));
 assert.ok(update.includes('place_tile_card(g_tiles_objs[idx][i]') && update.includes('lv_obj_remove_flag(g_tiles_objs[idx][i], LV_OBJ_FLAG_IGNORE_LAYOUT);'));
 assert.ok(update.includes('lv_obj_move_to_index(render_empty_tile(grid, c, r), 0);'));
-assert.ok(update.includes('g_active_cache->grid_config = next;') && update.includes('tile_renderer_snapshot_tab0(&g_active_cache->widgets);'));
+assert.ok(update.includes('g_active_cache->grid_config = next;') && update.includes('memcpy(g_active_cache->tile_objs, g_tiles_objs[idx], sizeof(g_active_cache->tile_objs));'));
 assert.ok(update.includes('if (folders_changed) schedule_navigation_preload(g_active_cache->folder_id, next);'));
 
 console.log('Tile updates: moved tiles move, changed tiles rebuild alone, the rest stays');

@@ -94,6 +94,9 @@ struct BinarySensorStorage {
 // PSRAM. binary_sensor_init_storage() allocates it during setup(), before
 // the UI task and the MQTT worker start, and it is never freed.
 BinarySensorStorage* g_storage = nullptr;
+// The shown page's own (tile_renderer_use_tables()).
+BinarySensorTileWidgets* g_page_widgets = nullptr;
+BinarySensorState* g_page_states = nullptr;
 uint32_t g_layout_generation[kGridCount] = {1, 1, 1, 1};
 volatile uint8_t g_queue_head = 0;
 volatile uint8_t g_queue_tail = 0;
@@ -481,12 +484,20 @@ bool binary_sensor_init_storage() {
   return true;
 }
 
+void binary_sensor_use_tables(BinarySensorTileWidgets* widgets, BinarySensorState* states) {
+  advance_layout_generation(GridType::TAB0);
+  g_page_widgets = widgets;
+  g_page_states = states;
+}
+
 BinarySensorTileWidgets* tile_renderer_get_binary_sensor_widgets(
     GridType grid_type) {
+  if (g_page_widgets && grid_type == GridType::TAB0) return g_page_widgets;
   return g_storage->widgets[grid_index(grid_type)];
 }
 
 BinarySensorState* tile_renderer_get_binary_sensor_states(GridType grid_type) {
+  if (g_page_states && grid_type == GridType::TAB0) return g_page_states;
   return g_storage->states[grid_index(grid_type)];
 }
 

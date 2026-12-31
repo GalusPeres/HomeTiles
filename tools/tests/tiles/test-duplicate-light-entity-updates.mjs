@@ -68,7 +68,7 @@ assert.match(processBody,
 
 for (const functionName of [
   'static void clear_switch_widgets(',
-  'void tile_renderer_restore_tab0(',
+  'TileWidgetCache* tile_renderer_use_tables(',
 ]) {
   const start = renderer.indexOf(functionName);
   const nextFunction = renderer.indexOf('\n}', start) + 2;
@@ -132,7 +132,7 @@ const cacheBuild = tiles.slice(cacheBuildStart, cacheBuildEnd);
 const preSwapDrain = cacheBuild.indexOf('process_waiting_tile_updates();');
 assert.match(tiles, /static void process_waiting_tile_updates\(\) \{[^}]*process_switch_update_queue\(\);/);
 const activeSnapshot = cacheBuild.indexOf(
-  'tile_renderer_snapshot_tab0(g_cache_build_saved_widgets);');
+  'tile_renderer_use_tables(&entry.widgets);');
 assert.ok(preSwapDrain >= 0 && activeSnapshot > preSwapDrain,
           'Active light updates must drain before a hidden folder pointer swap');
 

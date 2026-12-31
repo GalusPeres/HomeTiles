@@ -1,6 +1,6 @@
 # HomeTiles shared project context
 
-Last reviewed: 2026-12-30
+Last reviewed: 2026-12-31
 
 ## Sources of truth
 
@@ -14,7 +14,7 @@ Last reviewed: 2026-12-30
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114): `GET /api/link`. NTP blocked: Bridge (#211, `bridge_clock.h`).
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b45`.
+- Test builds: `v0.9.14b46`.
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -57,15 +57,16 @@ Last reviewed: 2026-12-30
 
 - ESP-Hosted 2.13.1 has the old backports; ours: RX drain wait/empty windows (#181/#168), padding (b828), RPC NULL checks, PSRAM pool, RPC sync. V2/V3 ok (3.3.7), JC4880 open.
 - #30 (v0.6.10): exact V1 keeps 1-bit/40 MHz, large RX split into 512-byte CMD53 reads.
-- Start (b59, HW pending): a Wi-Fi join that leaves by itself (V2) retries after 1 s; the link asks for graphs at once; no 2 s wait after a restart; folder files in PSRAM (`grid_file_cache`).
-- Flash-write blue flash: IDF 6.1 DSI cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
+- Start (b59, HW pending): a Wi-Fi join that leaves by itself (V2) retries after 1 s; the link asks for graphs at once; folder files in PSRAM (`grid_file_cache`).
+- Flash writes: IDF 6.1 DSI cache-safe; CSI: `tools/esp-idf-4.0.0-p4-camera-cache-safe`.
 - #38: reporter SKU10153001-V2 vs ours SKU10153002-V2. SD (#55): reporter card init fails; any failed mount final until restart (`device.cpp`). Interrupt-WDT unproven.
-- #37: packets up to 65,535 bytes with bounded queues/ACKs; reporter confirmation pending.
+- #37: packets up to 65,535 bytes; reporter pending.
 - lwIP send buffers in internal RAM (64 KB/socket): Web Admin answers leave by a task, 24 KB in flight (`web_background_send.h`), packed (`web_gzip.h`, off: `?nogzip=1`), touch first (`web_touch_first.h`); HW pending.
 
 ## Memory, flash, performance
 
-- Speed (b8, HW ok): one object walk per frame, by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners; LVGL wrapped by the linker.
+- Speed (b8, HW ok): one object walk per frame, by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners.
+- Branch `feature/s3-v2-speed` (b46, HW pending): S3 core 0 copies bands (`rgb_band_copy`), changed pixels only; camera popup behind the read-out; pages keep their tables.
 - b60, HW pending: `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram`; unused draw formats dropped.
 - LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; other tables in PSRAM.

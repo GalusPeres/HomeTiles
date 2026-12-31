@@ -1,4 +1,4 @@
-import { getBuildProfile, getReleaseProfile } from '../../device-catalog.js';
+import { getBuildProfile, getReleaseProfile, releaseProfiles } from '../../device-catalog.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DEVICE_PROFILES } from '../../../docs/assets/javascripts/installer-contract.mjs';
@@ -101,7 +101,8 @@ for (const [file, marker] of [
   ['README.md', 'https://galusperes.github.io/panels/'],
   ['docs/index.md', '| Guition JC4880P443 | 4.3" / 480×800 |'],
   ['docs/index.md', 'Support details for Guition JC4880P443'],
-  ['RELEASING.md', '70 binaries'],
+  ['RELEASING.md', `(${Object.keys(releaseProfiles).length} in v`],
+  ['RELEASING.md', `${2 * Object.keys(releaseProfiles).length} binaries (\`<device>.bin\``],
 ]) {
   requireMarker(read(file), marker, `${file} release documentation`);
 }

@@ -1,4 +1,4 @@
-import { getBuildProfile, getReleaseProfile } from '../../device-catalog.js';
+import { getBuildProfile, getReleaseProfile, releaseProfiles } from '../../device-catalog.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,7 +121,8 @@ for (const [file, marker] of [
   ['README.md', 'https://galusperes.github.io/panels/'],
   ['docs/index.md', '| Guition JC8012P4A1 V2 |'],
   ['docs/index.md', 'Support details for Guition JC8012P4A1 V2'],
-  ['RELEASING.md', '70 binaries'],
+  ['RELEASING.md', `(${Object.keys(releaseProfiles).length} in v`],
+  ['RELEASING.md', `${2 * Object.keys(releaseProfiles).length} binaries (\`<device>.bin\``],
 ]) {
   requireMarker(read(file), marker, `${file} release documentation`);
 }

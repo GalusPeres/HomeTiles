@@ -1,4 +1,4 @@
-import { getBuildProfile, getReleaseProfile } from '../../device-catalog.js';
+import { getBuildProfile, getReleaseProfile, releaseProfiles } from '../../device-catalog.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DEVICE_PROFILES } from '../../../docs/assets/javascripts/installer-contract.mjs';
@@ -75,7 +75,8 @@ for (const [file, marker] of [
   ['docs/index.md', '| Waveshare LCD-4.3 (P4) | 4.3" / 800×480 |'],
   ['docs/index.md', 'Support details for Waveshare LCD-4.3 (P4)'],
   ['docs/screensaver.md', '(panels.md)'],
-  ['RELEASING.md', '70 binaries'],
+  ['RELEASING.md', `(${Object.keys(releaseProfiles).length} in v`],
+  ['RELEASING.md', `${2 * Object.keys(releaseProfiles).length} binaries (\`<device>.bin\``],
 ]) {
   requireMarker(read(file), marker, `${file} release documentation`);
 }

@@ -27,6 +27,7 @@ const out = compileAndRun({
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "src/devices/common/changed_copy.h"
 #include "src/devices/common/turned_copy.h"
 constexpr int kW = 96, kH = 40;
 uint16_t cpu[kW * kH], memory[kW * kH];

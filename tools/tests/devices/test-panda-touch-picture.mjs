@@ -28,6 +28,7 @@ const out = compileAndRun({
 #include <vector>
 #include "src/core/display/frame_pace.h"
 #include "src/devices/common/frame_pair.h"
+#include "src/devices/common/changed_copy.h"
 #include "src/devices/common/turned_copy.h"
 using esp_err_t = int;
 #define ESP_OK 0

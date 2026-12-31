@@ -15,6 +15,7 @@
 #include <cstring>
 
 #include "src/core/display/frame_pace.h"
+#include "src/devices/common/changed_copy.h"
 #include "src/devices/common/frame_pair.h"
 #include "src/devices/common/rgb_bounce_slide.h"
 #include "src/devices/common/rgb_full_frames.h"
@@ -535,10 +536,8 @@ void displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h,
     uint16_t* const last = g_framebuffer + static_cast<size_t>(y + h - 1) * kScreenWidth + x + w - 1;
     turned_copy::copy_180(last, kScreenWidth, data, w, h);
   } else {
-    for (int32_t row = 0; row < h; ++row) {
-      memcpy(g_framebuffer + static_cast<size_t>(y + row) * kScreenWidth + x,
-             data + static_cast<size_t>(row) * w, static_cast<size_t>(w) * sizeof(uint16_t));
-    }
+    changed_copy::rows(g_framebuffer + static_cast<size_t>(y) * kScreenWidth + x,
+                       kScreenWidth, data, w, h);
   }
   syncRegion(g_framebuffer, x, y, w, h);
   // The next frame gets it from here (beginFrame).

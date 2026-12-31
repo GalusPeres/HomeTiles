@@ -80,8 +80,8 @@ assert.ok(!b4.includes('display_flush_gate') && !b4.includes('ppa_do_scale_rotat
 const sources = fs.readdirSync(path.join(root, 'src/devices'), {recursive: true})
   .filter(f => /\.(cpp|h)$/.test(f)).map(f => f.replace(/\\/g, '/'));
 assert.deepEqual(sources.filter(f => read(path.join('src/devices', f)).includes('display_flush_gate::set_backend(')),
-  ['common/p4_dsi_ui_ppa.cpp', 'm5stacks_tab5/device_m5stacks_tab5.cpp'],
-  'one registration in the shared client; the Tab5 registers its own PPA path over M5GFX\'s framebuffer');
+  ['common/p4_dsi_ui_ppa.cpp', 'common/rgb_band_copy.cpp', 'm5stacks_tab5/device_m5stacks_tab5.cpp'],
+  'one registration in the shared client, one for every ESP32-S3 (its second core copies); the Tab5 registers its own PPA path over M5GFX\'s framebuffer');
 // Tab5 (user 2026-12-15: the flush gain on every board): its rotation is
 // split like the shared client's, the DMA2D lease is held from the submit to
 // the finish, and a hung engine restarts as before.

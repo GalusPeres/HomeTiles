@@ -6,8 +6,7 @@
 // mounted upside down gets every band this way: `first` is the place of the
 // band's first pixel (the lower right one), rows and pixels run towards lower
 // addresses. The GFX library moves single pixels, about ten CPU cycles each.
-// Not measured on a panel yet: the 22 ms per full frame known from the Guition
-// S3 are the library's copy without a turn, bound by the PSRAM.
+// Only pixels that differ are written, as in changed_copy.h.
 namespace turned_copy {
 
 typedef uint32_t __attribute__((__may_alias__)) Pair;
@@ -30,11 +29,16 @@ inline void copy_180(uint16_t* first, int32_t stride, const uint16_t* source, in
     if (!(reinterpret_cast<uintptr_t>(from) & 2U)) {
       const Pair* in = reinterpret_cast<const Pair*>(from);
       for (; count >= 4; count -= 4, in += 4, pairs -= 4) {
-        const uint32_t a = in[0], b = in[1], c = in[2], d = in[3];
-        pairs[-1] = (a >> 16) | (a << 16);
-        pairs[-2] = (b >> 16) | (b << 16);
-        pairs[-3] = (c >> 16) | (c << 16);
-        pairs[-4] = (d >> 16) | (d << 16);
+        uint32_t a = in[0], b = in[1], c = in[2], d = in[3];
+        a = (a >> 16) | (a << 16);
+        b = (b >> 16) | (b << 16);
+        c = (c >> 16) | (c << 16);
+        d = (d >> 16) | (d << 16);
+        if (((pairs[-1] ^ a) | (pairs[-2] ^ b) | (pairs[-3] ^ c) | (pairs[-4] ^ d)) == 0) continue;
+        pairs[-1] = a;
+        pairs[-2] = b;
+        pairs[-3] = c;
+        pairs[-4] = d;
       }
       for (; count > 0; --count) {
         const uint32_t a = *in++;

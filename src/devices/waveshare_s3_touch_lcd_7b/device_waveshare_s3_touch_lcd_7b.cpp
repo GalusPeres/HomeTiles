@@ -1,5 +1,6 @@
 #include "src/devices/waveshare_s3_touch_lcd_7b/device_waveshare_s3_touch_lcd_7b.h"
 #include "src/devices/device_select.h"
+#include "src/devices/common/changed_copy.h"
 #include "src/devices/common/rgb_bounce_slide.h"
 #include "src/devices/common/rgb_full_frames.h"
 #include "src/devices/common/rgb_pause.h"
@@ -584,12 +585,8 @@ namespace DeviceWaveshareS3TouchLCD7B {
             y1 > _fb_height || x1 <= x0 || y1 <= y0) {
           return;
         }
-        const size_t width = static_cast<size_t>(x1 - x0);
-        for (int32_t row = y0; row < y1; ++row) {
-          memcpy(_framebuffer + static_cast<size_t>(row) * _fb_width + x0, data,
-                 width * sizeof(uint16_t));
-          data += width;
-        }
+        changed_copy::rows(_framebuffer + static_cast<size_t>(y0) * _fb_width + x0,
+                           _fb_width, data, x1 - x0, y1 - y0);
         Cache_WriteBack_Addr(
             reinterpret_cast<uint32_t>(
                 _framebuffer + static_cast<size_t>(y0) * _fb_width),

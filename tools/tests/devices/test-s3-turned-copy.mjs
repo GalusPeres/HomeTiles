@@ -41,7 +41,7 @@ if (out === null) process.exit(0);
 assert.ok(Number(out) > 30000, out);
 
 const driver = fs.readFileSync(new URL('../../../src/devices/common/rgb_sliding_display.h', import.meta.url), 'utf8');
-assert.match(driver, /void push\([^{]*\{\s*rgb_readout::beforeWrite\(_rotation == 2 \? _fb_height - y - h : y, h, w \* h\);[\s\S]*?if \(!pushTurned180\(x, y, w, h, data\)\) \{\s*draw16bitRGBBitmap\([\s\S]*?\}\s*rgb_readout::afterWrite\(w \* h, /,
+assert.match(driver, /void push\([^{]*\{\s*rgb_readout::beforeWrite\(_rotation == 2 \? _fb_height - y - h : y, h, w \* h\);[\s\S]*?if \(!pushChanged\(x, y, w, h, data\)\) \{\s*draw16bitRGBBitmap\([\s\S]*?\}\s*rgb_readout::afterWrite\(w \* h, /,
   'the fast copy comes first, the library keeps the other rotations');
 // All six boards of that class draw this way (user 2026-12-24: "Betrifft das
 // wirklich alle Geraete?"), not only the Guition.
@@ -50,5 +50,5 @@ for (const board of ['guition_esp32_4848s040', 'golden_security_gs_t3e_v2', 'gol
   assert.match(code, /::displayPushPixels\([^{]*\{[^}]*g_gfx->push\(x, y, w, h, data\);\s*\}/, board);
   assert.doesNotMatch(code, /draw16bitRGBBitmap/, board);
 }
-assert.match(driver, /bool pushTurned180[\s\S]{0,700}?Cache_WriteBack_Addr\(/, 'the copied rows leave the cache at once');
+assert.match(driver, /bool pushChanged[\s\S]{0,900}?turned_copy::copy_180\([\s\S]{0,200}?changed_copy::rows\([\s\S]{0,120}?Cache_WriteBack_Addr\(/, 'the copied rows leave the cache at once');
 console.log(`S3 turned copy: ${out.trim()} areas equal the plain loop`);

@@ -15,6 +15,7 @@
 
 #include "src/core/diagnostics/crash_log.h"
 #include "src/core/firmware/firmware_version.h"
+#include "src/devices/common/changed_copy.h"
 #include "src/devices/common/display_slide.h"
 #include "src/devices/common/rgb_full_frames.h"
 #include "src/devices/common/rgb_list_ring.h"
@@ -139,12 +140,13 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   bool sliding() const { return sliding_; }
 
   // A band LVGL has drawn. The graph's cursor under a finger goes in whole,
-  // between two passes of the read-out (rgb_readout.h); a screen turned by 180
-  // degrees is copied two pixels at a time (turned_copy.h).
+  // between two passes of the read-out (rgb_readout.h). Only what is different
+  // is written, straight (changed_copy.h) or turned by 180 degrees
+  // (turned_copy.h); quarter turns are the library's.
   void push(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
     rgb_readout::beforeWrite(_rotation == 2 ? _fb_height - y - h : y, h, w * h);
     const uint32_t started_us = micros();
-    if (!pushTurned180(x, y, w, h, data)) {
+    if (!pushChanged(x, y, w, h, data)) {
       draw16bitRGBBitmap(static_cast<int16_t>(x), static_cast<int16_t>(y), const_cast<uint16_t*>(data), static_cast<int16_t>(w),
                          static_cast<int16_t>(h));
     }
@@ -276,10 +278,15 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   }
 
   // False leaves it to the library.
-  bool pushTurned180(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
-    if (_rotation != 2 || !_framebuffer || x < 0 || y < 0 || x + w > _fb_width || y + h > _fb_height) return false;
-    uint16_t* const top = _framebuffer + static_cast<size_t>(_fb_height - y - h) * _fb_width;
-    turned_copy::copy_180(top + static_cast<size_t>(h) * _fb_width - 1 - x, _fb_width, data, w, h);
+  bool pushChanged(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
+    if ((_rotation & 1U) || !_framebuffer || x < 0 || y < 0 || x + w > _fb_width || y + h > _fb_height) return false;
+    const bool turned = _rotation == 2;
+    uint16_t* const top = _framebuffer + static_cast<size_t>(turned ? _fb_height - y - h : y) * _fb_width;
+    if (turned) {
+      turned_copy::copy_180(top + static_cast<size_t>(h) * _fb_width - 1 - x, _fb_width, data, w, h);
+    } else {
+      changed_copy::rows(top + x, _fb_width, data, w, h);
+    }
     Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(top), static_cast<uint32_t>(_fb_width * h * 2));
     return true;
   }

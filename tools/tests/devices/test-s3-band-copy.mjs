@@ -51,8 +51,10 @@ inline int xTaskCreatePinnedToCoreWithCaps(void (*run)(void*), const char*, uint
   std::thread(run, with).detach();
   return pdPASS;
 }
-struct Log { void println(const char* line) { std::puts(line); } };
+struct Log { void println(const char* line) { std::puts(line); } template <class... T> void printf(const char*, T...) {} };
 inline Log Serial;
+inline uint32_t micros() { return 0; }
+inline uint32_t millis() { return 0; }
 `;
 const out = compileAndRun({
   label: 'S3 band copy',

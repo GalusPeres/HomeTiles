@@ -13,6 +13,7 @@
 
 #include "src/core/display/display_flush_gate.h"
 #include "src/core/display/frame_pace.h"
+#include "src/core/firmware/firmware_version.h"
 #include "src/core/hardware/board_hal.h"
 
 namespace rgb_band_copy {
@@ -44,7 +45,35 @@ std::atomic<uint8_t> g_state{kNone};
 std::atomic<bool> g_through{false};
 Job g_job;
 
-void copy() { BoardHAL::displayPushPixels(g_job.x, g_job.y, g_job.w, g_job.h, g_job.data); }
+#if defined(HOMETILES_BETA_BUILD)
+// Which core copied how much, and how long the UI's core stood still for it.
+struct Tally {
+  uint32_t theirs = 0, ours = 0, copy_us = 0, pixels = 0, waited_us = 0, since_ms = 0;
+} g_tally;
+
+void report() {
+  const uint32_t now = millis();
+  if (now - g_tally.since_ms < 10000U || g_tally.theirs + g_tally.ours < 200U) return;
+  const uint32_t bands = g_tally.theirs + g_tally.ours;
+  Serial.printf("[Display/S3] Bands copied: %lu by the second core, %lu by the UI's, %lu ns a pixel, the UI's core waited %lu us a band\n",
+                static_cast<unsigned long>(g_tally.theirs), static_cast<unsigned long>(g_tally.ours),
+                static_cast<unsigned long>(static_cast<uint64_t>(g_tally.copy_us) * 1000U / (g_tally.pixels ? g_tally.pixels : 1U)),
+                static_cast<unsigned long>(g_tally.waited_us / bands));
+  g_tally = Tally();
+  g_tally.since_ms = now;
+}
+#endif
+
+void copy() {
+#if defined(HOMETILES_BETA_BUILD)
+  const uint32_t started = micros();
+#endif
+  BoardHAL::displayPushPixels(g_job.x, g_job.y, g_job.w, g_job.h, g_job.data);
+#if defined(HOMETILES_BETA_BUILD)
+  g_tally.copy_us += micros() - started;
+  g_tally.pixels += static_cast<uint32_t>(g_job.w * g_job.h);
+#endif
+}
 
 bool claim(State as) {
   uint8_t waiting = kWaiting;
@@ -78,8 +107,17 @@ bool done() {
 }
 
 void finish() {
+#if defined(HOMETILES_BETA_BUILD)
+  const uint32_t asked = micros();
+#endif
   if (claim(kOurs)) copy();
-  if (g_state.load(std::memory_order_acquire) == kTheirs) xSemaphoreTake(g_done, portMAX_DELAY);
+  const bool theirs = g_state.load(std::memory_order_acquire) == kTheirs;
+  if (theirs) xSemaphoreTake(g_done, portMAX_DELAY);
+#if defined(HOMETILES_BETA_BUILD)
+  g_tally.waited_us += micros() - asked;
+  ++(theirs ? g_tally.theirs : g_tally.ours);
+  report();
+#endif
   g_state.store(kNone, std::memory_order_release);
 }
 

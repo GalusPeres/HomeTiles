@@ -65,11 +65,11 @@ Last reviewed: 2026-12-31
 
 ## Memory, flash, performance
 
-- Speed (b8, HW ok): one object walk per frame, by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); round shapes from kept corners.
+- Speed (b8, HW ok): one object walk per frame, by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); kept corners.
 - Branch `feature/s3-v2-speed` (b46, HW pending): S3 core 0 copies bands (`rgb_band_copy`), changed pixels only; camera popup behind the read-out; pages keep their tables.
 - b60, HW pending: `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram`; unused draw formats dropped.
-- LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM band <= 72 KiB = DMA free - reserve (S3 145, P4 150 KB; big tables in LVGL heap); page caches S3 4 / P4 10; other tables in PSRAM.
+- LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM bands = DMA free - reserve (S3 145, P4 150 KB); page caches S3 4 / P4 10; other tables in PSRAM.
 - S3 flash writes: pixel clock stopped (`rgb_pause.*`; b66 ok); rest dark; stopped or shifted pictures restart (`rgb_stream_check.h`, `rgb_place.h`, HW pending).
 - S3 mallocs > 32 B: PSRAM.
 - Icon file: all 7447 MDI icons in LittleFS `/_mdi_icons_<px>.bin`, 448 built in, one PSRAM raw cache; glyphs unpacked once (`glyph_cache.c`); a missing file downloads once from its release.

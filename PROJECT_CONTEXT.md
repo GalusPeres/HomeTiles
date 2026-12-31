@@ -14,7 +14,7 @@ Last reviewed: 2026-12-31
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114): `GET /api/link`. NTP blocked: Bridge (#211, `bridge_clock.h`).
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.14b46`.
+- Test builds: `v0.9.14b47`.
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -66,7 +66,7 @@ Last reviewed: 2026-12-31
 ## Memory, flash, performance
 
 - Speed (b8, HW ok): one object walk per frame, by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); kept corners.
-- Branch `feature/s3-v2-speed` (b46, HW pending): core 0 copies bands (`rgb_band_copy`), changed pixels only; camera popup behind the read-out; pages keep their tables.
+- Branch `feature/s3-v2-speed` (b47; S3 b45 ok): core 0 copies bands (`rgb_band_copy`), changed pixels only; camera popup behind the read-out; pages keep their tables.
 - b60, HW pending: `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram`; unused draw formats dropped.
 - LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM bands = DMA free - reserve (S3 145, P4 150 KB); page caches S3 4 / P4 10; other tables in PSRAM.

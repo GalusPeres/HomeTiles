@@ -11,8 +11,8 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 <a href="https://galusperes.github.io/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-demo.png"><img src="docs/images/readme-nav-demo-light.png" alt="Live demo" height="42"></picture></a>
 <a href="https://galusperes.github.io/first-dashboard/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-docs.png"><img src="docs/images/readme-nav-docs-light.png" alt="Documentation" height="42"></picture></a>
 <a href="https://galusperes.github.io/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-flasher.png"><img src="docs/images/readme-nav-flasher-light.png" alt="Online flasher" height="42"></picture></a>
-<a href="https://github.com/GalusPeres/HomeTiles/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-firmware-v0913.png"><img src="docs/images/readme-nav-firmware-v0913-light.png" alt="Firmware v0.9.13" height="42"></picture></a>
-<a href="https://github.com/GalusPeres/HomeTiles-Bridge"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-bridge-v0913.png"><img src="docs/images/readme-nav-bridge-v0913-light.png" alt="HomeTiles Bridge v0.9.13" height="42"></picture></a>
+<a href="https://github.com/GalusPeres/HomeTiles/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-firmware-v0914.png"><img src="docs/images/readme-nav-firmware-v0914-light.png" alt="Firmware v0.9.14" height="42"></picture></a>
+<a href="https://github.com/GalusPeres/HomeTiles-Bridge"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-bridge-v0914.png"><img src="docs/images/readme-nav-bridge-v0914-light.png" alt="HomeTiles Bridge v0.9.14" height="42"></picture></a>
 <a href="https://buymeacoffee.com/galusperes"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-nav-coffee.png"><img src="docs/images/readme-nav-coffee-light.png" alt="Buy Me a Coffee" height="42"></picture></a>
 
 <picture>
@@ -44,9 +44,9 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
 | **10.1&nbsp;inch** | **Guition JC8012P4A1** · Waveshare LCD-10.1 (P4) · Elecrow CrowPanel Advanced 10.1 |
 | **8&nbsp;inch** | **Waveshare LCD-8 (P4)** |
 | **7&nbsp;inch** | Guition JC1060P470C · Waveshare LCD-7B (P4 and S3) · Guition JC1060F570C\* · Waveshare LCD-7 (P4 and S3)\* |
-| **5&nbsp;inch** | **M5Stack Tab5** · BIGTREETECH Panda Touch · Waveshare LCD-5 (P4) |
+| **5&nbsp;inch** | **M5Stack Tab5** · BIGTREETECH Panda Touch · Waveshare LCD-5 (P4) · Waveshare LCD-5B (S3)\* |
 | **4.3&nbsp;inch** | Guition JC4880P443 · Waveshare LCD-4.3 (P4) |
-| **4&nbsp;inch** | **Waveshare LCD-4B (P4)** · Waveshare LCD-4B (S3) · Waveshare LCD-4 (S3) · Waveshare 86 Panel ETH-2RO · **Guition ESP32-4848S040** · Golden Security GS-T3E · Panlee ZX3D95CE01S |
+| **4&nbsp;inch** | **Waveshare LCD-4B (P4)** · Waveshare LCD-4B (S3) · Waveshare LCD-4 (S3) · Waveshare 86 Panel ETH-2RO · **Guition ESP32-4848S040** · Golden Security GS-T3E · Panlee ZX3D95CE01S · AVATTO HA-XS01\* |
 
 **Bold:** the maintainer's own panels, every version is tested on them completely.<br>
 \* New, not or only partly confirmed on a real panel yet. Some panels come in several revisions with their own firmware: see the [full list](https://galusperes.github.io/panels/) and [which one to buy](https://galusperes.github.io/panels/#which-one).
@@ -78,14 +78,13 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
 
 <img src="docs/images/readme-webadmin-v0912.webp" alt="Web Admin with the live preview of the Home page and the settings of the selected tile" width="100%">
 
-## New in v0.9.12
+## New in v0.9.14
 
-- **Live video on tiles:** a Camera tile can play its camera right on the page.
-- **Faster on every panel:** pages, popups, sliders and camera pictures.
-- **Swipe animation:** the page follows your finger. You can switch it off in Settings.
-- **Night mode:** dimmer or off between two times.
-- **Buttons, rotary encoders, DHT sensors and LED strips** on panels with free pins.
-- **Import** also fits a dashboard to a smaller panel.
+- **Faster on every panel:** pages turn sooner, lists scroll without tearing, cameras play more smoothly on ESP32-S3 panels.
+- **Built by Claude or ChatGPT:** say what you want, and the page is on the panel. [How to set it up](https://galusperes.github.io/home-assistant/#assistant)
+- **The next hours** in the Weather tile, and up to five consumers in Power Flow.
+- **Camera as a still picture:** the popup shows a new one every few seconds instead of the video.
+- **Swipes** that work the same on every panel, and one switch to turn them off.
 - **[HomeTiles for Windows](https://galusperes.github.io/windows/):** no panel yet? Run it on your PC (preview).
 
 [All changes](https://github.com/GalusPeres/HomeTiles/releases) · [Coming from v0.8.0 or older](https://galusperes.github.io/advanced-setup/#from-mqtt)

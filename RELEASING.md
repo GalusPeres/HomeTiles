@@ -38,7 +38,7 @@ git push --atomic origin main refs/tags/vX.Y.Z
 
 That's it. The action then:
 
-1. Builds every release profile of `tools/device-profiles.json` (34 in v0.9.11)
+1. Builds every release profile of `tools/device-profiles.json` (38 in v0.9.14)
    with the pinned toolchain (ESP32 core + libraries, see workflow
    `env`). Ten boards have a pre-v3 build (revisions 1–199) and a separate,
    experimental v3.1-or-newer build (revisions 301–399): Waveshare 4B / 86
@@ -67,16 +67,16 @@ That's it. The action then:
    in each binary. The v3 HomeTiles contract must be 301–399, identical to the
    Arduino `v3.00 or newer` ESP image header.
 4. Creates the GitHub release with auto-generated notes and uploads all
-   70 binaries (`<device>.bin` for OTA + `<device>_factory.bin` for first flash).
+   76 binaries (`<device>.bin` for OTA + `<device>_factory.bin` for first flash).
    The factory image also holds the device's icon file in its LittleFS
    partition (`release-helper/factory-icon-file.js`), so a freshly flashed
    panel shows every icon without downloading it.
 
-After all 70 assets were uploaded successfully, the release job explicitly
+After all 76 binaries were uploaded successfully, the release job explicitly
 dispatches the documentation workflow for the release tag. This explicit
 `workflow_dispatch` is required because GitHub suppresses ordinary follow-up
 workflow events created with `GITHUB_TOKEN`. The documentation workflow
-validates the installer device/asset contract, downloads the same 70 published
+validates the installer device/asset contract, downloads the same 76 published
 release assets, verifies their GitHub SHA-256 digests, and places them in the
 generated documentation site under `firmware/latest/`. Normal documentation
 changes pushed to `main` still deploy through the workflow's filtered `push`

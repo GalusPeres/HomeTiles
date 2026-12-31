@@ -41,6 +41,11 @@ Panel and Bridge belong together. Newer functions need both up to date, while ol
 ??? info "Which function needs which version"
     | Function | HomeTiles | Bridge |
     | --- | --- | --- |
+    | Pages built by Claude, ChatGPT or automations | v0.9.14 | v0.9.14 |
+    | Camera popup and full screen as a still picture | v0.9.14 | v0.9.14 |
+    | Time from Home Assistant without internet | v0.9.14 | v0.9.14 |
+    | Hours in the Weather tile, consumers in Power Flow | v0.9.14 | any |
+    | Night mode in Home Assistant | v0.9.12 | v0.9.14 |
     | Swipe animation on ESP32-P4 v3.x, all relays of the Guition ESP32-4848S040 | v0.9.13 | any |
     | Correct running month in the Energy popup's Year | any | v0.9.13 |
     | Live video on tiles | v0.9.12 | v0.9.12 |

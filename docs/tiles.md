@@ -143,12 +143,17 @@ tile-power-flow | The sun supplies the home and charges the battery | Power flow
 - **Add consumer** shows up to five devices behind the home, for example a heat pump or a wallbox. They are a part of the home's power, and what they don't measure stays in the home's value. The tile then needs to be at least 3 cells wide and grows by itself if there is room beside it. With 4 cells it also shows the names.
 - **Show title and icon** adds a head, **Show card** the card behind the nodes.
 
+::: tiles
+tile-power-flow-consumers | With three consumers | Power flow tile with a heat pump, a washer and a fridge behind the home
+:::
+
 ### Weather { #weather }
 
 Shows a `weather` entity: the weather now, and as many of the next days or hours as fit the width. The forecast needs 1.5 cells of height.
 
 ::: tiles
-tile-weather | 2 × 2 | Weather tile with four days
+tile-weather | Days | Weather tile with four days
+tile-weather-hours | Hours | Weather tile with the next four hours, their temperature and chance of rain
 :::
 
 - **Forecast:** **Days** with the highest and lowest temperature, or **Hours** with the temperature and the chance of rain. The hours are the ones your weather service has, for some every three or six; a service without any shows the days.

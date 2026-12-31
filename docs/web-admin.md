@@ -153,7 +153,7 @@ When you make the tile smaller, mini-tiles without room are hidden until it grow
 ## Global settings { #global-settings }
 
 ::: side
-admin-global | The Global tab | Global tab with tile borders, layout and theme
+admin-global | The Global tab | Global tab with tile borders, swipe gestures, layout and theme
 :::
 
 The **Global** tab applies to the whole panel:

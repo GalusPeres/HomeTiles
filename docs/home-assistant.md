@@ -18,6 +18,7 @@ Every panel is a device in Home Assistant, with its own entities. Use them in au
 | **Screensaver Brightness** | `light` | The brightness while the screensaver shows |
 | **Screensaver After**, **Display Standby After** | `select` | The time without a touch until then. **Never** switches it off. |
 | **Back to Home After**, **Close Popup After** | `select` | The time without a touch until the panel goes Home or closes a popup |
+| **Night Mode** | `select`, `time`, `number` | The [night mode](device-ui.md#display) with its times, brightness and the time until the screen is dark again |
 | **Take screenshot**, **Screenshot** | `button`, `image` | Takes a picture of what the panel shows, and keeps the last one |
 
 Panels with a camera, a speaker, a microphone or wired [hardware](hardware-io.md) have more; they are described below.

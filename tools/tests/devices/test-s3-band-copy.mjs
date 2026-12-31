@@ -62,10 +62,9 @@ const out = compileAndRun({
     'freertos/FreeRTOS.h': '#pragma once\n#include "fake_rtos.h"\n',
     'freertos/idf_additions.h': '#pragma once\n', 'freertos/semphr.h': '#pragma once\n', 'freertos/task.h': '#pragma once\n',
     'esp_heap_caps.h': '#pragma once\n', 'Arduino.h': '#pragma once\n#include "fake_rtos.h"\n', 'fake_rtos.h': freertos,
-    'lvgl.h': '#pragma once\n',
+    'lvgl.h': '#pragma once\n', 'sdkconfig.h': '#pragma once\n#define CONFIG_IDF_TARGET_ESP32S3 1\n',
   },
   harness: String.raw`
-#define CONFIG_IDF_TARGET_ESP32S3 1
 #include <cstdlib>
 #include <cstring>
 #include "fake_rtos.h"

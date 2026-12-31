@@ -1,5 +1,7 @@
 #include "src/devices/common/rgb_band_copy.h"
 
+#include <sdkconfig.h>
+
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 
 #include <Arduino.h>

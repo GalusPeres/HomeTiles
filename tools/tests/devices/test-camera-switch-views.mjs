@@ -1,7 +1,8 @@
 // The camera popup's own code from the popup to the full screen and back, once as
 // on the P4 (the panel's framebuffers, in every turn; the view that ends stays
 // until the other's first picture, b68) and once as on the S3 (the same way since
-// v0.9.15, but the UI is not kept: LVGL draws it anew, out of sight). After every step the whole screen
+// v0.9.14, but the UI is not kept: LVGL draws it anew at the tap back, out of
+// sight, with the last picture in it). After every step the whole screen
 // is looked at: no black where a picture stood, the last picture where the next
 // one lands, nothing lost or freed twice.
 import assert from 'node:assert/strict';
@@ -361,12 +362,21 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
     // And back: the full screen stays until the popup's first picture, which is
     // in it at once, the rest as it was.
     begin(); leave_full_screen(true);
+    if (kS3) {
+      // Until LVGL has drawn the popup the full screen's picture stands, then
+      // the same one in the popup.
+      CHECK(!ctx.full && !ctx.returning && g_order == "tspe" && g_said == "popup with the last picture" && touch.hidden);
+      CHECK(g_draws_all && full_shows(1 - round));
+      loop(5); CHECK(popup_shows(ctx, 1 - round) && ctx.resuming && !kept.hidden);
+      stream_popup(round); loop(5);
+      CHECK(popup_shows(ctx, round) && kept.hidden && !ctx.kept_dsc);
+      stream_popup(round ? 0 : 1);
+      continue;
+    }
     CHECK(!ctx.full && ctx.returning && g_order == "tspr");
     for (int i = 0; i < 4; ++i) { loop(40); CHECK(full_shows(1 - round)); }
     g_ready = popup_picture(round); loop(5);
-    // Until LVGL has drawn the popup the S3 shows the full screen's picture.
-    if (kS3) CHECK(g_draws_all && full_shows(1 - round));
-    CHECK(!ctx.returning && !ctx.resuming && g_order == (kS3 ? "tspre" : "tspren") && popup_shows(ctx, round) && touch.hidden);
+    CHECK(!ctx.returning && !ctx.resuming && g_order == "tspren" && popup_shows(ctx, round) && touch.hidden);
     CHECK(g_drawn_again.empty() && kept.hidden && !ctx.kept_dsc && image.src);
     stream_popup(round ? 0 : 1);
   }
@@ -380,9 +390,9 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
   stream_popup(0);
   begin(); enter_full_screen(); loop(250); CHECK(full_shows(0) && g_order == "tsfbq");
   first_full(1); loop(5); CHECK(full_shows(1) && !ctx.last_picture.pixels);
-  begin(); leave_full_screen(true); loop(249); CHECK(full_shows(1));
+  begin(); leave_full_screen(true); if (!kS3) { loop(249); CHECK(full_shows(1)); }
   loop(1); CHECK(!ctx.returning && popup_shows(ctx, 1) && g_said == "popup with the last picture");
-  CHECK(!kept.hidden && kept.src == ctx.kept_dsc && g_drawn_again.empty());
+  CHECK(!kept.hidden && kept.src == ctx.kept_dsc && (kS3 || g_drawn_again.empty()));
   stream_popup(0); loop(5); CHECK(kept.hidden && !ctx.kept_dsc && popup_shows(ctx, 0));
   // An error meanwhile: at once, its words need the popup.
   begin(); enter_full_screen(); loop(10); first_full(1); loop(5); begin(); leave_full_screen(true); g_error = true; loop(5); g_error = false;
@@ -393,6 +403,7 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
   // Closed or stopped from the full screen, before or on the way back: no old
   // picture stays in the popup.
   for (const bool on_the_way : {false, true}) {
+    if (kS3 && on_the_way) continue;  // it is back at once
     stream_popup(0); begin(); enter_full_screen(); first_full(1); loop(5);
     if (on_the_way) { leave_full_screen(true); loop(50); }
     reset(); leave_full_screen(false);

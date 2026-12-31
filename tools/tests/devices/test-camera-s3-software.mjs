@@ -50,8 +50,14 @@ for (const name of ['jpeg_calloc', 'jpeg_calloc_inner', 'jpeg_calloc_align', 'jp
 }
 const reserve = Number(stream.match(/constexpr size_t kJpegReserve = (\d+) \* 1024;/)[1]);
 const guard = Number(read('src/video/tcp_ack_wire.h').match(/kMinCameraDmaHeadroomBytes = (\d+)U? \* 1024/)[1]);
-// Also once pages had followed the finger: 46 KB were left there (b61 log).
-assert.ok(reserve >= guard + 10 && reserve + 10 <= 46, 'the work memory never brings the stream near its own safety stop');
+// Also once pages had followed the finger: 46 KB were left there (b61 log), and
+// 4 of its 9.4 KB had no room at 34 with 47 KB free in the full screen (b1 log
+// 2026-12-31, INTERNAL; about 3 KB of that cannot be used for DMA).
+assert.ok(reserve >= guard + 6, 'the work memory never brings the stream near its own safety stop');
+assert.ok(reserve + 9.4 <= 47 - 3, 'all of it has room in the full screen');
+// What was opened outside comes in as soon as there is room for it.
+assert.match(stream, /if \(handle && outside && millis\(\) - outside_since_ms >= kJpegHomeRetryMs\) \{\s*outside_since_ms = millis\(\);[^}]*?>= kJpegReserve \+ outside\) close\(\);\s*\}/);
+assert.match(stream, /const size_t psram_before = g_jpeg_psram_bytes;\s*error = jpeg_dec_open\([\s\S]*?outside = g_jpeg_psram_bytes - psram_before;/);
 assert.match(stream, /if \(heap_caps_get_free_size\(MALLOC_CAP_INTERNAL \| MALLOC_CAP_DMA\) >= kJpegReserve \+ size\) \{\s*memory = heap_caps_aligned_calloc\(aligned, 1, size, MALLOC_CAP_INTERNAL \| MALLOC_CAP_8BIT\);/);
 assert.match(stream, /if \(!memory\) \{\s*memory = heap_caps_aligned_calloc\(aligned, 1, size, MALLOC_CAP_SPIRAM \| MALLOC_CAP_8BIT\);/);
 const workflow = read('.github/workflows/firmware.yml');
@@ -77,7 +83,7 @@ assert.match(stream, /lv_image_cache_drop\(&g_images\[ready\]\);\s*lv_image_head
 assert.match(stream, /#if !CAMERA_STREAM_DIRECT\n[^#]*take_frame = take_frame && !g_stop_requested;\n#endif\n  if \(take_frame\) \{/);
 
 // The full screen's size is the panel's own on every S3: 800x480 and 1024x600
-// got 480x270 as well until v0.9.14 (#188).
+// got 480x270 as well until v0.9.13 (#188).
 assert.match(geometry, /#if defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?kFps = 30;\s*inline constexpr uint8_t kFallbackFps = 20;/);
 for (const source of [geometry, stream, popup]) assert.doesNotMatch(source, /kSoftFull|soft_full|soft_still/);
 // b329's JPEG quality 5 looked no different and cost FPS: the Bridge's own.

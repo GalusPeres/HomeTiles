@@ -954,22 +954,27 @@ static void leave_full_screen(bool reopen) {
   }
   free(before.owned);
 #endif
+#if !defined(DEVICE_ESP32_S3_RGB_480)
   if (ctx->resuming && seen && !ctx->shell_skipped) {
     ctx->returning = true;
     ctx->still_at_ms = millis() + kSwitchStillMs;
     Device::displayReadyUi();
     return;
   }
+#endif
   // The full screen had no picture yet: the popup as it was. One that was never
-  // drawn gets the last picture and is drawn whole, with the screen under it.
+  // drawn gets the last picture and is drawn whole, with the screen under it. So
+  // is the S3's every time, at once: LVGL needs 100 ms for it, and waiting for the
+  // popup's first picture before that took 0.3 to 0.4 s (user log 2026-12-31).
+  bool still = false;
   if (ctx->resuming && seen) {
     const picture_fit::Plane plane = last_plane(ctx);
-    keep_full_picture(ctx, ctx->last_picture.pixels, plane,
-                      picture_fit::contained(ctx->frame_w, ctx->frame_h, plane.w, plane.h));
+    still = keep_full_picture(ctx, ctx->last_picture.pixels, plane,
+                              picture_fit::contained(ctx->frame_w, ctx->frame_h, plane.w, plane.h));
   }
   bring_popup_back(ctx, nullptr);
   if (seen || !ctx->resuming) lv_obj_invalidate(ctx->video);
-  note_switch(ctx, "popup as it was");
+  note_switch(ctx, still ? "popup with the last picture" : seen && ctx->resuming ? "popup with black video" : "popup as it was");
   if (ctx->resuming) {
     if (ctx->shell_skipped) lv_obj_invalidate(lv_screen_active());
     reveal_skipped_popup(ctx);

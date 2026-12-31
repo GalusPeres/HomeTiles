@@ -40,9 +40,8 @@ inline constexpr uint16_t kCornerRadius =
 // The ESP32-S3 decodes in software (camera_stream.cpp, esp_new_jpeg): 26 ms a
 // picture of 480x270 and 1 ms for each of its KB. The popup's come at 15 to 19
 // a second, its core is full with them (log 2026-12-25, b66). The full screen's
-// are decoded on the UI's core straight into the framebuffer since v0.9.15,
-// where 20 was less than it may hold: 30, not measured yet, the panel's log
-// says what comes of it. Both views ask for the same, so that one FFmpeg serves
+// are decoded on the UI's core straight into the framebuffer since v0.9.14:
+// 22 to 27 a second at 6 to 10 KB each (log 2026-12-31), so 30. Both views ask for the same, so that one FFmpeg serves
 // them, and the Bridge thins its stream to what the panel takes (user
 // 2026-10-09: "schauen wir einfach was möglich ist").
 inline constexpr uint8_t kFps = 30;

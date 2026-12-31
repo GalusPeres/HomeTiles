@@ -14,7 +14,7 @@
 // needs the second one only for a moment (a page under the finger, a frame
 // drawn out of sight). While the full screen shows, a picture is decoded into
 // the one the panel does not send, then the panel goes over to it. Until
-// v0.9.14 it was decoded into a buffer of its own, read from there by LVGL and
+// v0.9.13 it was decoded into a buffer of its own, read from there by LVGL and
 // written into the framebuffer: three ways through the PSRAM and 43 ms of the
 // UI's core for every picture (log 2026-12-25).
 //

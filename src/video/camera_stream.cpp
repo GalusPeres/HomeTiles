@@ -613,6 +613,14 @@ constexpr TickType_t kDecodeBreath = 1;
 // What esp_new_jpeg took for the first picture and where (its log line).
 size_t g_jpeg_internal_bytes = 0;
 size_t g_jpeg_psram_bytes = 0;
+// Internal RAM that stays free beside its work memory (jpeg_memory()). 56 KB
+// until b61, then 34: once pages had followed the finger (their lists hold 27 KB)
+// 46 KB were left, so the decoder fell back to PSRAM and took 90 ms instead of
+// 79 (user log 2026-12-25). 30 since the full screen has no task for the decoder
+// any more: with 34 its largest table lay outside (47 KB free, user log
+// 2026-12-31). The stream itself ends below 24 KB.
+constexpr size_t kJpegReserve = 30 * 1024;
+constexpr uint32_t kJpegHomeRetryMs = 1000;
 
 // One decoder for a stream's pictures (b61). Until b60 every picture opened
 // two, one for its size and one to decode, each with its tables and work
@@ -630,6 +638,12 @@ struct SoftJpegDecoder {
   uint16_t width = 0;
   uint16_t height = 0;
   jpeg_dec_io_t io{};
+  // What it took once, when it was opened, and had no room for in internal RAM
+  // (the rest is taken anew for every picture). A popup opened over a tile with
+  // the camera's video begins while that one's decoder still has the room, and
+  // was a third slower until it closed (user log 2026-12-31).
+  size_t outside = 0;
+  uint32_t outside_since_ms = 0;
 
   void close() {
     if (handle) jpeg_dec_close(handle);
@@ -641,6 +655,11 @@ struct SoftJpegDecoder {
   // Ready for jpeg_dec_process(): the picture's size read, whole MCU rows in
   // block mode.
   jpeg_error_t begin(const uint8_t* jpeg, size_t jpeg_bytes) {
+    if (handle && outside && millis() - outside_since_ms >= kJpegHomeRetryMs) {
+      outside_since_ms = millis();
+      // Anew once there is room for all of it.
+      if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) >= kJpegReserve + outside) close();
+    }
     const uint16_t kept_width = blocks ? 0 : width;
     const uint16_t kept_height = blocks ? 0 : height;
     if (blocks) close();
@@ -661,11 +680,15 @@ struct SoftJpegDecoder {
       config.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
       config.block_enable = as_blocks;
       blocks = as_blocks;
+      outside = 0;
+      outside_since_ms = millis();
+      const size_t psram_before = g_jpeg_psram_bytes;
       error = jpeg_dec_open(&config, &handle);
       if (error != JPEG_ERR_OK) {
         handle = nullptr;
         return error;
       }
+      outside = g_jpeg_psram_bytes - psram_before;
     }
     io = {};
     io.inbuf = const_cast<uint8_t*>(jpeg);
@@ -829,6 +852,26 @@ static void black_around(uint16_t* frame, const picture_fit::Rect& place, uint32
   picture_fit::clear_around(frame, {g_full_width, g_full_height, g_full_width, 0}, place);
 }
 
+#if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
+// When the first pictures of a full screen were shown, one line for each: a
+// stream that begins with a hitch shows it here.
+constexpr uint8_t kStartPictures = 40;
+uint16_t g_start_gaps[kStartPictures] = {};
+uint8_t g_start_count = 0;
+uint32_t g_start_last_ms = 0;
+
+static void note_start_picture(uint32_t now) {
+  if (g_start_count >= kStartPictures) return;
+  g_start_gaps[g_start_count] = static_cast<uint16_t>(std::min<uint32_t>(now - g_start_last_ms, UINT16_MAX));
+  g_start_last_ms = now;
+  if (++g_start_count < kStartPictures) return;
+  char line[kStartPictures * 6 + 1];
+  int at = 0;
+  for (const uint16_t gap : g_start_gaps) at += snprintf(line + at, sizeof(line) - at, " %u", static_cast<unsigned>(gap));
+  Serial.printf("[CameraStream] Full screen, ms from picture to picture since the start:%s\n", line);
+}
+#endif
+
 static bool decode_full_frame(const uint8_t* jpeg, size_t jpeg_bytes, uint16_t* frame, picture_fit::Rect& place,
                               uint32_t& waited_us) {
   const uint32_t started_us = micros();
@@ -894,10 +937,6 @@ static bool decode_full_frame(const uint8_t* jpeg, size_t jpeg_bytes, uint16_t* 
 // 2026-12-23), else PSRAM as before. Linked in by -Wl,--wrap for every S3
 // build (firmware.yml, build-firmware-local.ps1); jpeg_free* release either
 // kind with heap_caps_free.
-// 56 KB until b61: once pages had followed the finger (their lists hold 27 KB)
-// 46 KB were left, so the decoder fell back to PSRAM and took 90 ms instead of
-// 79 (user log 2026-12-25). The stream itself ends below 24 KB.
-constexpr size_t kJpegReserve = 34 * 1024;
 
 static void* jpeg_memory(size_t size, size_t aligned) {
   void* memory = nullptr;
@@ -2196,6 +2235,10 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
     g_full_turn = turn_cw;
     g_full_around[0] = g_full_around[1] = FullAround{};
     g_full_first_logged = false;
+#if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
+    g_start_count = 0;
+    g_start_last_ms = millis();
+#endif
 #endif
   } else {
     if (!ensure_frame_buffers()) return false;
@@ -2387,6 +2430,9 @@ static void process_full_frame() {
       g_full_on_screen = frame + static_cast<size_t>(place.y) * g_full_width + place.x;
       g_full_shown_width = static_cast<uint16_t>(place.w);
       g_full_shown_height = static_cast<uint16_t>(place.h);
+#if defined(HOMETILES_BETA_BUILD) || defined(HOMETILES_TEST_BUILD)
+      note_start_picture(millis());
+#endif
       if (!g_first_shown_ms) g_first_shown_ms = millis();
       g_full_gaps.note(millis());
       ++g_full_frames;

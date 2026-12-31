@@ -14,7 +14,7 @@ Last reviewed: 2026-12-30
 - FW + Bridge v0.9.13: 2026-12-26; with demo + Windows ZIP (`pc/`; build `board=pc` first).
 - Pairing by IP, no mDNS (#114): `GET /api/link`. NTP blocked: Bridge (#211, `bridge_clock.h`).
 - arduino-esp32 4.0.0 (IDF 6.1.1) on main: TFLM/GFX/HWCDC in `tools/`; Tab5 M5GFX 0.2.27/M5Unified 0.2.20 (0.3 rotates).
-- Test builds: `v0.9.15b1`.
+- Test builds: `v0.9.14b43`.
 - Local builds: `-FastOnly`.
 - Factory images carry the icon file (`release-helper/factory-icon-file.js`); test builds need icons on HomeTiles-staging (tag FW_VERSION).
 
@@ -79,7 +79,7 @@ Last reviewed: 2026-12-30
 
 - Stream: one Bridge FFmpeg per camera/fps/quality (lingers 30 s), thinned first; Bridge b2: starts at the request, other view (`also`) from the same one; tcp-ack-v1, 32 KB chunks: P4 x4, others x2, a failure one step slower, last 8 KB x1 (b61 ok). P4 decodes in hardware, S3 esp_new_jpeg (`picture_beside.h`, 14.5 FPS).
 - Core 0 tasks (b64): one above idle, each calls `idle_gives_way::rest()`; without = watchdog (b62).
-- Full screen (#65): frames in the framebuffer's size and turn, decoded straight into it; the view that ends stays till then (b68 ok); cards above stop it (`upper_layers.h`); S3 on core 1, HW pending (`rgb_full_frames.h`); V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
+- Full screen (#65): frames in the framebuffer's size and turn, decoded straight into it; the view that ends stays till then (b68 ok); cards above stop it (`upper_layers.h`); S3 on core 1 25 FPS (`rgb_full_frames.h`); V2/Tab5 30 FPS HW ok; "(Vollbild)" View targets (`full_targets`).
 - Local camera: `src/video/local_camera/`, drivers `sensors/*/`, boards `local_camera_board.*`, `local_cam_en`. Bridge quarter turn = upright strip, else whole image (b296); `lcam_rot` for all layouts, mirror never turns (b387). IDF 6.1: CSI input RGB565, created on loop core. V2/8-inch ok (#56).
 
 ## UI decisions (do not reopen)

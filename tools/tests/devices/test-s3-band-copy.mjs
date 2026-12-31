@@ -5,6 +5,9 @@
 // draw memory. Real threads run its own code here, with a second core that is
 // sometimes late: no band is lost, written twice or drawn over while it is
 // still read, and a band the task has not begun is copied by the UI's core.
+// How often each comes first is up to the computer's scheduler (a busy GitHub
+// runner gave the task 66 of 9200), so three bands of every frame wait for the
+// task and three find it held up.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
@@ -33,12 +36,31 @@ using BaseType_t = int;
 constexpr int pdTRUE = 1, pdPASS = 1;
 constexpr uint32_t portMAX_DELAY = 0xFFFFFFFFu;
 constexpr uint32_t MALLOC_CAP_SPIRAM = 1, MALLOC_CAP_8BIT = 2;
+// Where the task waits before it looks for a band: held, it goes no further.
+struct Gate {
+  std::mutex lock;
+  std::condition_variable moved;
+  bool held = false, before = false;
+  void arrive() { std::lock_guard<std::mutex> hold(lock); before = true; moved.notify_all(); }
+  void pass() { std::unique_lock<std::mutex> hold(lock); moved.wait(hold, [this] { return !held; }); before = false; }
+  // Back only when the task stands in front of it, not on its way to a band.
+  void close() { std::unique_lock<std::mutex> hold(lock); held = true; moved.wait(hold, [this] { return before; }); }
+  void open() { std::lock_guard<std::mutex> hold(lock); held = false; moved.notify_all(); }
+};
+// A sleep lasts at least a tick of the computer's timer, up to 15 ms.
+inline void pass_time(uint32_t us) {
+  const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(us);
+  while (us && std::chrono::steady_clock::now() < until) std::this_thread::yield();
+}
 extern Bell g_task_bell;
-extern uint32_t g_late_us;
+extern Gate g_gate;
+extern std::atomic<uint32_t> g_late_us;
 extern int g_core;
 inline uint32_t ulTaskNotifyTake(int, uint32_t) {
+  g_gate.arrive();
   g_task_bell.wait();
-  if (g_late_us) std::this_thread::sleep_for(std::chrono::microseconds(g_late_us));
+  pass_time(g_late_us);
+  g_gate.pass();
   return 1;
 }
 inline void xTaskNotifyGive(TaskHandle_t task) { task->ring(); }
@@ -69,18 +91,19 @@ const out = compileAndRun({
 #include <cstring>
 #include "fake_rtos.h"
 Bell g_task_bell;
-uint32_t g_late_us = 0;
+std::atomic<uint32_t> g_late_us{0};
+Gate g_gate;
 int g_core = -1;
 constexpr int kW = 64, kRows = 8, kBands = 24;
 uint16_t g_screen[kW * kRows * kBands];
 std::atomic<const uint16_t*> g_reading{nullptr};
 std::atomic<int> g_copies{0}, g_by_task{0}, g_together{0};
 std::thread::id g_ui;
-int32_t g_slow_us = 0;
+std::atomic<uint32_t> g_slow_us{0};
 #include "${'src/devices/common/rgb_band_copy.cpp'}"
 void BoardHAL::displayPushPixels(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
   if (g_reading.exchange(data)) ++g_together;
-  if (g_slow_us) std::this_thread::sleep_for(std::chrono::microseconds(g_slow_us));
+  pass_time(g_slow_us);
   for (int32_t row = 0; row < h; ++row) std::memcpy(g_screen + (y + row) * kW + x, data + row * w, static_cast<size_t>(w) * 2);
   ++g_copies;
   if (std::this_thread::get_id() != g_ui) ++g_by_task;
@@ -93,7 +116,9 @@ int main() {
   if (g_core != 0 || !g_backend.begin) return 1;
   g_dispatch_gated = true;
   static uint16_t bands[2][kW * kRows];
-  int handed = 0, frames = 0;
+  bool held = false;
+  int by_task_before = 0;
+  int handed = 0, frames = 0, waited_for = 0, held_up = 0;
   for (; frames < 400; ++frames) {
     g_late_us = frames % 4 == 1 ? 300 : frames % 4 == 3 ? 40 : 0;
     g_slow_us = frames % 3 == 0 ? 50 : 0;
@@ -104,9 +129,25 @@ int main() {
       if (g_reading.load() == band) { std::printf("drawn over band %d of frame %d\n", b, frames); return 2; }
       for (int i = 0; i < kW * kRows; ++i) band[i] = static_cast<uint16_t>(frames * 31 + b * 977 + i);
       settle();  // the flush: the band before is through
+      if (held) {
+        if (g_by_task != by_task_before) { std::printf("a held task copied band %d of frame %d\n", b - 1, frames); return 7; }
+        ++held_up;
+        held = false;
+        g_gate.open();
+      }
       const bool last = b == kBands - 1;
+      const int by_task = g_by_task;
+      if (b % 8 == 5) { g_gate.close(); by_task_before = g_by_task; held = true; }
       if (!last && display_flush_gate::begin(0, b * kRows, kW, kRows, band)) ++handed;
       else BoardHAL::displayPushPixels(0, b * kRows, kW, kRows, band);
+      if (b % 8 == 2) {
+        const auto started = std::chrono::steady_clock::now();
+        while (g_by_task == by_task) {
+          if (std::chrono::steady_clock::now() - started > std::chrono::seconds(20)) { std::printf("the task never took band %d of frame %d\n", b, frames); return 8; }
+          std::this_thread::yield();
+        }
+        ++waited_for;
+      }
     }
     if (g_pending) return 3;
     for (int b = 0; b < kBands; ++b) for (int i = 0; i < kW * kRows; ++i)
@@ -117,17 +158,19 @@ int main() {
   frame_pace::g_active = true;
   if (display_flush_gate::begin(0, 0, kW, kRows, bands[0])) return 6;
   frame_pace::g_active = false;
-  std::printf("%d %d %d\n", handed, g_by_task.load(), g_copies.load());
+  std::printf("%d %d %d %d %d\n", handed, g_by_task.load(), g_copies.load(), waited_for, held_up);
   std::fflush(stdout);
   std::_Exit(0);
 }
 `,
 });
 if (out === null) process.exit(0);
-const [handed, byTask, copies] = out.trim().split('\n').pop().split(' ').map(Number);
+const [handed, byTask, copies, waitedFor, heldUp] = out.trim().split('\n').pop().split(' ').map(Number);
 assert.equal(copies, 400 * 24);
 assert.equal(handed, 400 * 23, 'every band but a frame\'s last goes to the second core');
-assert.ok(byTask > 400 && byTask < handed, `both cores copy: ${byTask} of ${handed} by the task`);
+assert.equal(waitedFor, 400 * 3);
+assert.equal(heldUp, 400 * 3);
+assert.ok(byTask >= waitedFor && byTask <= handed - heldUp, `both cores copy: ${byTask} of ${handed} by the task`);
 
 // Registered before the gate is put in front of LVGL's draw unit.
 const display = read('src/core/display/display_manager.cpp');

@@ -109,6 +109,12 @@ void record(GridType grid,uint8_t index,const char* payload) {
 }
 ${queueSources}
 struct SwitchState { bool valid=true; };
+struct SwitchTileWidgets { uint32_t applied_hash=0; SwitchState applied; };
+SwitchTileWidgets g_switch_widgets[64];
+SwitchState g_switch_states[64];
+SwitchTileWidgets* tile_renderer_get_switch_widgets(GridType) { return g_switch_widgets; }
+SwitchState* tile_renderer_get_switch_states(GridType) { return g_switch_states; }
+uint32_t fnv1a_hash(const char* p) { return p && *p ? 77U : 0U; }
 struct Tile { int type=5; String sensor_entity="light.room"; } tile;
 constexpr int TILE_SWITCH=5;
 uint32_t generation=1;

@@ -120,6 +120,8 @@ static const EntityCacheEntry* find_cached_entity(const char* entity) {
 }
 // The tile's answer (test-unchanged-state-kept.mjs runs the real one).
 static bool shown_already = false;
+static uint16_t open_popup_tile = 0;
+static uint16_t viewNavigationVisiblePopupTile() { return open_popup_tile; }
 static bool tile_renderer_shows_payload(GridType, uint8_t, const Tile& tile, const char* payload, uint32_t hash) {
   const auto found = cache.find(tile.sensor_entity.c_str());
   assert(found != cache.end() && found->second == payload && hash == found->second.length() + 77);
@@ -217,6 +219,11 @@ int main() {
     cache["entity.state"] = "21.5";
     enqueue_cached_tile_state(GridType::TAB0, tile, 7, true);
     assert(queued.empty() && events.empty());
+    // The Light popup over a Switch tile gets the state all the same.
+    open_popup_tile = 8;
+    enqueue_cached_tile_state(GridType::TAB0, tile, 7, true);
+    assert(queued.size() == (raw == 5u ? 1u : 0u));
+    open_popup_tile = 0;
     clear();
     initial_values["entity.state"] = "0";
     enqueue_cached_tile_state(GridType::TAB0, tile, 7, true);

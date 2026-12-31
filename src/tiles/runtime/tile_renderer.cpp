@@ -720,6 +720,7 @@ struct SwitchUpdate {
   String entity_id;
   String payload;
   SwitchState parsed_state;
+  uint32_t payload_hash = 0;
   uint32_t layout_generation = 0;
   bool require_entity_match = false;
   bool parsed = false;
@@ -1965,6 +1966,7 @@ void process_switch_update_queue(uint8_t max_updates) {
 
     if (upd.grid_indices != 0 && !upd.parsed) {
       upd.parsed_state = parse_switch_payload(upd.payload.c_str());
+      upd.payload_hash = fnv1a_hash(upd.payload.c_str());
       upd.parsed = true;
       if (!switch_state_has_update(upd.parsed_state)) {
         upd.grid_indices = 0;
@@ -1991,6 +1993,9 @@ void process_switch_update_queue(uint8_t max_updates) {
       }
 
       apply_switch_tile_state(upd.grid_type, grid_index, upd.parsed_state);
+      SwitchTileWidgets& widgets = tile_renderer_get_switch_widgets(upd.grid_type)[grid_index];
+      widgets.applied_hash = upd.payload_hash;
+      widgets.applied = tile_renderer_get_switch_states(upd.grid_type)[grid_index];
       ++processed;
       if (max_updates != 0 && processed >= max_updates &&
           upd.grid_indices != 0) {
@@ -4870,6 +4875,18 @@ bool tile_renderer_shows_payload(GridType grid_type, uint8_t index, const Tile& 
       return widgets.shown_with != 0 && widgets.shown_hash == payload_hash &&
              widgets.shown_with == sensor_text_basis(get_sensor_decimals(grid_type, index)) &&
              !waits_for_slot(g_update_queue, QUEUE_SIZE, g_queue_tail, g_queue_head, grid_type, index);
+    }
+    case TILE_SWITCH: {
+      const SwitchTileWidgets& widgets = tile_renderer_get_switch_widgets(grid_type)[index];
+      if (widgets.applied_hash == 0 || widgets.applied_hash != payload_hash ||
+          memcmp(&widgets.applied, &tile_renderer_get_switch_states(grid_type)[index], sizeof(SwitchState)) != 0) {
+        return false;
+      }
+      for (uint8_t i = g_switch_tail; i != g_switch_head; i = (i + 1) % SWITCH_QUEUE_SIZE) {
+        const SwitchUpdate& waiting = g_switch_queue[i];
+        if (waiting.valid && waiting.grid_type == grid_type && (waiting.grid_indices >> index & 1U)) return false;
+      }
+      return true;
     }
     case TILE_WEATHER: {
       if (grid_type == GridType::SCREENSAVER) return false;

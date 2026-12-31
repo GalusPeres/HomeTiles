@@ -178,8 +178,8 @@ TileWidgetCache* tile_renderer_use_tables(TileWidgetCache* tables);
 
 // The tile shows this payload already (payload_hash: its FNV-1a hash, as the
 // entity cache keeps it) and nothing waits for the tile: applying it again
-// would change nothing. Only types that never run ahead of Home Assistant or
-// that check the same hash themselves; every other one: false.
+// would change nothing. Sensor, Weather and Media never run ahead of Home
+// Assistant; a Switch tile whose control did says no. Every other type: false.
 bool tile_renderer_shows_payload(GridType grid_type, uint8_t index, const Tile& tile, const char* payload,
                                  uint32_t payload_hash);
 

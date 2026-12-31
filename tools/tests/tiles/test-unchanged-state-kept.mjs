@@ -2,9 +2,10 @@
 // also those it still showed ("switch steps" states and sensor, 4 to 10 ms on
 // V2 and S3). A tile is asked first now. The renderer's own answer runs here:
 // yes only for the very state it shows, made with the same units, decimals and
-// language, and with nothing waiting for it; never for a type whose controls
-// run ahead of Home Assistant (a lamp switched on the panel and refused there
-// would keep the wrong state).
+// language, and with nothing waiting for it. A lamp switched on the panel runs
+// ahead of Home Assistant: refused there, it has to get its state again, so its
+// tile says no as soon as the state is not the one the payload gave. Every
+// other type with controls never says yes.
 import assert from 'node:assert/strict';
 import {compileAndRun} from '../../lib/cpp-host.mjs';
 import {readRepoFile} from '../../lib/admin-source.mjs';
@@ -16,12 +17,14 @@ const fn = (source, name) => cppFunctionDefinitions(source).find(f => f.name ===
 
 const out = compileAndRun({
   label: 'unchanged state',
+  files: {'lvgl.h': '#pragma once\nstruct lv_obj_t; struct lv_font_t;\n'},
   harness: String.raw`
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include "src/types/tile_type_policy.h"
+#include "src/types/switch/state.h"
 constexpr int TILES_PER_GRID = 32;
 enum class GridType : uint8_t { TAB0, TAB1, TAB2, SCREENSAVER };
 struct Tile { TileType type = TILE_EMPTY; uint8_t sensor_decimals = 1; };
@@ -31,6 +34,14 @@ struct MediaTileWidgets { uint32_t last_payload_hash = 0; } g_media[TILES_PER_GR
 SensorTileWidgets* tile_renderer_get_sensor_widgets(GridType) { return g_sensors; }
 WeatherTileWidgets* tile_renderer_get_weather_widgets(GridType) { return g_weather; }
 MediaTileWidgets* tile_renderer_get_media_widgets(GridType) { return g_media; }
+SwitchTileWidgets g_switches[TILES_PER_GRID];
+SwitchState g_switch_states[TILES_PER_GRID];
+SwitchTileWidgets* tile_renderer_get_switch_widgets(GridType) { return g_switches; }
+SwitchState* tile_renderer_get_switch_states(GridType) { return g_switch_states; }
+struct SwitchUpdate { GridType grid_type; uint64_t grid_indices; bool valid; };
+constexpr uint8_t SWITCH_QUEUE_SIZE = 32;
+SwitchUpdate g_switch_queue[SWITCH_QUEUE_SIZE];
+volatile uint8_t g_switch_head = 0, g_switch_tail = 0;
 struct Waiting { GridType grid_type; uint8_t grid_index; bool valid; };
 constexpr uint8_t QUEUE_SIZE = 40, WEATHER_QUEUE_SIZE = 8, MEDIA_QUEUE_SIZE = 24;
 Waiting g_update_queue[QUEUE_SIZE], g_weather_queue[WEATHER_QUEUE_SIZE], g_media_queue[MEDIA_QUEUE_SIZE];
@@ -76,9 +87,20 @@ int main() {
   CHECK(shows(7) && !shows(9));
   g_media_head = 1; g_media_queue[0] = {GridType::TAB0, 4, true}; CHECK(!shows(7));
   g_media_tail = 1;
+  tile.type = TILE_SWITCH;
+  CHECK(!shows(0) && !shows(7));
+  g_switch_states[4].is_on = g_switch_states[4].has_state = true;
+  g_switches[4].applied_hash = 7;
+  g_switches[4].applied = g_switch_states[4];
+  CHECK(shows(7) && !shows(9));
+  g_switch_states[4].is_on = false; CHECK(!shows(7)); g_switch_states[4].is_on = true;  // switched on the panel
+  g_switch_head = 1; g_switch_queue[0] = {GridType::TAB0, uint64_t{1} << 4, true}; CHECK(!shows(7));
+  g_switch_queue[0].grid_indices = uint64_t{1} << 5; CHECK(shows(7));
+  g_switch_queue[0] = {GridType::TAB1, uint64_t{1} << 4, true}; CHECK(shows(7));
+  g_switch_tail = 1;
   for (int type = 0; type < 256; ++type) {
     tile.type = static_cast<TileType>(type);
-    if (type == TILE_SENSOR || type == TILE_WEATHER || type == TILE_MEDIA) continue;
+    if (type == TILE_SENSOR || type == TILE_WEATHER || type == TILE_MEDIA || type == TILE_SWITCH) continue;
     CHECK(!shows(7));
   }
   CHECK(!tile_renderer_shows_payload(GridType::TAB0, TILES_PER_GRID, tile, "x", 7));
@@ -95,6 +117,10 @@ const update = fn(renderer, 'update_sensor_tile_value');
 assert.ok(update.indexOf('shown_with = 0;') > 0 && update.indexOf('shown_with = 0;') < update.indexOf('value_unit::show('));
 const drain = fn(renderer, 'process_sensor_update_queue');
 assert.ok(drain.indexOf('update_sensor_tile_value(') < drain.indexOf('widgets.shown_with = upd.made_with;'));
+const switches = fn(renderer, 'process_switch_update_queue');
+assert.ok(switches.indexOf('apply_switch_tile_state(') < switches.indexOf('widgets.applied_hash = upd.payload_hash;') &&
+  switches.indexOf('widgets.applied_hash = upd.payload_hash;') < switches.indexOf('widgets.applied = tile_renderer_get_switch_states(upd.grid_type)[grid_index];'));
+assert.match(switches, /upd\.payload_hash = fnv1a_hash\(upd\.payload\.c_str\(\)\);/);
 assert.match(drain, /widgets\.shown_hash = fnv1a_hash\(upd\.value\.c_str\(\)\);/);
 // The hash is the entity cache's.
 const tiles = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');

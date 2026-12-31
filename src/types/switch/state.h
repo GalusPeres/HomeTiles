@@ -47,12 +47,6 @@ struct SwitchBarView {
   uint32_t thumb_off = 0;
 };
 
-struct SwitchTileWidgets {
-  lv_obj_t* icon_label = nullptr;
-  lv_obj_t* title_label = nullptr;
-  SwitchBarView* view = nullptr;
-};
-
 struct SwitchState {
   bool available = true;
   bool has_state = false;
@@ -75,4 +69,16 @@ struct SwitchState {
   bool supports_temperature = false;
   bool supported_modes_known = false;
   bool supported_onoff_only = false;
+};
+
+struct SwitchTileWidgets {
+  lv_obj_t* icon_label = nullptr;
+  lv_obj_t* title_label = nullptr;
+  SwitchBarView* view = nullptr;
+  // The payload the tile's state was last read from (its hash in the entity
+  // cache, 0: none) and that state. A control used on the panel changes the
+  // state ahead of Home Assistant: then the two differ, and the payload is
+  // read again (tile_renderer_shows_payload()).
+  uint32_t applied_hash = 0;
+  SwitchState applied;
 };

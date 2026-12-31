@@ -1802,7 +1802,9 @@ static inline void enqueue_cached_tile_state(GridType grid_type, const Tile& til
 
   // A page comes back mostly as it was left: what a tile shows already is not
   // copied, formatted and measured again.
-  if (const EntityCacheEntry* const kept = find_cached_entity(tile.sensor_entity.c_str())) {
+  // An open Light popup takes its state with the tile's: it gets every one.
+  const EntityCacheEntry* const kept = find_cached_entity(tile.sensor_entity.c_str());
+  if (kept && (tile.type != TILE_SWITCH || viewNavigationVisiblePopupTile() == 0)) {
     if (tile_renderer_shows_payload(grid_type, index, tile, kept->payload.c_str(), kept->payload_hash)) return;
   }
 

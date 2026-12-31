@@ -165,6 +165,7 @@ uint64_t g_present_copy_total_us = 0;
 uint32_t g_present_timed_frames = 0;
 uint16_t g_corner_fill_swapped = 0;
 bool g_direct_preview_logged = false;
+uint8_t g_paths_logged = 0;
 bool g_direct_fallback_logged = false;
 // The worker's decode time, 2D-DMA wait and JPEG bytes for the Decode log;
 // noted and taken under g_state_mux (the S3 decodes beside the camera task).
@@ -2290,6 +2291,7 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   g_present_copy_total_us = 0;
   g_present_timed_frames = 0;
   g_direct_preview_logged = false;
+  g_paths_logged = 0;
   g_direct_fallback_logged = false;
   take_decode_times();
   g_full_frames = 0;
@@ -2637,8 +2639,9 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
     direct_preview = true;
     if (!g_first_shown_ms) g_first_shown_ms = millis();
     ++g_present_timed_frames;
-    if (!g_direct_preview_logged) {
-      g_direct_preview_logged = true;
+    // The first picture is LVGL's, it draws the popup with it; a line for each way.
+    if (!(g_paths_logged & (past_lvgl ? 2U : 1U))) {
+      g_paths_logged |= past_lvgl ? 2U : 1U;
       Serial.printf("[CameraStream] Presentation path: %s, %s decode %ux%u\n",
                     past_lvgl ? "framebuffer, behind the read-out" : "LVGL image",
                     CAMERA_STREAM_HW_JPEG ? "hardware" : "software",

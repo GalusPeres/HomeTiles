@@ -72,6 +72,7 @@
 #include "src/devices/common/rgb_full_frames.h"
 #include "src/video/picture_beside.h"
 #include "src/video/picture_fit.h"
+#include "src/ui/shared/upper_layers.h"
 #endif
 #include "src/video/stream_meter.h"
 #include "src/video/tcp_ack_socket.h"
@@ -2541,6 +2542,34 @@ static void log_wifi_at_stream_end() {
                 static_cast<int>(WiFi.RSSI()));
 }
 
+#if !CAMERA_STREAM_HW_JPEG
+// The popup's picture straight into the framebuffer (rgb_full_frames.h). Under a
+// card that covers it, over a page that moves and in a frame drawn out of sight
+// it stays LVGL's.
+static bool show_past_lvgl(lv_obj_t* image, const lv_image_dsc_t& picture) {
+  lv_area_t area{};
+  lv_obj_get_coords(image, &area);
+  lv_display_t* const display = lv_obj_get_display(image);
+  // Before the popup itself is drawn LVGL would paint over it at once.
+  const bool drawn = !lv_obj_has_flag(image, LV_OBJ_FLAG_HIDDEN) && display && lv_display_is_invalidation_enabled(display);
+  if (!drawn || lv_area_get_width(&area) != static_cast<int32_t>(picture.header.w) ||
+      lv_area_get_height(&area) != static_cast<int32_t>(picture.header.h) || upper_layers::cover(image)) {
+    return false;
+  }
+  rgb_full_frames::Window window;
+  window.x = area.x1;
+  window.y = area.y1;
+  window.w = picture.header.w;
+  window.h = picture.header.h;
+  window.stride = static_cast<int32_t>(picture.header.stride / sizeof(uint16_t));
+  window.pixels = reinterpret_cast<const uint16_t*>(picture.data);
+  if (!rgb_full_frames::show(window)) return false;
+  g_present_wait_total_us += window.waited_us;
+  g_present_copy_total_us += window.copied_us;
+  return true;
+}
+#endif
+
 void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
   log_wifi_at_stream_end();
   if (g_full_shown) {
@@ -2586,22 +2615,32 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
   }
 
 #if !CAMERA_STREAM_DIRECT
-  // No direct output on the S3 and S31: LVGL draws the frame in this loop pass. A
+  // On the S31 LVGL draws the frame in this loop pass, on the S3 only where it
+  // cannot go straight into the framebuffer (show_past_lvgl()). A
   // buffer is reused with new pixels and, popup or full screen, a new size:
   // no cache may keep its old picture or header.
+  bool past_lvgl = false;
   if (ready >= 0 && can_try_direct_preview) {
     const uint32_t started_us = micros();
     lv_image_cache_drop(&g_images[ready]);
     lv_image_header_cache_drop(&g_images[ready]);
-    lv_image_set_src(image, &g_images[ready]);
-    lv_obj_invalidate(image);
+#if !CAMERA_STREAM_HW_JPEG
+    past_lvgl = show_past_lvgl(image, g_images[ready]);
+#endif
+    if (past_lvgl) {
+      set_image_source_without_redraw(image, &g_images[ready]);
+    } else {
+      lv_image_set_src(image, &g_images[ready]);
+      lv_obj_invalidate(image);
+      g_present_copy_total_us += micros() - started_us;
+    }
     direct_preview = true;
     if (!g_first_shown_ms) g_first_shown_ms = millis();
-    g_present_copy_total_us += micros() - started_us;
     ++g_present_timed_frames;
     if (!g_direct_preview_logged) {
       g_direct_preview_logged = true;
-      Serial.printf("[CameraStream] Presentation path: LVGL image, %s decode %ux%u\n",
+      Serial.printf("[CameraStream] Presentation path: %s, %s decode %ux%u\n",
+                    past_lvgl ? "framebuffer, behind the read-out" : "LVGL image",
                     CAMERA_STREAM_HW_JPEG ? "hardware" : "software",
                     static_cast<unsigned>(g_images[ready].header.w),
                     static_cast<unsigned>(g_images[ready].header.h));
@@ -2649,18 +2688,17 @@ void camera_stream_process_ui(lv_obj_t* image, lv_obj_t* status_label) {
   }
 #endif
 
-  if (direct_preview) {
 #if CAMERA_STREAM_DIRECT
+  constexpr bool past_lvgl = true;
+#endif
+  if (direct_preview) {
     // The frame already lies on the panel: LVGL drawing the whole picture again only
     // stalls the loop (it draws from this frame whenever something over it changes).
     lv_display_t* display = lv_obj_get_display(image);
-    const bool invalidating = display && lv_display_is_invalidation_enabled(display);
+    const bool invalidating = past_lvgl && display && lv_display_is_invalidation_enabled(display);
     if (invalidating) lv_display_enable_invalidation(display, false);
-#endif
     lv_obj_clear_flag(image, LV_OBJ_FLAG_HIDDEN);
-#if CAMERA_STREAM_DIRECT
     if (invalidating) lv_display_enable_invalidation(display, true);
-#endif
   }
 
   if (ready >= 0) {

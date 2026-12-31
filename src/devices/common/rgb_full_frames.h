@@ -34,6 +34,10 @@ struct Panel {
   // The framebuffer the panel shows, and that it is another one now.
   uint8_t (*shown)() = nullptr;
   void (*shows)(uint8_t framebuffer) = nullptr;
+  // The UI draws into the framebuffer the panel shows and nothing moves it: no
+  // page under the finger, no frame drawn out of sight, no flash write. A board
+  // that draws every frame out of sight gives none.
+  bool (*still)() = nullptr;
   // How the UI lies on the panel, in quarter turns clockwise.
   uint8_t (*quarters)() = nullptr;
 };
@@ -59,6 +63,23 @@ constexpr int32_t kWholeFrame = 0x7FFF;
 uint32_t let_pass(int32_t first_row);
 bool submit();
 void end();
+
+// A picture of the camera's popup, straight into the framebuffer the panel
+// shows, close behind its read-out: every picture on the glass is of one piece.
+// LVGL drew it in strips over some 45 ms, two passes of the panel, so that most
+// of them were mixed with the one before (calculated 2026-12-31; the user saw
+// it as tearing). False: as before, by LVGL (a quarter turn, a page that moves).
+struct Window {
+  int32_t x = 0;
+  int32_t y = 0;
+  int32_t w = 0;
+  int32_t h = 0;
+  int32_t stride = 0;  // pixels per row of the picture
+  const uint16_t* pixels = nullptr;
+  uint32_t waited_us = 0;  // out: for the read-out
+  uint32_t copied_us = 0;
+};
+bool show(Window& window);
 
 }  // namespace rgb_full_frames
 

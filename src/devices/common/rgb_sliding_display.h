@@ -259,6 +259,9 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       display->canonical_fb0_valid_ = framebuffer == 0;
       display->_framebuffer = display->framebuffers_[framebuffer];
     };
+    full.still = [] {
+      return !display->sliding_ && !display->atomic_pending_ && !display->storage_transition_ && !display->stream_stopped_;
+    };
     full.quarters = [] { return static_cast<uint8_t>(display->_rotation & 3U); };
     rgb_full_frames::offer(full);
   }

@@ -642,6 +642,7 @@ namespace DeviceWaveshareS3TouchLCD7 {
           display->canonical_fb0_valid_ = framebuffer == 0;
           display->_framebuffer = display->framebuffers_[framebuffer];
         };
+        full.still = [] { return !display->sliding_ && !display->atomic_pending_ && !display->storage_transition_; };
         full.quarters = [] { return effectiveRotation(); };
         rgb_full_frames::offer(full);
       }

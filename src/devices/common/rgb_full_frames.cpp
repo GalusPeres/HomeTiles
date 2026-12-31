@@ -9,6 +9,7 @@
 
 #include "src/devices/common/interrupt_time.h"
 #include "src/devices/common/rgb_readout.h"
+#include "src/devices/common/turned_copy.h"
 
 namespace rgb_full_frames {
 namespace {
@@ -121,6 +122,57 @@ bool submit() {
   g_left_at = rgb_readout::g_frames_ended +
               rgb_readout::passes_to_go(since_us(rgb_readout::g_frame_end_us), rgb_readout::g_period_us);
   g_panel.shows(next);
+  return true;
+}
+
+bool show(Window& window) {
+  // Measured: rises at once, falls slowly.
+  static uint32_t ns_per_px = 130;
+  // So many rows go to the PSRAM together, well before the panel comes back.
+  constexpr int32_t kRowsAtOnce = 8;
+  const int32_t w = window.w, h = window.h;
+  if (g_active || !g_panel.handle || !g_panel.still || !g_panel.still() || !rgb_readout::g_period_us) return false;
+  const uint8_t quarters = g_panel.quarters() & 3U;
+  if ((quarters & 1U) || !window.pixels || window.x < 0 || window.y < 0 || w <= 0 || h <= 0 || window.stride < w ||
+      window.x + w > g_panel.width || window.y + h > g_panel.height) {
+    return false;
+  }
+  const bool turned = quarters == 2;
+  const int32_t left = turned ? g_panel.width - window.x - w : window.x;
+  const int32_t first_row = turned ? g_panel.height - window.y - h : window.y;
+  uint16_t* const top = g_panel.framebuffers[g_panel.shown()] + static_cast<size_t>(first_row) * g_panel.width;
+
+  const uint32_t asked_us = micros();
+  const uint32_t copy_us = static_cast<uint32_t>(static_cast<uint64_t>(w * h) * ns_per_px / 1000U);
+  // A stopped or paused stream has no read-out to wait for.
+  if (const uint32_t phase_us = since_us(rgb_readout::g_frame_end_us);
+      rgb_readout::g_frame_end_us && phase_us <= 2U * rgb_readout::g_period_us) {
+    const uint32_t wait = rgb_readout::wait_behind_us(phase_us, rgb_readout::g_period_us, rgb_readout::g_lines,
+                                                      static_cast<uint32_t>(first_row),
+                                                      static_cast<uint32_t>(first_row + h - 1), copy_us, kRowsAtOnce);
+    // Most of it for the other tasks, the end exactly.
+    if (wait > 3000U) vTaskDelay(pdMS_TO_TICKS(wait / 1000U - 1U));
+    const uint32_t slept_us = micros() - asked_us;
+    if (slept_us < wait) delayMicroseconds(wait - slept_us);
+  }
+  const uint32_t started_us = micros();
+  window.waited_us = started_us - asked_us;
+  for (int32_t row = 0; row < h; row += kRowsAtOnce) {
+    const int32_t rows = h - row < kRowsAtOnce ? h - row : kRowsAtOnce;
+    uint16_t* const to = top + static_cast<size_t>(row) * g_panel.width;
+    for (int32_t r = 0; r < rows; ++r) {
+      uint16_t* const line = to + static_cast<size_t>(r) * g_panel.width + left;
+      if (turned) {
+        turned_copy::copy_180(line + w - 1, g_panel.width, window.pixels + static_cast<size_t>(h - 1 - row - r) * window.stride, w, 1);
+      } else {
+        std::memcpy(line, window.pixels + static_cast<size_t>(row + r) * window.stride, static_cast<size_t>(w) * sizeof(uint16_t));
+      }
+    }
+    Cache_WriteBack_Addr(reinterpret_cast<uint32_t>(to), static_cast<uint32_t>(rows * row_bytes()));
+  }
+  window.copied_us = micros() - started_us;
+  const uint32_t ns = static_cast<uint32_t>(static_cast<uint64_t>(window.copied_us) * 1000U / static_cast<uint32_t>(w * h)) + 1U;
+  ns_per_px = ns > ns_per_px ? ns : (ns_per_px * 7U + ns) / 8U;
   return true;
 }
 

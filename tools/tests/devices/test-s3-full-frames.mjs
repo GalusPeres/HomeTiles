@@ -308,7 +308,7 @@ uint32_t millis(); uint32_t micros(); void delay(uint32_t ms); void delayMicrose
 `,
     // Addresses are longer here than on the chip.
     'full_frames.inc': read('src/devices/common/rgb_full_frames.cpp')
-      .replace('reinterpret_cast<uint32_t>(', 'static_cast<uint32_t>(reinterpret_cast<uintptr_t>(').replace('(framebuffer), static_cast<uint32_t>(g_panel', '(framebuffer)), static_cast<uint32_t>(g_panel'),
+      .replace(/reinterpret_cast<uint32_t>\((\w+)\)/g, 'static_cast<uint32_t>(reinterpret_cast<uintptr_t>($1))'),
     'esp_attr.h': '#pragma once\n#define IRAM_ATTR\n#define DRAM_ATTR\n',
     'esp_timer.h': '#pragma once\n#include <cstdint>\nint64_t esp_timer_get_time();\n',
     'rom/cache.h': '#pragma once\n#include <cstdint>\nextern "C" int Cache_WriteBack_Addr(uint32_t at, uint32_t bytes);\n',

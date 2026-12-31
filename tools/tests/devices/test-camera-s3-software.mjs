@@ -77,8 +77,8 @@ assert.match(stream, /if \(!full && !g_picture_beside\.start\(/, 'no decoder tas
 assert.match(stream, /g_full_shown = full_screen;/);
 const stop = stream.slice(stream.indexOf('void camera_stream_stop()'), stream.indexOf('bool active = false;', stream.indexOf('void camera_stream_stop()')));
 assert.match(stop, /g_full_shown = false;[\s\S]*#if !CAMERA_STREAM_HW_JPEG\n  close_full_decoder\(\);\n#endif/, 'the loop\'s decoder is closed in the loop');
-assert.match(stream, /lv_image_cache_drop\(&g_images\[ready\]\);\s*lv_image_header_cache_drop\(&g_images\[ready\]\);\s*lv_image_set_src\(image, &g_images\[ready\]\);\s*lv_obj_invalidate\(image\);/,
-  'a reused buffer with new pixels or a new size is drawn again');
+assert.match(stream, /lv_image_cache_drop\(&g_images\[ready\]\);\s*lv_image_header_cache_drop\(&g_images\[ready\]\);[\s\S]{0,300}?\} else \{\s*lv_image_set_src\(image, &g_images\[ready\]\);\s*lv_obj_invalidate\(image\);/,
+  'a reused buffer with new pixels or a new size is drawn again, where it did not go to the panel itself (test-s3-camera-window.mjs)');
 // b327: the other view's last frame showed while switching.
 assert.match(stream, /#if !CAMERA_STREAM_DIRECT\n[^#]*take_frame = take_frame && !g_stop_requested;\n#endif\n  if \(take_frame\) \{/);
 

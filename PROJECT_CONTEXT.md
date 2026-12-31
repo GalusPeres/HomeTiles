@@ -66,7 +66,7 @@ Last reviewed: 2026-12-31
 ## Memory, flash, performance
 
 - Speed (b8, HW ok): one object walk per frame, by bands (`frame_list`, P4 2x40 KB); layouts visit changed objects (`layout_paths`); kept corners.
-- Branch `feature/s3-v2-speed` (b47; S3 b45 ok): core 0 copies bands (`rgb_band_copy`), changed pixels only; camera popup behind the read-out; pages keep their tables.
+- Speed package (b47, S3/V2 HW ok): core 0 copies bands (`rgb_band_copy`), changed pixels only; camera popup behind the read-out; pages keep their tables.
 - b60, HW pending: `slider_strip.h`, `p4_dsi_writeback.h`, Settings stays built, `picture_decoder` (S3/S31), hidden graphs.
 - Code in SRAM by cache misses: `tools/*-lvgl-iram`; unused draw formats dropped.
 - LVGL PSRAM S3 2 / S31 4 / P4 12 MiB; SRAM bands = DMA free - reserve (S3 145, P4 150 KB); page caches S3 4 / P4 10; other tables in PSRAM.

@@ -405,7 +405,7 @@ popup-radar | Rain radar of the last two hours | Rain radar popup with the time 
 
 **Live** is there for cameras of Home Assistant and plays while the tile is on the screen, with up to 15 pictures per second. On an ESP32-S3 a large tile gets fewer. Every live tile gives your Home Assistant computer some work.
 
-In the popup and in full screen, ESP32-P4 panels play up to 30 frames per second, ESP32-S3 panels about 15. A doorbell can open a camera by itself, see [Open a view from an automation](home-assistant.md#open-a-view). No picture? See [Troubleshooting](faq.md#no-camera-video).
+In the popup and in full screen, ESP32-P4 panels play up to 30 frames per second. ESP32-S3 panels reach about 15 in the popup and about 25 in full screen, those with more than 480 x 480 pixels fewer. A doorbell can open a camera by itself, see [Open a view from an automation](home-assistant.md#open-a-view). No picture? See [Troubleshooting](faq.md#no-camera-video).
 
 #### Add a webcam { #add-a-webcam }
 

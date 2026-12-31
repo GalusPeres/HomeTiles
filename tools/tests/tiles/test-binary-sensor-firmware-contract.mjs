@@ -191,13 +191,10 @@ for (const marker of [
             `Binary Sensor runtime lifecycle hook is missing: ${marker}`);
 }
 for (const marker of [
-  'memcpy(out->binary_sensors,',
-  'memcpy(out->binary_sensor_states,',
-  'in->binary_sensors',
-  'in->binary_sensor_states'
+  'binary_sensor_use_tables(tables ? tables->binary_sensors : nullptr, tables ? tables->binary_sensor_states : nullptr);'
 ]) {
   assert.ok(tileRenderer.includes(marker),
-            `Folder widget snapshot path is missing: ${marker}`);
+            `A page's own Binary Sensor tables are missing: ${marker}`);
 }
 
 const processStart = binaryRenderer.indexOf(

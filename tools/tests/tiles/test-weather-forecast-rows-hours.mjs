@@ -128,5 +128,5 @@ assert.match(read('src/web/admin/tiles/editor.js'), /bindLive\(weatherForecastSe
 // --- A new hour fills the shown tiles again from what they have.
 assert.match(read('src/tiles/runtime/tile_update_service.h'), /process_weather_hour\(\);\n\s*process_weather_update_queue\(/);
 assert.match(read('src/ui/tabs/tiles/tab_tiles_unified.cpp'), /void process_weather_hour\(\) \{[\s\S]*?isInSleep\(\)[\s\S]*?hour == shown_hour\) return;[\s\S]*?enqueue_cached_tile_state\(/);
-assert.match(read('src/tiles/runtime/tile_renderer.cpp'), /\(hours \? 0x85EBCA6BU \* static_cast<uint32_t>\(this_hour \+ 1\) : 0U\)/);
+assert.match(read('src/tiles/runtime/tile_renderer.cpp'), /\(moment\.hours \? 0x85EBCA6BU \* static_cast<uint32_t>\(moment\.this_hour \+ 1\) : 0U\)/);
 console.log('Weather forecast: four lines at one distance on every height, the next hours read and kept.');

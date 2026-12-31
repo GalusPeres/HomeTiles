@@ -176,4 +176,11 @@ void request_tile_graph_history(const char* entity_id);  // Request history for 
 // used before. Whoever clears the memory of a page in use leaves empty tables.
 TileWidgetCache* tile_renderer_use_tables(TileWidgetCache* tables);
 
+// The tile shows this payload already (payload_hash: its FNV-1a hash, as the
+// entity cache keeps it) and nothing waits for the tile: applying it again
+// would change nothing. Only types that never run ahead of Home Assistant or
+// that check the same hash themselves; every other one: false.
+bool tile_renderer_shows_payload(GridType grid_type, uint8_t index, const Tile& tile, const char* payload,
+                                 uint32_t payload_hash);
+
 #endif // TILE_RENDERER_H

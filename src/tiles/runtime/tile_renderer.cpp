@@ -541,6 +541,7 @@ struct SensorUpdate {
   uint8_t grid_index;
   String value;
   String unit;
+  uint32_t made_with;  // sensor_text_basis() as the unit was looked up
   bool valid;
 };
 
@@ -572,6 +573,16 @@ static uint8_t get_sensor_decimals(GridType grid_type, uint8_t grid_index) {
   if (grid_index >= TILES_PER_GRID) return 0xFF;
   const Tile* tile = tile_renderer_get_tile_config(grid_type, grid_index);
   return tile ? tile->sensor_decimals : 0xFF;
+}
+
+// Beside the state itself, a Sensor tile's text depends on the units of the
+// Bridge, the tile's decimals and the language's decimal sign. Never 0.
+static uint32_t sensor_text_basis(uint8_t decimals) {
+  uint32_t basis = haBridgeConfig.unitsGeneration() * 256U + decimals;
+  for (const char* c = configManager.getConfig().language; *c; ++c) {
+    basis = basis * 31U + static_cast<uint8_t>(*c);
+  }
+  return basis ? basis : 1U;
 }
 
 static uint32_t fnv1a_hash(const char* data) {
@@ -645,6 +656,7 @@ void queue_sensor_tile_update(GridType grid_type, uint8_t grid_index, const char
         pending.grid_index == grid_index) {
       pending.value = String(value);
       pending.unit = unit ? String(unit) : "";
+      pending.made_with = sensor_text_basis(get_sensor_decimals(grid_type, grid_index));
       return;
     }
     idx = (idx + 1) % QUEUE_SIZE;
@@ -667,6 +679,7 @@ void queue_sensor_tile_update(GridType grid_type, uint8_t grid_index, const char
   g_update_queue[g_queue_head].grid_index = grid_index;
   g_update_queue[g_queue_head].value = String(value);
   g_update_queue[g_queue_head].unit = unit ? String(unit) : "";
+  g_update_queue[g_queue_head].made_with = sensor_text_basis(get_sensor_decimals(grid_type, grid_index));
   g_update_queue[g_queue_head].valid = true;
 
   g_queue_head = next_head;
@@ -687,6 +700,11 @@ void process_sensor_update_queue(uint8_t max_updates) {
     if (upd.valid) {
       update_sensor_tile_value(upd.grid_type, upd.grid_index, upd.value.c_str(),
                               upd.unit.length() > 0 ? upd.unit.c_str() : nullptr);
+      SensorTileWidgets& widgets = tile_renderer_get_sensor_widgets(upd.grid_type)[upd.grid_index];
+      if (widgets.value_label) {
+        widgets.shown_hash = fnv1a_hash(upd.value.c_str());
+        widgets.shown_with = upd.made_with;
+      }
       upd.valid = false;
       ++processed;
     }
@@ -2499,6 +2517,37 @@ static const uint8_t WEATHER_QUEUE_SIZE = 16;
 static WeatherUpdate g_weather_queue[WEATHER_QUEUE_SIZE];
 static uint32_t g_weather_overflow_count = 0;
 
+// What a Weather tile shows beside its payload: today's date and day or night
+// (the forecast's day names and the night icons), the hour under a forecast by
+// hours.
+struct WeatherMoment {
+  String today_date;
+  bool has_today = false;
+  weather_icons::SunTimes sun;
+  bool night = false;
+  bool hours = false;
+  char this_day[11] = "";
+  int this_hour = 0;
+};
+
+static WeatherMoment weather_moment(const Tile& tile, const char* payload) {
+  WeatherMoment moment;
+  moment.has_today = get_local_today_date(moment.today_date);
+  weather_icons::parse_sun(payload, moment.sun);
+  moment.night = weather_icons::night_now(moment.sun);
+  moment.hours = weatherForecastHours(tile);
+  if (moment.hours) weather_hours::now(moment.this_day, moment.this_hour);
+  return moment;
+}
+
+static uint32_t weather_state_hash(const Tile& tile, const WeatherMoment& moment, uint32_t payload_hash) {
+  return weather_sensors::mix_hash(
+      tile.weather_temperature_sensor, tile.weather_humidity_sensor,
+      payload_hash ^ (fnv1a_hash(moment.today_date.c_str()) * 31U) ^ (moment.night ? 0x9E3779B9U : 0U) ^
+          // The next hours move on with the clock.
+          (moment.hours ? 0x85EBCA6BU * static_cast<uint32_t>(moment.this_hour + 1) : 0U));
+}
+
 static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, const char* payload) {
   if (grid_index >= TILES_PER_GRID || !payload) return;
   WeatherTileWidgets* target = g_tab0_weather;
@@ -2525,20 +2574,15 @@ static void update_weather_tile_state(GridType grid_type, uint8_t grid_index, co
   // night icons change with them under the same payload. With all of them
   // in the hash a restored folder keeps its weather as drawn (V2 b597: the
   // full re-render on every turn to Home).
-  String today_date;
-  const bool has_today = get_local_today_date(today_date);
-  weather_icons::SunTimes sun;
-  weather_icons::parse_sun(payload, sun);
-  const bool night = weather_icons::night_now(sun);
-  const bool hours = weatherForecastHours(tile);
-  char this_day[11] = "";
-  int this_hour = 0;
-  if (hours) weather_hours::now(this_day, this_hour);
-  const uint32_t payload_hash = weather_sensors::mix_hash(
-      tile.weather_temperature_sensor, tile.weather_humidity_sensor,
-      fnv1a_hash(payload) ^ (fnv1a_hash(today_date.c_str()) * 31U) ^ (night ? 0x9E3779B9U : 0U) ^
-          // The next hours move on with the clock.
-          (hours ? 0x85EBCA6BU * static_cast<uint32_t>(this_hour + 1) : 0U));
+  const WeatherMoment moment = weather_moment(tile, payload);
+  const String& today_date = moment.today_date;
+  const bool has_today = moment.has_today;
+  const weather_icons::SunTimes& sun = moment.sun;
+  const bool night = moment.night;
+  const bool hours = moment.hours;
+  const char* const this_day = moment.this_day;
+  const int this_hour = moment.this_hour;
+  const uint32_t payload_hash = weather_state_hash(tile, moment, fnv1a_hash(payload));
   if (widgets.last_payload_hash == payload_hash) {
     return;
   }
@@ -4807,6 +4851,43 @@ void queue_media_tile_update(GridType grid_type, uint8_t grid_index, const char*
   g_media_head = next_head;
 }
 
+// A slot with an update still waiting shows something older in a moment.
+template <typename Update>
+static bool waits_for_slot(const Update* queue, uint8_t size, uint8_t tail, uint8_t head, GridType grid_type,
+                           uint8_t grid_index) {
+  for (uint8_t i = tail; i != head; i = (i + 1) % size) {
+    if (queue[i].valid && queue[i].grid_type == grid_type && queue[i].grid_index == grid_index) return true;
+  }
+  return false;
+}
+
+bool tile_renderer_shows_payload(GridType grid_type, uint8_t index, const Tile& tile, const char* payload,
+                                 uint32_t payload_hash) {
+  if (index >= TILES_PER_GRID || !payload) return false;
+  switch (tile.type) {
+    case TILE_SENSOR: {
+      const SensorTileWidgets& widgets = tile_renderer_get_sensor_widgets(grid_type)[index];
+      return widgets.shown_with != 0 && widgets.shown_hash == payload_hash &&
+             widgets.shown_with == sensor_text_basis(get_sensor_decimals(grid_type, index)) &&
+             !waits_for_slot(g_update_queue, QUEUE_SIZE, g_queue_tail, g_queue_head, grid_type, index);
+    }
+    case TILE_WEATHER: {
+      if (grid_type == GridType::SCREENSAVER) return false;
+      const WeatherTileWidgets& widgets = tile_renderer_get_weather_widgets(grid_type)[index];
+      return widgets.last_payload_hash != 0 &&
+             widgets.last_payload_hash == weather_state_hash(tile, weather_moment(tile, payload), payload_hash) &&
+             !waits_for_slot(g_weather_queue, WEATHER_QUEUE_SIZE, g_weather_tail, g_weather_head, grid_type, index);
+    }
+    case TILE_MEDIA: {
+      const MediaTileWidgets& widgets = tile_renderer_get_media_widgets(grid_type)[index];
+      return widgets.last_payload_hash != 0 && widgets.last_payload_hash == payload_hash &&
+             !waits_for_slot(g_media_queue, MEDIA_QUEUE_SIZE, g_media_tail, g_media_head, grid_type, index);
+    }
+    default:
+      return false;
+  }
+}
+
 static void process_media_state_updates(uint8_t max_updates) {
   uint8_t processed = 0;
   while (g_media_tail != g_media_head && (max_updates == 0 || processed < max_updates)) {
@@ -5521,6 +5602,7 @@ void update_sensor_tile_value(GridType grid_type, uint8_t grid_index, const char
   if (!value_label) {
     return;
   }
+  target[grid_index].shown_with = 0;
   // State colors follow the tile's surface (tile_surface, tile_icon_disc.h).
   const ui_theme::SurfaceScope surface = tile_surface::scope(value_label);
 

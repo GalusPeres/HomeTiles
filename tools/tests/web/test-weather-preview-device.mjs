@@ -66,8 +66,9 @@ const runtimeFns = [
   'weather_icon_from_condition', 'weather_condition_display_label', 'format_weather_temp',
   'format_weather_temp_value', 'weather_unit_gap', 'format_weather_temp_unit', 'position_tile_value_unit_centered',
   'parse_iso_date', 'weekday_from_iso', 'weather_today_tile_label', 'get_local_today_date', 'iso_date_add_days',
-  'iso_date_day_offset', 'weather_condition_room', 'update_weather_tile_state',
-].map(name => fn(runtime, name)).join('\n');
+  'iso_date_day_offset', 'weather_condition_room', 'weather_moment', 'weather_state_hash', 'update_weather_tile_state',
+].map(name => (name === 'weather_moment' ? runtime.slice(runtime.indexOf('struct WeatherMoment {'), runtime.indexOf('static WeatherMoment weather_moment(')) : '') +
+  fn(runtime, name)).join('\n');
 
 const cpp = String.raw`
 #include <lvgl.h>

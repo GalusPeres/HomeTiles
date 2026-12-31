@@ -19,4 +19,8 @@ struct SensorTileWidgets {
   // Number/Select/Date-Time: what the value label shows (refresh_editable_tile),
   // 0 before the first refresh.
   uint32_t editable_hash = 0;
+  // The state the tile shows (its hash in the entity cache) and what else its
+  // text was made with, 0: nothing known (tile_renderer_shows_payload()).
+  uint32_t shown_hash = 0;
+  uint32_t shown_with = 0;
 };

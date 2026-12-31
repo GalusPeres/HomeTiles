@@ -110,6 +110,22 @@ static void cache_entity_payload(const char* entity, const char* payload) {
   cache[entity] = payload;
 }
 
+struct EntityCacheEntry { String payload; uint32_t payload_hash; };
+static const EntityCacheEntry* find_cached_entity(const char* entity) {
+  static EntityCacheEntry entry;
+  const auto found = cache.find(entity);
+  if (found == cache.end()) return nullptr;
+  entry = {found->second, static_cast<uint32_t>(found->second.length() + 77)};
+  return &entry;
+}
+// The tile's answer (test-unchanged-state-kept.mjs runs the real one).
+static bool shown_already = false;
+static bool tile_renderer_shows_payload(GridType, uint8_t, const Tile& tile, const char* payload, uint32_t hash) {
+  const auto found = cache.find(tile.sensor_entity.c_str());
+  assert(found != cache.end() && found->second == payload && hash == found->second.length() + 77);
+  return shown_already;
+}
+
 struct Queued {
   std::string route;
   GridType grid;
@@ -189,6 +205,23 @@ int main() {
     tile.sensor_entity = "";
     apply_cached_state_for_index(GridType::TAB0, config, 7);
     assert(queued.empty() && events.empty());
+  }
+
+  // A tile that shows its state already gets nothing; one without a state in
+  // the cache is not asked.
+  for (unsigned raw : {1u, 5u, 12u, 14u, 15u, 17u, 19u, 20u}) {
+    Tile& tile = config.tiles[7];
+    tile = {static_cast<TileType>(raw), "entity.state", ""};
+    clear();
+    shown_already = true;
+    cache["entity.state"] = "21.5";
+    enqueue_cached_tile_state(GridType::TAB0, tile, 7, true);
+    assert(queued.empty() && events.empty());
+    clear();
+    initial_values["entity.state"] = "0";
+    enqueue_cached_tile_state(GridType::TAB0, tile, 7, true);
+    expect_one(expected_route(raw), GridType::TAB0, 7, "0");
+    shown_already = false;
   }
 
   // Cache misses fall back to the bridge and populate the cache before enqueue.

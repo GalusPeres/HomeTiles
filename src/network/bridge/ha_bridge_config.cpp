@@ -1831,6 +1831,7 @@ void HaBridgeConfig::rebuildEntityIndexes() {
   // The blob was just swapped in as a whole and is now the source again.
   values_blob_dirty_ = false;
   rebuildIndexFromBlob(data.sensor_units_map, units_index_);
+  ++units_generation_;
   rebuildIndexFromBlob(data.sensor_names_map, names_index_);
   rebuildIndexFromBlob(data.sensor_values_map, values_index_);
   rebuildIndexFromBlob(data.sensor_state_kinds_map, state_kinds_index_);
@@ -1848,6 +1849,13 @@ void HaBridgeConfig::rebuildEntityIndexes() {
                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }
 
+void HaBridgeConfig::indexUnit(const String& entity_id, const String& unit) {
+  const auto it = units_index_.find(entity_id.c_str());
+  if (it != units_index_.end() && strcmp(it->second.c_str(), unit.c_str()) == 0) return;
+  indexPut(units_index_, entity_id, unit);
+  ++units_generation_;
+}
+
 void HaBridgeConfig::registerSensorMeta(const String& entity_id, const String& name, const String& unit) {
   if (entity_id.length() == 0) return;
 
@@ -1861,7 +1869,7 @@ void HaBridgeConfig::registerSensorMeta(const String& entity_id, const String& n
   // Update the index with the blob. upsertKeyValueMap() ignores empty
   // values; match that behavior so index and blob cannot diverge.
   if (name.length()) indexPut(names_index_, entity_id, name);
-  if (unit.length()) indexPut(units_index_, entity_id, unit);
+  if (unit.length()) indexUnit(entity_id, unit);
 }
 
 void HaBridgeConfig::updateEntityMeta(const String& entity_id, const String& name, const String& unit, const String& icon) {
@@ -1872,7 +1880,7 @@ void HaBridgeConfig::updateEntityMeta(const String& entity_id, const String& nam
   }
   if (unit.length()) {
     upsertKeyValueMap(data.sensor_units_map, entity_id, unit);
-    indexPut(units_index_, entity_id, unit);
+    indexUnit(entity_id, unit);
   }
   if (icon.length()) {
     upsertKeyValueMap(data.entity_icons_map, entity_id, icon);

@@ -2,6 +2,7 @@
 #include "src/ui/navigation/view_navigation.h"
 #include "src/ui/navigation/page_slide.h"
 #include "src/ui/tabs/tiles/tab_tiles_unified.h"
+#include "src/ui/tabs/tiles/entity_index.h"
 #include "src/core/display/display_manager.h"
 #include "src/core/power/power_manager.h"
 #include "src/core/display/lvgl_tick_service.h"
@@ -429,6 +430,10 @@ struct EntityCacheEntry {
 static constexpr size_t kEntityCacheSize = TILES_PER_GRID * 8;
 // PSRAM on every chip; allocated on first use.
 static EntityCacheEntry* g_entity_cache = nullptr;
+// One per entry, behind them (entity_index.h). Entries fill up from the start
+// and are never taken out, only written over once all are used.
+static uint32_t* g_entity_hashes = nullptr;
+static size_t g_entity_cache_used = 0;
 static bool g_entity_cache_init_attempted = false;
 static size_t g_entity_cache_cursor = 0;
 
@@ -437,7 +442,7 @@ static bool ensure_entity_cache_storage() {
   if (g_entity_cache_init_attempted) return false;
   g_entity_cache_init_attempted = true;
   void* memory = heap_caps_malloc(
-      sizeof(EntityCacheEntry) * kEntityCacheSize,
+      (sizeof(EntityCacheEntry) + sizeof(uint32_t)) * kEntityCacheSize,
       MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!memory) {
     Serial.printf(
@@ -450,10 +455,23 @@ static bool ensure_entity_cache_storage() {
   for (size_t i = 0; i < kEntityCacheSize; ++i) {
     new (&g_entity_cache[i]) EntityCacheEntry();
   }
+  g_entity_hashes = reinterpret_cast<uint32_t*>(g_entity_cache + kEntityCacheSize);
   Serial.printf("[Tiles/Mem] Entity cache=%u bytes in PSRAM\n",
                 static_cast<unsigned>(sizeof(EntityCacheEntry) *
                                       kEntityCacheSize));
   return true;
+}
+
+static EntityCacheEntry* find_cached_entity(const char* entity_id, uint32_t hash) {
+  const size_t at = entity_index::find(g_entity_hashes, g_entity_cache_used, hash, [entity_id](size_t i) {
+    return g_entity_cache[i].valid && g_entity_cache[i].entity_id.equalsIgnoreCase(entity_id);
+  });
+  return at < g_entity_cache_used ? &g_entity_cache[at] : nullptr;
+}
+
+static const EntityCacheEntry* find_cached_entity(const char* entity_id) {
+  if (!entity_id || entity_id[0] == '\0' || !ensure_entity_cache_storage()) return nullptr;
+  return find_cached_entity(entity_id, entity_index::hash(entity_id));
 }
 
 static uint32_t hash_entity_payload(const char* payload, size_t length) {
@@ -508,47 +526,37 @@ static bool cache_entity_payload_at(const char* entity_id, const char* payload, 
   if (!ensure_entity_cache_storage()) return true;
   if (updated_ms == 0) updated_ms = millis();
 
-  for (size_t i = 0; i < kEntityCacheSize; ++i) {
-    EntityCacheEntry& entry = g_entity_cache[i];
-    if (entry.valid && entry.entity_id.equalsIgnoreCase(entity_id)) {
-      if (keep_newer && entry.updated_ms != 0 && (int32_t)(entry.updated_ms - updated_ms) > 0) {
-        return false;
-      }
-      if (entry.payload.equals(payload)) {
-        entry.updated_ms = updated_ms;
-        return false;
-      }
-      // Apply cheap filters before the merge's String work: sensors are not
-      // JSON objects, and only media entries contain artwork.
-      if (payload[0] == '{' && strstr(payload, "\"entity_picture_data\"") == nullptr &&
-          entry.payload.indexOf("\"entity_picture_data\"") >= 0) {
-        String incoming = payload;
-        if (merge_cached_cover_fields(entry.payload, incoming)) {
-          entry.payload = incoming;
-          refresh_entity_payload_signature(entry);
-          entry.updated_ms = updated_ms;
-          return true;
-        }
-      }
-      entry.payload = payload;
-      refresh_entity_payload_signature(entry);
+  const uint32_t id_hash = entity_index::hash(entity_id);
+  if (EntityCacheEntry* const found = find_cached_entity(entity_id, id_hash)) {
+    EntityCacheEntry& entry = *found;
+    if (keep_newer && entry.updated_ms != 0 && (int32_t)(entry.updated_ms - updated_ms) > 0) {
+      return false;
+    }
+    if (entry.payload.equals(payload)) {
       entry.updated_ms = updated_ms;
-      return true;
+      return false;
     }
+    // Apply cheap filters before the merge's String work: sensors are not
+    // JSON objects, and only media entries contain artwork.
+    if (payload[0] == '{' && strstr(payload, "\"entity_picture_data\"") == nullptr &&
+        entry.payload.indexOf("\"entity_picture_data\"") >= 0) {
+      String incoming = payload;
+      if (merge_cached_cover_fields(entry.payload, incoming)) {
+        entry.payload = incoming;
+        refresh_entity_payload_signature(entry);
+        entry.updated_ms = updated_ms;
+        return true;
+      }
+    }
+    entry.payload = payload;
+    refresh_entity_payload_signature(entry);
+    entry.updated_ms = updated_ms;
+    return true;
   }
 
-  for (size_t i = 0; i < kEntityCacheSize; ++i) {
-    if (!g_entity_cache[i].valid) {
-      g_entity_cache[i].entity_id = entity_id;
-      g_entity_cache[i].payload = payload;
-      refresh_entity_payload_signature(g_entity_cache[i]);
-      g_entity_cache[i].updated_ms = updated_ms;
-      g_entity_cache[i].valid = true;
-      return true;
-    }
-  }
-
-  size_t idx = g_entity_cache_cursor++ % kEntityCacheSize;
+  const size_t idx = g_entity_cache_used < kEntityCacheSize ? g_entity_cache_used++
+                                                            : g_entity_cache_cursor++ % kEntityCacheSize;
+  g_entity_hashes[idx] = id_hash;
   g_entity_cache[idx].entity_id = entity_id;
   g_entity_cache[idx].payload = payload;
   refresh_entity_payload_signature(g_entity_cache[idx]);
@@ -579,16 +587,10 @@ static void cache_entity_payload_from_bridge(const char* entity_id, const char* 
 }
 
 static bool get_cached_entity_payload(const char* entity_id, String& out) {
-  if (!entity_id || entity_id[0] == '\0') return false;
-  if (!ensure_entity_cache_storage()) return false;
-  for (size_t i = 0; i < kEntityCacheSize; ++i) {
-    const EntityCacheEntry& entry = g_entity_cache[i];
-    if (entry.valid && entry.entity_id.equalsIgnoreCase(entity_id)) {
-      out = entry.payload;
-      return true;
-    }
-  }
-  return false;
+  const EntityCacheEntry* const entry = find_cached_entity(entity_id);
+  if (!entry) return false;
+  out = entry->payload;
+  return true;
 }
 
 bool tiles_get_cached_entity_payload(const char* entity_id, String& out) {
@@ -598,17 +600,11 @@ bool tiles_get_cached_entity_payload(const char* entity_id, String& out) {
 bool tiles_get_cached_entity_payload_signature(const char* entity_id,
                                                uint32_t& hash_out,
                                                size_t& length_out) {
-  if (!entity_id || entity_id[0] == '\0') return false;
-  if (!ensure_entity_cache_storage()) return false;
-  for (size_t i = 0; i < kEntityCacheSize; ++i) {
-    const EntityCacheEntry& entry = g_entity_cache[i];
-    if (!entry.valid || !entry.entity_id.equalsIgnoreCase(entity_id)) continue;
-
-    hash_out = entry.payload_hash;
-    length_out = entry.payload.length();
-    return true;
-  }
-  return false;
+  const EntityCacheEntry* const entry = find_cached_entity(entity_id);
+  if (!entry) return false;
+  hash_out = entry->payload_hash;
+  length_out = entry->payload.length();
+  return true;
 }
 
 void tiles_cache_entity_payload(const char* entity_id, const char* payload) {
@@ -1803,6 +1799,12 @@ static inline void enqueue_cached_tile_state(GridType grid_type, const Tile& til
   if (!include_media && tile.type == TILE_MEDIA) return;
   if (tile.sensor_entity.length() == 0) return;
   if (tileTypeIsEditableValue(tile.type)) { refresh_editable_tile(grid_type, index); return; }
+
+  // A page comes back mostly as it was left: what a tile shows already is not
+  // copied, formatted and measured again.
+  if (const EntityCacheEntry* const kept = find_cached_entity(tile.sensor_entity.c_str())) {
+    if (tile_renderer_shows_payload(grid_type, index, tile, kept->payload.c_str(), kept->payload_hash)) return;
+  }
 
   String payload;
   if (!get_cached_or_initial_payload(tile, payload)) return;

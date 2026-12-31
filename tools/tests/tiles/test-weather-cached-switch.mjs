@@ -26,11 +26,16 @@ assert.ok(update.includes('const Tile* tile_ptr = tile_renderer_get_tile_config(
 assert.ok(!update.includes('tileConfig.getActiveGrid()'), 'never the shown folder\'s tile');
 const hashAt = update.indexOf('if (widgets.last_payload_hash == payload_hash)');
 const head = update.slice(0, hashAt);
-assert.ok(head.includes('get_local_today_date(today_date)') && head.includes('weather_icons::parse_sun(payload, sun);') &&
-  head.includes('weather_icons::night_now(sun)') && head.includes('fnv1a_hash(today_date.c_str())') &&
-  head.includes('night ? 0x9E3779B9U : 0U'), 'date and day or night are part of the hash');
-assert.equal((update.match(/get_local_today_date\(/g) || []).length, 1, 'the date is read once');
-assert.equal((update.match(/weather_icons::parse_sun\(/g) || []).length, 1, 'the sun times are read once');
+assert.ok(head.includes('const WeatherMoment moment = weather_moment(tile, payload);') &&
+  head.includes('weather_state_hash(tile, moment, fnv1a_hash(payload))'));
+const moment = fn(runtime, 'weather_moment');
+const state = fn(runtime, 'weather_state_hash');
+assert.ok(moment.includes('get_local_today_date(moment.today_date)') && moment.includes('weather_icons::parse_sun(payload, moment.sun);') &&
+  moment.includes('weather_icons::night_now(moment.sun)') && state.includes('fnv1a_hash(moment.today_date.c_str())') &&
+  state.includes('moment.night ? 0x9E3779B9U : 0U'), 'date and day or night are part of the hash');
+assert.ok(!update.includes('get_local_today_date(') && !update.includes('weather_icons::parse_sun('), 'both are read once');
+// The question whether a page that comes back shows its weather already is the same one.
+assert.ok(fn(runtime, 'tile_renderer_shows_payload').includes('weather_state_hash(tile, weather_moment(tile, payload), payload_hash)'));
 
 // The hidden build applies its weather while its own grid is the build grid.
 const tiles = read('src/ui/tabs/tiles/tab_tiles_unified.cpp');

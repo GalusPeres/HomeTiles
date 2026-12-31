@@ -128,6 +128,8 @@ public:
   // only a slow safety net. Not stored: 0 until the configuration arrived.
   bool bridgePushesChanges() const { return push_ >= 1; }
   String findSensorUnit(const String& entity_id) const;
+  // Another number as soon as any entity's unit is another one.
+  uint32_t unitsGeneration() const { return units_generation_; }
   String findSensorName(const String& entity_id) const;
   String findSensorInitialValue(const String& entity_id) const;
   String findSensorStateKind(const String& entity_id) const;
@@ -171,6 +173,8 @@ private:
   // of HaBridgeConfigData: applyJson copies that whole struct (merged = data)
   // and the indexes must not be copied along.
   HaEntityKeyMap units_index_;
+  uint32_t units_generation_ = 1;
+  void indexUnit(const String& entity_id, const String& unit);
   HaEntityKeyMap names_index_;
   HaEntityKeyMap values_index_;
   HaEntityKeyMap editable_values_index_;

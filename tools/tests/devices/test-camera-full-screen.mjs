@@ -50,10 +50,10 @@ assert.match(end, /if \(!readied \|\| !settled\) std::memcpy\(inactive, ui_copy_
 assert.match(end, /double_buffer_active_ = false;/, 'a later popup frame copies the whole UI again');
 
 // Every P4 panel (user 09.10.: all devices) and the ESP32-S31's, which decodes
-// in hardware too (test-s31-picture.mjs); the ESP32-S3 panels keep the
-// popup. The shared-presenter panels all use the same five calls; the Tab5
+// in hardware too (test-s31-picture.mjs). The ESP32-S3 panels decode in software
+// into theirs (test-s3-full-frames.mjs). The shared-presenter panels all use the same five calls; the Tab5
 // (M5GFX) and the 4B (Arduino_GFX) have one framebuffer of their own.
-assert.match(dispatch, /#if defined\(DEVICE_P4_IDF_DSI\) \|\| defined\(DEVICE_M5STACKS_TAB5\) \|\| defined\(DEVICE_WAVESHARE_4B\) \|\| \\\n\s*defined\(DEVICE_AVATTO_HA_XS01\) \|\| defined\(DEVICE_GUITION_JC1060F570C\)\s*bool displayFullFrameInfo[\s\S]*?#else\s*bool displayFullFrameInfo\(uint16_t&, uint16_t&, uint16_t&\) \{ return false; \}/);
+assert.match(dispatch, /#if defined\(DEVICE_P4_IDF_DSI\) \|\| defined\(DEVICE_M5STACKS_TAB5\) \|\| defined\(DEVICE_WAVESHARE_4B\) \|\| \\\n\s*defined\(DEVICE_AVATTO_HA_XS01\) \|\| defined\(DEVICE_GUITION_JC1060F570C\)\s*bool displayFullFrameInfo[\s\S]*?#elif defined\(DEVICE_ESP32_S3_RGB_480\)[\s\S]*?return rgb_full_frames::info\(width, height, turn_cw\);[\s\S]*?#else\s*bool displayFullFrameInfo\(uint16_t&, uint16_t&, uint16_t&\) \{ return false; \}/);
 const presenterDevices = ['guition_jc8012p4a1_v2', 'guition_jc8012p4a1', 'guition_jc1060p470c',
   'guition_jc1060p470c_v2', 'guition_jc4880p443_portrait', 'waveshare_touch_lcd_4_3',
   'waveshare_touch_lcd_7', 'waveshare_touch_lcd_7b', 'waveshare_touch_lcd_8', 'waveshare_touch_lcd_10_1',
@@ -143,7 +143,11 @@ for (let i = 1; i < order.length; ++i) {
   assert.ok(enter.indexOf(order[i - 1]) < enter.indexOf(order[i]), `${order[i - 1]} before ${order[i]}`);
 }
 const leave = body(popup, 'static void leave_full_screen(');
-const back = body(popup, 'static void bring_popup_back(');
+// The S3 keeps no copy of the UI: LVGL draws all of it anew, out of sight.
+const backS3 = body(popup, 'static void bring_popup_back(');
+assert.ok(backS3.indexOf('Device::displayEndFullFrames();') < backS3.indexOf('lv_display_enable_invalidation(display, true);'));
+assert.match(backS3, /DeviceImpl::displayBeginAtomicFrame\("camera-back"\);\s*hidden_ui_frame_redraw_all\(\);/);
+const back = body(popup.slice(popup.indexOf(backS3) + backS3.length), 'static void bring_popup_back(');
 assert.ok(back.indexOf('Device::displayEndFullFrames(') < back.indexOf('lv_display_enable_invalidation(display, true);'));
 for (const [first, then] of [['camera_stream_take_shown(ctx->last_picture);', 'camera_stream_stop();'],
   ['camera_stream_stop();', 'open_popup_stream(ctx);'], ['open_popup_stream(ctx);', 'Device::displayReadyUi();']]) {

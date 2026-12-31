@@ -17,9 +17,9 @@
 
 // The ESP32-P4 decodes with its JPEG hardware and brings the popup's frames
 // straight onto the panel. The ESP32-S31 has the same decoder, LVGL draws its
-// frames; its full screen is decoded into the framebuffer as on the P4. The
-// ESP32-S3 RGB panels decode in software (esp_new_jpeg) in the camera task, at
-// a few frames per second, and LVGL draws both (no direct output).
+// frames. The ESP32-S3 RGB panels decode in software (esp_new_jpeg), the popup's
+// frames beside the camera task, and LVGL draws them. The full screen is decoded
+// straight into the framebuffer on all of them.
 #if (defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S31)) && \
     defined(SOC_JPEG_DECODE_SUPPORTED) && SOC_JPEG_DECODE_SUPPORTED
 #define CAMERA_STREAM_HW_JPEG 1
@@ -68,7 +68,9 @@
 #include "src/video/camera_geometry.h"
 #include "src/video/frame_delay_line.h"
 #if !CAMERA_STREAM_HW_JPEG
+#include "src/devices/common/rgb_full_frames.h"
 #include "src/video/picture_beside.h"
+#include "src/video/picture_fit.h"
 #endif
 #include "src/video/stream_meter.h"
 #include "src/video/tcp_ack_socket.h"
@@ -179,8 +181,11 @@ bool g_full_mode = false;
 bool g_full_shown = false;
 uint16_t g_full_width = 0;
 uint16_t g_full_height = 0;
-// Where the full frame on screen lies (camera_stream_take_shown()).
+// Where the full frame on screen lies (camera_stream_take_shown()), and how
+// large it is there: the panel's own size, in software the picture alone.
 const uint16_t* g_full_on_screen = nullptr;
+uint16_t g_full_shown_width = 0;
+uint16_t g_full_shown_height = 0;
 constexpr uint8_t kFullJpegSlots = 2;
 uint8_t* g_full_jpeg[kFullJpegSlots] = {};
 size_t g_full_jpeg_bytes[kFullJpegSlots] = {};
@@ -214,14 +219,13 @@ volatile uint32_t g_debug_pause_ms = 0;
 jpeg_decoder_handle_t g_jpeg_decoder = nullptr;
 #endif
 
-// This stream's frame size: the popup's own or, in software, the full screen's.
+// The popup's frame size in this stream.
 uint16_t g_frame_w = kWidth;
 uint16_t g_frame_h = kHeight;
 
 // Pixels per row of a frame buffer: the hardware decoder writes 16-pixel steps
 // of this frame's width (camera_geometry.h), the S3's software decoder the
-// frame's width (a smaller full-screen picture lies at its own width,
-// decode_jpeg_frame).
+// frame's width.
 static inline uint16_t frame_stride() {
 #if CAMERA_STREAM_HW_JPEG
   return static_cast<uint16_t>((g_frame_w + 15U) & ~15U);
@@ -230,8 +234,7 @@ static inline uint16_t frame_stride() {
 #endif
 }
 
-// A buffer holds this stream's frame and no more: PSRAM is short on the S3, and
-// most frames are far smaller than the largest (the S3's full screen, 480 x 480).
+// A buffer holds this stream's frame and no more: PSRAM is short on the S3.
 static inline size_t frame_buffer_bytes() {
   return static_cast<size_t>(frame_stride()) * ((g_frame_h + 15U) & ~15U) * sizeof(uint16_t);
 }
@@ -604,7 +607,8 @@ static bool queue_full_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
 // build/analysis/2026-12-15-analyse.md). It writes native RGB565 rows one
 // after another straight into a frame buffer, so a frame lies at its own
 // width. Both sides a multiple of 8: one MCU row a call, with a tick between
-// them, because the RGB panel scans its picture out of the same PSRAM.
+// them, because the RGB panel scans its picture out of the same PSRAM. The full
+// screen's always in one call: the UI's loop has nothing else to do then.
 constexpr TickType_t kDecodeBreath = 1;
 // What esp_new_jpeg took for the first picture and where (its log line).
 size_t g_jpeg_internal_bytes = 0;
@@ -614,9 +618,13 @@ size_t g_jpeg_psram_bytes = 0;
 // two, one for its size and one to decode, each with its tables and work
 // memory anew. jpeg_dec_parse_header() lets go of what the picture before left
 // (Espressif's test_app decodes a stream of one size this way). Kept only for
-// whole pictures of one size; another size and block mode start anew. Camera
-// task only, closed at the stream's end.
+// whole pictures of one size; another size and block mode start anew. The
+// popup's belongs to the camera task and is closed at the stream's end, the full
+// screen's to the UI's loop.
 struct SoftJpegDecoder {
+  explicit SoftJpegDecoder(bool always_whole) : always_whole(always_whole) {}
+
+  const bool always_whole;
   jpeg_dec_handle_t handle = nullptr;
   bool blocks = false;
   uint16_t width = 0;
@@ -638,7 +646,7 @@ struct SoftJpegDecoder {
     if (blocks) close();
     jpeg_error_t error = parse(jpeg, jpeg_bytes, false);
     if (error != JPEG_ERR_OK) return error;
-    const bool whole_mcus = width % 8U == 0U && height % 8U == 0U;
+    const bool whole_mcus = !always_whole && width % 8U == 0U && height % 8U == 0U;
     const bool other_size = kept_width && (kept_width != width || kept_height != height);
     if (!whole_mcus && !other_size) return error;
     close();
@@ -673,7 +681,8 @@ struct SoftJpegDecoder {
     return error;
   }
 };
-SoftJpegDecoder g_soft_decoder;
+SoftJpegDecoder g_soft_decoder(false);
+SoftJpegDecoder g_full_decoder(true);
 
 static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
   if (!jpeg || jpeg_bytes < 4 || jpeg_bytes > INT32_MAX ||
@@ -697,12 +706,7 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
   const bool readable = error == JPEG_ERR_OK;
   const uint16_t width = readable ? decoder.width : 0;
   const uint16_t height = readable ? decoder.height : 0;
-  // The popup's frames have exactly its size; the full screen's are the
-  // whole picture without bars, any size within the screen (fit "inside",
-  // Bridge b26: the bars were almost half of each 480 x 480 frame).
-  const bool size_ok = g_full_mode
-                           ? width <= g_frame_w && height <= g_frame_h
-                           : width == g_frame_w && height == g_frame_h;
+  const bool size_ok = width == g_frame_w && height == g_frame_h;
   if (readable && !size_ok) {
     decoder.close();
     release_write_buffer(index);
@@ -745,13 +749,7 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
     return false;
   }
 
-  // The popup's frame has rounded corners; the full screen's has none.
-  if (!g_full_mode) apply_rounded_frame_corners(g_pixels[index]);
-  // This frame's size and row length for LVGL (not shown before it is
-  // published): a smaller full-screen picture lies at its own width.
-  g_images[index].header.w = width;
-  g_images[index].header.h = height;
-  g_images[index].header.stride = static_cast<uint32_t>(width) * sizeof(uint16_t);
+  apply_rounded_frame_corners(g_pixels[index]);
   publish_write_buffer(index);
   ++g_worker_frame_count;
   if (g_worker_frame_count == 1) {
@@ -767,6 +765,121 @@ static bool decode_jpeg_frame(const uint8_t* jpeg, size_t jpeg_bytes) {
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024U),
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024U));
     set_status(camera_text().camera_ready);
+  }
+  return true;
+}
+
+// ---- The full screen, in the UI's loop ----
+//
+// The Bridge sends the whole picture without bars, any size within the panel
+// (fit "inside", b26: the bars were almost half of each 480 x 480 frame) and
+// turned as the UI lies on it. A 16:9 picture is as wide as the panel: its rows
+// lie one after another in the framebuffer, where the decoder writes them.
+
+// Which framebuffer is already black around a picture in this place.
+struct FullAround {
+  const uint16_t* frame = nullptr;
+  picture_fit::Rect place;
+};
+FullAround g_full_around[2];
+uint16_t g_full_turn = 0;
+bool g_full_first_logged = false;
+// A narrower picture is decoded here first, its rows then go over one by one.
+uint16_t* g_full_narrow = nullptr;
+size_t g_full_narrow_bytes = 0;
+
+static uint16_t* full_narrow(size_t bytes) {
+  if (g_full_narrow_bytes < bytes) {
+    heap_caps_free(g_full_narrow);
+    g_full_narrow = static_cast<uint16_t*>(heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    g_full_narrow_bytes = g_full_narrow ? bytes : 0;
+  }
+  return g_full_narrow;
+}
+
+static void close_full_decoder() {
+  g_full_decoder.close();
+  heap_caps_free(g_full_narrow);
+  g_full_narrow = nullptr;
+  g_full_narrow_bytes = 0;
+}
+
+// In the middle as one looks at it, on even pixels like the popup's picture
+// that stands in for it (picture_fit::contained()); given as it lies in memory.
+static picture_fit::Rect full_place(int32_t width, int32_t height) {
+  const bool lies = g_full_turn == 90 || g_full_turn == 270;
+  const picture_fit::Plane plane{lies ? g_full_height : g_full_width, lies ? g_full_width : g_full_height, g_full_width, g_full_turn};
+  const int32_t w = lies ? height : width;
+  const int32_t h = lies ? width : height;
+  return picture_fit::in_memory(plane, {(plane.w - w) / 2 & ~1, (plane.h - h) / 2 & ~1, w, h});
+}
+
+static void black_around(uint16_t* frame, const picture_fit::Rect& place, uint32_t& waited_us) {
+  FullAround* around = nullptr;
+  for (FullAround& one : g_full_around) {
+    if (one.frame == frame) around = &one;
+  }
+  if (!around) around = g_full_around[0].frame ? &g_full_around[1] : &g_full_around[0];
+  const picture_fit::Rect& was = around->place;
+  if (around->frame == frame && was.x == place.x && was.y == place.y && was.w == place.w && was.h == place.h) return;
+  around->frame = frame;
+  around->place = place;
+  // Faster than the panel reads: only behind the whole frame.
+  waited_us += rgb_full_frames::let_pass(rgb_full_frames::kWholeFrame);
+  picture_fit::clear_around(frame, {g_full_width, g_full_height, g_full_width, 0}, place);
+}
+
+static bool decode_full_frame(const uint8_t* jpeg, size_t jpeg_bytes, uint16_t* frame, picture_fit::Rect& place,
+                              uint32_t& waited_us) {
+  const uint32_t started_us = micros();
+  SoftJpegDecoder& decoder = g_full_decoder;
+  jpeg_error_t error = decoder.begin(jpeg, jpeg_bytes);
+  if (error == JPEG_ERR_OK && (!decoder.width || !decoder.height || decoder.width > g_full_width || decoder.height > g_full_height)) {
+    if (g_full_failed == 0) {
+      Serial.printf("[CameraStream] Full-screen picture %ux%u, at most %ux%u\n", static_cast<unsigned>(decoder.width),
+                    static_cast<unsigned>(decoder.height), static_cast<unsigned>(g_full_width),
+                    static_cast<unsigned>(g_full_height));
+    }
+    decoder.close();
+    return false;
+  }
+  if (error == JPEG_ERR_OK) {
+    place = full_place(decoder.width, decoder.height);
+    black_around(frame, place, waited_us);
+    uint16_t* const first = frame + static_cast<size_t>(place.y) * g_full_width + place.x;
+    const size_t row_bytes = static_cast<size_t>(decoder.width) * sizeof(uint16_t);
+    const bool straight = decoder.width == g_full_width;
+    uint16_t* const out = straight ? first : full_narrow(row_bytes * decoder.height);
+    // The rows of a narrower one go over faster than the panel reads, but the
+    // panel is through with them by the time it is decoded.
+    if (straight) waited_us += rgb_full_frames::let_pass(place.y);
+    decoder.io.outbuf = reinterpret_cast<uint8_t*>(out);
+    error = out ? jpeg_dec_process(decoder.handle, &decoder.io) : JPEG_ERR_NO_MEM;
+    if (error == JPEG_ERR_OK && !straight) {
+      waited_us += rgb_full_frames::let_pass(place.y + place.h);
+      for (int32_t row = 0; row < place.h; ++row) {
+        memcpy(first + static_cast<size_t>(row) * g_full_width, out + static_cast<size_t>(row) * decoder.width, row_bytes);
+      }
+    }
+  }
+  if (error != JPEG_ERR_OK) {
+    if (g_full_failed == 0) {
+      Serial.printf("[CameraStream] Full-screen picture not decoded: esp_new_jpeg %d\n", static_cast<int>(error));
+    }
+    decoder.close();
+    return false;
+  }
+  if (!g_full_first_logged) {
+    g_full_first_logged = true;
+    Serial.printf(
+        "[CameraStream] First full-screen picture (esp_new_jpeg into the framebuffer%s, %u bytes of its memory internal, "
+        "%u in PSRAM): jpeg=%u bytes %ux%u turned %u decode=%ums int=%uKB psram=%uKB\n",
+        decoder.width == g_full_width ? "" : ", row by row", static_cast<unsigned>(g_jpeg_internal_bytes),
+        static_cast<unsigned>(g_jpeg_psram_bytes), static_cast<unsigned>(jpeg_bytes), static_cast<unsigned>(decoder.width),
+        static_cast<unsigned>(decoder.height), static_cast<unsigned>(g_full_turn),
+        static_cast<unsigned>((micros() - started_us) / 1000U),
+        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024U),
+        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024U));
   }
   return true;
 }
@@ -1558,9 +1671,9 @@ static void run_camera_task_http_legacy() {
 #endif
 
 static void run_camera_task() {
-  // The P4's full screen queues each JPEG for the UI loop's hardware decode;
-  // software decoding decodes every frame here, the full screen's too.
-  const bool full = CAMERA_STREAM_HW_JPEG && g_full_mode;
+  // The full screen queues each JPEG: the UI's loop decodes it into the
+  // framebuffer.
+  const bool full = g_full_mode;
   set_status(camera_text().camera_http_connecting);
   const String url = g_url;
   CameraEndpoint endpoint;
@@ -1723,15 +1836,15 @@ static void run_camera_task() {
 
 #if !CAMERA_STREAM_HW_JPEG
   // Its stack as large as the camera task's, which decoded until b61.
-  if (!g_picture_beside.start("cameraDecode", kCameraTaskStackBytes, kCameraTaskPriority,
-                              xPortGetCoreID(), decode_and_keep)) {
+  if (!full && !g_picture_beside.start("cameraDecode", kCameraTaskStackBytes, kCameraTaskPriority,
+                                       xPortGetCoreID(), decode_and_keep)) {
     Serial.println("[CameraStream] No task for the decoder: pictures one after another");
   }
 #endif
   // Who has this core while the stream runs, for the 2 s lines.
   CoreShare core_share;
 #if !CAMERA_STREAM_HW_JPEG
-  core_share.add("decode", g_picture_beside.task());
+  if (!full) core_share.add("decode", g_picture_beside.task());
 #endif
   core_share.add("receive", xTaskGetCurrentTaskHandle());
   core_share.addByName("network", "mqttWorker");
@@ -2059,20 +2172,11 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   }
   const uint16_t popup_w = width && width <= kWidth ? width : kWidth;
   const uint16_t popup_h = height && height <= camera_geometry::kBoxHeight ? height : kHeight;
-#if CAMERA_STREAM_HW_JPEG
-  const bool queue_jpegs = full_screen;
   if (!full_screen) {
     g_frame_w = popup_w;
     g_frame_h = popup_h;
   }
-#else
-  // Software decoding: the popup's frame or the whole screen's, both decoded
-  // into the frame buffers and drawn by LVGL.
-  const bool queue_jpegs = false;
-  g_frame_w = full_screen ? camera_geometry::kSoftFullWidth : popup_w;
-  g_frame_h = full_screen ? camera_geometry::kSoftFullHeight : popup_h;
-#endif
-  if (queue_jpegs) {
+  if (full_screen) {
     uint16_t turn_cw = 0;
     if (!Device::displayFullFrameInfo(g_full_width, g_full_height, turn_cw) ||
         !ensure_full_slots()) {
@@ -2088,6 +2192,11 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
         static_cast<unsigned>(g_full_height),
         static_cast<unsigned>(
             heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024U));
+#if !CAMERA_STREAM_HW_JPEG
+    g_full_turn = turn_cw;
+    g_full_around[0] = g_full_around[1] = FullAround{};
+    g_full_first_logged = false;
+#endif
   } else {
     if (!ensure_frame_buffers()) return false;
     Serial.printf(
@@ -2143,9 +2252,7 @@ bool camera_stream_start(const char* url, uint32_t corner_rgb, bool full_screen,
   g_full_decode_total_us = 0;
   g_full_wait_total_us = 0;
   g_full_log_ms = millis();
-  // Software decoding shows its full screen through LVGL like the popup
-  // (b327 skipped those frames: the S3's full screen stayed black).
-  g_full_shown = CAMERA_STREAM_HW_JPEG && full_screen;
+  g_full_shown = full_screen;
   g_transport_failed = false;
   g_first_shown_ms = 0;
   g_log_wifi_at_end = false;
@@ -2173,8 +2280,9 @@ bool camera_stream_take_shown(CameraPicture& picture) {
   picture = CameraPicture{};
   if (g_full_shown) {
     picture.pixels = g_full_on_screen;
-    picture.width = picture.stride = g_full_width;
-    picture.height = g_full_height;
+    picture.width = g_full_shown_width;
+    picture.height = g_full_shown_height;
+    picture.stride = g_full_width;
     return picture.pixels != nullptr;
   }
   portENTER_CRITICAL(&g_state_mux);
@@ -2233,6 +2341,9 @@ void camera_stream_stop() {
   g_full_shown = false;
   g_full_on_screen = nullptr;
   g_first_shown_ms = 0;
+#if !CAMERA_STREAM_HW_JPEG
+  close_full_decoder();
+#endif
   Device::displayEndFullFramePreview();
   Serial.printf("[CameraStream] Stop requested (active=%s)\n",
                 was_active ? "yes" : "no");
@@ -2244,14 +2355,9 @@ void camera_stream_stop() {
   if (!active) release_frame_buffers();
 }
 
-#if !CAMERA_STREAM_HW_JPEG
-// Software decoding shows the full screen through LVGL (g_full_shown stays
-// false, see camera_stream_start).
-static void process_full_frame() {}
-#else
-// Full screen: the newest waiting JPEG decoded by the hardware decoder
-// straight into the framebuffer the panel does not scan, then swapped in. In
-// the UI loop, like the popup's PPA presentation it replaces.
+// Full screen: the newest waiting JPEG decoded straight into the framebuffer the
+// panel does not scan, then swapped in. In the UI loop, like the popup's PPA
+// presentation it replaces.
 static void process_full_frame() {
   int8_t ready = -1;
   portENTER_CRITICAL(&g_state_mux);
@@ -2269,6 +2375,30 @@ static void process_full_frame() {
   uint16_t* frame = Device::displayAcquireFullFrame(frame_bytes);
   const uint32_t acquired_us = micros();
   bool shown = false;
+#if !CAMERA_STREAM_HW_JPEG
+  picture_fit::Rect place;
+  uint32_t waited_us = acquired_us - wait_started_us;
+  if (!frame) {
+    ++g_full_failed;
+  } else if (decode_full_frame(jpeg, jpeg_bytes, frame, place, waited_us)) {
+    const uint32_t decode_us = micros() - wait_started_us - waited_us;
+    shown = Device::displaySubmitFullFrame();
+    if (shown) {
+      g_full_on_screen = frame + static_cast<size_t>(place.y) * g_full_width + place.x;
+      g_full_shown_width = static_cast<uint16_t>(place.w);
+      g_full_shown_height = static_cast<uint16_t>(place.h);
+      if (!g_first_shown_ms) g_first_shown_ms = millis();
+      g_full_gaps.note(millis());
+      ++g_full_frames;
+      g_full_decode_total_us += decode_us;
+      g_full_wait_total_us += waited_us;
+    } else {
+      ++g_full_failed;
+    }
+  } else {
+    ++g_full_failed;
+  }
+#else
   jpeg_decode_picture_info_t info{};
   if (!frame || !ensure_jpeg_decoder()) {
     ++g_full_failed;
@@ -2309,6 +2439,8 @@ static void process_full_frame() {
       shown = Device::displaySubmitFullFrame();
       if (shown) {
         g_full_on_screen = frame;
+        g_full_shown_width = g_full_width;
+        g_full_shown_height = g_full_height;
         if (!g_first_shown_ms) g_first_shown_ms = millis();
         g_full_gaps.note(millis());
         ++g_full_frames;
@@ -2322,6 +2454,7 @@ static void process_full_frame() {
                     static_cast<unsigned>(frame_bytes));
     }
   }
+#endif
 
   portENTER_CRITICAL(&g_state_mux);
   g_full_states[ready] = FrameState::Free;
@@ -2346,7 +2479,6 @@ static void process_full_frame() {
   g_full_wait_total_us = 0;
   g_full_log_ms = now;
 }
-#endif
 
 // Once after a stream ended on its own: the Wi-Fi signal at that moment, to
 // tell a weak or interrupted radio from other causes (#116).

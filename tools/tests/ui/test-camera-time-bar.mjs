@@ -193,7 +193,7 @@ assert.match(step, /ctx->shown_frame >= last \? kPlayHoldMs : long_history \? kP
 // The full screen has no controls: a history plays by itself there, both when
 // it opens and when the frames arrive later; leaving it ends Play.
 assert.equal(popup.match(/if \((g_camera_popup->)?full && g_camera_popup->frame_count >= 2\) set_playing\(g_camera_popup, true\);/g).length, 2);
-assert.equal(popup.match(/ctx->full = false;\n  set_playing\(ctx, false\);/g).length, 2);
+assert.equal(popup.match(/ctx->full = false;\n  set_playing\(ctx, false\);/g).length, 1);
 
 // A picked frame survives a new stream, and the frames are kept by their time.
 assert.match(popup, /if \(g_camera_popup->shown_frame \+ 1 < g_camera_popup->frame_count\) g_camera_popup->frame_dirty = true;/);

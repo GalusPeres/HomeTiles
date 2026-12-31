@@ -1,7 +1,7 @@
 // The camera popup's own code from the popup to the full screen and back, once as
 // on the P4 (the panel's framebuffers, in every turn; the view that ends stays
-// until the other's first picture, b68) and once as on the S3 (LVGL draws both,
-// the last picture moves over at the tap, b67). After every step the whole screen
+// until the other's first picture, b68) and once as on the S3 (the same way since
+// v0.9.15, but the UI is not kept: LVGL draws it anew, out of sight). After every step the whole screen
 // is looked at: no black where a picture stood, the last picture where the next
 // one lands, nothing lost or freed twice.
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ const cut = (from, to) => {
 };
 const helpers = cut('// A native RGB565 picture for LVGL', "// The picture's size until the Bridge tells it");
 const views = cut('// ---- From one view to the other', 'lv_obj_t* plain_part(lv_obj_t* parent);');
-assert.match(popup, /if \(g_camera_popup->returning\) \{\s*process_return\(g_camera_popup\);\s*\} else\s*#endif\s*camera_stream_process_ui\(/);
+assert.match(popup, /if \(g_camera_popup->returning\) \{\s*process_return\(g_camera_popup\);\s*\} else\s*camera_stream_process_ui\(/);
 assert.match(popup, /if \(g_camera_popup->full\) process_full_start\(g_camera_popup\);/);
 
 const harness = String.raw`
@@ -82,7 +82,7 @@ void (*g_refresh)() = nullptr;
 void lv_refr_now(lv_display_t*) { if (g_refresh) g_refresh(); }
 namespace ui_surface_style { int32_t radius(int32_t r) { return r; } }
 namespace camera_geometry {
-inline constexpr uint16_t kCornerRadius = 20, kSoftFullWidth = 480, kSoftFullHeight = 480;
+inline constexpr uint16_t kCornerRadius = 20;
 inline constexpr uint8_t kFps = 30;
 inline constexpr const char* kFullFit = "contain";
 }
@@ -102,15 +102,15 @@ struct CameraPopupContext {
   uint32_t bridge_response_deadline_ms = 0;
   bool visible = true, full = false, resuming = false, shell_skipped = false, close_on_leave = false, open_full = false, waiting_for_bridge = false, switch_frame_logged = true;
   String pending_url;
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  lv_obj_t *soft_full, *soft_full_image;
-  lv_image_dsc_t* soft_still = nullptr;
-#else
   CameraPicture last_picture;
   uint32_t still_at_ms = 0;
   bool returning = false;
-#endif
 };
+#if defined(DEVICE_ESP32_S3_RGB_480)
+constexpr bool kS3 = true;
+#else
+constexpr bool kS3 = false;
+#endif
 CameraPopupContext* g_camera_popup = nullptr;
 std::string g_said;
 void note_switch(CameraPopupContext*, const char* step) { g_said = step; }
@@ -150,8 +150,12 @@ bool displayBeginFullFrames(bool keep_shown);
 bool displayPaintFullFrame(void (*paint)(uint16_t*, void*), void* context);
 void displayReadyUi();
 void displayPrepareFramePreview();
-void displayEndFullFrames(void (*paint)(uint16_t*, void*), void* context);
+void displayEndFullFrames(void (*paint)(uint16_t*, void*) = nullptr, void* context = nullptr);
 }
+namespace DeviceImpl { bool displayBeginAtomicFrame(const char*); }
+// LVGL is to draw the whole screen, out of sight.
+bool g_draws_all = false;
+void hidden_ui_frame_redraw_all() { g_draws_all = true; }
 
 ${helpers}
 ${views}
@@ -179,10 +183,9 @@ uint16_t* popup_frame(int which, int w, int h, int stride, bool swapped) {
 }
 void reset() { g_order.clear(); g_drawn_again.clear(); g_said.clear(); }
 
-#if !defined(DEVICE_ESP32_S3_RGB_480)
-// ---- P4: what the panel scans is one of these ----
+// ---- What the panel scans is one of these ----
 struct Panel { int pw, ph, rows, turn; std::vector<uint16_t> shown, ui; bool full = false; bool fails = false; } g_panel;
-constexpr int kVideoX = 264, kVideoY = 130;
+constexpr int kVideoX = kS3 ? 16 : 264, kVideoY = kS3 ? 114 : 130;
 size_t memory_at(int x, int y) {  // the upright pixel on the whole panel
   const int W = g_display.w, H = g_display.h;
   switch (g_panel.turn) {
@@ -219,10 +222,12 @@ void displayEndFullFrames(void (*paint)(uint16_t*, void*), void* context) {
   g_order += 'e';
   CHECK(g_panel.full);
   g_panel.full = false;
+  if (kS3) { CHECK(!paint && !context); return; }  // the video's last picture stays
   if (paint) paint(g_panel.ui.data(), context);
   g_panel.shown = g_panel.ui;
 }
 }
+bool DeviceImpl::displayBeginAtomicFrame(const char*) { CHECK(kS3 && !g_panel.full && g_display.enabled == 1); return true; }
 // The full screen shows this scene, whole, black beside it.
 bool full_shows(int which) {
   const int W = g_display.w, H = g_display.h;
@@ -244,7 +249,26 @@ bool full_shows(int which) {
   return true;
 }
 uint16_t ui_pixel(int x, int y) { return static_cast<uint16_t>(0x8000 | (x * 7 + y * 13) % 1000); }
+void put_popup(const CameraPopupContext& ctx, const CameraPicture& picture);
+// The S3's LVGL after the full screen: the UI with whatever its images have.
+void draw_all(const CameraPopupContext& ctx) {
+  if (!g_draws_all) return;
+  g_draws_all = false;
+  CHECK(!g_panel.full && g_display.enabled == 1);
+  CameraPicture picture;
+  if (!ctx.image->hidden && ctx.image->src) {
+    CHECK(ctx.image->src == g_on_screen.pixels);
+    picture = g_on_screen;
+  } else if (!ctx.kept_image->hidden) {
+    CHECK(ctx.kept_dsc && ctx.kept_image->src == ctx.kept_dsc);
+    picture.pixels = reinterpret_cast<const uint16_t*>(ctx.kept_dsc->data);
+    picture.width = picture.stride = static_cast<uint16_t>(ctx.kept_dsc->header.w);
+    picture.height = static_cast<uint16_t>(ctx.kept_dsc->header.h);
+  }
+  put_popup(ctx, picture);
+}
 bool popup_shows(const CameraPopupContext& ctx, int which) {
+  draw_all(ctx);
   for (int y = 0; y < g_display.h; y += 1) for (int x = 0; x < g_display.w; x += 1) {
     const int vx = x - kVideoX, vy = y - kVideoY;
     const uint16_t p = g_panel.shown[memory_at(x, y)];
@@ -271,6 +295,7 @@ void show_full_frame(int which) {
   const bool lies = g_panel.turn == 90 || g_panel.turn == 270;
   const picture_fit::Plane plane{lies ? g_panel.rows : g_panel.pw, lies ? g_panel.pw : g_panel.rows, g_panel.pw, static_cast<uint16_t>(g_panel.turn)};
   const picture_fit::Rect at = picture_fit::contained(16, 9, plane.w, plane.h);
+  const picture_fit::Rect in = picture_fit::in_memory(plane, at);
   const picture_fit::Walk walk = picture_fit::walk(plane);
   // The board blackens the rows beside it (Presenter::acquireFullFrame).
   std::fill(g_panel.shown.begin(), g_panel.shown.end(), 0);
@@ -280,6 +305,8 @@ void show_full_frame(int which) {
     frame[walk.first + x * walk.across + y * walk.down] = in ? scene(which, (x + 0.5) / at.w, (y - at.y + 0.5) / at.h) : 0;
   }
   g_on_screen = {frame, nullptr, static_cast<uint16_t>(g_panel.pw), static_cast<uint16_t>(g_panel.rows), static_cast<uint16_t>(g_panel.pw), false};
+  // The S3 names the picture alone (camera_stream_take_shown()).
+  if (kS3) g_on_screen = {frame + in.y * g_panel.pw + in.x, nullptr, static_cast<uint16_t>(in.w), static_cast<uint16_t>(in.h), static_cast<uint16_t>(g_panel.pw), false};
 }
 
 int run(int pw, int ph, int turn, int frame_w, int frame_h) {
@@ -293,10 +320,10 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
   ctx.frame_w = static_cast<uint16_t>(frame_w); ctx.frame_h = static_cast<uint16_t>(frame_h);
   video.at = {kVideoX, kVideoY, kVideoX + frame_w - 1, kVideoY + frame_h - 1};
   g_camera_popup = &ctx;
-  const int stride = (frame_w + 15) & ~15;
+  const int stride = kS3 ? frame_w : (frame_w + 15) & ~15;
   const auto popup_picture = [&](int which) {
-    uint16_t* p = popup_frame(which, frame_w, frame_h, stride, true);
-    return CameraPicture{p, p, static_cast<uint16_t>(frame_w), static_cast<uint16_t>(frame_h), static_cast<uint16_t>(stride), true};
+    uint16_t* p = popup_frame(which, frame_w, frame_h, stride, !kS3);
+    return CameraPicture{p, p, static_cast<uint16_t>(frame_w), static_cast<uint16_t>(frame_h), static_cast<uint16_t>(stride), !kS3};
   };
   const auto stream_popup = [&](int which) {
     if (g_on_screen.owned) free(g_on_screen.owned);
@@ -337,7 +364,9 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
     CHECK(!ctx.full && ctx.returning && g_order == "tspr");
     for (int i = 0; i < 4; ++i) { loop(40); CHECK(full_shows(1 - round)); }
     g_ready = popup_picture(round); loop(5);
-    CHECK(!ctx.returning && !ctx.resuming && g_order == "tspren" && popup_shows(ctx, round) && touch.hidden);
+    // Until LVGL has drawn the popup the S3 shows the full screen's picture.
+    if (kS3) CHECK(g_draws_all && full_shows(1 - round));
+    CHECK(!ctx.returning && !ctx.resuming && g_order == (kS3 ? "tspre" : "tspren") && popup_shows(ctx, round) && touch.hidden);
     CHECK(g_drawn_again.empty() && kept.hidden && !ctx.kept_dsc && image.src);
     stream_popup(round ? 0 : 1);
   }
@@ -345,7 +374,12 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
   begin(); enter_full_screen(); loop(249); CHECK(popup_shows(ctx, 0));
   loop(1); CHECK(full_shows(0) && g_order == "tsfbq" && g_said == "full screen with the last picture");
   loop(3000); CHECK(full_shows(0) && g_order == "tsfbq");
-  first_full(1); loop(5); CHECK(full_shows(1));
+  // Back without a picture of its own: the popup's is still there.
+  leave_full_screen(true);
+  CHECK(!ctx.returning && g_said == "popup as it was" && popup_shows(ctx, 0));
+  stream_popup(0);
+  begin(); enter_full_screen(); loop(250); CHECK(full_shows(0) && g_order == "tsfbq");
+  first_full(1); loop(5); CHECK(full_shows(1) && !ctx.last_picture.pixels);
   begin(); leave_full_screen(true); loop(249); CHECK(full_shows(1));
   loop(1); CHECK(!ctx.returning && popup_shows(ctx, 1) && g_said == "popup with the last picture");
   CHECK(!kept.hidden && kept.src == ctx.kept_dsc && g_drawn_again.empty());
@@ -364,6 +398,7 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
     reset(); leave_full_screen(false);
     CHECK(!ctx.resuming && !ctx.returning && !ctx.full && g_order == (on_the_way ? "e" : "tse"));
     CHECK(g_drawn_again.size() == 1 && g_drawn_again[0] == &video && g_display.enabled == 1);
+    draw_all(ctx);
     if (g_on_screen.owned) free(g_on_screen.owned);
     g_on_screen = {};
   }
@@ -384,11 +419,13 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
   begin(); enter_full_screen(); first_full(0); loop(5); ctx.shell_skipped = true;
   const auto kept_ui = g_panel.ui;
   reset(); leave_full_screen(true);
-  CHECK(!ctx.shell_skipped && !ctx.returning && g_panel.shown == kept_ui && !kept.hidden && ctx.kept_dsc && g_drawn_again.size() == 2);
+  CHECK(!ctx.shell_skipped && !ctx.returning && (kS3 || g_panel.shown == kept_ui) && !kept.hidden && ctx.kept_dsc && g_drawn_again.size() == 2);
+  if (kS3) CHECK(popup_shows(ctx, 0));
   // Short of memory: black, nothing breaks.
   stream_popup(0); begin(); enter_full_screen(); first_full(1); loop(5); g_no_memory = true;
   begin(); leave_full_screen(true); loop(250); g_no_memory = false;
   CHECK(g_said == "popup with black video" && !ctx.kept_dsc && g_drawn_again.size() == 1);
+  if (kS3) CHECK(popup_shows(ctx, -1));
   // No full screen: the popup stays, its stream again.
   stream_popup(0); g_panel.fails = true; begin(); enter_full_screen(); g_panel.fails = false;
   CHECK(!ctx.full && g_order == "tsfbp" && g_display.enabled == 1);
@@ -398,105 +435,21 @@ int run(int pw, int ph, int turn, int frame_w, int frame_h) {
   return 0;
 }
 int main() {
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  run(480, 480, 180, 448, 252);   // the Guition as it hangs, and the other ways
+  run(480, 480, 0, 448, 252);
+  run(480, 480, 90, 448, 252);
+  run(800, 480, 0, 448, 252);     // Waveshare 7-inch, Panda Touch
+  run(800, 480, 270, 448, 252);   // upright
+  run(1024, 600, 180, 552, 310);  // Waveshare 5B, 7B: frames of 592 rows
+#else
   run(800, 1280, 90, 752, 424);   // the V2, both ways round
   run(800, 1280, 270, 752, 424);
   run(1024, 600, 0, 552, 310);    // JC1060: frames of 592 rows
   run(1024, 600, 180, 552, 310);
-  std::puts("ok");
-}
-#else
-// ---- S3: LVGL draws what is not hidden ----
-std::vector<uint16_t> g_seen;
-constexpr int kVideoX = 16, kVideoY = 114;
-void put(const lv_obj_t* o, int x0, int y0) {
-  const auto* d = static_cast<const lv_image_dsc_t*>(o->src);
-  if (o->hidden || !d) return;
-  CHECK(d->header.magic == LV_IMAGE_HEADER_MAGIC && d->header.cf == LV_COLOR_FORMAT_RGB565 && d->header.stride == d->header.w * 2);
-  for (uint32_t y = 0; y < d->header.h; ++y) for (uint32_t x = 0; x < d->header.w; ++x) g_seen[(y0 + y) * 480 + x0 + x] = reinterpret_cast<const uint16_t*>(d->data)[y * d->header.w + x];
-}
-void look(const CameraPopupContext& ctx) {
-  g_seen.assign(480 * 480, 0x5555);
-  for (int y = 0; y < 252; ++y) for (int x = 0; x < 448; ++x) g_seen[(kVideoY + y) * 480 + kVideoX + x] = 0;
-  put(ctx.kept_image, kVideoX, kVideoY);
-  put(ctx.image, kVideoX, kVideoY);
-  if (ctx.soft_full->hidden) return;
-  g_seen.assign(480 * 480, 0);
-  const auto* d = static_cast<const lv_image_dsc_t*>(ctx.soft_full_image->src);
-  if (d) put(ctx.soft_full_image, (480 - d->header.w) / 2, (480 - d->header.h) / 2);
-}
-bool shows(int which, int x0, int y0, int w, int h, uint16_t beside) {
-  for (int y = 0; y < 480; ++y) for (int x = 0; x < 480; ++x) {
-    const uint16_t p = g_seen[y * 480 + x];
-    if (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h) { if (p != beside) return false; continue; }
-    const bool corner = (x < x0 + 24 || x >= x0 + w - 24) && (y < y0 + 24 || y >= y0 + h - 24);
-    const uint16_t want = scene(which, (x - x0 + 0.5) / w, (y - y0 + 0.5) / h);
-    if (corner && beside) continue;  // the card's color, or mixed with it
-    if (corner ? (p == kCard || p == 0) : !like(p, want)) { std::printf("%d,%d is %04x not %04x\n", x, y, p, want); return false; }
-  }
-  return true;
-}
-bool full_shows(const CameraPopupContext& ctx, int which) { look(ctx); return shows(which, 0, 105, 480, 270, 0); }
-bool popup_shows(const CameraPopupContext& ctx, int which) { look(ctx); return shows(which, kVideoX, kVideoY, 448, 252, 0x5555); }
-namespace Device {
-bool displayFullFrameInfo(uint16_t&, uint16_t&, uint16_t&) { return false; }
-bool displayBeginFullFrames(bool) { return false; }
-void displayEndFullFrames(void (*)(uint16_t*, void*), void*) {}
-}
-int main() {
-  g_display = {480, 480};
-  lv_obj_t card, image, video, kept, touch, soft, soft_image;
-  CameraPopupContext ctx;
-  ctx.card = &card; ctx.image = &image; ctx.video = &video; ctx.kept_image = &kept; ctx.full_touch = &touch; ctx.soft_full = &soft; ctx.soft_full_image = &soft_image;
-  soft.hidden = soft_image.hidden = kept.hidden = true;
-  ctx.frame_w = 448; ctx.frame_h = 252;
-  g_camera_popup = &ctx;
-  lv_image_dsc_t frame{};
-  const auto stream = [&](lv_obj_t* on, int which, int w, int h) {
-    if (g_on_screen.owned) free(g_on_screen.owned);
-    uint16_t* p = popup_frame(which, w, h, w, false);
-    if (w == 480) for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) p[y * w + x] = scene(which, (x + 0.5) / w, (y + 0.5) / h);
-    g_on_screen = {p, p, static_cast<uint16_t>(w), static_cast<uint16_t>(h), static_cast<uint16_t>(w), false};
-    frame.header = {LV_IMAGE_HEADER_MAGIC, LV_COLOR_FORMAT_RGB565, static_cast<uint32_t>(w), static_cast<uint32_t>(h), static_cast<uint32_t>(w) * 2};
-    frame.data = reinterpret_cast<const uint8_t*>(p);
-    on->src = &frame; on->hidden = false;
-  };
-  const auto stream_popup = [&](int which) { stream(&image, which, 448, 252); hide_kept_picture(&ctx, false); };
-  const auto stream_full = [&](int which) { stream(&soft_image, which, 480, 270); drop_picture(ctx.soft_still); };
-  stream_popup(0);
-  CHECK(popup_shows(ctx, 0));
-  for (int round = 0; round < 2; ++round) {
-    reset(); enter_full_screen();
-    CHECK(ctx.full && g_order == "tsf" && g_said == "full screen with the last picture" && ctx.soft_still);
-    CHECK(full_shows(ctx, round));
-    stream_full(1 - round);
-    CHECK(full_shows(ctx, 1 - round) && !ctx.soft_still);
-    reset(); leave_full_screen(true);
-    CHECK(!ctx.full && ctx.resuming && g_order == "tsp" && g_said == "popup with the last picture");
-    CHECK(popup_shows(ctx, 1 - round));
-    stream_popup(1 - round);
-    CHECK(popup_shows(ctx, 1 - round) && !ctx.kept_dsc);
-  }
-  // Back before the full screen had a picture, and there again before the popup had one.
-  stream_popup(1);
-  reset(); enter_full_screen(); CHECK(full_shows(ctx, 1));
-  leave_full_screen(true); CHECK(popup_shows(ctx, 1) && !ctx.soft_still);
-  enter_full_screen(); CHECK(full_shows(ctx, 1));
-  leave_full_screen(true); CHECK(popup_shows(ctx, 1));
-  // Closed from the full screen, with the last picture still there.
-  stream_popup(0); enter_full_screen();
-  reset(); leave_full_screen(false);
-  CHECK(!ctx.soft_still && !ctx.resuming && g_order == "s");
-  // Nothing to show yet, and no memory: black as before.
-  hide_kept_picture(&ctx); image.src = nullptr; image.hidden = true;
-  enter_full_screen(); CHECK(g_said == "full screen black"); leave_full_screen(true);
-  CHECK(g_said == "popup with black video");
-  stream_popup(0); g_no_memory = true; enter_full_screen(); CHECK(g_said == "full screen black" && !ctx.soft_still);
-  g_no_memory = false; stream_full(0); g_no_memory = true; leave_full_screen(true); g_no_memory = false;
-  CHECK(g_said == "popup with black video" && !ctx.kept_dsc);
-  CHECK(g_memory.empty());
-  std::puts("ok");
-}
 #endif
+  std::puts("ok");
+}
 `;
 for (const [name, define] of [['P4', ''], ['S3', '#define DEVICE_ESP32_S3_RGB_480 1\n']]) {
   const ran = compileAndRun({label: `The camera's two views, ${name}`, harness: `${define}${harness}`});

@@ -49,6 +49,14 @@ inline Walk walk(const Plane& plane) {
   }
 }
 
+// An upright area as it lies in memory.
+inline Rect in_memory(const Plane& plane, const Rect& area) {
+  if (plane.turn == 90) return {plane.h - area.y - area.h, area.x, area.h, area.w};
+  if (plane.turn == 180) return {plane.w - area.x - area.w, plane.h - area.y - area.h, area.w, area.h};
+  if (plane.turn == 270) return {area.y, plane.w - area.x - area.w, area.h, area.w};
+  return area;
+}
+
 // Where the Bridge puts a picture of this shape in a full screen (FFmpeg:
 // force_original_aspect_ratio=decrease, force_divisible_by=2, then pad). The
 // popup's 16:9 frames are not exactly that (752 x 424): within the Bridge's own
@@ -154,11 +162,7 @@ inline void clear_around(uint16_t* to, const Plane& plane, const Rect& area) {
   const bool lies = plane.turn == 90 || plane.turn == 270;
   const int32_t rows = lies ? plane.w : plane.h;
   const int32_t row_pixels = lies ? plane.h : plane.w;
-  // The area as it lies in memory.
-  Rect in = area;
-  if (plane.turn == 90) in = {plane.h - area.y - area.h, area.x, area.h, area.w};
-  if (plane.turn == 180) in = {plane.w - area.x - area.w, plane.h - area.y - area.h, area.w, area.h};
-  if (plane.turn == 270) in = {area.y, plane.w - area.x - area.w, area.h, area.w};
+  const Rect in = in_memory(plane, area);
   for (int32_t row = 0; row < rows; ++row) {
     uint16_t* const pixels = to + static_cast<size_t>(row) * plane.stride;
     const bool beside = row >= in.y && row < in.y + in.h;

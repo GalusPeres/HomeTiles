@@ -72,7 +72,7 @@ ${take(code, '      void writeTurned(int32_t x0', '\n      }\n').replace('reinte
 bool g_display_ready = true, g_upright = false;
 uint8_t g_rotation = 0;
 void pushRotatedPortrait(int32_t, int32_t, int32_t, int32_t, const uint16_t*, uint8_t) {}
-${take(code, '    static uint8_t effectiveRotation()', '\n    }\n')}
+${take(code, '    static uint8_t effectiveRotation()\n    {', '\n    }\n')}
 ${take(code, '    static void pushRotatedLandscape180(', '\n    }\n')}
 ${take(code, '    void displayPushPixels(', '\n    }\n')}
 }`).join('\n')}

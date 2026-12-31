@@ -341,7 +341,7 @@ class GuitionAtomicRgbDisplay final : public RgbSlidingDisplay {
     if (!panel_handle_ || !framebuffers_[0] || !framebuffers_[1]) {
       return false;
     }
-    if (storage_transition_) return false;
+    if (storage_transition_ || rgb_full_frames::active()) return false;
     if (atomic_pending_) return true;
     endSlide(true);
 

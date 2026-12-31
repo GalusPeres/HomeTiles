@@ -16,6 +16,7 @@
 #include "src/core/diagnostics/crash_log.h"
 #include "src/core/firmware/firmware_version.h"
 #include "src/devices/common/display_slide.h"
+#include "src/devices/common/rgb_full_frames.h"
 #include "src/devices/common/rgb_list_ring.h"
 #include "src/devices/common/rgb_page_slide.h"
 #include "src/devices/common/rgb_panel_dma.h"
@@ -37,7 +38,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   using Arduino_RGB_Display::Arduino_RGB_Display;
 
   bool slideReady() const {
-    return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && !slide_off_ &&
+    return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && !slide_off_ && !rgb_full_frames::active() &&
            (_rotation == 0 || _rotation == 2) && rgb_page_slide::ready();
   }
 
@@ -224,6 +225,7 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
       panel.unsure = [] { return display->stream_stopped_ && !display->storage_transition_; };
       panel.revive = [] { return display->reviveStream(); };
       rgb_pause::offer(panel);
+      offerFullFrames();
     }
     straightenPicture();
     checkPlace();
@@ -238,6 +240,41 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   bool canonical_fb0_valid_ = true;
 
  private:
+  // The camera's full screen has both framebuffers (rgb_full_frames.h).
+  void offerFullFrames() {
+    static RgbSlidingDisplay* display = nullptr;
+    display = this;
+    rgb_full_frames::Panel full;
+    full.handle = panel_handle_;
+    full.framebuffers[0] = framebuffers_[0];
+    full.framebuffers[1] = framebuffers_[1];
+    full.width = _fb_width;
+    full.height = _fb_height;
+    full.take = [] { return display->takeFramebuffers(); };
+    full.shown = [] { return display->active_index_; };
+    full.shows = [](uint8_t framebuffer) {
+      display->active_index_ = framebuffer;
+      display->canonical_fb0_valid_ = framebuffer == 0;
+      display->_framebuffer = display->framebuffers_[framebuffer];
+    };
+    full.quarters = [] { return static_cast<uint8_t>(display->_rotation & 3U); };
+    rgb_full_frames::offer(full);
+  }
+
+  // No page moves, no frame waits out of sight, and the DMA has left the lists
+  // of the last page.
+  bool takeFramebuffers() {
+    if (storage_transition_) return false;
+    endSlide(true);
+    if (atomic_pending_) {
+      // Armed, but nothing was drawn.
+      atomic_pending_ = false;
+      _framebuffer = framebuffers_[active_index_];
+    }
+    for (const uint32_t started = millis(); !rgb_page_slide::left() && millis() - started < 100U;) delay(1);
+    return true;
+  }
+
   // False leaves it to the library.
   bool pushTurned180(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* data) {
     if (_rotation != 2 || !_framebuffer || x < 0 || y < 0 || x + w > _fb_width || y + h > _fb_height) return false;
@@ -342,6 +379,8 @@ class RgbSlidingDisplay : public Arduino_RGB_Display {
   // blanking, and the log says what the stream went through since it was right.
   void checkPlace() {
     if (!place_.on() || atomic_pending_ || storage_transition_ || stream_stopped_ || sliding_ || rgb_pause::g_standing || !rgb_page_slide::left()) return;
+    // Which framebuffer waits for the panel is not known then.
+    if (rgb_full_frames::switching()) return;
     const uint32_t blank_us = blankUs();
     if (!rgb_place::looks_now(since_us(rgb_readout::g_frame_end_us), blank_us)) return;
     const int dma = rgb_pause::channel();

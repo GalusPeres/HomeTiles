@@ -3493,12 +3493,8 @@ static void camera_other_view_field(char* out, size_t size, bool full) {
              static_cast<unsigned>(camera_geometry::kHeight));
     return;
   }
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  uint16_t width = camera_geometry::kSoftFullWidth, height = camera_geometry::kSoftFullHeight, turn = 0;
-#else
   uint16_t width = 0, height = 0, turn = 0;
   if (!Device::displayFullFrameInfo(width, height, turn)) return;
-#endif
   snprintf(out, size, ",\"also\":[%u,%u,%u,\"%s\"]", static_cast<unsigned>(width), static_cast<unsigned>(height),
            static_cast<unsigned>(turn), camera_geometry::kFullFit);
 }

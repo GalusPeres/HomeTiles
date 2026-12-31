@@ -56,7 +56,28 @@ inline uint32_t wait_us(uint32_t phase_us, uint32_t period_us, Lines lines, uint
   return leaves_us - in_frame_us;
 }
 
+// How long until the rows down to `last_row` are through for the last time.
+// The panel was told to go over to another framebuffer: `passes` of the one
+// before are still to end, the running one included (0: none). For whoever
+// writes into it from the top, slower than the panel reads.
+inline uint32_t last_pass_us(int32_t passes, uint32_t phase_us, uint32_t period_us, Lines lines, uint32_t last_row) {
+  if (passes <= 0 || period_us == 0 || lines.all == 0) return 0;
+  if (lines.chunk > 1) last_row += lines.chunk - 1 - last_row % lines.chunk;
+  uint32_t past_us = static_cast<uint32_t>(static_cast<uint64_t>(lines.blank + last_row + 1) * period_us / lines.all) + kMarginUs;
+  if (past_us > period_us) past_us = period_us;
+  past_us += static_cast<uint32_t>(passes - 1) * period_us;
+  return phase_us < past_us ? past_us - phase_us : 0;
+}
+
+// Right behind the switch to another framebuffer: how many times the one before
+// still ends. The DMA has a frame's last piece, and with it the way to the next
+// one, some rows ahead: so late the one before is sent once more.
+constexpr uint32_t kFetchedUs = 1000;
+inline uint32_t passes_to_go(uint32_t phase_us, uint32_t period_us) { return phase_us + kFetchedUs > period_us ? 2 : 1; }
+
 inline volatile uint32_t g_frame_end_us = 0;
+// Every frame's end is one more.
+inline volatile uint32_t g_frames_ended = 0;
 inline uint32_t g_period_us = 0;
 inline Lines g_lines;
 // Measured: rises at once, falls slowly.
@@ -75,7 +96,10 @@ inline void setPanel(Lines lines, uint32_t period_us) {
 }
 
 // From the interrupt at the end of a frame's transfer.
-inline void IRAM_ATTR noteFrameEnd(uint32_t now_us) { g_frame_end_us = now_us; }
+inline void IRAM_ATTR noteFrameEnd(uint32_t now_us) {
+  g_frame_end_us = now_us;
+  g_frames_ended = g_frames_ended + 1;
+}
 
 // The pixel clock stood still for so long (rgb_pause.h).
 inline void stood(uint32_t us) {

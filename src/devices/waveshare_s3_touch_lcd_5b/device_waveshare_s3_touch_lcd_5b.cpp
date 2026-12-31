@@ -1,6 +1,7 @@
 #include "src/devices/waveshare_s3_touch_lcd_5b/device_waveshare_s3_touch_lcd_5b.h"
 #include "src/devices/device_select.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/rgb_full_frames.h"
 #include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/rgb_stream_start.h"
@@ -243,6 +244,7 @@ namespace DeviceWaveshareS3TouchLCD5B {
     // place their literals ("dangerous relocation: l32r").
     static void useSlides();
     static void offerSlides();
+    static uint8_t effectiveRotation();
 
     namespace {
     class WaveshareS3Lcd7AtomicDisplay final : public Arduino_RGB_Display {
@@ -389,7 +391,7 @@ namespace DeviceWaveshareS3TouchLCD5B {
         if (!panel_handle_ || !framebuffers_[0] || !framebuffers_[1]) {
           return false;
         }
-        if (storage_transition_) return false;
+        if (storage_transition_ || rgb_full_frames::active()) return false;
         if (atomic_pending_) return true;
         endSlide(true);
 
@@ -523,7 +525,8 @@ namespace DeviceWaveshareS3TouchLCD5B {
       // new one into the other framebuffer while the panel gets rows of both.
       // Before anything else takes the framebuffers the slide ends.
       bool slideReady() const {
-        return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && rgb_bounce_slide::ready();
+        return panel_handle_ && !atomic_pending_ && !storage_transition_ && !sliding_ && !rgb_full_frames::active() &&
+               rgb_bounce_slide::ready();
       }
 
       bool beginSlide(rgb_bounce_slide::Start start) {
@@ -628,6 +631,35 @@ namespace DeviceWaveshareS3TouchLCD5B {
           return rgb_stream::start_anew(display->panel_handle_) == ESP_OK;
         };
         rgb_pause::offer(panel);
+        // The camera's full screen has both framebuffers (rgb_full_frames.h).
+        rgb_full_frames::Panel full;
+        full.handle = panel_handle_;
+        full.framebuffers[0] = framebuffers_[0];
+        full.framebuffers[1] = framebuffers_[1];
+        full.width = _fb_width;
+        full.height = _fb_height;
+        full.take = [] { return display->takeFramebuffers(); };
+        full.shown = [] { return display->active_index_; };
+        full.shows = [](uint8_t framebuffer) {
+          display->active_index_ = framebuffer;
+          display->canonical_fb0_valid_ = framebuffer == 0;
+          display->_framebuffer = display->framebuffers_[framebuffer];
+        };
+        full.quarters = [] { return effectiveRotation(); };
+        rgb_full_frames::offer(full);
+      }
+
+      // No page moves and no frame waits out of sight.
+      bool takeFramebuffers() {
+        if (storage_transition_) return false;
+        endSlide(true);
+        if (atomic_pending_) {
+          // Armed, but nothing was drawn.
+          atomic_pending_ = false;
+          atomic_started_ms_ = 0;
+          _framebuffer = framebuffers_[active_index_];
+        }
+        return true;
       }
 
      public:

@@ -37,25 +37,22 @@ inline constexpr uint16_t kHeight = evenRound(
 inline constexpr uint16_t kCornerRadius =
     static_cast<uint16_t>(popup_layout::scale480(18));
 #if defined(DEVICE_ESP32_S3_RGB_480)
-// The ESP32-S3 decodes in software (camera_stream.cpp, esp_new_jpeg since
-// b850, ~0.65 us per pixel): the popup's frame in 72-88 ms, the full screen's
-// in 87-99 ms. At the 8 asked for until b10 the panel ran at its request
-// (7.1-8.5 FPS, user log 2026-12-15), so it asked for 12, and for 15 in b61
-// (9.6 FPS in full screen: 79 ms a picture, half of them the idle task's,
-// idle_gives_way.h). 20 since b62, not measured yet; the
-// panel's log shows what it holds. LVGL takes 35-40 ms a picture on the other
-// core, so more would leave the loop too little. The Bridge thins its stream
-// to this (user 2026-10-09: "schauen wir einfach was möglich ist").
-inline constexpr uint8_t kFps = 20;
-inline constexpr uint8_t kFallbackFps = 8;
-inline constexpr uint16_t kSoftFullWidth = 480;
-inline constexpr uint16_t kSoftFullHeight = 480;
+// The ESP32-S3 decodes in software (camera_stream.cpp, esp_new_jpeg): 26 ms a
+// picture of 480x270 and 1 ms for each of its KB. The popup's come at 15 to 19
+// a second, its core is full with them (log 2026-12-25, b66). The full screen's
+// are decoded on the UI's core straight into the framebuffer since v0.9.15,
+// where 20 was less than it may hold: 30, not measured yet, the panel's log
+// says what comes of it. Both views ask for the same, so that one FFmpeg serves
+// them, and the Bridge thins its stream to what the panel takes (user
+// 2026-10-09: "schauen wir einfach was möglich ist").
+inline constexpr uint8_t kFps = 30;
+inline constexpr uint8_t kFallbackFps = 20;
 // JPEG quality asked of the Bridge (FFmpeg -q:v, 2 best .. 31 smallest; 0 =
 // the Bridge's own 11). b329 asked for 5: frames 2-3 times larger, no visible
 // difference (user 2026-10-09), each KB ~6 ms more decoding (4.5 -> 3.5 FPS).
 inline constexpr uint8_t kJpegQuality = 0;
-// The full screen gets the whole picture without bars, within 480 x 480; the
-// panel draws the black around it (with "contain" the bars were almost half
+// The full screen gets the whole picture without bars, within the panel; the
+// black around it is painted once (with "contain" the bars were almost half
 // of each decoded frame: 2 FPS instead of the popup's 4.5).
 inline constexpr const char* kFullFit = "inside";
 #elif defined(CONFIG_IDF_TARGET_ESP32S31)

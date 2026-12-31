@@ -17,6 +17,7 @@
 #include "src/core/display/frame_pace.h"
 #include "src/devices/common/frame_pair.h"
 #include "src/devices/common/rgb_bounce_slide.h"
+#include "src/devices/common/rgb_full_frames.h"
 #include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_readout.h"
 #include "src/devices/common/rgb_stream_start.h"
@@ -294,7 +295,9 @@ bool IRAM_ATTR onFrameComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_e
   return rgb_bounce_slide::frame_done();
 }
 
-bool slideReady(PageWay) { return g_display_ready && !g_sliding && !g_frameOpen && rgb_bounce_slide::ready(); }
+bool slideReady(PageWay) {
+  return g_display_ready && !g_sliding && !g_frameOpen && !rgb_full_frames::active() && rgb_bounce_slide::ready();
+}
 
 bool beginSlide(PageWay way, int32_t head, int32_t strip, uint16_t background, uint16_t edge) {
   if (!slideReady(way)) return false;
@@ -326,6 +329,31 @@ void endSlide(bool forward) {
   g_pair.unknown();
   g_switching = false;
   g_frameOpen = false;
+}
+
+// The camera's full screen has both framebuffers (rgb_full_frames.h). The UI
+// starts from the glass again, like after a page.
+void offerFullFrames() {
+  rgb_full_frames::Panel full;
+  full.handle = g_panel;
+  full.framebuffers[0] = g_framebuffers[0];
+  full.framebuffers[1] = g_framebuffers[1];
+  full.width = kScreenWidth;
+  full.height = kScreenHeight;
+  full.take = [] {
+    endSlide(true);
+    g_frameOpen = false;
+    return true;
+  };
+  full.shown = [] { return g_displayedBuffer; };
+  full.shows = [](uint8_t framebuffer) {
+    g_displayedBuffer = framebuffer;
+    g_framebuffer = g_framebuffers[framebuffer ^ 1U];
+    g_pair.unknown();
+    g_switching = false;
+  };
+  full.quarters = [] { return g_rotation; };
+  rgb_full_frames::offer(full);
 }
 
 // The pages are to go with the finger. False: a frame is being drawn.
@@ -439,6 +467,7 @@ bool initDisplay() {
   g_display_ready = true;
   if (g_pictures_counted) {
     display_slide::offer(startSlides);
+    offerFullFrames();
     // Settings are written while the pixel clock stands still. A frame's end is
     // told when its last rows go into a bounce buffer: two buffers of 20 rows
     // later the glass has them.

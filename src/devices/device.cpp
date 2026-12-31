@@ -13,6 +13,7 @@
 #if defined(DEVICE_ESP32_S3_RGB_480) || defined(DEVICE_WAVESHARE_S3_TOUCH_LCD_7_FAMILY)
 #define S3_STORAGE_GUARD 1
 #include "src/core/diagnostics/crash_log.h"
+#include "src/devices/common/rgb_full_frames.h"
 #include "src/devices/common/rgb_pause.h"
 #include "src/devices/common/rgb_stream_check.h"
 #include "src/devices/common/storage_guard.h"
@@ -127,7 +128,8 @@ void displayPrepareFramePreview() {
 #endif
 }
 
-// Camera full screen (#65): every ESP32-P4 panel and the ESP32-S31's.
+// Camera full screen (#65): every ESP32-P4 panel and the ESP32-S31's, below the
+// ESP32-S3's.
 #if defined(DEVICE_P4_IDF_DSI) || defined(DEVICE_M5STACKS_TAB5) || defined(DEVICE_WAVESHARE_4B) || \
     defined(DEVICE_AVATTO_HA_XS01) || defined(DEVICE_GUITION_JC1060F570C)
 bool displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw) {
@@ -163,6 +165,26 @@ void displayEndFullFrames(void (*paint)(uint16_t*, void*), void* context) {
   DeviceImpl::displayEndFullFrames();
   full_frame_paint::g_paint = nullptr;
 }
+#elif defined(DEVICE_ESP32_S3_RGB_480)
+// The S3 panels: the video in both framebuffers, no copy of the UI to put back
+// (rgb_full_frames.h). Every board gives its framebuffers there.
+bool displayFullFrameInfo(uint16_t& width, uint16_t& height, uint16_t& turn_cw) {
+  return rgb_full_frames::info(width, height, turn_cw);
+}
+bool displayBeginFullFrames(bool keep_shown) { return rgb_full_frames::begin(keep_shown); }
+bool displayPaintFullFrame(void (*paint)(uint16_t*, void*), void* context) {
+  size_t bytes = 0;
+  uint16_t* const frame = rgb_full_frames::acquire(bytes);
+  if (!frame || !paint) return false;
+  // Painted faster than the panel reads: only behind the whole frame.
+  rgb_full_frames::let_pass(rgb_full_frames::kWholeFrame);
+  paint(frame, context);
+  return rgb_full_frames::submit();
+}
+void displayReadyUi() {}
+uint16_t* displayAcquireFullFrame(size_t& bytes) { return rgb_full_frames::acquire(bytes); }
+bool displaySubmitFullFrame() { return rgb_full_frames::submit(); }
+void displayEndFullFrames(void (*)(uint16_t*, void*), void*) { rgb_full_frames::end(); }
 #else
 bool displayFullFrameInfo(uint16_t&, uint16_t&, uint16_t&) { return false; }
 bool displayBeginFullFrames(bool) { return false; }

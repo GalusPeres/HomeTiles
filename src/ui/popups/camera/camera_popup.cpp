@@ -41,6 +41,7 @@
 #include "src/ui/popups/weather/weather_popup.h"
 #include "src/video/camera_geometry.h"
 #include "src/devices/device.h"
+#include "src/devices/hidden_ui_frame.h"
 #include "src/devices/s3_large_panel.h"
 #include "src/video/camera_stream.h"
 #include "src/video/camera_transport.h"
@@ -243,21 +244,12 @@ struct CameraPopupContext {
   // showed briefly first); it shows only where the full screen cannot start
   // (reveal_skipped_popup).
   bool shell_skipped = false;
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  // The S3's full screen (software decode, camera_stream.cpp): LVGL shows the
-  // whole picture centred on black over everything; a tap leaves it.
-  lv_obj_t* soft_full = nullptr;
-  lv_obj_t* soft_full_image = nullptr;
-  // The popup's last picture there until the full screen's first one.
-  lv_image_dsc_t* soft_still = nullptr;
-#else
   // The last picture of the view that ends, until the other one has its own.
   CameraPicture last_picture;
   uint32_t still_at_ms = 0;
   // The full screen has ended, its picture stays until the popup's first; LVGL
   // draws nothing yet.
   bool returning = false;
-#endif
 };
 
 CameraPopupContext* g_camera_popup = nullptr;
@@ -735,12 +727,10 @@ static void open_popup_stream(CameraPopupContext* ctx) {
 // ---- From one view to the other ----------------------------------------------
 //
 // Never black in between (user 2026-12-25; it was since b321, when a change took a
-// second and more). With a framebuffer of its own for the full screen (P4, S31)
-// the view that ends stays until the other one's first picture, 160 ms or so:
-// fitting its last picture into the other view took the V2 165 ms (b67), and the
-// video waited for it. That is left for a first picture that is late. On the S3
-// LVGL shows it there at the tap. Every pixel lies where the video puts it
-// (picture_fit.h).
+// second and more). The view that ends stays until the other one's first
+// picture, 160 ms or so: fitting its last picture into the other view took the
+// V2 165 ms (b67), and the video waited for it. That is left for a first picture
+// that is late. Every pixel lies where the video puts it (picture_fit.h).
 
 static bool fit_picture(const uint16_t* from, const picture_fit::Plane& from_plane, const picture_fit::Rect& from_area,
                         bool swapped, int32_t corner, uint16_t* to, const picture_fit::Plane& to_plane,
@@ -782,108 +772,16 @@ static bool keep_full_picture(CameraPopupContext* ctx, const uint16_t* pixels, c
   return keep_picture(ctx, fitted, ctx->frame_w, ctx->frame_h);
 }
 
-#if defined(DEVICE_ESP32_S3_RGB_480)
-// The popup's picture as large as the full screen shows it.
-static bool show_soft_still(CameraPopupContext* ctx, const CameraPicture& picture) {
-  const picture_fit::Rect place = picture_fit::contained(picture.width, picture.height, camera_geometry::kSoftFullWidth,
-                                                         camera_geometry::kSoftFullHeight);
-  if (place.w <= 0 || place.h <= 0) return false;
-  uint16_t* const fitted = static_cast<uint16_t*>(heap_caps_malloc(
-      static_cast<size_t>(place.w) * place.h * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  if (!fitted) return false;
-  if (fit_picture(picture.pixels, {picture.width, picture.height, picture.stride, 0},
-                  {0, 0, picture.width, picture.height}, picture.swapped,
-                  ui_surface_style::radius(camera_geometry::kCornerRadius), fitted, {place.w, place.h, place.w, 0},
-                  {0, 0, place.w, place.h})) {
-    ctx->soft_still = picture_dsc(fitted, static_cast<uint16_t>(place.w), static_cast<uint16_t>(place.h));
-  }
-  if (!ctx->soft_still) {
-    free(fitted);
-    return false;
-  }
-  lv_image_set_src(ctx->soft_full_image, ctx->soft_still);
-  lv_obj_clear_flag(ctx->soft_full_image, LV_OBJ_FLAG_HIDDEN);
-  return true;
-}
-
-// The S3's full screen (user 2026-10-09: the whole picture, nothing cut,
-// fewer frames if need be): its stream in the screen's size, black bars from
-// the Bridge, decoded in software and drawn by LVGL on black over everything.
-static void enter_soft_full_screen() {
-  CameraPopupContext* ctx = g_camera_popup;
-  if (!ctx || !ctx->visible || ctx->full || !ctx->soft_full) return;
-  // The popup's frames go with its stream, all but the one shown.
-  lv_image_set_src(ctx->image, nullptr);
-  lv_obj_add_flag(ctx->image, LV_OBJ_FLAG_HIDDEN);
-  CameraPicture picture;
-  const bool taken = take_popup_picture(ctx, picture);
-  ctx->pending_url = String();
-  camera_stream_stop();
-  lv_image_set_src(ctx->soft_full_image, nullptr);
-  lv_obj_add_flag(ctx->soft_full_image, LV_OBJ_FLAG_HIDDEN);
-  drop_picture(ctx->soft_still);
-  lv_obj_clear_flag(ctx->soft_full, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_foreground(ctx->soft_full);
-  ctx->full = true;
-  // The Bridge's answer is checked against these (and a transport fallback
-  // asks again with them).
-  ctx->full_width = camera_geometry::kSoftFullWidth;
-  ctx->full_height = camera_geometry::kSoftFullHeight;
-  ctx->full_turn = 0;
-  ctx->waiting_for_bridge = true;
-  ctx->bridge_response_deadline_ms = millis() + kFullScreenResponseTimeoutMs;
-  Serial.printf("[Camera] Full screen (software): frames within %ux%u, fit %s\n",
-                static_cast<unsigned>(camera_geometry::kSoftFullWidth),
-                static_cast<unsigned>(camera_geometry::kSoftFullHeight),
-                camera_geometry::kFullFit);
-  // Asked first: the Bridge readies the frames while the picture is fitted.
-  mqttPublishCameraFullScreenOpen(ctx->entity_id.c_str(), camera_geometry::kFps,
-                                  camera_geometry::kSoftFullWidth,
-                                  camera_geometry::kSoftFullHeight, 0);
-  const bool still = taken && show_soft_still(ctx, picture);
-  free(picture.owned);
-  note_switch(ctx, still ? "full screen with the last picture" : "full screen black");
-  ctx->switch_frame_logged = false;
-}
-
-static void leave_soft_full_screen(bool reopen) {
-  CameraPopupContext* ctx = g_camera_popup;
-  if (!ctx || !ctx->full) return;
-  ctx->full = false;
-  set_playing(ctx, false);
-  ctx->full_request = 0;
-  ctx->pending_url = String();
-  // LVGL lets go of the frame before the stream frees it.
-  lv_image_set_src(ctx->soft_full_image, nullptr);
-  lv_obj_add_flag(ctx->soft_full_image, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_add_flag(ctx->soft_full, LV_OBJ_FLAG_HIDDEN);
-  ctx->resuming = reopen && ctx->visible;
-  CameraPicture picture;
-  // Before the full screen had a picture of its own, the popup's again.
-  if (ctx->resuming && !camera_stream_take_shown(picture) && ctx->soft_still) {
-    picture.pixels = reinterpret_cast<const uint16_t*>(ctx->soft_still->data);
-    picture.width = picture.stride = ctx->soft_still->header.w;
-    picture.height = ctx->soft_still->header.h;
-  }
-  camera_stream_stop();
-  Serial.println("[Camera] Full screen ended");
-  bool still = false;
-  if (ctx->resuming) {
-    open_popup_stream(ctx);
-    still = picture.pixels && keep_full_picture(ctx, picture.pixels, {picture.width, picture.height, picture.stride, 0},
-                                                {0, 0, picture.width, picture.height});
-    reveal_skipped_popup(ctx);
-  }
-  free(picture.owned);
-  drop_picture(ctx->soft_still);
-  note_switch(ctx, still ? "popup with the last picture" : "popup with black video");
-  ctx->switch_frame_logged = false;
-}
-#else
 // A full frame as it lies in the framebuffer.
-static picture_fit::Plane full_plane(uint16_t width, uint16_t height, uint16_t turn) {
+static picture_fit::Plane full_plane(uint16_t width, uint16_t height, uint16_t stride, uint16_t turn) {
   const bool lies = turn == 90 || turn == 270;
-  return {lies ? height : width, lies ? width : height, width, turn};
+  return {lies ? height : width, lies ? width : height, stride, turn};
+}
+
+// The full screen's last picture: the whole frame, on the S3 the picture alone.
+static picture_fit::Plane last_plane(const CameraPopupContext* ctx) {
+  const CameraPicture& last = ctx->last_picture;
+  return full_plane(last.width, last.height, last.stride, ctx->full_turn);
 }
 
 // The popup's picture as the panel's full frames lie in the framebuffer, where
@@ -906,6 +804,7 @@ static void paint_full_frame(uint16_t* pixels, void* context) {
   picture_fit::clear_around(pixels, full.plane, place);
 }
 
+#if !defined(DEVICE_ESP32_S3_RGB_480)
 // The popup's picture into the UI's framebuffer, where LVGL draws it.
 struct PopupPaint {
   const CameraPopupContext* ctx;
@@ -926,12 +825,12 @@ static void paint_popup_picture(uint16_t* pixels, void* context) {
               {0, 0, picture.width, picture.height}, picture.swapped, 0, pixels, panel,
               {video.x1, video.y1, picture.width, picture.height});
 }
+#endif
 
 static void drop_last_picture(CameraPopupContext* ctx) {
   free(ctx->last_picture.owned);
   ctx->last_picture = CameraPicture{};
 }
-#endif
 
 // A tile's full screen that cannot start or ends without a tap: the popup it
 // skipped shows after all, with its own stream.
@@ -945,7 +844,23 @@ static void reveal_skipped_popup(CameraPopupContext* ctx) {
                    ctx->value_label);
 }
 
-#if !defined(DEVICE_ESP32_S3_RGB_480)
+#if defined(DEVICE_ESP32_S3_RGB_480)
+// The popup back. The video had both framebuffers and the UI was not kept
+// (rgb_full_frames.h): LVGL draws the whole screen anew, out of sight, and the
+// full screen's last picture stays until it is there in one piece. The popup's
+// own picture is in it already, its image has it.
+static void bring_popup_back(CameraPopupContext* ctx, const CameraPicture*) {
+  ctx->returning = false;
+  Device::displayEndFullFrames();
+  drop_last_picture(ctx);
+  if (ctx->full_touch) lv_obj_add_flag(ctx->full_touch, LV_OBJ_FLAG_HIDDEN);
+  lv_display_t* display = lv_display_get_default();
+  if (display) lv_display_enable_invalidation(display, true);
+  DeviceImpl::displayBeginAtomicFrame("camera-back");
+  hidden_ui_frame_redraw_all();
+  Serial.println("[Camera] Full screen ended");
+}
+#else
 // The popup back: the kept UI swapped in with the popup's picture in it, and LVGL
 // drawing again (what changed meanwhile is drawn again, the rest are the same
 // pixels). `picture`: the popup's own, null: as kept.
@@ -977,6 +892,7 @@ static void bring_popup_back(CameraPopupContext* ctx, const CameraPicture* pictu
   }
   Serial.println("[Camera] Full screen ended");
 }
+#endif
 
 // While the full screen's picture stays: the popup's first one, or in time the
 // full screen's last one in the popup's place.
@@ -987,8 +903,7 @@ static void process_return(CameraPopupContext* ctx) {
     // A camera with a history got its bar and times while LVGL drew nothing.
     if (ctx->frame_count) lv_obj_invalidate(ctx->card);
   } else if (camera_stream_status_is_error() || static_cast<int32_t>(millis() - ctx->still_at_ms) >= 0) {
-    const picture_fit::Plane plane =
-        full_plane(ctx->last_picture.width, ctx->last_picture.height, ctx->full_turn);
+    const picture_fit::Plane plane = last_plane(ctx);
     const bool still = keep_full_picture(ctx, ctx->last_picture.pixels, plane,
                                          picture_fit::contained(ctx->frame_w, ctx->frame_h, plane.w, plane.h));
     if (still) {
@@ -1002,14 +917,10 @@ static void process_return(CameraPopupContext* ctx) {
     note_switch(ctx, still ? "popup with the last picture" : "popup with black video");
   }
 }
-#endif
 
 // With reopen the popup's own stream again; until its first picture the full
 // screen's stays (process_return()).
 static void leave_full_screen(bool reopen) {
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  leave_soft_full_screen(reopen);
-#else
   CameraPopupContext* ctx = g_camera_popup;
   if (!ctx) return;
   if (ctx->returning && !reopen) {
@@ -1022,7 +933,13 @@ static void leave_full_screen(bool reopen) {
   set_playing(ctx, false);
   ctx->full_request = 0;
   ctx->pending_url = String();
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  // The popup's own picture, as long as the full screen had none.
+  CameraPicture before = ctx->last_picture;
+  ctx->last_picture = CameraPicture{};
+#else
   drop_last_picture(ctx);
+#endif
   // In the framebuffer, there until the UI is back.
   const bool seen = camera_stream_take_shown(ctx->last_picture);
   camera_stream_stop();
@@ -1030,6 +947,13 @@ static void leave_full_screen(bool reopen) {
   ctx->resuming = reopen && ctx->visible;
   if (ctx->resuming) open_popup_stream(ctx);
   ctx->switch_frame_logged = false;
+#if defined(DEVICE_ESP32_S3_RGB_480)
+  // The UI was not kept: LVGL shows it again until the popup's next one.
+  if (ctx->resuming && !seen && before.owned) {
+    keep_full_picture(ctx, before.pixels, {before.width, before.height, before.stride, 0}, {0, 0, before.width, before.height});
+  }
+  free(before.owned);
+#endif
   if (ctx->resuming && seen && !ctx->shell_skipped) {
     ctx->returning = true;
     ctx->still_at_ms = millis() + kSwitchStillMs;
@@ -1039,8 +963,7 @@ static void leave_full_screen(bool reopen) {
   // The full screen had no picture yet: the popup as it was. One that was never
   // drawn gets the last picture and is drawn whole, with the screen under it.
   if (ctx->resuming && seen) {
-    const picture_fit::Plane plane =
-        full_plane(ctx->last_picture.width, ctx->last_picture.height, ctx->full_turn);
+    const picture_fit::Plane plane = last_plane(ctx);
     keep_full_picture(ctx, ctx->last_picture.pixels, plane,
                       picture_fit::contained(ctx->frame_w, ctx->frame_h, plane.w, plane.h));
   }
@@ -1051,7 +974,6 @@ static void leave_full_screen(bool reopen) {
     if (ctx->shell_skipped) lv_obj_invalidate(lv_screen_active());
     reveal_skipped_popup(ctx);
   }
-#endif
 }
 
 // The Bridge is asked for frames in the panel's own size at once and readies
@@ -1061,9 +983,6 @@ static void leave_full_screen(bool reopen) {
 // picture is still LVGL's, or an area LVGL still owes would land on the full
 // screen.
 static void enter_full_screen() {
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  enter_soft_full_screen();
-#else
   CameraPopupContext* ctx = g_camera_popup;
   if (!ctx || !ctx->visible || ctx->full) return;
   uint16_t width = 0;
@@ -1110,22 +1029,24 @@ static void enter_full_screen() {
   Serial.printf("[Camera] Full screen: %ux%u frames turned %u clockwise\n",
                 static_cast<unsigned>(width), static_cast<unsigned>(height),
                 static_cast<unsigned>(turn));
-#endif
 }
 
-#if !defined(DEVICE_ESP32_S3_RGB_480)
 // The popup stays on screen until the first full frame; is that late, its last
 // picture takes the full screen meanwhile.
 static void process_full_start(CameraPopupContext* ctx) {
   if (!ctx->last_picture.pixels) return;
   if (!camera_stream_first_frame_ms()) {
-    if (static_cast<int32_t>(millis() - ctx->still_at_ms) < 0) return;
-    FullPaint paint{ctx->last_picture, full_plane(ctx->full_width, ctx->full_height, ctx->full_turn)};
+    if (!ctx->still_at_ms || static_cast<int32_t>(millis() - ctx->still_at_ms) < 0) return;
+    FullPaint paint{ctx->last_picture, full_plane(ctx->full_width, ctx->full_height, ctx->full_width, ctx->full_turn)};
     if (Device::displayPaintFullFrame(paint_full_frame, &paint)) note_switch(ctx, "full screen with the last picture");
+#if defined(DEVICE_ESP32_S3_RGB_480)
+    // Once; it stays for the way back (leave_full_screen()).
+    ctx->still_at_ms = 0;
+    return;
+#endif
   }
   drop_last_picture(ctx);
 }
-#endif
 
 lv_obj_t* plain_part(lv_obj_t* parent);
 static void close_menu(CameraPopupContext* ctx);
@@ -1527,12 +1448,7 @@ static void overlay_deleted_cb(lv_event_t* e) {
   hide_kept_picture(ctx);
   free_menu_shadow(ctx, false);
   if (ctx->full_touch) lv_obj_delete(ctx->full_touch);
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  if (ctx->soft_full) lv_obj_delete(ctx->soft_full);
-  drop_picture(ctx->soft_still);
-#else
   drop_last_picture(ctx);
-#endif
   if (g_camera_popup == ctx) g_camera_popup = nullptr;
   delete ctx;
 }
@@ -1741,23 +1657,6 @@ static CameraPopupContext* create_popup() {
   lv_obj_add_flag(ctx->full_touch, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_flag(ctx->full_touch, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(ctx->full_touch, full_touch_event_cb, LV_EVENT_CLICKED, ctx);
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  ctx->soft_full = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(ctx->soft_full);
-  lv_obj_set_size(ctx->soft_full, LV_PCT(100), LV_PCT(100));
-  lv_obj_set_style_bg_color(ctx->soft_full, lv_color_black(), 0);
-  lv_obj_set_style_bg_opa(ctx->soft_full, LV_OPA_COVER, 0);
-  lv_obj_remove_flag(ctx->soft_full, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(ctx->soft_full, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_flag(ctx->soft_full, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_add_event_cb(ctx->soft_full, full_touch_event_cb, LV_EVENT_CLICKED, ctx);
-  // The frame's own size (the whole picture without bars, Bridge fit
-  // "inside"), centred on the black: only the picture is drawn each frame.
-  ctx->soft_full_image = lv_image_create(ctx->soft_full);
-  lv_obj_set_size(ctx->soft_full_image, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_center(ctx->soft_full_image);
-  lv_obj_add_flag(ctx->soft_full_image, LV_OBJ_FLAG_HIDDEN);
-#endif
 
   // The last picture lies under the stream's image until its first frame.
   ctx->kept_image = lv_image_create(video);
@@ -2143,7 +2042,6 @@ void process_camera_popup() {
     close_camera_popup();
     return;
   }
-#if !defined(DEVICE_ESP32_S3_RGB_480)
   if (g_camera_popup->full || g_camera_popup->returning) {
     // A popup scene change elsewhere may have turned LVGL drawing on again:
     // the full screen must not get UI pixels.
@@ -2152,7 +2050,6 @@ void process_camera_popup() {
       lv_display_enable_invalidation(display, false);
     }
   }
-#endif
   if (g_camera_popup->pending_url.length() && !camera_stream_is_active()) {
     const String url = g_camera_popup->pending_url;
     start_camera_stream(url, g_camera_popup->pending_full);
@@ -2186,22 +2083,12 @@ void process_camera_popup() {
 #endif
   if (g_camera_popup->menu_open || under_card) {
   } else
-#if defined(DEVICE_ESP32_S3_RGB_480)
-  // The S3's full screen shows the frames in its own image (LVGL).
-  if (g_camera_popup->full) {
-    camera_stream_process_ui(g_camera_popup->soft_full_image, nullptr);
-    if (camera_stream_first_frame_ms()) drop_picture(g_camera_popup->soft_still);
-  } else
-#else
   if (g_camera_popup->returning) {
     process_return(g_camera_popup);
   } else
-#endif
   camera_stream_process_ui(g_camera_popup->image,
                            g_camera_popup->resuming ? nullptr : g_camera_popup->status);
-#if !defined(DEVICE_ESP32_S3_RGB_480)
   if (g_camera_popup->full) process_full_start(g_camera_popup);
-#endif
   // A still camera's newest picture, for the next opening.
   camera_stream_keep_jpeg(g_camera_popup->keeping && !g_camera_popup->full && !g_camera_popup->playing &&
                           !g_camera_popup->frame_dirty &&

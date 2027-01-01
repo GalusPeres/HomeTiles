@@ -26,6 +26,7 @@ Lights, climate, sensors, energy, weather, cameras and more on a 4 to 10.1 inch 
 
 - **Runs on the panel itself.** The firmware draws the dashboard, no tablet and no browser on the wall.
 - **Set up in your browser.** Place the tiles in the Web Admin and see them the way the panel shows them. No YAML.
+- **Or let an AI build it.** Tell Claude or ChatGPT what you want, and the page is on the panel a moment later. [How it works](https://galusperes.github.io/ai/)
 - **Direct link to Home Assistant.** Encrypted and in your own network, without a cloud or an MQTT broker.
 - **24 tile types,** from switches, climate and media to power flow, cameras, locks and a robot vacuum. [See all tiles](https://galusperes.github.io/tiles/)
 - **Dark and light theme, landscape and upright, nine languages,** and updates over WiFi.
@@ -59,7 +60,7 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
    [![Open your Home Assistant instance and open the HomeTiles Bridge repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=GalusPeres&repository=HomeTiles-Bridge&category=integration)
 
 3. **Pair the panel:** Home Assistant finds it, and both show the same number.
-4. **Add your tiles** in the Web Admin: [your first dashboard](https://galusperes.github.io/first-dashboard/)
+4. **Add your tiles** in the Web Admin: [your first dashboard](https://galusperes.github.io/first-dashboard/). Or [let an AI build them](https://galusperes.github.io/ai/).
 
 ## Screenshots
 

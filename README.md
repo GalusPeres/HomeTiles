@@ -81,7 +81,7 @@ No panel yet? Try the [live demo](https://galusperes.github.io/) in your browser
 ## New in v0.9.14
 
 - **Faster on every panel:** pages turn sooner, lists scroll without tearing, cameras play more smoothly on ESP32-S3 panels.
-- **Built by Claude or ChatGPT:** say what you want, and the page is on the panel. [How to set it up](https://galusperes.github.io/home-assistant/#assistant)
+- **Built by Claude or ChatGPT:** say what you want, and the page is on the panel. [How to set it up](https://galusperes.github.io/ai/)
 - **The next hours** in the Weather tile, and up to five consumers in Power Flow.
 - **Camera as a still picture:** the popup shows a new one every few seconds instead of the video.
 - **Swipes** that work the same on every panel, and one switch to turn them off.

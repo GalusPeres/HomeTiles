@@ -2,6 +2,8 @@
 
 Your panel is flashed and paired with Home Assistant? Then this page takes you from the empty screen to a dashboard of your own. If not, start with [Get started](index.md).
 
+Here you build it tile by tile. Or you say what you want, and [Claude or ChatGPT builds the pages](ai.md) for you.
+
 ## How it fits together { #how-it-fits-together }
 
 ::: flow

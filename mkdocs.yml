@@ -39,6 +39,7 @@ theme:
 nav:
   - Getting started:
       - Your first dashboard: first-dashboard.md
+      - Let AI build your pages: ai.md
       - Panels: panels.md
       - On your Windows PC: windows.md
       - Bridge: bridge.md

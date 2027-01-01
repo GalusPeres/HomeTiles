@@ -240,7 +240,7 @@ The password is never sent as plain text, and the panel stores only a key made f
 
 <a id="settings-tile-and-access"></a>
 
-**Allow setup from Home Assistant** below it lets [Claude or your automations](home-assistant.md#assistant) change pages and tiles. It is off from the start.
+**Allow setup from Home Assistant** below it lets [an AI app](ai.md) or your automations change pages and tiles. It is off from the start.
 
 ### PIN for Settings { #settings-access }
 

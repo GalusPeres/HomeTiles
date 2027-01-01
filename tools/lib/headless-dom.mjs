@@ -57,7 +57,10 @@ export function runDomHarness({
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix));
   const harnessPath = path.join(temporaryDirectory, 'index.html');
   try {
-    fs.writeFileSync(harnessPath, html, 'utf8');
+    // The byte order mark names the encoding. Without it Chrome guesses one for
+    // a page that declares none, and a middle dot in the page's own script then
+    // no longer equals the one on the page (documentation build, 2027-01-01).
+    fs.writeFileSync(harnessPath, `\ufeff${html}`, 'utf8');
     const args = [
       '--headless=new',
       '--disable-gpu',

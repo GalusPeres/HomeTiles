@@ -36,4 +36,14 @@ try {
   }
 }
 
+// The page is read as UTF-8 whatever Chrome takes it for: the declaration here
+// stands in for a wrong guess.
+runDomHarness({
+  label: 'Page encoding',
+  html: `<!doctype html><html><head><meta charset="windows-1252"></head><body><script>
+    document.body.dataset.result = '\u00b7\u2026'.length === 2 ? 'pass' : 'fail';
+  </script></body></html>`,
+  tmpPrefix: 'hometiles-encoding-dom-',
+});
+
 console.log('Headless DOM CI requirement: PASS');
